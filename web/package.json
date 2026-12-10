@@ -1,0 +1,21 @@
+{
+  "name": "tradefolio-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "tradefolio.fi landing page (static, Vite)",
+  "scripts": {
+    "dev": "vite --port 4321 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 4321 --strictPort"
+  },
+  "devDependencies": {
+    "vite": "8.3.8"
+  },
+  "dependencies": {
+    "@fontsource/geist-mono": "5.3.0",
+    "@fontsource/instrument-sans": "5.3.0",
+    "@fontsource/instrument-serif": "5.3.0",
+    "@fontsource/inter": "5.3.0"
+  }
+}
