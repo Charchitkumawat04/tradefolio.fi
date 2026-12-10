@@ -42,3 +42,4 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 10:25 | T-A5-05 | Claude / opus-5-5 / high (security-critical; Sonnet A5 session closed) | running | 1 | UNKNOWN | RUNNING |
 | 2026-12-10 10:32 | T-A4-06 | Claude / sonnet-5-5 / medium (same A4 session) | running | 1 | UNKNOWN | RUNNING |
 | 2026-12-10 10:31 | T-A6-02c | Codex / gpt-6.2-sol / high (/new) | running | 1 | fresh after reset | RUNNING |
+| 2026-12-10 10:41 | T-A7-04 | Claude / opus-5-5 / high, Brave MCP | running | 1 | UNKNOWN | RUNNING |

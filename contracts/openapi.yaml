@@ -98,7 +98,7 @@ paths:
   /v1/challenges/{challengeId}/reveal:
     post:
       tags: [play]
-      summary: Submit UP, DOWN or SKIP and receive the actual outcome. Idempotent per `attempt_id`.
+      summary: Submit UP, DOWN or SKIP and receive the actual outcome. Stateless: the same challenge and choice always return the same result; `attempt_id` is validated and echoed, nothing is stored.
       parameters: [ { name: challengeId, in: path, required: true, schema: { type: string } } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [choice, attempt_id], properties: { choice: { enum: [UP, DOWN, SKIP] }, attempt_id: { type: string, minLength: 8, maxLength: 64 } } } } } }
       responses:
