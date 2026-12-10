@@ -21,6 +21,10 @@
   <meta name="twitter:title" content="tradefolio.fi — Discover your trading edge" />
   <meta name="twitter:description" content="Test crypto trading setups against historical evidence before risking capital. Paper trading only." />
   <meta name="twitter:image" content="/og.png" />
+  <!-- General Sans is served by Fontshare under the ITF Free Font License v2.0 (§01 permits website use and the Fontshare API; §02 forbids redistributing the files, so they are not committed). See design/REFERENCE.md. -->
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@500,600&amp;display=swap" />
   <script>document.documentElement.classList.add('js');</script>
   <script type="module" src="/src/main.js"></script>
 </head>
@@ -116,12 +120,12 @@
               </div>
               <span class="tag-illus">Illustrative</span>
             </div>
-            <div class="ph-chips"><span class="chip chip-on">All</span><span class="chip">BTC</span><span class="chip">ETH</span><span class="chip">SOL</span><span class="chip">4h</span></div>
+            <div class="ph-chips"><span class="chip chip-on">SOL / USD · 1h</span><span class="chip">All setups</span><span class="chip">Saved</span></div>
 
             <div class="opp-card">
               <div class="opp-top">
                 <span class="coin coin-sol">S</span>
-                <div class="opp-id"><p class="opp-pair">SOL / USD · 4h</p><p class="opp-setup">Breakout retest</p></div>
+                <div class="opp-id"><p class="opp-pair">SOL / USD · 1h</p><p class="opp-setup">Breakout retest</p></div>
                 <span class="hyp"><svg class="ic"><use href="#i-up" /></svg>Long idea</span>
               </div>
               <svg class="candles" viewBox="0 0 240 70" preserveAspectRatio="none">
@@ -142,13 +146,13 @@
                   <li><svg class="ic"><use href="#i-clock" /></svg>Timeout <b>21%</b></li>
                 </ul>
               </div>
-              <p class="opp-foot">Past cases: 118 · Test window 2021–2025</p>
+              <p class="opp-foot">Past cases: 118 · window and costs in detail</p>
             </div>
 
             <div class="opp-card opp-card-ghost">
               <div class="opp-top">
-                <span class="coin coin-eth">E</span>
-                <div class="opp-id"><p class="opp-pair">ETH / USD · 1d</p><p class="opp-setup">Range low bounce</p></div>
+                <span class="coin coin-eth">S</span>
+                <div class="opp-id"><p class="opp-pair">SOL / USD · 1h</p><p class="opp-setup">Range low bounce</p></div>
                 <span class="hyp hyp-neutral"><svg class="ic"><use href="#i-dash" /></svg>No reliable edge</span>
               </div>
             </div>
@@ -159,7 +163,7 @@
 
         <div class="float-card fc-1 reveal" style="--d:0.9s">
           <div class="fc-row"><span class="fc-ic"><svg class="ic"><use href="#i-history" /></svg></span><p class="fc-mono">Historical challenge</p><span class="tag-illus">Illustrative</span></div>
-          <p class="fc-title">BTC, 14 Mar 2023. Up or down in 24h?</p>
+          <p class="fc-title">SOL, 9 Aug 2023. Up or down in the next 24h?</p>
           <div class="fc-choices"><span><svg class="ic"><use href="#i-up" /></svg>Up</span><span><svg class="ic"><use href="#i-down" /></svg>Down</span><span><svg class="ic"><use href="#i-skip" /></svg>Skip</span></div>
         </div>
         <div class="float-card fc-2 reveal" style="--d:1s">
@@ -209,7 +213,7 @@
           <div class="phone phone-media">
             <div class="phone-screen">
               <div class="ph-status"><span>9:41</span><span class="ph-island"></span><span class="ph-sys"><i></i><i></i><i></i></span></div>
-              <div class="ph-head ph-head-sm"><div><p class="ph-kicker">SOL / USD · 4h</p><p class="ph-title ph-title-sm">Breakout retest</p></div><span class="tag-illus">Illustrative</span></div>
+              <div class="ph-head ph-head-sm"><div><p class="ph-kicker">SOL / USD · 1h</p><p class="ph-title ph-title-sm">Breakout retest</p></div><span class="tag-illus">Illustrative</span></div>
               <svg class="detail-chart" viewBox="0 0 240 110" preserveAspectRatio="none" aria-hidden="true">
                 <rect x="0" y="10" width="240" height="26" class="zone-tp" /><rect x="0" y="70" width="240" height="22" class="zone-sl" />
                 <path d="M0 80 L20 74 L40 78 L60 66 L80 70 L100 58 L120 62 L140 52 L160 56 L180 44 L200 48 L220 36 L240 40" class="line" />
@@ -222,7 +226,7 @@
                 <div class="ev-row"><span class="ev-ic ev-sl"><svg class="ic"><use href="#i-stop" /></svg></span><p>SL hit first</p><b>41 cases</b></div>
                 <div class="ev-row"><span class="ev-ic ev-to"><svg class="ic"><use href="#i-clock" /></svg></span><p>Timed out</p><b>25 cases</b></div>
               </div>
-              <p class="ev-note">After assumed costs · 2021–2025 · method v0</p>
+              <p class="ev-note">After assumed costs · illustrative sample · method v0</p>
             </div>
           </div>
         </div>
@@ -249,16 +253,16 @@
           <p class="lead reveal">Historical prediction challenges and a paper portfolio let you practise judgement on real past markets. No stakes, no prizes, no streak pressure.</p>
         </div>
         <div class="play-grid">
-          <div class="challenge-card reveal" role="img" aria-label="Illustrative historical challenge: a BTC chart up to a cut-off date with the future hidden, and Up, Down and Skip choices. Figures are illustrative.">
-            <div class="cc-head"><p class="fc-mono">Historical challenge · BTC / USD · 1d</p><span class="tag-illus">Illustrative</span></div>
-            <p class="cc-q">What happened in the next 7 days?</p>
+          <div class="challenge-card reveal" role="img" aria-label="Illustrative historical challenge: a SOL / USD chart up to a past cut-off date with the future hidden, and Up, Down and Skip choices. Figures are illustrative.">
+            <div class="cc-head"><p class="fc-mono">Historical challenge · SOL / USD · 1h</p><span class="tag-illus">Illustrative</span></div>
+            <p class="cc-q">Up or down over the next 24 hours?</p>
             <div class="cc-chart">
               <svg viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M0 90 L25 84 L50 88 L75 70 L100 76 L125 62 L150 68 L175 54 L200 60 L225 50 L250 58" class="line" />
                 <path d="M0 90 L25 84 L50 88 L75 70 L100 76 L125 62 L150 68 L175 54 L200 60 L225 50 L250 58 L250 120 L0 120Z" class="area" />
               </svg>
               <div class="cc-hidden"><svg class="ic"><use href="#i-eye" /></svg><span>Future hidden until you answer</span></div>
-              <span class="cc-cut">Cut-off · 14 Mar 2023</span>
+              <span class="cc-cut">Cut-off · 9 Aug 2023, 14:00 UTC</span>
             </div>
             <div class="cc-actions"><span class="cc-btn"><svg class="ic"><use href="#i-up" /></svg>Up</span><span class="cc-btn"><svg class="ic"><use href="#i-down" /></svg>Down</span><span class="cc-btn cc-btn-ghost"><svg class="ic"><use href="#i-skip" /></svg>Skip</span></div>
             <p class="cc-foot">The reveal shows what actually happened, the source and date, and what the indicators did — and didn’t — imply.</p>
@@ -271,6 +275,77 @@
           </ul>
         </div>
         <p class="pill-note reveal"><svg class="ic"><use href="#i-check" /></svg>No speed bonuses, leaderboards or loss-chasing loops</p>
+      </div>
+    </section>
+
+
+    <!-- ============ INSIDE THE APP (three-phone fan) ============ -->
+    <section class="fan-section" id="app" aria-labelledby="app-title">
+      <div class="fan-glow" aria-hidden="true"></div>
+      <div class="section-head">
+        <p class="eyebrow reveal"><span class="dot" aria-hidden="true"></span>Inside the app</p>
+        <h2 id="app-title" class="h2 reveal"><span class="sans">Three tabs.</span> <span class="serif">One honest loop.</span></h2>
+        <p class="lead reveal">Find a setup in Discover, test your read in Play, and review every paper trade in Profile.</p>
+      </div>
+      <div class="fan" role="img" aria-label="Illustrative mockups of the three tabs of the tradefolio.fi app on phones: Discover lists SOL setups with how often take-profit, stop-loss or timeout came first; Play shows a historical SOL challenge with the future hidden; Profile shows a virtual paper portfolio. Figures are illustrative.">
+        <div class="fan-inner">
+          <div class="fan-slot fan-left"><div class="phone phone-fan reveal" style="--d:0.15s">
+            <div class="phone-screen">
+              <div class="ph-status"><span>9:41</span><span class="ph-island"></span><span class="ph-sys"><i></i><i></i><i></i></span></div>
+              <div class="ph-head ph-head-sm"><div><p class="ph-kicker">SOL / USD · 1h</p><p class="ph-title ph-title-sm">Discover</p></div><span class="tag-illus">Illustrative</span></div>
+              <div class="fan-list">
+                <div class="fan-row"><div class="fan-row-top"><p>Breakout retest</p><span class="hyp"><svg class="ic"><use href="#i-up" /></svg>Long idea</span></div>
+                  <div class="outcome-bar"><span class="ob-tp" style="width:44%"></span><span class="ob-sl" style="width:35%"></span><span class="ob-to" style="width:21%"></span></div>
+                  <ul class="outcome-legend"><li><svg class="ic"><use href="#i-target" /></svg>TP <b>44%</b></li><li><svg class="ic"><use href="#i-stop" /></svg>SL <b>35%</b></li><li><svg class="ic"><use href="#i-clock" /></svg>Time <b>21%</b></li></ul></div>
+                <div class="fan-row"><div class="fan-row-top"><p>Range low bounce</p><span class="hyp hyp-neutral"><svg class="ic"><use href="#i-dash" /></svg>No reliable edge</span></div>
+                  <div class="outcome-bar"><span class="ob-tp" style="width:36%"></span><span class="ob-sl" style="width:38%"></span><span class="ob-to" style="width:26%"></span></div>
+                  <ul class="outcome-legend"><li><svg class="ic"><use href="#i-target" /></svg>TP <b>36%</b></li><li><svg class="ic"><use href="#i-stop" /></svg>SL <b>38%</b></li><li><svg class="ic"><use href="#i-clock" /></svg>Time <b>26%</b></li></ul></div>
+                <div class="fan-row"><div class="fan-row-top"><p>Trend pullback</p><span class="hyp hyp-neutral"><svg class="ic"><use href="#i-sigma" /></svg>Thin sample</span></div>
+                  <p class="fan-note">Too few past cases to show a split.</p></div>
+              </div>
+              <div class="ph-tabs"><span class="on"><svg class="ic"><use href="#i-compass" /></svg>Discover</span><span><svg class="ic"><use href="#i-play" /></svg>Play</span><span><svg class="ic"><use href="#i-user" /></svg>Profile</span></div>
+            </div>
+          </div></div>
+          <div class="fan-slot fan-mid"><div class="phone phone-fan phone-fan-mid reveal">
+            <div class="phone-screen">
+              <div class="ph-status"><span>9:41</span><span class="ph-island"></span><span class="ph-sys"><i></i><i></i><i></i></span></div>
+              <div class="ph-head ph-head-sm"><div><p class="ph-kicker">Historical challenge</p><p class="ph-title ph-title-sm">Play</p></div><span class="tag-illus">Illustrative</span></div>
+              <div class="fan-card">
+                <p class="fan-cut">SOL / USD · 1h · cut-off 9 Aug 2023</p>
+                <p class="fan-q">Up or down over the next 24 hours?</p>
+                <div class="fan-chart">
+                  <svg viewBox="0 0 240 100" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M0 74 L16 70 L32 72 L48 60 L64 64 L80 54 L96 58 L112 48 L128 52 L144 44 L160 50" class="line" />
+                    <path d="M0 74 L16 70 L32 72 L48 60 L64 64 L80 54 L96 58 L112 48 L128 52 L144 44 L160 50 L160 100 L0 100Z" class="area" />
+                  </svg>
+                  <div class="fan-hidden"><svg class="ic"><use href="#i-eye" /></svg><span>Hidden</span></div>
+                </div>
+                <div class="fan-actions"><span class="cc-btn"><svg class="ic"><use href="#i-up" /></svg>Up</span><span class="cc-btn"><svg class="ic"><use href="#i-down" /></svg>Down</span></div>
+                <span class="fan-skip"><svg class="ic"><use href="#i-skip" /></svg>Skip this one</span>
+              </div>
+              <p class="fan-foot">The reveal explains what happened and how uncertain it was.</p>
+              <div class="ph-tabs"><span><svg class="ic"><use href="#i-compass" /></svg>Discover</span><span class="on"><svg class="ic"><use href="#i-play" /></svg>Play</span><span><svg class="ic"><use href="#i-user" /></svg>Profile</span></div>
+            </div>
+          </div></div>
+          <div class="fan-slot fan-right"><div class="phone phone-fan reveal" style="--d:0.3s">
+            <div class="phone-screen">
+              <div class="ph-status"><span>9:41</span><span class="ph-island"></span><span class="ph-sys"><i></i><i></i><i></i></span></div>
+              <div class="ph-head ph-head-sm"><div><p class="ph-kicker">Paper only</p><p class="ph-title ph-title-sm">Profile</p></div><span class="tag-illus">Illustrative</span></div>
+              <div class="fan-balance">
+                <p class="fan-cut">Paper portfolio</p>
+                <p class="fc-big">$10,000<span> virtual</span></p>
+                <p class="fc-sub">No real money · resets any time</p>
+              </div>
+              <ul class="fan-menu">
+                <li><span class="ev-ic ev-tp"><svg class="ic"><use href="#i-wallet" /></svg></span>Paper positions<svg class="ic chev"><use href="#i-arrow" /></svg></li>
+                <li><span class="ev-ic ev-to"><svg class="ic"><use href="#i-history" /></svg></span>Challenge history<svg class="ic chev"><use href="#i-arrow" /></svg></li>
+                <li><span class="ev-ic ev-to"><svg class="ic"><use href="#i-book" /></svg></span>Method &amp; limitations<svg class="ic chev"><use href="#i-arrow" /></svg></li>
+                <li><span class="ev-ic ev-to"><svg class="ic"><use href="#i-sliders" /></svg></span>Alerts (opt-in)<svg class="ic chev"><use href="#i-arrow" /></svg></li>
+              </ul>
+              <div class="ph-tabs"><span><svg class="ic"><use href="#i-compass" /></svg>Discover</span><span><svg class="ic"><use href="#i-play" /></svg>Play</span><span class="on"><svg class="ic"><use href="#i-user" /></svg>Profile</span></div>
+            </div>
+          </div></div>
+        </div>
       </div>
     </section>
 

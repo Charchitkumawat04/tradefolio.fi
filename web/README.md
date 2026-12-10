@@ -1,6 +1,6 @@
 # tradefolio.fi landing page
 
-A static single page (HTML + CSS + a little vanilla JS), bundled with Vite 8.3.8. Fonts are self-hosted OFL faces from `@fontsource` (Instrument Sans, Instrument Serif, Inter, Geist Mono). The page makes no third-party requests at runtime.
+A static single page (HTML + CSS + a little vanilla JS), bundled with Vite 8.3.8. The display face is General Sans, loaded from Fontshare's hosted CSS (`api.fontshare.com`, `cdn.fontshare.com`) under the ITF Free Font License v2.0; the font files are not committed because §02 of that licence forbids redistribution (see `../design/REFERENCE.md`). All other fonts are self-hosted OFL faces from `@fontsource` (Instrument Serif, Inter, Geist Mono, plus Instrument Sans as the display fallback). The Fontshare requests are the only third-party requests at runtime.
 
 ```sh
 cd web
