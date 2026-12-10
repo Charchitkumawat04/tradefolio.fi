@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { authenticate } from "../src/lib/auth.ts";
+import { authenticate, verifySignIn } from "../src/lib/auth.ts";
+import { runHousekeeping } from "../src/lib/limits.ts";
 import { sha256Hex } from "../src/lib/encoding.ts";
 import { b64, call, clock, H, newWallet, post, resetDb } from "./helpers.ts";
 
@@ -137,15 +138,81 @@ describe("wallet auth", () => {
     expect((await call("/v1/auth/session", { method: "DELETE", headers: { authorization: "Bearer nope" } })).status).toBe(401);
   });
 
-  it("rate-limits challenge issuance per address (5 per 10 minutes), other addresses unaffected", async () => {
+  it("B02: one address is never locked out by others; the cap is per IP and global, checked before any nonce write", async () => {
     const w = await newWallet();
-    for (let i = 0; i < 5; i++) expect((await post("/v1/auth/challenge", { address: w.address })).status).toBe(200);
-    const limited = await post("/v1/auth/challenge", { address: w.address });
+    const ipA = { "cf-connecting-ip": "203.0.113.7" };
+    const ipB = { "cf-connecting-ip": "203.0.113.8" };
+    for (let i = 0; i < 20; i++) expect((await post("/v1/auth/challenge", { address: w.address }, ipA)).status).toBe(200);
+    const nonces = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_nonces").first<{ n: number }>())!.n;
+    const before = await nonces();
+    const limited = await post("/v1/auth/challenge", { address: w.address }, ipA);
     expect(limited.status).toBe(429);
     expect(limited.json.code).toBe("RATE_LIMITED");
-    expect((await post("/v1/auth/challenge", { address: (await newWallet()).address })).status).toBe(200);
-    clock.t = H + 601;
-    expect((await post("/v1/auth/challenge", { address: w.address })).status).toBe(200);
+    expect(await nonces()).toBe(before); // rejected before the insert
+    // the same wallet, asked by a different client, still gets a challenge (no address lockout)
+    expect((await post("/v1/auth/challenge", { address: w.address }, ipB)).status).toBe(200);
+    // address rotation from one IP does not bypass the cap
+    expect((await post("/v1/auth/challenge", { address: (await newWallet()).address }, ipA)).status).toBe(429);
+    clock.t = H + 601; // next window
+    expect((await post("/v1/auth/challenge", { address: w.address }, ipA)).status).toBe(200);
+  });
+
+  it("B02: a global cap bounds issuance across many IPs; verify is throttled per IP too", async () => {
+    const w = await newWallet();
+    for (let i = 0; i < 600; i++) {
+      await env.DB.prepare("INSERT INTO rate_limits (key, count, expires_ts) VALUES (?1,1,?2) ON CONFLICT(key) DO UPDATE SET count = count + 1")
+        .bind(`challenge:global:${Math.floor(H / 600)}`, (Math.floor(H / 600) + 1) * 600).run();
+    }
+    const r = await post("/v1/auth/challenge", { address: w.address }, { "cf-connecting-ip": "198.51.100.1" });
+    expect(r.status).toBe(429);
+    let last = 0;
+    for (let i = 0; i < 31; i++) {
+      last = (await post("/v1/auth/verify", { address: w.address, nonce: "n", signed_message: "AA==", signature: "AA==" }, { "cf-connecting-ip": "198.51.100.2" })).status;
+    }
+    expect(last).toBe(429);
+  });
+
+  it("B02: housekeeping removes expired state in bounded batches", async () => {
+    for (let i = 0; i < 5; i++) {
+      await env.DB.prepare("INSERT INTO auth_nonces (nonce, address, message, issued_ts, expires_ts) VALUES (?1,'a','m',1,2)").bind(`old${i}`).run();
+    }
+    await runHousekeeping(env.DB, H, 2);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_nonces").first<{ n: number }>())!.n).toBe(3);
+  });
+
+  it("B04: a proof that finishes verifying after the nonce deadline is refused by the conditional consume", async () => {
+    const w = await newWallet();
+    const ch = await challenge(w.address);
+    const bytes = enc.encode(ch.message);
+    const sig = await w.sign(bytes);
+    // first read of the clock is inside the deadline, the consume happens after it
+    let calls = 0;
+    const slow = () => (calls++ === 0 ? H : ch.expires_ts);
+    await expect(verifySignIn(env, { address: w.address, nonce: ch.nonce, signedMessage: b64(bytes), signature: b64(sig) }, slow))
+      .rejects.toMatchObject({ code: "NONCE_EXPIRED" });
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions").first<{ n: number }>())!.n).toBe(0);
+  });
+
+  it("B04: if the session insert fails, the nonce is not burned (one transaction)", async () => {
+    const w = await newWallet();
+    const ch = await challenge(w.address);
+    const bytes = enc.encode(ch.message);
+    const body = { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) };
+    await env.DB.prepare("CREATE TRIGGER fail_session BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'boom'); END").run();
+    try {
+      expect((await post("/v1/auth/verify", body)).status).toBe(500);
+    } finally {
+      await env.DB.prepare("DROP TRIGGER fail_session").run();
+    }
+    const row = await env.DB.prepare("SELECT used_ts FROM auth_nonces WHERE nonce = ?1").bind(ch.nonce).first<{ used_ts: number | null }>();
+    expect(row!.used_ts).toBeNull();
+    expect((await post("/v1/auth/verify", body)).status).toBe(200); // the same proof still works
+  });
+
+  it("B09: auth responses are no-store", async () => {
+    const w = await newWallet();
+    const r = await post("/v1/auth/challenge", { address: w.address });
+    expect(r.res.headers.get("cache-control")).toBe("no-store");
   });
 
   it("rejects invalid addresses and bodies", async () => {

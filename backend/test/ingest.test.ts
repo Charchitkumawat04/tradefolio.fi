@@ -224,3 +224,93 @@ describe("BTC and ETH index markets", () => {
     }
   });
 });
+
+describe("B05: candle quality", () => {
+  it("public candles exclude flat rows; freshness and coverage use the latest usable bar", async () => {
+    const f = mockFetch(() => jsonResponse([
+      [(H - 2 * HOUR) * 1000, 100, 102, 99, 101],
+      [(H - HOUR) * 1000, 101, 103, 100, 102],
+      [H * 1000, 50, 50, 50, 50], // newest bar is flat
+    ]));
+    await ingestMarket(fullEnv(), IDX, ingestDeps(f.fn));
+    clock.t = H + 3 * HOUR; // the flat bar closed at H; usable bar closed at H - HOUR: 4 h old, stale
+    const c = await call(`/v1/markets/${IDX.id}/candles`);
+    expect(c.json.candles.map((x: any) => x.close_ts)).toEqual([H - 2 * HOUR, H - HOUR]);
+    expect(c.json.data_cutoff_ts).toBe(H - HOUR);
+    const m = (await call("/v1/markets")).json.markets.find((x: any) => x.id === IDX.id);
+    expect(m.freshness.last_bar_close_ts).toBe(H - HOUR);
+    expect(m.freshness.stale).toBe(true);
+    expect(m.coverage.bars).toBe(2);
+    expect(m.coverage.flat_bars).toBe(1);
+  });
+
+  it("validates unrounded OHLC: a sub-micro violation that rounding would repair is rejected", async () => {
+    // low 1.0000004 > open 1.0000001 only before rounding
+    const f = mockFetch(() => jsonResponse([[H * 1000, 1.0000001, 1.5, 1.0000004, 1.2]]));
+    const r = await ingestMarket(fullEnv(), IDX, ingestDeps(f.fn));
+    expect(r.status).toBe("error");
+    expect(r.error).toContain("ohlc violation");
+    expect(await rows(IDX.id)).toHaveLength(0);
+  });
+
+  it("rejects values outside the safe integer range", async () => {
+    const f = mockFetch(() => jsonResponse([[H * 1000, 1e12, 1e12, 1e12 - 1, 1e12]]));
+    const r = await ingestMarket(fullEnv(), IDX, ingestDeps(f.fn));
+    expect(r.status).toBe("error");
+    expect(r.error).toContain("safe integer");
+  });
+
+  it("zero-volume pool placeholder bars are not stored", async () => {
+    const body = poolBody([H - 2 * HOUR, H - HOUR]);
+    (body.data.attributes.ohlcv_list[1] as number[])[5] = 0;
+    const r = await ingestMarket(fullEnv(), POOL, ingestDeps(mockFetch(() => jsonResponse(body)).fn));
+    expect(r.status).toBe("ok");
+    expect((await rows(POOL.id)).map((x) => x.open_ts)).toEqual([H - 2 * HOUR]);
+  });
+});
+
+describe("B07: upstream bounds", () => {
+  it("an oversized body is rejected before parsing (declared and streamed)", async () => {
+    const big = "[" + "0,".repeat(200_000) + "0]";
+    const r1 = await ingestMarket(fullEnv(), IDX, ingestDeps(mockFetch(() => new Response(big, { headers: { "content-length": String(big.length) } })).fn));
+    expect(r1.status).toBe("error");
+    expect(r1.error).toContain("too large");
+    const r2 = await ingestMarket(fullEnv(), IDX, ingestDeps(mockFetch(() => new Response(big)).fn));
+    expect(r2.status).toBe("error");
+    expect(r2.error).toContain("too large");
+  });
+
+  it("too many rows is an error and writes nothing", async () => {
+    const stamps = Array.from({ length: 40 }, (_, i) => H - i * HOUR);
+    const r = await ingestMarket(fullEnv(), IDX, ingestDeps(mockFetch(() => jsonResponse(indexBody(stamps))).fn));
+    expect(r.status).toBe("error");
+    expect(r.error).toContain("too many rows");
+    expect(await rows(IDX.id)).toHaveLength(0);
+  });
+
+  it("rows older than the requested window are ignored", async () => {
+    const r = await ingestMarket(fullEnv(), IDX, ingestDeps(mockFetch(() => jsonResponse(indexBody([H - 10 * HOUR, H - HOUR, H]))).fn));
+    expect(r.status).toBe("ok");
+    expect((await rows(IDX.id)).map((x) => x.close_ts)).toEqual([H - HOUR, H]);
+  });
+});
+
+describe("B10: key destination", () => {
+  it("refuses to attach the key to any origin but https://pro-api.coingecko.com, with no network call", async () => {
+    for (const base of ["http://pro-api.coingecko.com/api/v3", "https://evil.example/api/v3", "https://pro-api.coingecko.com.evil.example/x", "not a url"]) {
+      const f = mockFetch(() => jsonResponse(indexBody([H])));
+      const r = await ingestMarket({ ...fullEnv(), COINGECKO_BASE_URL: base }, IDX, ingestDeps(f.fn));
+      expect(r.status).toBe("error");
+      expect(f.calls).toHaveLength(0);
+      expect(r.error).toContain("non-canonical origin");
+    }
+  });
+
+  it("a redirect response is not followed", async () => {
+    const f = mockFetch(() => new Response(null, { status: 302, headers: { location: "https://evil.example/" } }));
+    const r = await ingestMarket(fullEnv(), IDX, ingestDeps(f.fn));
+    expect(r.status).toBe("error");
+    expect(f.calls).toHaveLength(1);
+    expect((f.calls[0]!.init as RequestInit).redirect).toBe("manual");
+  });
+});
