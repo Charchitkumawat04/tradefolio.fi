@@ -148,7 +148,13 @@ describe("signal job: publication", () => {
       strategy_version: "adr0002-v1",
     });
     expect(two).toMatchObject({ sl_pct: 0.02, tp_pct: 0.03, trigger_close_ts: H });
-    expect(one.sl_price).toBe(Math.round((P + 2_000_000) * 0.99));
+    // A05: integer half-up levels from the decision close, computed here with an independent exact formula
+    const close = BigInt(P + 2_000_000);
+    const hu = (factorBp: bigint) => Number((2n * close * factorBp + 10_000n) / 20_000n);
+    expect(one.sl_price).toBe(hu(9_900n));
+    expect(one.tp_price).toBe(hu(10_150n));
+    expect(two.sl_price).toBe(hu(9_800n));
+    expect(two.tp_price).toBe(hu(10_300n));
     expect(["NO_EDGE", "INSUFFICIENT_EVIDENCE"]).toContain(one.evidence_grade);
     expect(rows.every((x) => x.evidence_grade !== "EVIDENCE_QUALIFIED")).toBe(true);
     expect(one.disclaimer).toBe("Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps.");

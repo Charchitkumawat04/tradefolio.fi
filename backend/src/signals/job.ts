@@ -1,6 +1,7 @@
 // Hourly signal job (ADR 0003 §2, §2a). Event-driven: a record exists only when a rule's condition holds on the
 // just-completed bar. Append-only: published fields are never updated; resolution is written once.
 import { sha256Hex } from "../lib/encoding.ts";
+import { orderLevels } from "../lib/levels.ts";
 import { MARKETS } from "../lib/markets.ts";
 import { gradeFor, indicatorContext } from "./context.ts";
 import { simulateTrade } from "./engine.ts";
@@ -166,10 +167,13 @@ async function insertStatement(db: D1Database, marketId: string, rule: Rule, las
   const { grade, evidence } = gradeFor(marketId, rule.id);
   const period = evidence?.outcome_period;
   const fb = evidence?.forward_band;
+  // Exact integer levels (A05). The locked rules always give usable levels; refuse loudly rather than publish a rounded-by-float guess.
+  const levels = orderLevels(last.c, rule.sl, rule.tp);
+  if (!levels) throw new RangeError(`no usable stop/target levels for ${marketId} ${rule.id} at close ${last.c}`);
   const pub: Publication = {
     id: await signalId(marketId, rule.id, last.closeTs), published_ts: now, observed_ts: last.closeTs, strategy_version: STRATEGY_VERSION,
     config_digest: digest, data_cutoff_ts: last.closeTs, market_id: marketId, direction: "LONG", entry_policy: "NEXT_HOUR_OPEN_AFTER_1H_DELAY",
-    sl_price: Math.round(last.c * (1 - rule.sl)), tp_price: Math.round(last.c * (1 + rule.tp)), horizon_bars: HORIZON_BARS,
+    sl_price: levels.sl_price, tp_price: levels.tp_price, horizon_bars: HORIZON_BARS,
     rule_id: rule.id, rule_name: rule.name, setup_id: evidence?.setup_id ?? null, evidence_grade: grade, trigger_close_ts: last.closeTs,
     reference_entry_ts: last.closeTs + HOUR, sl_pct: rule.sl, tp_pct: rule.tp, outcomes: evidence?.outcomes ?? null, indicators: ctx,
     forward_band: fb && period ? { n: fb.n, period_from_ts: period.from_ts, period_to_ts: period.to_ts, offsets_h: fb.offsets_h, p10: fb.p10, p50: fb.p50, p90: fb.p90 } : null,
