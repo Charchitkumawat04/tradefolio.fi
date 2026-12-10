@@ -71,7 +71,7 @@ describe("every implemented response validates against contracts/openapi.yaml", 
     assertContract("/v1/auth/verify", "post", 200, ok.json);
     const replay = await post("/v1/auth/verify", body);
     assertContract("/v1/auth/verify", "post", 401, replay.json);
-    for (let i = 0; i < 5; i++) r = await post("/v1/auth/challenge", { address: w.address });
+    for (let i = 0; i < 21; i++) r = await post("/v1/auth/challenge", { address: w.address });
     assertContract("/v1/auth/challenge", "post", 429, r.json);
     const del = await call("/v1/auth/session", { method: "DELETE", headers: { authorization: `Bearer ${ok.json.token}` } });
     expect(del.status).toBe(204);

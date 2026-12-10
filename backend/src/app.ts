@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { authenticate, issueChallenge, validAddress, verifySignIn } from "./lib/auth.ts";
 import { type Bar, HORIZON_BARS } from "./lib/challenge.ts";
 import { ApiError } from "./lib/errors.ts";
+import { clientId, hit, LIMITS } from "./lib/limits.ts";
 import { getQuote } from "./lib/quote.ts";
 import { freshness, getMarket, type MarketConfig, MARKETS, sourceFor } from "./lib/markets.ts";
 
@@ -35,7 +36,8 @@ interface MarketAgg { n: number; first_open: number | null; last_open: number | 
 
 async function aggregate(db: D1Database, m: MarketConfig, now: number): Promise<MarketAgg> {
   const row = await db.prepare(
-    "SELECT COUNT(*) AS n, MIN(open_ts) AS first_open, MAX(open_ts) AS last_open, MAX(close_ts) AS last_close, COALESCE(SUM(is_flat),0) AS flat FROM candles WHERE market_id = ?1 AND close_ts <= ?2",
+    // Coverage and freshness describe usable bars only: a flat (o=h=l=c) row never makes a market look fresh.
+    "SELECT COALESCE(SUM(is_flat = 0),0) AS n, MIN(CASE WHEN is_flat = 0 THEN open_ts END) AS first_open, MAX(CASE WHEN is_flat = 0 THEN open_ts END) AS last_open, MAX(CASE WHEN is_flat = 0 THEN close_ts END) AS last_close, COALESCE(SUM(is_flat),0) AS flat FROM candles WHERE market_id = ?1 AND close_ts <= ?2",
   ).bind(m.id, now).first<MarketAgg>();
   return row ?? { n: 0, first_open: null, last_open: null, last_close: null, flat: 0 };
 }
@@ -52,21 +54,21 @@ export function createApp(deps: AppDeps = {}) {
     const allowed = (c.env.CORS_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     const ok = origin !== undefined && allowed.includes(origin);
     if (c.req.method === "OPTIONS") {
-      if (!ok) return c.body(null, 403);
+      const h: Record<string, string> = { vary: "Origin", "x-content-type-options": "nosniff" };
+      if (!ok) return c.body(null, 403, h);
       return c.body(null, 204, {
+        ...h,
         "access-control-allow-origin": origin!,
         "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
         "access-control-allow-headers": "content-type,authorization,idempotency-key",
         "access-control-max-age": "600",
-        vary: "Origin",
       });
     }
     await next();
-    if (ok) {
-      c.res.headers.set("access-control-allow-origin", origin!);
-      c.res.headers.append("vary", "Origin");
-    }
+    if (ok) c.res.headers.set("access-control-allow-origin", origin!);
+    c.res.headers.append("vary", "Origin"); // every response varies by Origin, matching or not
     c.res.headers.set("x-content-type-options", "nosniff");
+    if (c.req.path.startsWith("/v1/auth/")) c.res.headers.set("cache-control", "no-store");
   });
 
   app.use(
@@ -167,7 +169,7 @@ export function createApp(deps: AppDeps = {}) {
     }
     const now = c.get("now");
     const rows = await c.env.DB.prepare(
-      "SELECT open_ts, close_ts, o, h, l, c, v FROM candles WHERE market_id = ?1 AND close_ts <= ?2 ORDER BY open_ts DESC LIMIT ?3",
+      "SELECT open_ts, close_ts, o, h, l, c, v FROM candles WHERE market_id = ?1 AND close_ts <= ?2 AND is_flat = 0 ORDER BY open_ts DESC LIMIT ?3",
     ).bind(m.id, now - m.settleMarginSeconds, limit).all<{ open_ts: number; close_ts: number; o: number; h: number; l: number; c: number; v: number | null }>();
     const candles = rows.results.reverse();
     return c.json({
@@ -208,9 +210,23 @@ export function createApp(deps: AppDeps = {}) {
   });
 
   // ---- auth ---------------------------------------------------------------------------------
+  // Per-IP and global caps, counted atomically before any nonce or session write. Deliberately not per-address:
+  // an address-only limit would let anyone lock a wallet out of sign-in.
+  async function throttle(
+    c: { env: Cloudflare.Env; req: { header(n: string): string | undefined }; get(k: "now"): number },
+    scope: string,
+    perIp: { max: number; windowS: number },
+    global: { max: number; windowS: number },
+  ) {
+    const now = c.get("now");
+    await hit(c.env.DB, scope, `ip:${clientId(c.req)}`, perIp.max, perIp.windowS, now);
+    await hit(c.env.DB, scope, "global", global.max, global.windowS, now);
+  }
+
   app.post("/v1/auth/challenge", async (c) => {
     const body = await readObject(c);
     if (!validAddress(body.address)) throw new ApiError(400, "INVALID_ADDRESS", "address must be a base58 ed25519 public key.");
+    await throttle(c, "challenge", LIMITS.challengeIp, LIMITS.challengeGlobal);
     return c.json(await issueChallenge(c.env, body.address, c.get("now")));
   });
 
@@ -222,7 +238,8 @@ export function createApp(deps: AppDeps = {}) {
     if (!validAddress(body.address) || !nonce || !signedMessage || !signature) {
       throw new ApiError(400, "BAD_REQUEST", "address, nonce, signed_message and signature are required.");
     }
-    return c.json(await verifySignIn(c.env, { address: body.address, nonce, signedMessage, signature }, c.get("now")));
+    await throttle(c, "verify", LIMITS.verifyIp, LIMITS.verifyGlobal);
+    return c.json(await verifySignIn(c.env, { address: body.address, nonce, signedMessage, signature }, clock));
   });
 
   app.delete("/v1/auth/session", async (c) => {

@@ -33,6 +33,12 @@ export interface IngestResult {
 export const RECENT_BARS = 6; // "a handful of rows": the newest few bars per market
 const MAX_ATTEMPTS = 3;
 const TIMEOUT_MS = 8000;
+/** The only origin the API key may be sent to (B10). */
+export const CG_ORIGIN = "https://pro-api.coingecko.com";
+/** B07 bounds: response bytes before parsing, rows per market, D1 statements per market per run. */
+export const MAX_RESPONSE_BYTES = 256 * 1024;
+export const MAX_ROWS_PER_MARKET = RECENT_BARS + 6;
+export const MAX_D1_STATEMENTS_PER_MARKET = 24;
 
 export class ProviderError extends Error {
   httpStatus: number | null;
@@ -53,7 +59,40 @@ export function buildUrl(base: string, m: MarketConfig, now: number): string {
   return `${root}/onchain/networks/solana/pools/${m.poolAddress}/ohlcv/hour?aggregate=1&limit=${RECENT_BARS}&currency=usd&token=base`;
 }
 
+/** Read at most `max` bytes, then parse. A longer body is rejected without being buffered whole. */
+async function readJsonCapped(res: Response, max: number): Promise<unknown> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) throw new ProviderError("provider response too large", res.status, 1);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  if (res.body) {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => undefined);
+        throw new ProviderError("provider response too large", res.status, 1);
+      }
+      chunks.push(value);
+    }
+  }
+  const all = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { all.set(c, off); off += c.byteLength; }
+  try {
+    return JSON.parse(new TextDecoder().decode(all));
+  } catch {
+    throw new ProviderError("provider returned invalid JSON", res.status, 1);
+  }
+}
+
 export async function fetchJson(env: Pick<IngestEnv, "COINGECKO_API_KEY">, deps: IngestDeps, url: string, maxAttempts = MAX_ATTEMPTS) {
+  // The credential is attached only for the canonical HTTPS origin; a misconfigured base URL never receives it.
+  let origin: string | null = null;
+  try { origin = new URL(url).origin; } catch { /* invalid URL */ }
+  if (origin !== CG_ORIGIN) throw new ProviderError("refusing to send credentials to a non-canonical origin", null, 0);
   let lastStatus: number | null = null;
   let attempt = 0;
   while (attempt < maxAttempts) {
@@ -69,8 +108,9 @@ export async function fetchJson(env: Pick<IngestEnv, "COINGECKO_API_KEY">, deps:
       lastStatus = res.status;
       if (res.ok) {
         try {
-          return { body: await res.json(), attempts: attempt, status: res.status };
-        } catch {
+          return { body: await readJsonCapped(res, MAX_RESPONSE_BYTES), attempts: attempt, status: res.status };
+        } catch (e) {
+          if (e instanceof ProviderError) throw new ProviderError(e.message, res.status, attempt);
           throw new ProviderError("provider returned invalid JSON", res.status, attempt);
         }
       }
@@ -116,7 +156,11 @@ export async function ingestMarket(env: IngestEnv, m: MarketConfig, deps: Ingest
     r.subrequests = attempts;
     const parsed = m.priceKind === "aggregated_index" ? parseIndexOhlc(m, body) : parsePoolOhlcv(m, body);
     r.fetched = parsed.length;
-    const { kept, dropped } = splitSettled(m, sortDedupe(parsed), started);
+    if (parsed.length > MAX_ROWS_PER_MARKET) throw new ProviderShapeError(`too many rows (${parsed.length})`);
+    // Only the requested window is accepted; an upstream that answers with old history cannot add off-window rows.
+    const windowStart = started - (RECENT_BARS + 2) * m.intervalSeconds;
+    const inWindow = parsed.filter((b) => b.openTs >= windowStart);
+    const { kept, dropped } = splitSettled(m, sortDedupe(inWindow), started);
     r.droppedForming = dropped;
     r.gapsInWindow = countGaps(kept, m.intervalSeconds);
 
@@ -150,6 +194,7 @@ export async function ingestMarket(env: IngestEnv, m: MarketConfig, deps: Ingest
           r.revisions++;
         }
       }
+      if (stmts.length > MAX_D1_STATEMENTS_PER_MARKET) throw new ProviderShapeError("too many writes for one run");
       if (stmts.length > 0) {
         await env.DB.batch(stmts);
         r.d1Statements += stmts.length;
@@ -174,11 +219,5 @@ export async function ingestMarket(env: IngestEnv, m: MarketConfig, deps: Ingest
 export async function runIngest(env: IngestEnv, deps: IngestDeps): Promise<IngestResult[]> {
   const out: IngestResult[] = [];
   for (const m of MARKETS) out.push(await ingestMarket(env, m, deps));
-  // Housekeeping: drop auth rows that can no longer matter (expired more than a day ago).
-  const cutoff = deps.now() - 86400;
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM auth_nonces WHERE expires_ts < ?1").bind(cutoff),
-    env.DB.prepare("DELETE FROM sessions WHERE expires_ts < ?1").bind(cutoff),
-  ]);
   return out;
 }

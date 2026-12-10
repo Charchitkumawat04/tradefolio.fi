@@ -1,4 +1,5 @@
 import { createApp } from "./app.ts";
+import { runHousekeeping } from "./lib/limits.ts";
 import { runIngest } from "./lib/ingest.ts";
 
 const app = createApp();
@@ -6,6 +7,7 @@ const app = createApp();
 export default {
   fetch: app.fetch,
   async scheduled(_event: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runHousekeeping(env.DB, Math.floor(Date.now() / 1000)).catch(() => undefined));
     ctx.waitUntil(
       runIngest(env, {
         now: () => Math.floor(Date.now() / 1000),

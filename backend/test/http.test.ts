@@ -31,4 +31,18 @@ describe("http hardening", () => {
     expect(JSON.parse(body)).toEqual({ code: "INTERNAL", message: "Internal error." });
     expect(body).not.toMatch(/stack|secret|at /);
   });
+
+  it("B09: Vary: Origin on every response including denied preflights; nosniff on preflights", async () => {
+    const plain = await call("/health");
+    expect(plain.res.headers.get("vary")).toContain("Origin");
+    const other = await call("/health", { headers: { origin: "https://evil.example" } });
+    expect(other.res.headers.get("vary")).toContain("Origin");
+    const nf = await call("/nope", { headers: { origin: "https://evil.example" } });
+    expect(nf.res.headers.get("vary")).toContain("Origin");
+    for (const origin of ["https://evil.example", "http://localhost:3000"]) {
+      const pre = await app.request("/v1/auth/challenge", { method: "OPTIONS", headers: { origin } }, env);
+      expect(pre.headers.get("vary")).toContain("Origin");
+      expect(pre.headers.get("x-content-type-options")).toBe("nosniff");
+    }
+  });
 });

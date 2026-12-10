@@ -26,7 +26,13 @@ function build(market: MarketConfig, ts: number, o: number, h: number, l: number
   if (!Number.isInteger(ts) || ts % market.intervalSeconds !== 0) throw new ProviderShapeError("off-grid timestamp");
   const openTs = market.stamp === "close" ? ts - market.intervalSeconds : ts;
   const closeTs = market.stamp === "close" ? ts : ts + market.intervalSeconds;
+  // Validate the provider's unrounded numbers first: rounding must not be able to repair a violation.
+  if (!(o > 0 && h > 0 && l > 0 && c > 0)) throw new ProviderShapeError("non-positive price");
+  if (l > h || l > o || l > c || h < o || h < c) throw new ProviderShapeError("ohlc violation");
   const bar: Candle = { openTs, closeTs, o: microUsd(o), h: microUsd(h), l: microUsd(l), c: microUsd(c), v };
+  for (const x of [bar.o, bar.h, bar.l, bar.c, bar.openTs, bar.closeTs, ...(v === null ? [] : [v])]) {
+    if (!Number.isSafeInteger(x)) throw new ProviderShapeError("value outside the safe integer range");
+  }
   if (bar.o <= 0 || bar.h <= 0 || bar.l <= 0 || bar.c <= 0) throw new ProviderShapeError("non-positive price");
   if (bar.l > bar.h || bar.l > bar.o || bar.l > bar.c || bar.h < bar.o || bar.h < bar.c) {
     throw new ProviderShapeError("ohlc violation");
@@ -49,12 +55,15 @@ export function parseIndexOhlc(market: MarketConfig, body: unknown): Candle[] {
 export function parsePoolOhlcv(market: MarketConfig, body: unknown): Candle[] {
   const list = (body as { data?: { attributes?: { ohlcv_list?: unknown } } } | null)?.data?.attributes?.ohlcv_list;
   if (!Array.isArray(list)) throw new ProviderShapeError("pool body has no ohlcv_list");
-  return list.map((row) => {
+  const out: Candle[] = [];
+  for (const row of list) {
     if (!Array.isArray(row) || row.length < 6) throw new ProviderShapeError("pool row shape");
     const vol = num(row[5], "volume");
     if (vol < 0) throw new ProviderShapeError("negative volume");
-    return build(market, num(row[0], "timestamp"), num(row[1], "o"), num(row[2], "h"), num(row[3], "l"), num(row[4], "c"), microUsd(vol));
-  });
+    if (vol === 0) continue; // zero volume = a synthetic placeholder bar with no trades, never stored as a candle
+    out.push(build(market, num(row[0], "timestamp"), num(row[1], "o"), num(row[2], "h"), num(row[3], "l"), num(row[4], "c"), microUsd(vol)));
+  }
+  return out;
 }
 
 /** Sort ascending by open time; the first occurrence of a duplicate stamp wins. */

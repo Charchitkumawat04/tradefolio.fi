@@ -3,8 +3,6 @@ import { base58Decode, base64Decode, base64Url, bytesEqual, randomBytes, sha256H
 
 export const NONCE_TTL_S = 300; // 5 minutes
 export const SESSION_TTL_S = 86400; // 24 hours
-export const CHALLENGES_PER_WINDOW = 5;
-export const RATE_WINDOW_S = 600;
 
 export interface AuthEnv {
   DB: D1Database;
@@ -40,11 +38,6 @@ export function buildMessage(env: AuthEnv, address: string, nonce: string, issue
 }
 
 export async function issueChallenge(env: AuthEnv, address: string, now: number) {
-  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_nonces WHERE address = ?1 AND issued_ts > ?2")
-    .bind(address, now - RATE_WINDOW_S).first<{ n: number }>();
-  if ((recent?.n ?? 0) >= CHALLENGES_PER_WINDOW) {
-    throw new ApiError(429, "RATE_LIMITED", "Too many sign-in requests for this address. Try again in a few minutes.");
-  }
   const nonce = toHex(randomBytes(16)); // 128-bit
   const expires = now + NONCE_TTL_S;
   const message = buildMessage(env, address, nonce, now, expires);
@@ -65,8 +58,9 @@ async function ed25519Verify(pub: Uint8Array, sig: Uint8Array, msg: Uint8Array):
 export async function verifySignIn(
   env: AuthEnv,
   input: { address: string; nonce: string; signedMessage: string; signature: string },
-  now: number,
+  clock: () => number,
 ) {
+  const now = clock();
   const row = await env.DB.prepare("SELECT address, message, expires_ts, used_ts FROM auth_nonces WHERE nonce = ?1")
     .bind(input.nonce).first<{ address: string; message: string; expires_ts: number; used_ts: number | null }>();
   if (!row || row.address !== input.address) throw new ApiError(401, "NONCE_UNKNOWN", "Unknown sign-in request.");
@@ -84,15 +78,22 @@ export async function verifySignIn(
     throw new ApiError(401, "SIGNATURE_INVALID", "The signature is not valid for this address.");
   }
 
-  // Consume atomically before returning: exactly one concurrent request can win.
-  const used = await env.DB.prepare("UPDATE auth_nonces SET used_ts = ?1 WHERE nonce = ?2 AND used_ts IS NULL")
-    .bind(now, input.nonce).run();
-  if ((used.meta.changes ?? 0) !== 1) throw new ApiError(401, "NONCE_USED", "This sign-in request was already used.");
-
+  // Consume and create the session in ONE transaction. Expiry is judged by a fresh clock inside the conditional
+  // write, so a proof that finishes verifying after the deadline cannot be redeemed (B04). The session row is
+  // inserted only if the consume changed exactly one row, so no signed proof is burned without a session.
+  const consumeTs = clock();
   const token = base64Url(randomBytes(32)); // 256-bit
-  const expires = now + SESSION_TTL_S;
-  await env.DB.prepare("INSERT INTO sessions (token_hash, address, created_ts, expires_ts) VALUES (?1,?2,?3,?4)")
-    .bind(await sha256Hex(token), input.address, now, expires).run();
+  const expires = consumeTs + SESSION_TTL_S;
+  const [used] = await env.DB.batch([
+    env.DB.prepare("UPDATE auth_nonces SET used_ts = ?1 WHERE nonce = ?2 AND used_ts IS NULL AND expires_ts > ?1").bind(consumeTs, input.nonce),
+    env.DB.prepare("INSERT INTO sessions (token_hash, address, created_ts, expires_ts) SELECT ?1,?2,?3,?4 WHERE changes() = 1")
+      .bind(await sha256Hex(token), input.address, consumeTs, expires),
+  ]);
+  if ((used!.meta.changes ?? 0) !== 1) {
+    const cur = await env.DB.prepare("SELECT used_ts FROM auth_nonces WHERE nonce = ?1").bind(input.nonce).first<{ used_ts: number | null }>();
+    if (cur?.used_ts != null) throw new ApiError(401, "NONCE_USED", "This sign-in request was already used.");
+    throw new ApiError(401, "NONCE_EXPIRED", "This sign-in request has expired.");
+  }
   return { token, address: input.address, expires_ts: expires };
 }
 
