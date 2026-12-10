@@ -46,7 +46,7 @@ Quota: UNKNOWN. Read `/status` in the Codex TUI.
 |---|---|---|---|
 | A0 orchestrator | `claude-fable-5-2` (deviation, see below) | host default | Cursor extension session |
 | A7 design lead + landing | `claude-opus-5-5` | high | tmux `tradefolio:design` |
-| A1 API research | `claude-sonnet-5-5` | medium | tmux `tradefolio:api` |
+| A1 API research | `claude-sonnet-5-5` | medium | tmux `tradefolio:engineering` |
 | A3 quant / A6 QA | Codex, strongest verified | high | tmux, after data exists |
 
 ### Deviations from V4, recorded honestly
