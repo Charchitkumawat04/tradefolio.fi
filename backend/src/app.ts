@@ -29,6 +29,7 @@ function projectSignal(r: Record<string, unknown>): Record<string, unknown> {
     outcomes: parse(outcomes_json), indicators: parse(indicators_json), forward_band: parse(forward_band_json),
     commitment: commitment_tx ? { cluster: commitment_cluster, tx_signature: commitment_tx } : null,
   };
+  if (typeof full.rule_id === "string") full.rule_family = full.rule_id.split("-")[0];
   return Object.fromEntries(Object.entries(full).filter(([k, v]) => v !== null || NULLABLE.has(k)));
 }
 
@@ -95,7 +96,7 @@ export function createApp(deps: AppDeps = {}) {
   );
 
   app.onError((e, c) => {
-    if (e instanceof ApiError) return c.json({ code: e.code, message: e.message }, e.status as 400);
+    if (e instanceof ApiError) return c.json({ code: e.code, message: e.message }, e.status as 400, e.headers);
     // No stack traces, no internals, no secrets in responses.
     return c.json({ code: "INTERNAL", message: "Internal error." }, 500);
   });
@@ -198,7 +199,7 @@ export function createApp(deps: AppDeps = {}) {
   app.get("/v1/markets/:marketId/quote", async (c) => {
     const m = getMarket(c.req.param("marketId"));
     if (!m) throw new ApiError(404, "MARKET_NOT_FOUND", "Unknown market.");
-    const q = await getQuote(c.env, { now: () => c.get("now"), fetch: netFetch, sleep }, m.id, m.coinId);
+    const q = await getQuote(c.env, { now: clock, fetch: netFetch, sleep }, m.id, m.coinId);
     return c.json({
       ...q,
       source: { provider: "coingecko" as const, dataset: "simple/price", attribution: m.attribution, attribution_url: m.attributionUrl },
@@ -258,8 +259,9 @@ export function createApp(deps: AppDeps = {}) {
     global: { max: number; windowS: number },
   ) {
     const now = c.get("now");
-    await hit(c.env.DB, scope, `ip:${clientId(c.req)}`, perIp.max, perIp.windowS, now);
+    // Global cap first: once it is reached nothing else is written, so distinct addresses or IPs cannot grow limiter state.
     await hit(c.env.DB, scope, "global", global.max, global.windowS, now);
+    await hit(c.env.DB, scope, `ip:${clientId(c.req)}`, perIp.max, perIp.windowS, now);
   }
 
   app.post("/v1/auth/challenge", async (c) => {
@@ -338,23 +340,13 @@ export function createApp(deps: AppDeps = {}) {
     const ch = await c.env.DB.prepare("SELECT * FROM challenges WHERE id = ?1").bind(id).first<ChallengeRow>();
     if (!ch) throw new ApiError(404, "CHALLENGE_NOT_FOUND", "Unknown challenge.");
 
-    const stored = async () =>
-      c.env.DB.prepare("SELECT challenge_id, choice FROM challenge_attempts WHERE attempt_id = ?1").bind(attemptId)
-        .first<{ challenge_id: string; choice: string }>();
-    let attempt = await stored();
-    if (!attempt) {
-      await c.env.DB.prepare("INSERT OR IGNORE INTO challenge_attempts (attempt_id, challenge_id, choice, result, created_ts) VALUES (?1,?2,?3,?4,?5)")
-        .bind(attemptId, id, choice, scoreOf(choice, ch.actual), c.get("now")).run();
-      attempt = await stored(); // re-read: if a concurrent request won, its record is the truth
-    }
-    if (!attempt || attempt.challenge_id !== id || attempt.choice !== choice) {
-      throw new ApiError(409, "ATTEMPT_CONFLICT", "This attempt_id was already used with a different challenge or choice.");
-    }
+    // Stateless (B03): nothing is written. The same (challenge, choice) always gives the same result; attempt_id is validated and echoed.
     const future = JSON.parse(ch.future_json) as Bar[];
     if (future.length !== HORIZON_BARS) throw new ApiError(500, "INTERNAL", "Internal error.");
     const m = getMarket(ch.market_id) ?? INDEX_MARKET;
     return c.json({
       challenge_id: id,
+      attempt_id: attemptId,
       choice,
       actual: ch.actual,
       change_pct: ch.change_pct,

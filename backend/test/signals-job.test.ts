@@ -5,7 +5,7 @@ import { canonical, configDigest, recordHash, resolveOne, runSignalJob } from ".
 import type { Publication } from "../src/signals/job.ts";
 import { FAMILIES, RULES, ruleFor, triggers } from "../src/signals/rules.ts";
 import type { Bar } from "../src/signals/engine.ts";
-import { assertContract, call, H, HOUR, resetDb } from "./helpers.ts";
+import { assertContract, call, H, HOUR, insertSignal, resetDb } from "./helpers.ts";
 
 const MKT = "SOL-USD-1H";
 const P = 100_000_000; // 100 USD in micro-USD
@@ -229,9 +229,7 @@ describe("signal job: publication", () => {
 
     // an unresolved older signal blocks even past its reservation
     await clearSignals();
-    await env.DB.prepare(
-      "INSERT INTO signals (id, published_ts, observed_ts, strategy_version, config_digest, data_cutoff_ts, market_id, direction, entry_policy, sl_price, tp_price, horizon_bars, status, record_hash, rule_id, trigger_close_ts, sl_pct, tp_pct) VALUES ('old1',1,1,'v','d',1,?1,'LONG','x',1,2,24,'OPEN','h','B24-1',?2,0.01,0.015)",
-    ).bind(MKT, trigTs - 400 * HOUR).run(); // its bars are not stored, so it cannot be resolved by data
+    await insertSignal({ id: "old1", market_id: MKT, status: "OPEN", rule_id: "B24-1", trigger_close_ts: trigTs - 400 * HOUR }); // its bars are not stored, so data cannot resolve it
     const blocked = await runSignalJob(env, trigTs + 300);
     expect(blocked.notes.join("|")).toContain("B24: trigger skipped");
   });
@@ -317,7 +315,7 @@ describe("signal job: forward resolution", () => {
     expect(s.resolved_ts).toBe(H + 25 * HOUR); // entry bar closes H+2h; the 24th held bar closes H+25h
   });
 
-  it("gap: a missing bar then a reopen below the stop exits at the worse price and is reported as SL", async () => {
+  it("gap: a missing bar then a reopen below the stop exits at the worse price and is reported as GAP", async () => {
     const end = await setup((l) => {
       const skip = next(l, entryOpen);
       const entry: Row = { closeTs: skip.closeTs + HOUR, o: entryOpen, h: entryOpen + 100, l: entryOpen - 100, c: entryOpen };
@@ -327,8 +325,9 @@ describe("signal job: forward resolution", () => {
     });
     await runSignalJob(env, end + 300);
     const s = await one("B24-1");
-    expect(s).toMatchObject({ status: "RESOLVED", resolution: "SL" });
+    expect(s).toMatchObject({ status: "RESOLVED", resolution: "GAP" });
     expect(s.net_r).toBeLessThan(-5); // 10 % below a 1 % stop
+    assertContract("/v1/signals", "get", 200, (await call("/v1/signals?status=RESOLVED")).json);
   });
 
   it("resolveOne is pure on bars: the same bars give the same answer", () => {
@@ -431,5 +430,136 @@ describe("budget", () => {
     console.log(`SIGNAL COMPUTE per market (4 trigger checks + indicator context, 200 bars) = ${((performance.now() - c0) / 20).toFixed(2)} ms`);
     expect(r.d1Statements).toBeLessThanOrEqual(3 * 3 + 2 * 12);
     expect(canonical({ b: 1, a: [2, { d: 1, c: 2 }] })).toBe('{"a":[2,{"c":2,"d":1}],"b":1}');
+  });
+});
+
+describe("R03: a signal always resolves", () => {
+  const entryOpen = P + 2_000_000;
+  const publishThen = async (tail: (l: Row) => Row[]) => {
+    const rows = breakoutSeries();
+    await insertBars(rows);
+    await runSignalJob(env, NOW);
+    await insertBars(tail(rows[rows.length - 1]!));
+  };
+  const one = async (rule = "B24-1") => (await all()).find((x) => x.rule_id === rule)!;
+  const quiet = (from: Row, n: number): Row[] => {
+    const out: Row[] = [];
+    let prev = from;
+    for (let i = 0; i < n; i++) { prev = { closeTs: prev.closeTs + HOUR, o: entryOpen, h: entryOpen + 200, l: entryOpen - 200, c: entryOpen + (i % 2 ? 10 : -10) }; out.push(prev); }
+    return out;
+  };
+
+  it("missing at the horizon: the bar closing at the horizon is absent, the next usable bar closes the signal as GAP", async () => {
+    // trigger H; delay bar closes H+1h; entry bar H+2h; held bars up to H+25h. H+25h is missing, H+26h exists.
+    let end = 0;
+    await publishThen((l) => {
+      const q = quiet(l, 26); // closes H+1h .. H+26h
+      const kept = q.filter((r) => r.closeTs !== H + 25 * HOUR);
+      end = kept[kept.length - 1]!.closeTs;
+      return kept;
+    });
+    await runSignalJob(env, end + 300);
+    const s = await one();
+    expect(s.status).toBe("RESOLVED");
+    expect(s.resolution).toBe("GAP");
+    expect(s.resolved_ts).toBe(H + 25 * HOUR); // exit at the open of the first usable bar after the hole
+  });
+
+  it("missing entry bar: no usable bar in the entry window resolves as NO_FILL once a later usable bar exists", async () => {
+    let end = 0;
+    await publishThen((l) => {
+      const q = quiet(l, 6).filter((r) => r.closeTs !== H + 2 * HOUR); // the entry bar [H+1h, H+2h) is absent
+      end = q[q.length - 1]!.closeTs;
+      return q;
+    });
+    await runSignalJob(env, end + 300);
+    const s = await one();
+    expect(s).toMatchObject({ status: "RESOLVED", resolution: "NO_FILL", net_r: null, reference_entry_price: null });
+    expect(s.resolved_ts).toBeGreaterThanOrEqual(H);
+    assertContract("/v1/signals", "get", 200, (await call("/v1/signals?status=RESOLVED")).json);
+  });
+
+  it("long outage: nothing for two days, then data returns; the signal resolves on the first usable bar", async () => {
+    let end = 0;
+    await publishThen((l) => {
+      const resume = { ...next(l, entryOpen * 0.97), closeTs: H + 50 * HOUR, o: entryOpen * 0.97 };
+      const after = quiet(resume, 1);
+      end = after[after.length - 1]!.closeTs;
+      return [resume, ...after];
+    });
+    const stillOpen = await runSignalJob(env, H + 30 * HOUR);
+    expect(stillOpen.resolved).toBe(0); // no data yet, nothing to decide on
+    await runSignalJob(env, end + 300);
+    const s = await one();
+    expect(s.status).toBe("RESOLVED");
+    expect(["NO_FILL", "GAP"]).toContain(s.resolution);
+    // and it no longer blocks a new trigger of its family
+    expect((await all()).filter((x) => x.rule_id === "B24-1" && x.status !== "RESOLVED")).toHaveLength(0);
+  });
+});
+
+describe("R04: windows and atomic no-repeat", () => {
+  it("an old unresolved signal does not starve fresh publication: the decision window is the latest 400 bars", async () => {
+    await insertSignal({ id: "ancient", market_id: MKT, status: "OPEN", rule_id: "R72-1", trigger_close_ts: H - 2700 * HOUR });
+    const long = wobble(2699, H - HOUR); // more than 2,500 stored bars since the old signal
+    await insertBars([...long, next(long[long.length - 1]!, P + 2_000_000)]);
+    const r = await runSignalJob(env, NOW);
+    expect(r.published).toBeGreaterThan(0);
+    expect((await all()).filter((x) => x.rule_id.startsWith("B24-"))).toHaveLength(2);
+  });
+
+  it("overlapping runs with different trigger snapshots cannot double-publish a family (the guard is part of the INSERT)", async () => {
+    const rows = breakoutSeries();
+    await insertBars(rows);
+    // run A and run B each saw an empty table and different newest bars; both write in the same instant
+    await runSignalJob(env, NOW);
+    const again = next(rows[rows.length - 1]!, P + 4_000_000);
+    await insertBars([again]);
+    const [a, b] = await Promise.all([runSignalJob(env, NOW + HOUR), runSignalJob(env, NOW + HOUR + 1)]);
+    expect(a.published + b.published).toBe(0);
+    expect((await all()).filter((x) => x.rule_id.startsWith("B24-"))).toHaveLength(2);
+    // a stale writer inserting a second trigger directly is also refused by the guard
+    const stale = await env.DB.prepare(
+      `INSERT OR IGNORE INTO signals (id, published_ts, observed_ts, strategy_version, config_digest, data_cutoff_ts, market_id, direction, entry_policy, sl_price, tp_price, horizon_bars, status, record_hash, rule_id, rule_name, evidence_grade, trigger_close_ts, reference_entry_ts, sl_pct, tp_pct, indicators_json, disclaimer)
+       SELECT 'x2',1,1,'v','d',1,?1,'LONG','p',1,2,24,'PUBLISHED','h','B24-1','n','NO_EDGE',?2,?3,0.01,0.015,'{}','d'
+       WHERE NOT EXISTS (SELECT 1 FROM signals WHERE market_id = ?1 AND rule_id LIKE 'B24-%' AND trigger_close_ts <> ?2 AND (status <> 'RESOLVED' OR trigger_close_ts + 93600 > ?2))`,
+    ).bind(MKT, H + HOUR, H + 2 * HOUR).run();
+    expect(stale.meta.changes).toBe(0);
+  });
+});
+
+describe("R05 / B11: insert-time and transition checks", () => {
+  it.each([
+    ["missing rule_id", { rule_id: null }],
+    ["missing evidence_grade", { evidence_grade: null }],
+    ["missing disclaimer", { disclaimer: null }],
+    ["EVIDENCE_QUALIFIED", { evidence_grade: "EVIDENCE_QUALIFIED" }],
+    ["RESOLVED without resolved_ts", { status: "RESOLVED", resolution: "TP", net_r: 1 }],
+    ["resolved_ts on an unresolved row", { resolved_ts: 5 }],
+    ["half a commitment", { commitment_cluster: "devnet" }],
+  ])("insert refused: %s", async (_n, over) => {
+    await expect(insertSignal(over)).rejects.toThrow();
+  });
+
+  it("a complete row is accepted; resolved_ts is required to resolve and cannot be set early; commitment fields move together", async () => {
+    await insertSignal({ id: "ok1" });
+    await expect(env.DB.prepare("UPDATE signals SET status='RESOLVED', resolution='TP', net_r=1 WHERE id='ok1'").run()).rejects.toThrow();
+    await expect(env.DB.prepare("UPDATE signals SET resolved_ts = 5 WHERE id='ok1'").run()).rejects.toThrow();
+    await expect(env.DB.prepare("UPDATE signals SET commitment_cluster='devnet' WHERE id='ok1'").run()).rejects.toThrow();
+    await env.DB.prepare("UPDATE signals SET status='RESOLVED', resolution='GAP', net_r=-2, resolved_ts=5 WHERE id='ok1'").run();
+    await expect(env.DB.prepare("UPDATE signals SET evidence_grade='EVIDENCE_QUALIFIED' WHERE id='ok1'").run()).rejects.toThrow();
+  });
+});
+
+describe("contract v0.4.1: rule_family", () => {
+  it("every job signal carries rule_family shared by its two variants", async () => {
+    await insertBars(breakoutSeries());
+    await runSignalJob(env, NOW);
+    const sigs = (await call("/v1/signals?limit=200")).json.signals;
+    expect(sigs.every((x: any) => ["B24", "B72", "R72", "R168"].includes(x.rule_family))).toBe(true);
+    const b24 = sigs.filter((x: any) => x.rule_family === "B24");
+    expect(b24.map((x: any) => x.rule_id).sort()).toEqual(["B24-1", "B24-2"]);
+    expect(new Set(b24.map((x: any) => x.trigger_close_ts)).size).toBe(1);
+    assertContract("/v1/signals", "get", 200, { signals: sigs });
   });
 });

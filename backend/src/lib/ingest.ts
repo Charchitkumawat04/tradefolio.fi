@@ -5,6 +5,8 @@ export interface IngestDeps {
   now: () => number; // UNIX seconds
   fetch: typeof fetch;
   sleep: (ms: number) => Promise<void>;
+  /** UNIX seconds of the cron event; keys the run log so a retried event updates its row (B08). Defaults to the start time. */
+  scheduledTs?: number;
 }
 
 export interface IngestEnv {
@@ -37,7 +39,6 @@ const TIMEOUT_MS = 8000;
 export const CG_ORIGIN = "https://pro-api.coingecko.com";
 /** B07 bounds: response bytes before parsing, rows per market, D1 statements per market per run. */
 export const MAX_RESPONSE_BYTES = 256 * 1024;
-export const MAX_ROWS_PER_MARKET = RECENT_BARS + 6;
 export const MAX_D1_STATEMENTS_PER_MARKET = 24;
 
 export class ProviderError extends Error {
@@ -154,11 +155,13 @@ export async function ingestMarket(env: IngestEnv, m: MarketConfig, deps: Ingest
     r.attempts = attempts;
     r.httpStatus = status;
     r.subrequests = attempts;
-    const parsed = m.priceKind === "aggregated_index" ? parseIndexOhlc(m, body) : parsePoolOhlcv(m, body);
+    // Endpoint-specific bounds. Pool: the request asks for exactly RECENT_BARS rows, the latest ones (the forming bar's
+    // open is floor(now/interval)*interval). Index: closes in [from, now] where from = now - (RECENT_BARS+1) intervals.
+    const index = m.priceKind === "aggregated_index";
+    const parsed = index ? parseIndexOhlc(m, body, RECENT_BARS + 2) : parsePoolOhlcv(m, body, RECENT_BARS);
     r.fetched = parsed.length;
-    if (parsed.length > MAX_ROWS_PER_MARKET) throw new ProviderShapeError(`too many rows (${parsed.length})`);
-    // Only the requested window is accepted; an upstream that answers with old history cannot add off-window rows.
-    const windowStart = started - (RECENT_BARS + 2) * m.intervalSeconds;
+    const windowStart = index ? started - (RECENT_BARS + 1) * m.intervalSeconds - m.intervalSeconds
+      : Math.floor(started / m.intervalSeconds) * m.intervalSeconds - (RECENT_BARS - 1) * m.intervalSeconds;
     const inWindow = parsed.filter((b) => b.openTs >= windowStart);
     const { kept, dropped } = splitSettled(m, sortDedupe(inWindow), started);
     r.droppedForming = dropped;
@@ -170,7 +173,11 @@ export async function ingestMarket(env: IngestEnv, m: MarketConfig, deps: Ingest
       const existingRows = await env.DB.prepare(
         "SELECT open_ts, o, h, l, c, v FROM candles WHERE market_id = ?1 AND open_ts BETWEEN ?2 AND ?3",
       ).bind(m.id, lo, hi).all<{ open_ts: number; o: number; h: number; l: number; c: number; v: number | null }>();
-      r.d1Statements++;
+      const seenRevs = await env.DB.prepare(
+        "SELECT open_ts, new_o, new_h, new_l, new_c, new_v FROM candle_revisions WHERE market_id = ?1 AND open_ts BETWEEN ?2 AND ?3",
+      ).bind(m.id, lo, hi).all<{ open_ts: number; new_o: number; new_h: number; new_l: number; new_c: number; new_v: number | null }>();
+      r.d1Statements += 2;
+      const known = new Set(seenRevs.results.map((x) => `${x.open_ts}|${x.new_o}|${x.new_h}|${x.new_l}|${x.new_c}|${x.new_v}`));
       const existing = new Map(existingRows.results.map((x) => [x.open_ts, x]));
       const stmts: D1PreparedStatement[] = [];
       for (const b of kept) {
@@ -185,10 +192,14 @@ export async function ingestMarket(env: IngestEnv, m: MarketConfig, deps: Ingest
         } else if (old.o === b.o && old.h === b.h && old.l === b.l && old.c === b.c && old.v === b.v) {
           r.unchanged++;
         } else {
-          // Closed bars are not silently rewritten: keep the stored row, record the disagreement.
+          // Closed bars are not silently rewritten: keep the stored row, record the disagreement once. A repeat of an
+          // already-recorded identical revision is not appended again (B08); the SQL guard makes that hold under overlap.
+          if (known.has(`${b.openTs}|${b.o}|${b.h}|${b.l}|${b.c}|${b.v}`)) { r.unchanged++; continue; }
           stmts.push(
             env.DB.prepare(
-              "INSERT INTO candle_revisions (market_id, open_ts, seen_ts, old_o, old_h, old_l, old_c, old_v, new_o, new_h, new_l, new_c, new_v) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+              `INSERT INTO candle_revisions (market_id, open_ts, seen_ts, old_o, old_h, old_l, old_c, old_v, new_o, new_h, new_l, new_c, new_v)
+               SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13
+               WHERE NOT EXISTS (SELECT 1 FROM candle_revisions WHERE market_id = ?1 AND open_ts = ?2 AND new_o = ?9 AND new_h = ?10 AND new_l = ?11 AND new_c = ?12 AND new_v IS ?13)`,
             ).bind(m.id, b.openTs, started, old.o, old.h, old.l, old.c, old.v, b.o, b.h, b.l, b.c, b.v),
           );
           r.revisions++;
@@ -210,8 +221,12 @@ export async function ingestMarket(env: IngestEnv, m: MarketConfig, deps: Ingest
     r.error = e instanceof ProviderShapeError ? `malformed provider data: ${e.message}` : safeMessage(e, env.COINGECKO_API_KEY);
   }
   await env.DB.prepare(
-    "INSERT INTO ingest_runs (market_id, started_ts, finished_ts, status, http_status, attempts, rows_fetched, rows_inserted, rows_unchanged, rows_dropped_forming, revisions, error) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
-  ).bind(m.id, started, deps.now(), r.status, r.httpStatus, r.attempts, r.fetched, r.inserted, r.unchanged, r.droppedForming, r.revisions, r.error).run();
+    `INSERT INTO ingest_runs (market_id, started_ts, finished_ts, status, http_status, attempts, rows_fetched, rows_inserted, rows_unchanged, rows_dropped_forming, revisions, error, scheduled_ts)
+     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+     ON CONFLICT(market_id, scheduled_ts) DO UPDATE SET started_ts=excluded.started_ts, finished_ts=excluded.finished_ts, status=excluded.status, http_status=excluded.http_status,
+       attempts=excluded.attempts, rows_fetched=excluded.rows_fetched, rows_inserted=excluded.rows_inserted, rows_unchanged=excluded.rows_unchanged,
+       rows_dropped_forming=excluded.rows_dropped_forming, revisions=excluded.revisions, error=excluded.error`,
+  ).bind(m.id, started, deps.now(), r.status, r.httpStatus, r.attempts, r.fetched, r.inserted, r.unchanged, r.droppedForming, r.revisions, r.error, deps.scheduledTs ?? started).run();
   r.d1Statements++;
   return r;
 }

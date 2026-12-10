@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Bar, resolve } from "../src/lib/challenge.ts";
-import { assertContract, b64, call, clock, H, HOUR, newWallet, post, resetDb } from "./helpers.ts";
+import { assertContract, b64, call, clock, H, HOUR, insertSignal, newWallet, post, resetDb } from "./helpers.ts";
 
 const enc = new TextEncoder();
 
@@ -50,7 +50,7 @@ describe("every implemented response validates against contracts/openapi.yaml", 
     }
     r = await call("/v1/markets/NOPE/candles");
     assertContract("/v1/markets/{marketId}/candles", "get", 404, r.json);
-    await env.DB.prepare("INSERT INTO signals (id, published_ts, observed_ts, strategy_version, config_digest, data_cutoff_ts, market_id, direction, entry_policy, sl_price, tp_price, horizon_bars, status, record_hash, commitment_cluster, commitment_tx) VALUES ('c1',1,1,'v0','d',1,'SOL-USD-1H','SHORT','NEXT_OPEN',2,1,24,'PUBLISHED','h','devnet','sig')").run();
+    await insertSignal({ id: "c1", direction: "LONG", commitment_cluster: "devnet", commitment_tx: "sig" });
     r = await call("/v1/signals");
     expect(r.json.signals[0].commitment).toEqual({ cluster: "devnet", tx_signature: "sig" });
     assertContract("/v1/signals", "get", 200, r.json);

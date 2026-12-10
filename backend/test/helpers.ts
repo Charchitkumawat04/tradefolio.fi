@@ -90,3 +90,14 @@ export function assertContract(path: string, method: string, status: number, bod
   const result = new Validator({ ...schema, components: spec.components }, "2020-12", false).validate(body);
   expect(result.valid, JSON.stringify(result.errors.slice(0, 3))).toBe(true);
 }
+
+/** A complete signal row (the insert-time trigger requires the publication fields). Override any column. */
+export async function insertSignal(over: Record<string, unknown> = {}) {
+  const row: Record<string, unknown> = {
+    id: "s1", published_ts: 1, observed_ts: 1, strategy_version: "v0", config_digest: "d", data_cutoff_ts: 1, market_id: "SOL-USD-1H", direction: "LONG",
+    entry_policy: "NEXT_OPEN", sl_price: 1, tp_price: 2, horizon_bars: 24, status: "PUBLISHED", record_hash: "h", rule_id: "B24-1", rule_name: "24h breakout",
+    evidence_grade: "NO_EDGE", trigger_close_ts: 1, reference_entry_ts: 3601, sl_pct: 0.01, tp_pct: 0.015, indicators_json: "{}", disclaimer: "x", ...over,
+  };
+  const cols = Object.keys(row);
+  await env.DB.prepare(`INSERT INTO signals (${cols.join(",")}) VALUES (${cols.map((_, i) => `?${i + 1}`).join(",")})`).bind(...cols.map((c) => row[c])).run();
+}

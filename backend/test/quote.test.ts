@@ -187,3 +187,94 @@ describe("B01: public requests never fan out to the provider", () => {
     expect(r.json.stale).toBe(true);
   });
 });
+
+describe("R02: lease ownership and cold-cache behaviour", () => {
+  it("a cold-cache contender gets 503 with Retry-After, and no extra upstream call", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const { f, get } = setup(async () => { await gate; return provider()(); });
+    const first = get("SOL-USD-1H");
+    await new Promise((r) => setTimeout(r, 30));
+    const app = createApp({ now: () => T.now, fetch: f.fn, sleep: async () => {} });
+    const res = await app.request("/v1/markets/SOL-USD-1H/quote", {}, env);
+    expect(res.status).toBe(503);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    release();
+    expect((await first).status).toBe(200);
+    expect(f.calls).toHaveLength(1);
+  });
+
+  it("after a failure the 503 carries Retry-After for the cooldown", async () => {
+    const { get } = setup(() => new Response("down", { status: 500 }));
+    await get("SOL-USD-1H");
+    const app = createApp({ now: () => T.now, fetch: mockFetch(provider()).fn });
+    const res = await app.request("/v1/markets/SOL-USD-1H/quote", {}, env);
+    expect(res.status).toBe(503);
+    expect(Number(res.headers.get("retry-after"))).toBe(60);
+  });
+
+  it("freshness is re-checked after acquiring: a reader that was slow to acquire does not call the provider again", async () => {
+    const a = setup(provider());
+    await a.get("SOL-USD-1H"); // cache filled at H
+    // a stale reader decided to refresh from an old read, but the cache is fresh by the time it holds the lease
+    await env.DB.prepare("UPDATE upstream_state SET lease_until = 0, cooldown_until = 0").run();
+    await env.DB.prepare("UPDATE quote_cache SET fetched_ts = ?1").bind(H - 61).run();
+    const b = setup(provider());
+    let reads = 0;
+    const db = env.DB;
+    const proxy = new Proxy(db, { get(t, k, r) {
+      if (k === "prepare") return (sql: string) => {
+        const st = t.prepare(sql);
+        if (sql.startsWith("SELECT * FROM quote_cache") && ++reads === 2) {
+          // between the first read and the acquire, someone else refreshed
+          return { bind: (...a: unknown[]) => ({ first: async () => { await t.prepare("UPDATE quote_cache SET fetched_ts = ?1").bind(H).run(); return st.bind(...a).first(); } }) } as any;
+        }
+        return st;
+      };
+      return Reflect.get(t, k, r);
+    } });
+    const app = createApp({ now: () => T.now, fetch: b.f.fn, sleep: async () => {} });
+    const res = await app.request("/v1/markets/SOL-USD-1H/quote", {}, { ...env, DB: proxy } as any);
+    expect(res.status).toBe(200);
+    expect(b.f.calls).toHaveLength(0);
+    void reads;
+  });
+
+  it("a failed release never turns a servable response into a 500", async () => {
+    const a = setup(provider());
+    await a.get("SOL-USD-1H");
+    T.now = H + 100; // cache expired but present
+    const db = env.DB;
+    const proxy = new Proxy(db, { get(t, k, r) {
+      if (k === "prepare") return (sql: string) => {
+        if (sql.startsWith("UPDATE upstream_state SET lease_until = 0")) throw new Error("d1 down");
+        return t.prepare(sql);
+      };
+      return Reflect.get(t, k, r);
+    } });
+    const b = setup(provider(H + 90));
+    const app = createApp({ now: () => T.now, fetch: b.f.fn, sleep: async () => {} });
+    const res = await app.request("/v1/markets/SOL-USD-1H/quote", {}, { ...env, DB: proxy } as any);
+    expect(res.status).toBe(200);
+  });
+
+  it("a late finisher cannot overwrite the cache or clear a successor's lease (owner fence)", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const slow = setup(async () => { await gate; return provider(H - 5)(); });
+    const pending = slow.get("SOL-USD-1H");
+    await new Promise((r) => setTimeout(r, 30));
+    // the lease expires and a successor takes it, fills the cache with newer data
+    T.now = H + 20;
+    await env.DB.prepare("UPDATE upstream_state SET lease_until = 0, lease_owner = NULL").run();
+    const fast = setup(provider(H + 15));
+    expect((await fast.get("SOL-USD-1H")).status).toBe(200);
+    await env.DB.prepare("UPDATE upstream_state SET lease_until = ?1, lease_owner = 'successor'").bind(H + 40).run();
+    release();
+    await pending;
+    const cache = await env.DB.prepare("SELECT source_updated_ts FROM quote_cache WHERE coin_id = 'solana'").first<{ source_updated_ts: number }>();
+    expect(cache!.source_updated_ts).toBe(H + 15); // the late result (H - 5) did not replace newer data
+    const st = await env.DB.prepare("SELECT lease_owner, lease_until FROM upstream_state").first<any>();
+    expect(st).toMatchObject({ lease_owner: "successor", lease_until: H + 40 });
+  });
+});

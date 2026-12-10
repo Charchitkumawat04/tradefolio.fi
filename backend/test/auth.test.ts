@@ -172,12 +172,34 @@ describe("wallet auth", () => {
     expect(last).toBe(429);
   });
 
-  it("B02: housekeeping removes expired state in bounded batches", async () => {
-    for (let i = 0; i < 5; i++) {
-      await env.DB.prepare("INSERT INTO auth_nonces (nonce, address, message, issued_ts, expires_ts) VALUES (?1,'a','m',1,2)").bind(`old${i}`).run();
+  it("R01: limited requests stop writing; the global cap is checked first so distinct IPs cannot grow limiter state", async () => {
+    const rows = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM rate_limits").first<{ n: number }>())!.n;
+    const w = await newWallet();
+    const idx = Math.floor(H / 600);
+    await env.DB.prepare("INSERT INTO rate_limits (key, count, expires_ts) VALUES (?1, 600, ?2)").bind(`challenge:global:${idx}`, (idx + 1) * 600).run();
+    const before = await rows();
+    for (let i = 0; i < 20; i++) {
+      expect((await post("/v1/auth/challenge", { address: w.address }, { "cf-connecting-ip": `198.51.100.${i}` })).status).toBe(429);
     }
-    await runHousekeeping(env.DB, H, 2);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_nonces").first<{ n: number }>())!.n).toBe(3);
+    expect(await rows()).toBe(before); // no per-IP rows were created, the global counter did not move
+    expect((await env.DB.prepare("SELECT count FROM rate_limits WHERE key = ?1").bind(`challenge:global:${idx}`).first<{ count: number }>())!.count).toBe(600);
+    // per-IP: an already-limited client stops incrementing
+    await resetDb();
+    for (let i = 0; i < 30; i++) await post("/v1/auth/challenge", { address: w.address }, { "cf-connecting-ip": "203.0.113.9" });
+    const c = (await env.DB.prepare("SELECT count FROM rate_limits WHERE key LIKE 'challenge:ip:203.0.113.9:%'").first<{ count: number }>())!.count;
+    expect(c).toBe(20);
+  });
+
+  it("R01: housekeeping deletes everything expired by indexed expiry in one pass, however many rows", async () => {
+    for (let i = 0; i < 1500; i += 100) {
+      await env.DB.batch(Array.from({ length: 100 }, (_, k) =>
+        env.DB.prepare("INSERT INTO auth_nonces (nonce, address, message, issued_ts, expires_ts) VALUES (?1,'a','m',1,2)").bind(`old${i + k}`)));
+    }
+    await env.DB.prepare("INSERT INTO auth_nonces (nonce, address, message, issued_ts, expires_ts) VALUES ('live','a','m',1,?1)").bind(H + 90_000 + 10).run();
+    await env.DB.prepare("INSERT INTO rate_limits (key, count, expires_ts) VALUES ('x', 1, 5)").run();
+    await runHousekeeping(env.DB, H + 90_000);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_nonces").first<{ n: number }>())!.n).toBe(1);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM rate_limits").first<{ n: number }>())!.n).toBe(0);
   });
 
   it("B04: a proof that finishes verifying after the nonce deadline is refused by the conditional consume", async () => {
@@ -221,5 +243,20 @@ describe("wallet auth", () => {
     expect((await post("/v1/auth/challenge", {})).status).toBe(400);
     expect((await call("/v1/auth/challenge", { method: "POST", headers: { "content-type": "application/json" }, body: "{oops" })).json.code).toBe("INVALID_JSON");
     expect((await post("/v1/auth/verify", { address: "x" })).status).toBe(400);
+  });
+});
+
+describe("B04 remainder: expiry at statement time", () => {
+  it("a nonce that expired in real time is refused even when the application clock still says it is valid", async () => {
+    const w = await newWallet();
+    const real = Math.floor(Date.now() / 1000);
+    const { issueChallenge } = await import("../src/lib/auth.ts");
+    const ch = await issueChallenge(env, w.address, real - 400); // expires at real - 100
+    const bytes = enc.encode(ch.message);
+    const sig = await w.sign(bytes);
+    // the app clock is stuck at issue time, so every app-side check passes; only the SQL clock can see the expiry
+    await expect(verifySignIn(env, { address: w.address, nonce: ch.nonce, signedMessage: b64(bytes), signature: b64(sig) }, () => real - 400))
+      .rejects.toMatchObject({ code: "NONCE_EXPIRED" });
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions").first<{ n: number }>())!.n).toBe(0);
   });
 });
