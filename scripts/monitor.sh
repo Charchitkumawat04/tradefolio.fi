@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Read-only dashboard for the tradefolio tmux session. Developer tooling, not part of the product.
-# Runs no model, writes nothing, sends no keys. It only reads tmux panes, git state and the ledger.
+# Runs no model, writes nothing, sends no keys. It only reads tmux panes, git state, the ledger,
+# STATUS.md sections and the supervisor's files under logs/.
 # Usage: scripts/monitor.sh [refresh_seconds]   (default 10)
 
 set -u
@@ -14,6 +15,7 @@ WORKERS="design engineering quant-qa"
 
 epoch() { date -j -u -f "%Y-%m-%d %H:%M:%S" "$1" +%s 2>/dev/null; }
 span()  { local s=$1; [ "$s" -lt 0 ] && { printf "PASSED"; return; }; printf "%dd %02dh %02dm" $((s/86400)) $((s%86400/3600)) $((s%3600/60)); }
+section() { awk -v h="## $1" '$0==h{f=1;next} /^## /{f=0} f' "$ROOT/STATUS.md" 2>/dev/null | grep -v '^[[:space:]]*$' | grep -vE '^\|[-| ]+\|$'; }
 rule()  { printf '%s\n' "────────────────────────────────────────────────────────────────────────────────────────"; }
 
 while true; do
@@ -40,6 +42,20 @@ while true; do
   printf "  worker model sessions in tmux: %s   (+1 for A0 orchestrator, which runs in the Cursor extension)\n" "$active"
   rule
 
+  echo "SUPERVISOR (scripts/supervise.sh; logs in logs/<window>.log, events in logs/events.log)"
+  if [ -f "$ROOT/logs/supervisor.status" ]; then
+    age=$(( now - $(stat -f %m "$ROOT/logs/supervisor.status") ))
+    awk '$1!="models"{printf "  %-13s %-15s quiet %5ss   fail-markers %s\n",$1,$2,$3,$4} $1=="models"{printf "  model sessions incl. A0: %s of cap %s\n",$2,$3}' "$ROOT/logs/supervisor.status"
+    [ "$age" -gt 90 ] && echo "  WARNING: supervisor status is ${age}s old; supervisor may not be running"
+    echo "  recent events:"; tail -5 "$ROOT/logs/events.log" 2>/dev/null | cut -c1-"$cols" | sed 's/^/    /'
+  else echo "  not running"; fi
+  rule
+
+  echo "CRITICAL PATH (from STATUS.md)"; section "Critical path" | cut -c1-"$cols" | sed 's/^/  /'
+  rule
+  echo "TEST RESULTS (from STATUS.md; measured, with exit codes)"; section "Test results" | cut -c1-"$cols" | sed 's/^/  /'
+  rule
+
   echo "TASKS (from TASKS.md, single writer A0)"
   grep -E '^\| T-' "$ROOT/TASKS.md" 2>/dev/null | awk -F'|' '{gsub(/^ +| +$/,"",$2); gsub(/^ +| +$/,"",$4); gsub(/^ +| +$/,"",$5); gsub(/^ +| +$/,"",$8); printf "  %-8s %-52.52s %-26.26s %s\n", $2, $4, $5, $8}' | cut -c1-"$cols"
   rule
@@ -58,7 +74,7 @@ while true; do
   for w in $WORKERS; do
     if tmux list-panes -t "$SESSION:$w" >/dev/null 2>&1; then
       echo "LIVE TAIL  $SESSION:$w"
-      tmux capture-pane -p -t "$SESSION:$w" 2>/dev/null | grep -v '^[[:space:]]*$' | grep -vE '^[─━]+$' | tail -7 | cut -c1-"$cols" | sed 's/^/  /'
+      tmux capture-pane -p -t "$SESSION:$w" 2>/dev/null | grep -v '^[[:space:]]*$' | grep -vE '^[─━]+$' | tail -4 | cut -c1-"$cols" | sed 's/^/  /'
       rule
     fi
   done
