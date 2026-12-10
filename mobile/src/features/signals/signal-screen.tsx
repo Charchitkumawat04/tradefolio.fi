@@ -1,7 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router'
+import { useMemo } from 'react'
 import { View } from 'react-native'
 
+import { computeRuleLine, RULE_LINES, ruleLineFor } from '@/features/charts/rule-lines'
+import { BAND_LABEL, fixtureBand, fixtureMarkers, HOUR, planOverlay, toChartCandles } from '@/features/charts/tv/overlays'
+import { type ChartPayload, TvChart } from '@/features/charts/tv/tv-chart'
 import { assetName, utcDate, utcShort, utcTime } from '@/features/data/format'
+import { useCandles, useQuote } from '@/features/data/hooks'
 import { BackButton } from '@/features/discover/market-screen'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { GradeBadge, pctLevel } from '@/features/signals/signal-card'
@@ -78,6 +83,8 @@ export function SignalScreen() {
         <T variant="small">{`Triggered at the ${utcShort(trig)} UTC close (${localTime} your time) · ${utcDate(trig)}`}</T>
         <T variant="body">{GRADE_TEXT[grade]}</T>
       </View>
+
+      <SignalChart marketId={s.market_id} ruleId={s.rule_id} sl={s.sl_pct} tp={s.tp_pct} />
 
       <Card>
         <T accessibilityRole="header" variant="bodyStrong">
@@ -255,3 +262,73 @@ function Fact({ k, v }: { k: string; v: string }) {
   )
 }
 
+
+// Signal chart (ADR 0005 §3). Real: candles, live quote, the rule's own level line (engine). Fixture: the signal's
+// anchor (the latest completed bar, so the plan reads as a live signal would), the outcome band and the markers.
+function SignalChart({ marketId, ruleId, sl, tp }: { marketId: string; ruleId?: string; sl?: number | null; tp?: number | null }) {
+  const candles = useCandles(marketId, 500)
+  const quote = useQuote(marketId)
+  const all = candles.data?.candles
+  const rule = ruleLineFor(ruleId)
+  const payload = useMemo<ChartPayload | null>(() => {
+    if (!all?.length) return null
+    const last = all[all.length - 1]!
+    const entry = last.c / 1e6
+    const entryTime = last.open_ts + HOUR
+    return {
+      band: fixtureBand(entry, entryTime),
+      candles: toChartCandles(all),
+      futureBars: 26,
+      live: quote.data ? { price: quote.data.price / 1e6, stale: quote.data.stale } : null,
+      markers: fixtureMarkers(all),
+      plan: sl && tp ? planOverlay(entry, entryTime, sl, tp) : null,
+      ruleLines: rule ? [{ color: RULE_LINES[rule].color, points: computeRuleLine(all, rule) }] : [],
+      visibleBars: 72,
+    }
+  }, [all, quote.data, rule, sl, tp])
+
+  return (
+    <Card style={{ paddingHorizontal: 12, paddingTop: 16 }}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 }}>
+        <T accessibilityRole="header" variant="bodyStrong">
+          On the chart
+        </T>
+        <Tag label="Fixture overlays" />
+      </View>
+      {payload ? (
+        <TvChart
+          accessibilityLabel={`${marketId} hourly chart with the plan levels, the ${rule ? RULE_LINES[rule].short : 'rule'} line and a past-trigger band. Overlays are fixtures.`}
+          height={320}
+          payload={payload}
+        />
+      ) : candles.isError ? (
+        <Notice body="The chart needs the backend; the plan below still applies." icon="wifi-off" title="Chart unavailable" tone="warning" />
+      ) : (
+        <View style={{ backgroundColor: color.grey50, borderRadius: 12, height: 320 }} />
+      )}
+      <View style={{ gap: 6, paddingHorizontal: 4 }}>
+        <Key swatch={color.brand} text="Target and the 24 h limit box" />
+        <Key swatch={color.coralInk} text="Stop" />
+        {rule ? <Key swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, computed from CoinGecko history`} /> : null}
+        <Key swatch={color.amber} text={BAND_LABEL('fixture')} />
+        <Key swatch={color.flat} text="Dots: past triggers by outcome (target first, stop first, timeout). Fixture positions." />
+        <T tone={color.amberInk} variant="micro">
+          Fixture: the plan is anchored to the latest completed bar and the band and dots are placeholders until the evidence
+          files exist. Candles and the rule line are real.
+        </T>
+        <T variant="micro">Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.</T>
+      </View>
+    </Card>
+  )
+}
+
+function Key({ swatch, text }: { swatch: string; text: string }) {
+  return (
+    <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 8 }}>
+      <View style={{ backgroundColor: swatch, borderRadius: 3, height: 10, marginTop: 4, width: 10 }} />
+      <T style={{ flex: 1 }} variant="small">
+        {text}
+      </T>
+    </View>
+  )
+}

@@ -1,10 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { useMemo, useState } from 'react'
+import { Pressable, ScrollView, View } from 'react-native'
 
-import { CandleChart } from '@/features/charts/candle-chart'
+import { computeRuleLine, RULE_LINES, type RuleLineKey } from '@/features/charts/rule-lines'
+import { fixtureMarkers, toChartCandles } from '@/features/charts/tv/overlays'
+import { type ChartPayload, TvChart } from '@/features/charts/tv/tv-chart'
 import { chartSummary, seriesStats } from '@/features/charts/summary'
-import { ago, assetName, pct, usd, utcDate, utcDay, utcShort, utcTime } from '@/features/data/format'
+import { ago, assetName, pct, usd, utcDate, utcShort } from '@/features/data/format'
 import { useCandles, useMarkets, useNow, useQuote } from '@/features/data/hooks'
 import { ChangeBadge } from '@/features/discover/market-card'
 import { SwapEntry } from '@/features/signals/signal-card'
@@ -13,6 +15,7 @@ import {
   Attribution,
   Button,
   Card,
+  Chip,
   Divider,
   Icon,
   IconTile,
@@ -62,18 +65,33 @@ export function MarketScreen() {
   const bars = RANGES.find((r) => r.key === range)?.bars ?? 72
   const markets = useMarkets()
   const market = markets.data?.find((m) => m.id === id)
-  const candles = useCandles(id, bars)
+  const [rule, setRule] = useState<RuleLineKey | null>(null)
+  const [showMarkers, setShowMarkers] = useState(false)
+  // Always fetch the full window (500 bars): rule lines need warm-up history; the range only sets what is visible.
+  const candles = useCandles(id, 500)
   const quote = useQuote(id)
   const now = useNow(15_000)
 
   const base = market?.base ?? id.split('-')[0]
   const pair = `${base} / USD`
-  const series = candles.data?.candles ?? []
+  const all = candles.data?.candles ?? []
+  const series = all.slice(-bars)
   const stats = seriesStats(series)
   const last = series.at(-1)
   const stale = !!market?.freshness.stale
   const live = quote.data ? { price: quote.data.price, stale: quote.data.stale } : null
   const summary = chartSummary(pair, series, live)
+  const payload = useMemo<ChartPayload>(
+    () => ({
+      candles: toChartCandles(all),
+      live: live ? { price: live.price / 1e6, stale: live.stale } : null,
+      markers: showMarkers ? fixtureMarkers(all) : [],
+      ruleLines: rule ? [{ color: RULE_LINES[rule].color, points: computeRuleLine(all, rule) }] : [],
+      visibleBars: bars,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, live?.price, live?.stale, rule, showMarkers, bars],
+  )
 
   return (
     <Screen
@@ -122,7 +140,12 @@ export function MarketScreen() {
 
       <SwapEntry base={base} market={id} />
 
-      <Segmented accessibilityLabel="Chart range" onChange={setRange} options={RANGES.map((r) => ({ key: r.key, label: r.label }))} value={range} />
+      <Segmented
+        accessibilityLabel="Chart range"
+        onChange={setRange}
+        options={RANGES.map((r) => ({ key: r.key, label: r.label }))}
+        value={range}
+      />
 
       <Card style={{ paddingHorizontal: 12, paddingTop: 16 }}>
         {candles.isLoading ? (
@@ -136,21 +159,46 @@ export function MarketScreen() {
             tone="danger"
           />
         ) : (
-          <CandleChart
-            accessibilityLabel={summary}
-            candles={series}
-            height={260}
-            live={live}
-            xLabel={(c) => (bars <= 24 ? utcTime(c.close_ts).replace(' UTC', '') : utcDay(c.close_ts))}
-          />
+          <TvChart accessibilityLabel={summary} height={300} payload={payload} />
         )}
+        <View style={{ gap: 6, paddingHorizontal: 4 }}>
+          <T variant="micro">Overlay</T>
+          <ScrollView contentContainerStyle={{ gap: 6 }} horizontal showsHorizontalScrollIndicator={false}>
+            <Chip label="None" onPress={() => setRule(null)} selected={rule === null} />
+            {(Object.keys(RULE_LINES) as RuleLineKey[]).map((k) => (
+              <Chip key={k} label={RULE_LINES[k].short} onPress={() => setRule(k)} selected={rule === k} />
+            ))}
+          </ScrollView>
+          <View style={{ flexDirection: 'row' }}>
+            <Chip
+              accessibilityLabel="Past-trigger markers, fixture"
+              label="Past triggers · fixture"
+              onPress={() => setShowMarkers((v) => !v)}
+              selected={showMarkers}
+            />
+          </View>
+        </View>
         <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 4 }}>
           <Legend swatch={color.up} text="Close ≥ open" />
           <Legend swatch={color.down} text="Close < open" />
-          {live ? <Legend dashed swatch={live.stale ? color.amberInk : color.brand} text="Live quote (not a candle)" /> : null}
+          {live ? (
+            <Legend dashed swatch={live.stale ? color.amberInk : color.brand} text="Live quote (not a candle)" />
+          ) : null}
+          {rule ? (
+            <Legend swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, from CoinGecko history`} />
+          ) : null}
+          {showMarkers ? <Legend swatch={color.brand} text="Target first" /> : null}
+          {showMarkers ? <Legend swatch={color.coralInk} text="Stop first" /> : null}
+          {showMarkers ? <Legend swatch={color.flat} text="Timeout" /> : null}
         </View>
-        <T variant="micro" style={{ paddingHorizontal: 4 }}>
-          Touch and drag the chart to read a candle. Times are UTC.
+        {showMarkers ? (
+          <T style={{ paddingHorizontal: 4 }} tone={color.amberInk} variant="micro">
+            Fixture: marker positions are layout placeholders, not past triggers. Real markers arrive with the evidence
+            files.
+          </T>
+        ) : null}
+        <T style={{ paddingHorizontal: 4 }} variant="micro">
+          Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.
         </T>
       </Card>
 
@@ -178,17 +226,23 @@ export function MarketScreen() {
         </T>
         {market ? (
           <View style={{ gap: 6 }}>
-            <Fact k="Last completed bar" v={`${utcShort(market.freshness.last_bar_close_ts)} UTC (${ago(now - market.freshness.last_bar_close_ts)})`} />
+            <Fact
+              k="Last completed bar"
+              v={`${utcShort(market.freshness.last_bar_close_ts)} UTC (${ago(now - market.freshness.last_bar_close_ts)})`}
+            />
             <Fact k="Stored history" v={`${market.coverage.bars} bars from ${utcDate(market.coverage.first_ts)}`} />
             <Fact k="Missing bars" v={`${market.coverage.missing_bars}`} />
             <Fact k="Price kind" v="Aggregated index, not executable" />
           </View>
         ) : null}
         <T variant="small">
-          The forming hour is never drawn. The dashed line is CoinGecko&apos;s latest price for the live edge; it is never used to
-          fill paper orders.
+          The forming hour is never drawn. The dashed line is CoinGecko&apos;s latest price for the live edge; it is
+          never used to fill paper orders.
         </T>
-        <Attribution text={market?.source.attribution ?? 'Data provided by CoinGecko'} url={market?.source.attribution_url} />
+        <Attribution
+          text={market?.source.attribution ?? 'Data provided by CoinGecko'}
+          url={market?.source.attribution_url}
+        />
       </Card>
     </Screen>
   )

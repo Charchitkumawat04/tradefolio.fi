@@ -1,0 +1,119 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Linking, View } from 'react-native'
+import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview'
+
+
+import { color, radius } from '@/theme/tokens'
+import { T } from '@/ui/text'
+
+import { buildChartHtml } from './chart-html'
+
+// The package's class typing is `WebViewProps & P` with P = undefined, which collapses to never; pin P to {}.
+type ChartWebView = WebView<object>
+
+// Full market / signal chart on TradingView Lightweight Charts (ADR 0005). Prices in the payload are USD floats and
+// times are bar OPEN times in UTC seconds. Card mini-charts stay SVG (features/charts/sparkline.tsx).
+
+export interface ChartPayload {
+  candles: { time: number; open: number; high: number; low: number; close: number }[]
+  live?: { price: number; stale: boolean } | null
+  visibleBars?: number
+  futureBars?: number
+  ruleLines?: { color: string; points: { time: number; value: number }[] }[]
+  plan?: {
+    lines: { price: number; kind: 'entry' | 'stop' | 'target'; title: string }[]
+    box?: { from: number; to: number; top: number; bottom: number }
+  } | null
+  band?: { points: { time: number; p10: number; p50: number; p90: number }[] } | null
+  markers?: { time: number; kind: 'TP' | 'SL' | 'TIMEOUT' }[]
+}
+
+type Bar = { time: number; o: number; h: number; l: number; c: number }
+
+let cachedHtml: string | null = null
+
+export function TvChart({
+  payload,
+  height = 300,
+  accessibilityLabel,
+}: {
+  payload: ChartPayload
+  height?: number
+  accessibilityLabel: string
+}) {
+  const ref = useRef<ChartWebView>(null)
+  const [ready, setReady] = useState(false)
+  const [bar, setBar] = useState<Bar | null>(null)
+  const html = useMemo(() => (cachedHtml ??= buildChartHtml()), [])
+  const json = useMemo(() => JSON.stringify(payload), [payload])
+  const latest = useRef(json)
+  useEffect(() => {
+    latest.current = json
+  }, [json])
+
+  function send(data: string) {
+    ref.current?.injectJavaScript(`window.__tf && window.__tf.set(${data}); true;`)
+  }
+
+  useEffect(() => {
+    if (ready) send(json)
+  }, [ready, json])
+
+  function onMessage(e: WebViewMessageEvent) {
+    try {
+      const m = JSON.parse(e.nativeEvent.data) as { type: string; bar?: Bar | null }
+      if (m.type === 'ready') {
+        // Every (re)load of the chart document asks for data, including after a renderer restart.
+        setReady(true)
+        send(latest.current)
+      }
+      if (m.type === 'crosshair') setBar(m.bar ?? null)
+    } catch {
+      // ignore malformed messages
+    }
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, minHeight: 18 }}>
+        {bar ? (
+          <T variant="mono">{`${new Date(bar.time * 1000).toISOString().slice(5, 16).replace('T', ' ')} UTC  O ${fmt(bar.o)}  H ${fmt(bar.h)}  L ${fmt(bar.l)}  C ${fmt(bar.c)}`}</T>
+        ) : (
+          <T variant="micro">Drag to pan, pinch to zoom, touch and hold to read a candle. Times are UTC.</T>
+        )}
+      </View>
+      <View
+        accessibilityLabel={accessibilityLabel}
+        accessible
+        style={{ borderRadius: radius.tile, height, overflow: 'hidden' }}
+      >
+        <WebView<object>
+          allowFileAccess={false}
+          androidLayerType="hardware"
+          javaScriptEnabled
+          nestedScrollEnabled
+          onMessage={onMessage}
+          onRenderProcessGone={() => ref.current?.reload()}
+          onShouldStartLoadWithRequest={(req: WebViewNavigation) => {
+            if (req.url === 'about:blank' || req.url.startsWith('data:')) return true
+            // The TradingView attribution logo (licence requirement) opens in the system browser, never in the chart.
+            if (req.url.startsWith('https://www.tradingview.com')) void Linking.openURL(req.url)
+            return false
+          }}
+          originWhitelist={['about:blank', 'data:*']}
+          overScrollMode="never"
+          ref={ref}
+          scrollEnabled={false}
+          setSupportMultipleWindows={false}
+          source={{ baseUrl: 'about:blank', html }}
+          style={{ backgroundColor: color.white }}
+        />
+      </View>
+    </View>
+  )
+}
+
+function fmt(p: number) {
+  const d = p >= 1000 ? 0 : p >= 10 ? 2 : 4
+  return `$${p.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d })}`
+}

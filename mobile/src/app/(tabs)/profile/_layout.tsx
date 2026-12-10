@@ -16,6 +16,7 @@ export default function ProfileLayout() {
       <Stack.Screen name="index" />
       <Stack.Screen name="methodology" />
       <Stack.Screen name="futures" />
+      <Stack.Screen name="licences" />
       <Stack.Screen name="wallet-actions" options={{ ...header, title: 'Wallet actions' }} />
       <Stack.Screen name="activity" options={{ ...header, title: 'Activity' }} />
       <Stack.Screen name="cluster" options={{ ...header, title: 'Network' }} />

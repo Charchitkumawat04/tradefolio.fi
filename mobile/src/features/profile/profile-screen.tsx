@@ -182,6 +182,8 @@ export function ProfileScreen() {
           right={<T variant="micro">coingecko.com</T>}
         />
         <Divider />
+        <Row detail="Charts, fonts, icons and libraries" icon="book-open" label="Licences" onPress={() => router.push('/profile/licences')} />
+        <Divider />
         <Row detail="Preferences, challenge history, onboarding" icon="trash-2" label="Clear local data" onPress={confirmClear} />
       </Card>
 
