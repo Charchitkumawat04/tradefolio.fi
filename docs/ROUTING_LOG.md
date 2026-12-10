@@ -29,3 +29,5 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 09:58 | T-A6-02b re-check | Codex / gpt-6.2-sol / high, interactive (/new) | running | 1 | Codex <50% of 5h left (earlier warning) | RUNNING |
 | 2026-12-10 09:52 | cap breach | — | ~3m | — | — | 4 sessions open (A6 idle after T-A6-01 + A4 + A5 + Codex); A0 closed A6 at 09:52 |
 | 2026-12-10 09:54 | cap correction | — | — | — | — | Earlier row was wrong: the breach was A0 + A4 + A5 + Codex busy (A6 was idle and did not count). A0 interrupted the T-A6-02b re-check at 09:54 (no files written); re-dispatch when A4 or A5 finishes |
+| 2026-12-10 09:47 | T-A4-04 + T-A4-03 (result) | Claude / sonnet-5-5 / medium | ~10m | 1 | UNKNOWN; no limit message seen | DONE; merged `2f29dc8` |
+| 2026-12-10 09:59 | T-A6-02b re-check (restart) | Codex / gpt-6.2-sol / high | running | 2 | **Codex <25% of 5h left**: reserve for T-A6-03 swap review; fallback reviewer Claude opus-5-5 (separate session, no shared context) | RUNNING |
