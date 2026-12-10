@@ -8,7 +8,9 @@ import math
 from pathlib import Path
 from statistics import median
 
-from audit_fetch import HOUR, RAW, epoch, save, utc
+from audit_fetch import (AUDIT_COINS, EXTENSION_BUDGET, EXTENSION_CAP, EXTENSION_CUTOFF, EXTENSION_GAPS,
+                         EXTENSION_START, EXTENSION_WINDOWS, HOUR, RAW, aggregate_windows,
+                         early_windows, edge_controls, epoch, hourly_edge, save, utc)
 
 
 @dataclass
@@ -47,14 +49,14 @@ def rows_from(path, aggregate=False):
     return {row[0]: row[1:] for row in payload["data"]["attributes"]["ohlcv_list"]}
 
 
-def load_series(directory, step):
+def load_series(directory, step, page_paths=None):
     is_aggregate = directory.name == "aggregate"
     rows, duplicates, conflicts, boundaries = {}, Counter(), set(), set()
     material_conflicts = set()
     flat_deltas = {}
     max_price_delta, max_volume_delta = 0.0, 0.0
     page_orders = Counter()
-    paths = sorted(directory.glob("page_*.json"))
+    paths = sorted(directory.glob("page_*.json")) if page_paths is None else page_paths
     for path in paths:
         payload = read(path)
         page = payload if is_aggregate else payload["data"]["attributes"]["ohlcv_list"]
@@ -371,11 +373,206 @@ def call_stats():
     return result
 
 
+def extension_payload(directory, name, calls, endpoint, start, end):
+    entry = calls.get(name)
+    path = directory / f"{name}.json"
+    if entry is None or not path.is_file():
+        raise ValueError(f"Missing saved response and receipt: {directory.name}/{name}")
+    body = path.read_bytes()
+    if (entry["path"] != endpoint or entry["sha256"] != hashlib.sha256(body).hexdigest()
+            or entry["params"] != {"vs_currency": "usd", "interval": "hourly", "from": start, "to": end}):
+        raise ValueError(f"Request or SHA-256 mismatch: {directory.name}/{name}")
+    return json.loads(body)
+
+
+def extension_log(directory):
+    with (directory / "calls.jsonl").open() as handle:
+        records = list(map(json.loads, handle))
+    return records, {record["name"]: record for record in records if record["status"] == 200}
+
+
+def extension_rows(payload, start, end, width):
+    if not isinstance(payload, list):
+        raise ValueError("Expected a list of historical rows")
+    rows = {}
+    for row in payload:
+        if (not isinstance(row, list) or len(row) != width or type(row[0]) is not int or row[0] % 1000
+                or any(type(value) not in (float, int) or not math.isfinite(value) for value in row[1:])):
+            raise ValueError("Unexpected row layout, timestamp units, or non-finite value")
+        stamp = row[0] // 1000
+        if not start <= stamp <= end:
+            raise ValueError("Provider returned a timestamp outside the requested range")
+        rows.setdefault(stamp, row[1:])
+    return rows
+
+
+def load_extension_sweep(coin_id):
+    endpoint = f"/coins/{coin_id}/ohlc/range"
+    directory = RAW / coin_id / "aggregate"
+    early_directory = RAW / coin_id / "early"
+    forward_records, forward_calls = extension_log(directory)
+    early_records, early_calls = extension_log(early_directory)
+    cutoff = epoch(EXTENSION_CUTOFF)
+    intervals = list(aggregate_windows(epoch(EXTENSION_START), cutoff))
+    if set(forward_calls) != {name for name, _, _ in intervals}:
+        raise ValueError("Incomplete forward sweep or extra response receipts")
+    pages, early_pages = [], []
+    empty_before = None
+    for name, start, end in intervals:
+        payload = extension_payload(directory, name, forward_calls, endpoint, start, end)
+        rows = extension_rows(payload, start, end, 5)
+        pages.append((directory / f"{name}.json", payload, rows))
+    for name, start, end in early_windows():
+        payload = extension_payload(early_directory, name, early_calls, endpoint, start, end)
+        rows = extension_rows(payload, start, end, 5)
+        early_pages.append((early_directory / f"{name}.json", payload, rows))
+        if not rows:
+            empty_before = {"from": utc(start), "to": utc(end)}
+            break
+    expected_early = {path.stem for path, _, _ in early_pages} | {"hourly_transition", "pre_hourly_control"}
+    previous_controls = set(early_calls) - expected_early
+    if not expected_early <= set(early_calls) or previous_controls not in (set(), {"edge_control", "edge_prior"}):
+        raise ValueError("Unexpected receipt in early sweep")
+    chronological = early_pages[::-1] + pages
+    series = load_series(directory, HOUR, [path for path, _, _ in chronological])
+    first_hour = hourly_edge(payload for _, payload, _ in early_pages)
+    controls = {}
+    for name, start, end in edge_controls(first_hour):
+        controls[name] = (extension_rows(extension_payload(early_directory, name, early_calls, endpoint,
+                                                           start, end), start, end, 5), start, end)
+    edge, _, edge_end = controls["hourly_transition"]
+    prior, _, _ = controls["pre_hourly_control"]
+    if previous_controls:
+        stitched = sorted({stamp for _, _, rows in early_pages for stamp in rows})
+        false_edge = next(left for left, right in zip(stitched, stitched[1:]) if right - left == HOUR)
+        for (_, start, end), previous_name in zip(edge_controls(false_edge), ("edge_control", "edge_prior")):
+            extension_rows(extension_payload(early_directory, previous_name, early_calls, endpoint, start, end),
+                           start, end, 5)
+    hourly_control = {stamp: row for stamp, row in edge.items() if stamp >= first_hour}
+    edge_sweep = {stamp: series.rows[stamp] for stamp in range(first_hour, edge_end + 1, HOUR) if stamp in series.rows}
+    before = {stamp: row for stamp, row in series.rows.items() if stamp < first_hour}
+    before_stamps = sorted(before)
+    prior_stamps = sorted(prior)
+    adjacency = [(left.keys() & right.keys()) for (_, _, left), (_, _, right) in zip(chronological, chronological[1:])]
+    duplicates = [stamp for shared in adjacency for stamp in shared if stamp >= first_hour]
+    hourly = series.subset(first=first_hour)
+    boundaries = {
+        "forward_pages": len(pages), "early_pages": len(early_pages), "early_empty": empty_before,
+        "earliest_probed_from": utc(min(record["params"]["from"] for record in early_records)),
+        "first_nonflat_hourly": utc(min(stamp for stamp, row in hourly.rows.items() if not flat(row) and not violation(row))),
+        "prefallback_first": utc(before_stamps[0]) if before_stamps else None,
+        "prefallback_last": utc(before_stamps[-1]) if before_stamps else None,
+        "prefallback_rows": len(before), "prefallback_flat_rows": sum(map(flat, before.values())),
+        "prefallback_steps_seconds": Counter(right - left for left, right in zip(before_stamps, before_stamps[1:])),
+        "exploratory_seam_candidate_controls": len(previous_controls),
+        "edge_first_hourly": utc(min(hourly_control)) if hourly_control else None,
+        "edge_hourly_rows": len(hourly_control), "edge_hourly_matches_sweep": hourly_control == edge_sweep,
+        "edge_prior_rows": len(prior), "edge_prior_flat_rows": sum(map(flat, prior.values())),
+        "edge_prior_steps_seconds": Counter(right - left for left, right in zip(prior_stamps, prior_stamps[1:])),
+        "hourly_adjacent_seams_sharing_labels": sum(any(stamp >= first_hour for stamp in shared) for shared in adjacency),
+        "hourly_adjacent_shared_labels_including_repeats": len(duplicates),
+        "within_page_duplicates": sum(len(payload) - len(rows) for _, payload, rows in chronological),
+        "raw_hourly_ohlc_violations": sum(violation(row[1:]) for _, payload, _ in chronological
+                                          for row in payload if row[0] // 1000 >= first_hour),
+    }
+    return hourly, boundaries, {"aggregate": forward_records, "early": early_records}
+
+
+def extension_checks(coin_id, sweep):
+    directory = RAW / coin_id / "checks"
+    records, calls = extension_log(directory)
+    if len(calls) != 9:
+        raise ValueError("Expected nine successful historical check receipts")
+    output = []
+    for index, date in enumerate(EXTENSION_WINDOWS):
+        end = epoch(date)
+        start = end - 7 * 24 * HOUR
+        names = (f"agg_{index}_1", f"agg_{index}_2")
+        endpoint = f"/coins/{coin_id}/ohlc/range"
+        first, second = (extension_rows(extension_payload(directory, name, calls, endpoint, start, end), start, end, 5)
+                         for name in names)
+        market_endpoint = f"/coins/{coin_id}/market_chart/range"
+        market_data = extension_payload(directory, f"market_{index}", calls, market_endpoint, start, end)
+        market = extension_rows(market_data["prices"], start, end, 2)
+        market = {stamp: value[0] for stamp, value in market.items() if stamp % HOUR == 0 and value[0] > 0}
+        shifts = (-HOUR, 0, HOUR)
+        cohort = [stamp for stamp, row in first.items() if not violation(row)
+                  and all(stamp + delta in market for delta in shifts)]
+        comparable = first.keys() & second.keys()
+        sweep_window = {stamp: sweep.rows[stamp] for stamp in range(start, end + 1, HOUR) if stamp in sweep.rows}
+        output.append({
+            "anchor_utc": date, "rows_first": len(first), "rows_second": len(second),
+            "same_rows": sum(first[stamp] == second[stamp] for stamp in comparable),
+            "keys_changed": len(first.keys() ^ second.keys()),
+            "values_changed": sum(first[stamp] != second[stamp] for stamp in comparable),
+            "raw_equal": calls[names[0]]["sha256"] == calls[names[1]]["sha256"],
+            "rows_equal_to_sweep": first == sweep_window and second == sweep_window,
+            "common_clock_rows": len(cohort),
+            "close_price_deviation_bp": {delta: distribution(basis(first[stamp][3], market[stamp + delta])
+                                                             for stamp in cohort) for delta in shifts},
+        })
+    return output, records
+
+
+def summarize_call_records(records):
+    durations = distribution(record["elapsed_ms"] for record in records)
+    return {"attempts_logged": len(records), "status": Counter(record["status"] for record in records),
+            "first": min(record["start_utc"] for record in records), "last": max(record["end_utc"] for record in records),
+            "median_ms": durations["median"], "p95_ms": durations["p95_abs"]}
+
+
+def extension_gap_checks(coin_id, sweep):
+    directory = RAW / coin_id / "gaps"
+    records, calls = extension_log(directory)
+    if set(calls) != {f"gap_{index}" for index in range(len(EXTENSION_GAPS))}:
+        raise ValueError("Unexpected centered gap receipts")
+    endpoint = f"/coins/{coin_id}/ohlc/range"
+    controls = []
+    for index, (first, last) in enumerate(EXTENSION_GAPS):
+        left, right = epoch(first), epoch(last)
+        start, end = left - 4 * HOUR, right + 4 * HOUR
+        control = extension_rows(extension_payload(directory, f"gap_{index}", calls, endpoint, start, end),
+                                 start, end, 5)
+        expected = {stamp: sweep.rows[stamp] for stamp in range(start, end + 1, HOUR) if stamp in sweep.rows}
+        interval = range(left, right + 1, HOUR)
+        controls.append({"first": first, "last": last, "missing": runs([stamp for stamp in interval if stamp not in control], HOUR),
+                         "flat_rows": sum(stamp in control and flat(control[stamp]) for stamp in interval),
+                         "found_both_flanks": left - HOUR in control and right + HOUR in control,
+                         "matches_sweep": control == expected})
+    return controls, records
+
+
+def report_extension(coin_id):
+    series, boundaries, groups = load_extension_sweep(coin_id)
+    checks, groups["checks"] = extension_checks(coin_id, series)
+    gap_checks, groups["gaps"] = extension_gap_checks(coin_id, series)
+    total = [record for records in groups.values() for record in records]
+    with EXTENSION_BUDGET.open() as handle:
+        reservations = list(map(json.loads, handle))
+    coin_reservations = [record for record in reservations if record["path"].split("/")[2] == coin_id]
+    audit = summarize(series)
+    audit["flat_by_month"] = Counter(utc(stamp)[:7] for stamp, row in series.rows.items() if flat(row))
+    save(f"{coin_id}/audit_report", {"coin_id": coin_id, "cutoff": EXTENSION_CUTOFF, "sweep": audit,
+                                    "boundaries": boundaries, "checks": checks, "gap_checks": gap_checks,
+                                    "calls": {name: summarize_call_records(records) for name, records in groups.items()},
+                                    "total": summarize_call_records(total), "verified_response_hashes": sum(
+                                        record["status"] == 200 for record in total),
+                                    "reserved_attempts": len(coin_reservations),
+                                    "shared_reserved_attempts": len(reservations), "shared_attempt_cap": EXTENSION_CAP})
+    print(f"Wrote independent aggregate evidence for {coin_id}")
+
+
 def main():
     parser = ArgumentParser()
     parser.add_argument("--sweeps-only", action="store_true")
     parser.add_argument("--cutoff", default="2026-12-10T07:27:25Z")
+    parser.add_argument("--coin-id", choices=AUDIT_COINS, default="solana")
     args = parser.parse_args()
+    if args.coin_id != "solana":
+        if args.cutoff != EXTENSION_CUTOFF or args.sweeps_only:
+            parser.error("BTC and ETH reporting requires the full snapshot at the fixed cutoff")
+        report_extension(args.coin_id)
+        return
     cutoff = epoch(args.cutoff)
     aggregate = load_series(RAW / "aggregate", HOUR)
     pool_1h = load_series(RAW / "pool_3600", HOUR)
