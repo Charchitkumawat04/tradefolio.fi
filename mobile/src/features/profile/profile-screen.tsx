@@ -1,6 +1,7 @@
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { Fragment } from 'react'
 import { Alert, Linking, Switch, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 
@@ -13,11 +14,19 @@ import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-bu
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { color, radius } from '@/theme/tokens'
 import { Gradient } from '@/ui/gradient'
-import { Card, Chip, Divider, Eyebrow, PageHeader, Row, Screen, SectionHead, Tag } from '@/ui/primitives'
+import { walletRows, type WalletRowId } from '@/features/profile/profile-routes'
+import { Card, Chip, Divider, Eyebrow, type IconName, PageHeader, Row, Screen, SectionHead, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
 import packageJson from '../../../package.json'
 
+const WALLET_ROW_ICON: Record<WalletRowId, IconName> = {
+  activity: 'list',
+  cluster: 'server',
+  'wallet-actions': 'pen-line',
+}
 export function ProfileScreen() {
+  // Only present in development builds (profile-routes.ts); null in release.
+  const networkRow = walletRows(__DEV__).find((r) => r.id === 'cluster')
   const wallet = useMobileWallet()
   const local = useLocal()
   const qc = useQueryClient()
@@ -56,17 +65,14 @@ export function ProfileScreen() {
       {wallet.account ? (
         <View style={{ gap: 10 }}>
           <WalletFeatureAccount account={wallet.account} disconnect={wallet.disconnect} />
+          {/* Release: the read-only row only. The signing and network tools are development-only (profile-routes.ts). */}
           <Card style={{ gap: 0, paddingVertical: 6 }}>
-            <Row
-              detail="Sign a message, sign in with Solana, test transactions"
-              icon="pen-line"
-              label="Wallet actions"
-              onPress={() => router.push('/profile/wallet-actions')}
-            />
-            <Divider />
-            <Row detail="Recent signatures for this address" icon="list" label="Activity" onPress={() => router.push('/profile/activity')} />
-            <Divider />
-            <Row detail="RPC and wallet authorization target" icon="server" label="Network" onPress={() => router.push('/profile/cluster')} />
+            {walletRows(__DEV__).map((row, i) => (
+              <Fragment key={row.id}>
+                {i > 0 ? <Divider /> : null}
+                <Row detail={row.detail} icon={WALLET_ROW_ICON[row.id]} label={row.label} onPress={() => router.push(row.href)} />
+              </Fragment>
+            ))}
           </Card>
           <SignInPanel why="Sign in with your wallet to save paper trades to your address. It is optional; browsing works without it." />
           {session ? (
@@ -93,15 +99,17 @@ export function ProfileScreen() {
           <WalletUiConnectButton className="bg-white" connect={wallet.connect} size="lg" variant="tertiary">
             Connect wallet
           </WalletUiConnectButton>
-          <T
-            accessibilityRole="link"
-            onPress={() => router.push('/profile/cluster')}
-            variant="small"
-            style={{ textDecorationLine: 'underline' }}
-            tone={color.onDarkSoft}
-          >
-            Network settings
-          </T>
+          {networkRow ? (
+            <T
+              accessibilityRole="link"
+              onPress={() => router.push(networkRow.href)}
+              variant="small"
+              style={{ textDecorationLine: 'underline' }}
+              tone={color.onDarkSoft}
+            >
+              Network settings
+            </T>
+          ) : null}
         </View>
       )}
 

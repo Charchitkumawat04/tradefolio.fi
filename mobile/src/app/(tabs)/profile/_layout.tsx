@@ -17,9 +17,10 @@ export default function ProfileLayout() {
       <Stack.Screen name="methodology" />
       <Stack.Screen name="futures" />
       <Stack.Screen name="licences" />
-      <Stack.Screen name="wallet-actions" options={{ ...header, title: 'Wallet actions' }} />
       <Stack.Screen name="activity" options={{ ...header, title: 'Activity' }} />
-      <Stack.Screen name="cluster" options={{ ...header, title: 'Network' }} />
+      {/* Development only (see features/profile/profile-routes.ts); the route files also redirect in release. */}
+      {__DEV__ ? <Stack.Screen name="wallet-actions" options={{ ...header, title: 'Wallet actions' }} /> : null}
+      {__DEV__ ? <Stack.Screen name="cluster" options={{ ...header, title: 'Network' }} /> : null}
     </Stack>
   )
 }
