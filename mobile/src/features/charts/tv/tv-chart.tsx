@@ -91,7 +91,6 @@ export function TvChart({
           allowFileAccess={false}
           androidLayerType="hardware"
           javaScriptEnabled
-          nestedScrollEnabled
           onMessage={onMessage}
           onRenderProcessGone={() => ref.current?.reload()}
           onShouldStartLoadWithRequest={(req: WebViewNavigation) => {

@@ -85,7 +85,7 @@ const GLUE = `
     candles.setData(data.concat(pad));
     candles.applyOptions({ lastValueVisible: !p.plan });
     if (p.live) priceLines.push(candles.createPriceLine({ price: p.live.price, color: p.live.stale ? T.liveStale : T.live,
-      lineWidth: 1, lineStyle: LW.LineStyle.Dashed, axisLabelVisible: true, title: p.live.stale ? 'Stale' : 'Live' }));
+      lineWidth: 1, lineStyle: LW.LineStyle.Dashed, axisLabelVisible: true, title: p.plan ? '' : (p.live.stale ? 'Stale' : 'Live') }));
     (p.ruleLines || []).forEach(function (r) { line(r.points, { color: r.color, lineWidth: 2, lineStyle: LW.LineStyle.Solid }); });
     if (p.band) {
       var b = p.band.points;
@@ -94,8 +94,10 @@ const GLUE = `
       line(b.map(function (x) { return { time: x.time, value: x.p90 }; }), { color: T.bandEdge, lineStyle: LW.LineStyle.Dotted });
     }
     (p.plan ? p.plan.lines : []).forEach(function (l) {
+      // Plan levels are labelled by left-edge tags drawn in draw(), not by axis labels or titles, so they never collide
+      // with the price axis ticks, the live tag or each other (A0 review 2026-12-10).
       priceLines.push(candles.createPriceLine({ price: l.price, color: T[l.kind], lineWidth: l.kind === 'entry' ? 1 : 2,
-        lineStyle: l.kind === 'entry' ? LW.LineStyle.Dashed : LW.LineStyle.Solid, axisLabelVisible: true, title: l.title }));
+        lineStyle: l.kind === 'entry' ? LW.LineStyle.Dashed : LW.LineStyle.Solid, axisLabelVisible: false, title: '' }));
     });
     markersApi.setMarkers((p.markers || []).map(function (m) {
       return { time: m.time, position: 'belowBar', shape: 'circle', size: 0.8,
@@ -125,7 +127,7 @@ const GLUE = `
       if (x1 !== null && x2 !== null && y1 !== null && y2 !== null) {
         ctx.fillStyle = T.box; ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
         ctx.strokeStyle = T.boxEdge; ctx.setLineDash([4, 3]); ctx.lineWidth = 1; ctx.strokeRect(x1, y1, x2 - x1, y2 - y1); ctx.setLineDash([]);
-        ctx.fillStyle = T.target; ctx.font = '10px GeistMono, monospace'; ctx.fillText('24H LIMIT', x1 + 4, y2 - 5);
+        ctx.fillStyle = T.target; ctx.font = '10px GeistMono, monospace'; ctx.fillText('24H LIMIT', x1 + 4, y1 + 13);
       }
     }
     var band = state.band;
@@ -145,8 +147,21 @@ const GLUE = `
         ctx.fillText('NOT A FORECAST', Math.min(lx, pw - 4), Math.min(h - ts.height() - 4, ly + 14)); ctx.textAlign = 'left';
       }
     }
+    var tags = (state.plan ? state.plan.lines : []).map(function (l) {
+      var y = candles.priceToCoordinate(l.price);
+      return y === null ? null : { y: y, color: T[l.kind], text: (l.title + ' · ' + fmt(l.price)).toUpperCase() };
+    }).filter(Boolean).sort(function (a, b) { return a.y - b.y; });
+    for (var i = 1; i < tags.length; i++) if (tags[i].y - tags[i - 1].y < 16) tags[i].y = tags[i - 1].y + 16;
+    ctx.font = '10px GeistMono, monospace'; ctx.textAlign = 'left';
+    tags.forEach(function (t) {
+      var tw = ctx.measureText(t.text).width, ty = t.y - 3;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(4, ty - 10, tw + 8, 13);
+      ctx.fillStyle = t.color; ctx.fillText(t.text, 8, ty);
+    });
     ctx.restore();
   }
+  function fmt(p) { var d = p >= 1000 ? 0 : p >= 10 ? 2 : 4;
+    return '$' + p.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
   function loop() { if (dirty) { dirty = false; draw(); } requestAnimationFrame(loop); }
   requestAnimationFrame(loop);
   chart.timeScale().subscribeVisibleLogicalRangeChange(function () { dirty = true; });
