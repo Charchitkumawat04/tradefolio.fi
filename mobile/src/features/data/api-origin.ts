@@ -12,7 +12,7 @@ export const DEV_API_ORIGIN = 'http://localhost:8787'
  * `raw` is EXPO_PUBLIC_API_URL. Returns the normalized origin (scheme://host[:port], no path), or null when it is
  * missing or not acceptable: callers must then refuse to make any request.
  */
-export function resolveApiOrigin(raw: string | undefined, dev: boolean): string | null {
+export function resolveApiOrigin(raw: string | undefined, dev: boolean, deviceLoopback = false): string | null {
   const value = raw?.trim()
   if (!value) return dev ? DEV_API_ORIGIN : null
   const m = /^(https?):\/\/([^/?#@\s]+)\/?$/i.exec(value)
@@ -27,7 +27,11 @@ export function resolveApiOrigin(raw: string | undefined, dev: boolean): string 
   if (!HOST.test(host)) return null
   if (scheme === 'https') return `https://${hostPort}`
   // Plain HTTP: development only, and only to a local host.
-  return dev && DEV_HOSTS.has(host) ? `http://${hostPort}` : null
+  if (dev && DEV_HOSTS.has(host)) return `http://${hostPort}`
+  // Device-test release builds (explicit build-time opt-in EXPO_PUBLIC_DEVICE_LOOPBACK=true): the phone's own loopback
+  // only, which reaches the Mac solely through `adb reverse`. The token never leaves the device over the network.
+  if (deviceLoopback && (host === 'localhost' || host === '127.0.0.1')) return `http://${hostPort}`
+  return null
 }
 
 /** True if `url` is on `origin` exactly (scheme, host and port), not merely a string prefix such as origin.evil.example. */

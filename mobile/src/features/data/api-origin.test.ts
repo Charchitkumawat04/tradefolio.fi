@@ -19,6 +19,16 @@ describe('resolveApiOrigin', () => {
     expect(resolveApiOrigin('http://10.0.2.2:8787', false)).toBeNull()
   })
 
+  it('device-test release opt-in: phone loopback only, never a default, never another host', () => {
+    expect(resolveApiOrigin('http://localhost:8787', false, true)).toBe('http://localhost:8787')
+    expect(resolveApiOrigin('http://127.0.0.1:8787', false, true)).toBe('http://127.0.0.1:8787')
+    expect(resolveApiOrigin(undefined, false, true)).toBeNull()
+    expect(resolveApiOrigin('http://10.0.2.2:8787', false, true)).toBeNull()
+    expect(resolveApiOrigin('http://api.tradefolio.fi', false, true)).toBeNull()
+    expect(resolveApiOrigin('http://localhost.evil.example', false, true)).toBeNull()
+    expect(resolveApiOrigin('http://192.168.1.20:8787', false, true)).toBeNull()
+  })
+
   it('development: defaults to the local Worker and allows http only to local hosts', () => {
     expect(resolveApiOrigin(undefined, true)).toBe('http://localhost:8787')
     expect(resolveApiOrigin('http://localhost:8787', true)).toBe('http://localhost:8787')

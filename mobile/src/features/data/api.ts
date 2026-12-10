@@ -10,7 +10,11 @@ import { isOnOrigin, resolveApiOrigin } from './api-origin'
 const IS_DEV = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production'
 
 /** The trusted API origin, or null when the build has none (the app then shows "server not configured"). */
-export const API_ORIGIN: string | null = resolveApiOrigin(process.env.EXPO_PUBLIC_API_URL, IS_DEV)
+export const API_ORIGIN: string | null = resolveApiOrigin(
+  process.env.EXPO_PUBLIC_API_URL,
+  IS_DEV,
+  process.env.EXPO_PUBLIC_DEVICE_LOOPBACK === 'true',
+)
 /** Display text for the configured server. */
 export const API_URL: string = API_ORIGIN ?? ''
 
