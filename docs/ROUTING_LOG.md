@@ -51,3 +51,4 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 11:08 | T-A5-02 | Claude / sonnet-5-5 / high | running | 1 | UNKNOWN | RUNNING (engineering pane) |
 | 2026-12-10 11:10 | T-A6-02d | Codex / gpt-6.2-sol / high (/new) | running | 1 | — | RUNNING |
 | 2026-12-10 11:18 | T-A4-08 | Claude / sonnet-5-5 / medium (same A4 session) | running | 1 | UNKNOWN | RUNNING |
+| 2026-12-10 11:20 | T-A6-04 | Codex / gpt-6.2-sol high | running | 1 | UNKNOWN | RUNNING |
