@@ -20,7 +20,7 @@ States: READY → RUNNING → REVIEW → DONE, or BLOCKED. A failed test stays R
 
 | ID | Pri | Task | Owner / model / effort | Worktree · branch | Depends | Status |
 |---|---|---|---|---|---|---|
-| T-A0-04 | P0 | Contract v0.1 (`contracts/openapi.yaml`): health, markets, candles, auth, paper, challenges, signals FROZEN; setups, evidence, experiments PROVISIONAL | A0 | main | ADR 0001 | DONE 07:50 |
+| T-A0-04 | P0 | Contract v0.1 (`contracts/openapi.yaml`): health, markets, candles, auth, paper, challenges, signals FROZEN; setups, evidence, experiments PROVISIONAL | A0 | main | ADR 0001 | DONE 07:46 |
 | T-A4-01 | P0 | Backend foundation: Worker, D1, ingest, markets, candles, wallet auth, challenges, audit log | A4 / sonnet-5-5 / medium | `.worktrees/api` · `agent/api` | T-A0-04 | READY: dispatch when a session slot frees |
 | T-A3-02 | P0 | Engine core: indicators, simulator, integer ledger, statistics (no strategy rules) | A3 / Codex gpt-6.2-sol / high, interactive | `.worktrees/quant` · `agent/quant` | T-A3-01 done, T-A0-04 | READY after T-A3-01 |
 | T-A7-03 | P0 | Mobile visual system and three-tab shell screens | A7 / Claude opus-5-5 | `.worktrees/design` then `agent/mobile` | T-A7-02, APK build proof | READY after T-A7-02 |
