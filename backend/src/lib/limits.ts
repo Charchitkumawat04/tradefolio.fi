@@ -115,7 +115,17 @@ export async function runPaperCleanup(db: D1Database, now: number): Promise<Clea
         db.prepare("DELETE FROM orders WHERE id IN (SELECT id FROM orders WHERE created_ts < ?1 AND status IN ('CLOSED', 'CANCELLED') ORDER BY created_ts LIMIT ?2)").bind(oCut, CLEANUP_BATCH),
       ],
     },
-    { key: "receipts", build: () => [db.prepare("DELETE FROM idempotency_receipts WHERE (address, key) IN (SELECT address, key FROM idempotency_receipts WHERE created_ts < ?1 ORDER BY created_ts LIMIT ?2)").bind(rCut, CLEANUP_BATCH)] },
+    {
+      // A receipt is kept while an order with the same (address, key) still exists: that row still reserves the unique key, so
+      // deleting the receipt first would turn a replay into a constraint failure (T3-03).
+      key: "receipts",
+      build: () => [db.prepare(
+        `DELETE FROM idempotency_receipts WHERE (address, key) IN (
+           SELECT r.address, r.key FROM idempotency_receipts r
+           WHERE r.created_ts < ?1 AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.address = r.address AND o.idempotency_key = r.key)
+           ORDER BY r.created_ts LIMIT ?2)`,
+      ).bind(rCut, CLEANUP_BATCH)],
+    },
     { key: "accounts", build: () => [db.prepare("DELETE FROM paper_accounts WHERE address IN (SELECT address FROM paper_accounts WHERE updated_ts < ?1 AND active_json IS NULL ORDER BY updated_ts LIMIT ?2)").bind(rCut, CLEANUP_BATCH)] },
   ];
   const out: CleanupResult = { ledger_events: 0, orders: 0, receipts: 0, accounts: 0, backlog: false };
