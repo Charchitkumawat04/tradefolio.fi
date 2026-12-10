@@ -1,23 +1,37 @@
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { Fragment } from 'react'
 import { Alert, Linking, Switch, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 
+import { SessionRow, SignInPanel } from '@/features/auth/sign-in-panel'
+import { useSession } from '@/features/auth/session-store'
+import { useSignOut } from '@/features/auth/use-auth'
 import { API_URL } from '@/features/data/api'
 import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { color, radius } from '@/theme/tokens'
 import { Gradient } from '@/ui/gradient'
-import { Card, Chip, Divider, Eyebrow, PageHeader, Row, Screen, SectionHead, Tag } from '@/ui/primitives'
+import { walletRows, type WalletRowId } from '@/features/profile/profile-routes'
+import { Card, Chip, Divider, Eyebrow, type IconName, PageHeader, Row, Screen, SectionHead, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
 import packageJson from '../../../package.json'
 
+const WALLET_ROW_ICON: Record<WalletRowId, IconName> = {
+  activity: 'list',
+  cluster: 'server',
+  'wallet-actions': 'pen-line',
+}
 export function ProfileScreen() {
+  // Only present in development builds (profile-routes.ts); null in release.
+  const networkRow = walletRows(__DEV__).find((r) => r.id === 'cluster')
   const wallet = useMobileWallet()
   const local = useLocal()
   const qc = useQueryClient()
+  const session = useSession()
+  const signOut = useSignOut()
 
   function toggleAsset(a: (typeof ASSETS)[number]) {
     const has = local.assets.includes(a)
@@ -28,12 +42,13 @@ export function ProfileScreen() {
   function confirmClear() {
     Alert.alert(
       'Clear local data?',
-      'This removes your preferences, challenge history and onboarding progress from this device. A connected wallet stays connected until you disconnect it.',
+      'This removes your preferences, challenge history and onboarding progress from this device and signs you out of tradefolio.fi. Your paper portfolio stays saved to your wallet address. A connected wallet stays connected until you disconnect it.',
       [
         { style: 'cancel', text: 'Cancel' },
         {
           onPress: () => {
             clearLocal()
+            signOut.mutate()
             qc.clear()
             router.replace('/onboarding')
           },
@@ -50,18 +65,21 @@ export function ProfileScreen() {
       {wallet.account ? (
         <View style={{ gap: 10 }}>
           <WalletFeatureAccount account={wallet.account} disconnect={wallet.disconnect} />
+          {/* Release: the read-only row only. The signing and network tools are development-only (profile-routes.ts). */}
           <Card style={{ gap: 0, paddingVertical: 6 }}>
-            <Row
-              detail="Sign a message, sign in with Solana, test transactions"
-              icon="pen-line"
-              label="Wallet actions"
-              onPress={() => router.push('/profile/wallet-actions')}
-            />
-            <Divider />
-            <Row detail="Recent signatures for this address" icon="list" label="Activity" onPress={() => router.push('/profile/activity')} />
-            <Divider />
-            <Row detail="RPC and wallet authorization target" icon="server" label="Network" onPress={() => router.push('/profile/cluster')} />
+            {walletRows(__DEV__).map((row, i) => (
+              <Fragment key={row.id}>
+                {i > 0 ? <Divider /> : null}
+                <Row detail={row.detail} icon={WALLET_ROW_ICON[row.id]} label={row.label} onPress={() => router.push(row.href)} />
+              </Fragment>
+            ))}
           </Card>
+          <SignInPanel why="Sign in with your wallet to save paper trades to your address. It is optional; browsing works without it." />
+          {session ? (
+            <Card>
+              <SessionRow />
+            </Card>
+          ) : null}
         </View>
       ) : (
         <View style={{ borderRadius: radius.card, gap: 12, overflow: 'hidden', padding: 20 }}>
@@ -75,21 +93,23 @@ export function ProfileScreen() {
             </T>
           </T>
           <T variant="body" tone={color.onDark}>
-            Browsing and challenges work as a guest. A wallet is only used to sign in and, later, to save paper trades. We never
-            ask for a seed phrase or move funds.
+            Browsing and challenges work as a guest. A wallet is used to sign in and to save your paper trades. We never ask
+            for a seed phrase, and signing in moves no funds.
           </T>
           <WalletUiConnectButton className="bg-white" connect={wallet.connect} size="lg" variant="tertiary">
             Connect wallet
           </WalletUiConnectButton>
-          <T
-            accessibilityRole="link"
-            onPress={() => router.push('/profile/cluster')}
-            variant="small"
-            style={{ textDecorationLine: 'underline' }}
-            tone={color.onDarkSoft}
-          >
-            Network settings
-          </T>
+          {networkRow ? (
+            <T
+              accessibilityRole="link"
+              onPress={() => router.push(networkRow.href)}
+              variant="small"
+              style={{ textDecorationLine: 'underline' }}
+              tone={color.onDarkSoft}
+            >
+              Network settings
+            </T>
+          ) : null}
         </View>
       )}
 
@@ -188,7 +208,7 @@ export function ProfileScreen() {
       </Card>
 
       <T variant="micro" style={{ textAlign: 'center' }}>
-        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · no trading happens in tradefolio.fi · server ${API_URL.replace(/^https?:\/\//, '')}`}
+        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · paper trading by default · server ${API_URL ? API_URL.replace(/^https?:\/\//, '') : 'not configured'}`}
       </T>
     </Screen>
   )

@@ -1,0 +1,105 @@
+import { useState } from 'react'
+import { View } from 'react-native'
+
+import { SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
+import type { SignalRecord } from '@/features/data/api'
+import { canPaperTrade } from '@/features/paper/order-plan'
+import { OrderResultNotice, PendingOrderNotice } from '@/features/paper/order-result'
+import { hasActiveOrder, microUsd, ORDER_SIZES_USD, usdToMicro } from '@/features/paper/paper-format'
+import { useCooldownSeconds, usePendingOrder, usePlaceOrder, usePortfolio } from '@/features/paper/use-paper'
+import { color } from '@/theme/tokens'
+import { Button, Card, Chip, Icon, Notice } from '@/ui/primitives'
+import { T } from '@/ui/text'
+
+/**
+ * "Paper trade this plan": virtual only, 1×, long. Needs a signed-in wallet; says what will happen before it happens.
+ * `nowSec` only decides whether the button is shown. Eligibility is judged again at the tap with a fresh clock and a
+ * freshly fetched signal and price (order-flow.ts), so a stale screen cannot place an order the plan no longer allows.
+ */
+export function PaperOrderCard({ signal, nowSec }: { signal: SignalRecord; nowSec: number }) {
+  const { session, signedIn } = useSignedIn()
+  const wallet = session?.address ?? null
+  const portfolio = usePortfolio()
+  const place = usePlaceOrder()
+  const pending = usePendingOrder(wallet)
+  const waiting = useCooldownSeconds(wallet)
+  const [sizeUsd, setSizeUsd] = useState<number>(500)
+  const check = canPaperTrade(signal, nowSec)
+
+  if (!check.ok) {
+    return (
+      <Card>
+        <T accessibilityRole="header" variant="bodyStrong">
+          Paper trade this plan
+        </T>
+        <T variant="small">{check.why}</T>
+      </Card>
+    )
+  }
+
+  if (!signedIn) {
+    return <SignInPanel why="To place a paper trade from this plan, sign in so it is saved to your wallet address." />
+  }
+
+  const busy = portfolio.data ? hasActiveOrder(portfolio.data.orders) : false
+  const blocked = busy || !!pending || pending === undefined || waiting > 0
+  const result = place.data
+
+  return (
+    <Card>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+        <Icon name="receipt" size={18} tone={color.brand} />
+        <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
+          Paper trade this plan
+        </T>
+      </View>
+      <T variant="small">
+        Virtual money only. The order stays pending until the next hourly bar opens, then fills at that open plus
+        modelled slippage, with fees on both sides. Stop and target are this plan&apos;s percentages applied to the
+        latest close at the moment you tap. 1×, long.
+      </T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {ORDER_SIZES_USD.map((v) => (
+          <Chip
+            accessibilityLabel={`${microUsd(usdToMicro(v), 0)} virtual`}
+            key={v}
+            label={microUsd(usdToMicro(v), 0)}
+            onPress={() => setSizeUsd(v)}
+            selected={sizeUsd === v}
+          />
+        ))}
+      </View>
+      <PendingOrderNotice />
+      {busy ? (
+        <Notice
+          body="Close or cancel it in Play first. One paper position at a time."
+          icon="info"
+          title="You already have a paper order open"
+        />
+      ) : null}
+      {place.isError ? (
+        <Notice
+          body="Something went wrong before the order was sent. Try again."
+          icon="circle-alert"
+          tone="warning"
+          title="Order not placed"
+        />
+      ) : null}
+      <OrderResultNotice result={result} />
+      <Button
+        disabled={blocked}
+        icon="receipt"
+        label={
+          waiting > 0
+            ? `Wait ${waiting}s`
+            : pending
+              ? 'Check the waiting order first'
+              : `Place paper order · ${microUsd(usdToMicro(sizeUsd), 0)}`
+        }
+        loading={place.isPending}
+        onPress={() => place.mutate({ signalId: signal.id, sizeUsd })}
+        variant="primary"
+      />
+    </Card>
+  )
+}

@@ -1,10 +1,11 @@
 import { Account, type SignInPayload, type SolanaClusterId } from '@wallet-ui/react-native-kit'
 
-import * as Linking from 'expo-linking'
+import { APP_IDENTITY } from '@/features/core/data-access/app-identity'
 import { WalletSignInSession } from '@/features/wallet/util/create-sign-in-session'
 
-export const APP_DOMAIN = 'mobile'
-export const APP_URI = Linking.createURL('/')
+// The wallet-tools "Sign In" payload names tradefolio.fi, never the template's "mobile".
+export const APP_DOMAIN = APP_IDENTITY.name
+export const APP_URI: string = APP_IDENTITY.uri
 export const EXPIRES_AT_SECONDS = 60
 
 export function createSignInPayload({

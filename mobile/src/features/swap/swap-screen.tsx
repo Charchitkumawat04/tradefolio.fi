@@ -2,9 +2,10 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
 
+import { validSignalId } from '@/features/core/data-access/deep-link'
 import { BackButton } from '@/features/discover/market-screen'
 import { GradeBadge } from '@/features/signals/signal-card'
-import { FIXTURE_SIGNALS } from '@/features/signals/signal-fixtures'
+import { useSignals } from '@/features/data/hooks'
 import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
 import {
   FEE_RESERVE_LAMPORTS,
@@ -61,8 +62,13 @@ function SwapDisabledScreen() {
 // Swap review (ADR 0004 §4), wired to Jupiter Swap V2 and Mobile Wallet Adapter (T-A5-03). The visual design is A7's;
 // this component only supplies live state. All decisions (checks, thresholds, signing) live in features/swap/*.ts.
 function LiveSwapScreen() {
-  const { signal: signalId } = useLocalSearchParams<{ signal?: string; market?: string }>()
-  const signal = FIXTURE_SIGNALS.find((s) => s.id === signalId)
+  // The route parameter comes from outside the app (a deep link): only a well-formed id is used, and only for display.
+  const { signal: rawSignalId } = useLocalSearchParams<{ signal?: string; market?: string }>()
+  const signalId = validSignalId(rawSignalId)
+  // The "from signal" context comes from the live feed (no fixtures). It is display only: nothing in the swap's
+  // checks, quote or signing reads it.
+  const signals = useSignals()
+  const signal = signals.data?.find((s) => s.id === signalId)
   const signalRef = useMemo<SignalRef | null>(
     () =>
       signal

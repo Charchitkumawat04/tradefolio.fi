@@ -1,70 +1,94 @@
-// Shapes from contracts/openapi.yaml v0.3 `SignalRecord` (ADR 0003). /v1/signals v0.3 is not live yet
-// (T-A4-03), so Discover renders FIXTURES of this exact shape, labelled as fixtures on screen.
+// Signal presentation helpers. The wire shapes live in features/data/api.ts (contract v0.5.0, ADR 0003).
 
 import type { IconName } from '@/ui/primitives'
 import { color } from '@/theme/tokens'
 
-export type EvidenceGrade = 'EVIDENCE_QUALIFIED' | 'NO_EDGE' | 'INSUFFICIENT_EVIDENCE' | 'PENDING'
+import type { EvidenceGrade, SignalRecord, SignalResolution } from '@/features/data/api'
 
-export interface IndicatorValue {
-  value: number
-  pct_rank: number
-}
-
-export interface SignalRecord {
-  id: string
-  published_ts: number
-  observed_ts: number
-  strategy_version: string
-  config_digest: string
-  data_cutoff_ts: number
-  market_id: string
-  direction: 'LONG' | 'SHORT'
-  entry_policy: string
-  sl_price: number
-  tp_price: number
-  horizon_bars: number
-  status: 'PUBLISHED' | 'OPEN' | 'RESOLVED'
-  resolution?: 'TP' | 'SL' | 'TIMEOUT' | null
-  net_r?: number | null
-  record_hash: string
-  rule_id?: string
-  rule_name?: string
-  setup_id?: string | null
-  evidence_grade?: EvidenceGrade
-  trigger_close_ts?: number
-  reference_entry_ts?: number
-  reference_entry_price?: number | null
-  sl_pct?: number
-  tp_pct?: number
-  outcomes?: { n: number; n_effective?: number | null; tp_first: number; sl_first: number; timeout: number } | null
-  indicators?: {
-    rsi_14?: IndicatorValue | null
-    atr_14_pct?: IndicatorValue | null
-    dist_mean_24h_pct?: IndicatorValue | null
-    dist_mean_72h_pct?: IndicatorValue | null
-    dist_mean_168h_pct?: IndicatorValue | null
-    realized_vol_24h?: IndicatorValue | null
-  } | null
-  resolved_ts?: number | null
-  disclaimer?: string
-}
+export type { EvidenceGrade, IndicatorValue, SignalRecord } from '@/features/data/api'
 
 export const SIGNAL_NOTICE =
   "Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps."
 
 // Grade presentation. Every grade carries icon + text, never colour alone. "No edge" is neutral, never a winner style.
-export const GRADE: Record<EvidenceGrade, { label: string; icon: IconName; bg: string; fg: string; rank: number; kind: string }> = {
-  EVIDENCE_QUALIFIED: { bg: color.mint100, fg: color.brand, icon: 'circle-check', kind: 'Signal', label: 'Evidence-qualified', rank: 0 },
-  INSUFFICIENT_EVIDENCE: { bg: color.grey50, fg: color.inkMuted, icon: 'layers', kind: 'Rule triggered', label: 'Insufficient evidence', rank: 2 },
-  NO_EDGE: { bg: color.grey50, fg: color.inkMuted, icon: 'circle-minus', kind: 'Rule triggered', label: 'No edge after costs', rank: 3 },
-  PENDING: { bg: color.amberTint, fg: color.amberInk, icon: 'clock', kind: 'Rule triggered', label: 'Evaluation pending', rank: 1 },
+// `text` is the full badge copy; `kind` is the card's noun ("Signal" only for a rule that passed the locked test).
+export const GRADE: Record<
+  EvidenceGrade,
+  { label: string; text: string; icon: IconName; bg: string; fg: string; rank: number; kind: string }
+> = {
+  EVIDENCE_QUALIFIED: {
+    bg: color.mint100,
+    fg: color.brand,
+    icon: 'circle-check',
+    kind: 'Signal',
+    label: 'Evidence-qualified',
+    rank: 0,
+    text: 'Evidence-qualified',
+  },
+  INSUFFICIENT_EVIDENCE: {
+    bg: color.grey50,
+    fg: color.inkMuted,
+    icon: 'layers',
+    kind: 'Rule triggered',
+    label: 'Not enough history to judge',
+    rank: 2,
+    text: 'Not enough history to judge',
+  },
+  NO_EDGE: {
+    bg: color.grey50,
+    fg: color.inkMuted,
+    icon: 'circle-minus',
+    kind: 'Rule triggered',
+    label: 'No edge after costs',
+    rank: 3,
+    text: 'Rule triggered · No edge after costs',
+  },
+  PENDING: {
+    bg: color.amberTint,
+    fg: color.amberInk,
+    icon: 'clock',
+    kind: 'Rule triggered',
+    label: 'Evaluation pending',
+    rank: 1,
+    text: 'Evaluation pending',
+  },
 }
 
-export function sortSignals(list: SignalRecord[]) {
-  return [...list].sort(
-    (a, b) =>
-      GRADE[a.evidence_grade ?? 'PENDING'].rank - GRADE[b.evidence_grade ?? 'PENDING'].rank ||
-      (b.trigger_close_ts ?? 0) - (a.trigger_close_ts ?? 0),
-  )
+export const EMPTY_FEED_TEXT = 'No setups right now. We only show one when a tested condition appears.'
+
+/** Outcome of a resolved signal in plain words (contract: TP, SL, TIMEOUT, GAP, NO_FILL). */
+export const RESOLUTION_TEXT: Record<SignalResolution, { short: string; long: string }> = {
+  GAP: {
+    long: 'Closed after a gap in the data, at the worse of the next valid open and the stop.',
+    short: 'Closed after a data gap',
+  },
+  NO_FILL: {
+    long: 'No trade: the entry bar was missing or had no movement, so nothing was entered.',
+    short: 'No trade (entry bar missing)',
+  },
+  SL: { long: 'The stop was hit before the target.', short: 'Stop hit first' },
+  TIMEOUT: {
+    long: 'Neither level was hit within the time limit, so it was closed at the limit.',
+    short: 'Time limit reached',
+  },
+  TP: { long: 'The target was hit before the stop.', short: 'Target hit first' },
+}
+
+/** `grade_basis` values from the evidence endpoint, in plain words. Unknown values are simply not shown. */
+export const GRADE_BASIS_TEXT: Record<string, string> = {
+  NOT_SELECTED_TRAIN_VALIDATION_DESCRIPTIVE_ONLY:
+    'This rule was not selected during train and validation, so its numbers are descriptive only.',
+  VALIDATION_GATE_FAILED:
+    'This rule did not pass the validation gate, so the sealed final test was not run. The numbers above are descriptive only.',
+}
+
+export function statusText(s: Pick<SignalRecord, 'status' | 'resolution'>): string {
+  if (s.status === 'RESOLVED') return s.resolution ? RESOLUTION_TEXT[s.resolution].short : 'Resolved'
+  if (s.status === 'OPEN') return 'Open'
+  return 'Published · waiting for the next hourly open'
+}
+
+export function netRText(netR: number | null | undefined): string | null {
+  if (netR === null || netR === undefined || !Number.isFinite(netR)) return null
+  return `${netR > 0 ? '+' : netR < 0 ? '−' : ''}${Math.abs(netR).toFixed(2)}R after costs`
 }

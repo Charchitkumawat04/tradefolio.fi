@@ -1,0 +1,79 @@
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+// `npm run check:release-env` (scripts/check-release-env.js): run as a real process, in an empty directory so no .env
+// file of the checkout is read, with only the variables a case sets.
+const SCRIPT = path.resolve(__dirname, '../../../scripts/check-release-env.js')
+
+function run(env: Record<string, string>, files: Record<string, string> = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'release-env-'))
+  for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text)
+  const r = spawnSync(process.execPath, [SCRIPT, dir], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH ?? '', ...env } as unknown as NodeJS.ProcessEnv,
+  })
+  return { code: r.status, out: `${r.stdout}${r.stderr}` }
+}
+
+const GOOD = { EXPO_PUBLIC_API_URL: 'https://tradefolio-api.example.workers.dev' }
+
+describe('check:release-env (A08)', () => {
+  it('passes for an https API URL with no loopback flag', () => {
+    expect(run(GOOD).code).toBe(0)
+  })
+
+  it('passes when the URL equals the pin, and says when there is no pin', () => {
+    expect(run({ ...GOOD, EXPO_PUBLIC_API_ORIGIN_PIN: GOOD.EXPO_PUBLIC_API_URL }).code).toBe(0)
+    expect(run(GOOD).out).toMatch(/ORIGIN_PIN is not set/)
+  })
+
+  it('fails when the API URL is missing, plain http, or not a bare https origin', () => {
+    for (const url of [
+      '',
+      'http://tradefolio-api.example.workers.dev',
+      'http://localhost:8787',
+      'https://x.example/path',
+      'ftp://x.example',
+      'tradefolio-api.example.workers.dev',
+    ]) {
+      const r = run(url ? { EXPO_PUBLIC_API_URL: url } : {})
+      expect(r.code, url).toBe(1)
+      expect(r.out, url).toMatch(/EXPO_PUBLIC_API_URL/)
+    }
+  })
+
+  it('fails when the device-loopback flag is set to anything', () => {
+    for (const v of ['true', '1', 'false', 'yes']) {
+      const r = run({ ...GOOD, EXPO_PUBLIC_DEVICE_LOOPBACK: v })
+      expect(r.code, v).toBe(1)
+      expect(r.out).toMatch(/EXPO_PUBLIC_DEVICE_LOOPBACK/)
+    }
+  })
+
+  it('fails when a pin is set and the API URL is a different origin', () => {
+    const r = run({ ...GOOD, EXPO_PUBLIC_API_ORIGIN_PIN: 'https://other.example' })
+    expect(r.code).toBe(1)
+    expect(r.out).toMatch(/PIN/)
+  })
+
+  it('reads the .env files Expo would read: a loopback flag there fails the check too', () => {
+    expect(run(GOOD, { '.env.production': 'EXPO_PUBLIC_DEVICE_LOOPBACK=true\n' }).code).toBe(1)
+    expect(
+      run({}, { '.env': 'EXPO_PUBLIC_API_URL="https://tradefolio-api.example.workers.dev"\n# comment\n' }).code,
+    ).toBe(0)
+    expect(run({}, { '.env.local': 'EXPO_PUBLIC_API_URL=http://localhost:8787\n' }).code).toBe(1)
+  })
+
+  it('the shell value wins over a file value, as in Expo', () => {
+    expect(run(GOOD, { '.env': 'EXPO_PUBLIC_API_URL=http://localhost:8787\n' }).code).toBe(0)
+  })
+
+  it('never prints the value of anything but the API URL, the pin and the flag name', () => {
+    const r = run({ ...GOOD, EXPO_PUBLIC_DEVICE_LOOPBACK: 'true', SECRET_THING: 'hunter2' })
+    expect(r.out).not.toContain('hunter2')
+  })
+})

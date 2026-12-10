@@ -3,9 +3,10 @@ import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import { computeRuleLine, RULE_LINES, type RuleLineKey } from '@/features/charts/rule-lines'
-import { fixtureMarkers, toChartCandles } from '@/features/charts/tv/overlays'
+import { toChartCandles } from '@/features/charts/tv/overlays'
 import { type ChartPayload, TvChart } from '@/features/charts/tv/tv-chart'
 import { chartSummary, seriesStats } from '@/features/charts/summary'
+import { plainApiError } from '@/features/data/error-text'
 import { ago, assetName, pct, usd, utcDate, utcShort } from '@/features/data/format'
 import { useCandles, useMarkets, useNow, useQuote } from '@/features/data/hooks'
 import { ChangeBadge } from '@/features/discover/market-card'
@@ -66,7 +67,6 @@ export function MarketScreen() {
   const markets = useMarkets()
   const market = markets.data?.find((m) => m.id === id)
   const [rule, setRule] = useState<RuleLineKey | null>(null)
-  const [showMarkers, setShowMarkers] = useState(false)
   // Always fetch the full window (500 bars): rule lines need warm-up history; the range only sets what is visible.
   const candles = useCandles(id, 500)
   const quote = useQuote(id)
@@ -85,12 +85,11 @@ export function MarketScreen() {
     () => ({
       candles: toChartCandles(all),
       live: live ? { price: live.price / 1e6, stale: live.stale } : null,
-      markers: showMarkers ? fixtureMarkers(all) : [],
       ruleLines: rule ? [{ color: RULE_LINES[rule].color, points: computeRuleLine(all, rule) }] : [],
       visibleBars: bars,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [all, live?.price, live?.stale, rule, showMarkers, bars],
+    [all, live?.price, live?.stale, rule, bars],
   )
 
   return (
@@ -153,7 +152,7 @@ export function MarketScreen() {
         ) : candles.isError ? (
           <Notice
             action={<Button icon="refresh-cw" label="Retry" onPress={() => void candles.refetch()} variant="light" />}
-            body={(candles.error as Error).message}
+            body={plainApiError(candles.error)}
             icon="wifi-off"
             title="Candles unavailable"
             tone="danger"
@@ -169,14 +168,6 @@ export function MarketScreen() {
               <Chip key={k} label={RULE_LINES[k].short} onPress={() => setRule(k)} selected={rule === k} />
             ))}
           </ScrollView>
-          <View style={{ flexDirection: 'row' }}>
-            <Chip
-              accessibilityLabel="Past-trigger markers, fixture"
-              label="Past triggers · fixture"
-              onPress={() => setShowMarkers((v) => !v)}
-              selected={showMarkers}
-            />
-          </View>
         </View>
         <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 4 }}>
           <Legend swatch={color.up} text="Close ≥ open" />
@@ -187,16 +178,7 @@ export function MarketScreen() {
           {rule ? (
             <Legend swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, from CoinGecko history`} />
           ) : null}
-          {showMarkers ? <Legend swatch={color.brand} text="Target first" /> : null}
-          {showMarkers ? <Legend swatch={color.coralInk} text="Stop first" /> : null}
-          {showMarkers ? <Legend swatch={color.flat} text="Timeout" /> : null}
         </View>
-        {showMarkers ? (
-          <T style={{ paddingHorizontal: 4 }} tone={color.amberInk} variant="micro">
-            Fixture: marker positions are layout placeholders, not past triggers. Real markers arrive with the evidence
-            files.
-          </T>
-        ) : null}
         <T style={{ paddingHorizontal: 4 }} variant="micro">
           Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.
         </T>
