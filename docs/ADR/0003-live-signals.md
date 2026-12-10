@@ -30,6 +30,17 @@ Each signal shows:
 
 **A0 default: rules that failed the test are still shown live, but never as plain "signals".** They read "Rule triggered · No edge after costs", in neutral styling, sorted below evidence-qualified ones, and are off by default in notifications. Rationale: the founder wants signals visible; V4 forbids presenting unvalidated signals as validated. Hiding failed rules entirely is the stricter alternative; it may leave the feed empty most of the time.
 
+## 2a. Signals only when the historical condition occurs (founder direction, 2026-12-10 ~09:45 UTC)
+
+The app does not give a trade every minute or every hour. A signal exists **only** when a rule's exact historical condition reappears on a completed hourly candle. The hourly check is just when we look; most hours produce no signal.
+
+- **Event-driven only:** no time-based, scheduled or "trade of the hour" signals, and no filler when nothing triggers. An empty feed shows "No setups right now. We only show one when a tested condition appears."
+- **No repeats:** while a signal for the same rule and coin is still open (up to 24 h to resolve, 26 h reservation as in the ADR 0002 test), new triggers of that rule on that coin are not new signals.
+- **One card per condition:** a rule's two stop/target variants (-1 and -2) fire on the same condition and are shown as one signal with two plan options, not two signals. The backend still records both setups.
+- **Every signal shows its history:** how many times this condition occurred in 2020-04 to 2025-07 (n) and what happened after (outcome mix, the "Not a forecast" band, the evidence grade).
+
+Measured from `research/evidence/*.json` (development history, 1,905 days, no-repeat rule applied): any rule on one coin about **0.5 signals per day** (SOL 0.48, BTC 0.49, ETH 0.51), so roughly 1.5 per day across the three coins. Per rule and coin, about 0.6–2.9 per week (R168 rarest, B24 most frequent). These are past frequencies, not a promise about future ones.
+
 ## 3. "Real time", stated honestly
 
 - Signals come from **hourly** candles. A signal appears about 5–10 minutes after the hourly close (ingest at :05, then the check). This is not tick-level trading.
