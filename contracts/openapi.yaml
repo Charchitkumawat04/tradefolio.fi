@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: tradefolio.fi API
-  version: 0.5.2
+  version: 0.5.3
   description: |
-    Contract v0.5.2 (paper close 409 names ORDER_NOT_ACTIVE and retryable CONFLICT). v0.5.1 (paper 409 CONFLICT and 429 RATE_LIMITED documented). v0.5.0 (setups/evidence settled after T-A3-03: research grade names, PRE_FINAL state, optional stats when no locked test exists, past-trigger paging; paper cancel reasons and 400s). v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
+    Contract v0.5.3 (read-only GET /v1/paper/orders/by-key/{key}). v0.5.2 (paper close 409 names ORDER_NOT_ACTIVE and retryable CONFLICT). v0.5.1 (paper 409 CONFLICT and 429 RATE_LIMITED documented). v0.5.0 (setups/evidence settled after T-A3-03: research grade names, PRE_FINAL state, optional stats when no locked test exists, past-trigger paging; paper cancel reasons and 400s). v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
     FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
     PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
 
@@ -136,6 +136,18 @@ paths:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Portfolio" } } } }
         "401": { $ref: "#/components/responses/Error" }
         "409": { description: "`code` is CONFLICT (concurrent write; retry). A committed mutation is never reported as CONFLICT", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/paper/orders/by-key/{key}:
+    get:
+      tags: [paper]
+      summary: "Read-only lookup of the order accepted for an Idempotency-Key. Never creates or changes anything. A 404 means no order was ever accepted for this key for this wallet (receipts are kept 180 days)."
+      security: [ { session: [] } ]
+      parameters: [ { name: key, in: path, required: true, description: "same shape as the Idempotency-Key header", schema: { type: string, minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$" } } ]
+      responses:
+        "200": { description: "The order, as the create returns it (current state, or its final state if the finished order has since been pruned)", content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "400": { description: "`code` is INVALID_IDEMPOTENCY_KEY", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { description: "`code` is ORDER_NOT_FOUND", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After. Returned by ingress rate limiting if configured; the Worker itself writes no limiter row for this read", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/orders:
     post:
       tags: [paper]
