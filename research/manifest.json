@@ -1,0 +1,38 @@
+{
+  "version": "adr0002-v1",
+  "assets": {
+    "SOL": {
+      "fit": true,
+      "fullCanonicalSha256": "99355b35d3c889c4383b6fbd45edfb5a168ae29a8664f29a90b7f08eb700795a",
+      "receiptsSha256": "b2cf2616d6b589d0edb7205f2d8b369609ea6763a00c5ca9dd4097bb91ba2989",
+      "development": {
+        "train_1": "572c67867a35cae13fd45c0c2cdb394b83fd9a0a6c80170e40d8b2197919d019",
+        "train_2": "01a62a7df54ea8ee1bddc0ae4a2f23d725e46a023ab8d846de640becf25c59fc",
+        "train_3": "8aab9072244f5f14454c806041136cb9b9a16ddd3bd1dddfd8c76c68b815500e",
+        "validation": "7c80a4066c117da2a9ec696541a8ed694515c3203698f9937e728e09b3a4fff0"
+      }
+    },
+    "BTC": {
+      "fit": true,
+      "fullCanonicalSha256": "79a006d11d151d09930ed8ea2c0fc6d1291a3a3871f89f0a92da3c8c552364e3",
+      "receiptsSha256": "529bfffcb5e53a301b463f98de9397ca49d1392b3c40dcc2f77124d350cddd92",
+      "development": {
+        "train_1": "db4778f54316c97d38620a1f542294d4e86aa0556436045611ec1a3fd0afe762",
+        "train_2": "6c2d246226c2968b66af08e33cd8274bf71ae94fcd3098806892c8089271836a",
+        "train_3": "38eb1350c930b30ec212e991347ae3e3c95b29eecfb41f4cf4663a4c73aa0c93",
+        "validation": "c2b0bf15e6825daf29c5ab5025f0460531091a5150d222248cba40e2388cbd6b"
+      }
+    },
+    "ETH": {
+      "fit": true,
+      "fullCanonicalSha256": "28992a4a8b9af6913aeed9ba8369654808816a2ab1f252c96d2c3f2fb31bf2a1",
+      "receiptsSha256": "9044c11eb01920f3039619fb183b65caee0d67c2070d4103d5c469fa9481901e",
+      "development": {
+        "train_1": "d2e6ba860552f563a8b0c529387c33975b2e1098f2e911638709f0d0ac825a99",
+        "train_2": "820ed42d537cd1808f0f62a792bf21fef7168c672d1cc2f0526429beac6387e9",
+        "train_3": "6188b473361af704f828a6a45c40ddc07f0647e08fa01056e7ad6098aac460d5",
+        "validation": "38f7c5054d9bb507fd83b64817ac6978a23a8abd4a208677f4e1b86b53396733"
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "asset": "BTC",
+  "configSha256": "3e30c50d7c51629e051a72652be6134c778944316a11e883b2a9991200c7c51f",
+  "manifestSha256": "4ffe4f9db892a6b276324f9dd1d3f6e5520f82c3fdb8c1d56f410c13115c82e5",
+  "dataDigests": {
+    "fit": true,
+    "fullCanonicalSha256": "79a006d11d151d09930ed8ea2c0fc6d1291a3a3871f89f0a92da3c8c552364e3",
+    "receiptsSha256": "529bfffcb5e53a301b463f98de9397ca49d1392b3c40dcc2f77124d350cddd92",
+    "development": {
+      "train_1": "db4778f54316c97d38620a1f542294d4e86aa0556436045611ec1a3fd0afe762",
+      "train_2": "6c2d246226c2968b66af08e33cd8274bf71ae94fcd3098806892c8089271836a",
+      "train_3": "38eb1350c930b30ec212e991347ae3e3c95b29eecfb41f4cf4663a4c73aa0c93",
+      "validation": "c2b0bf15e6825daf29c5ab5025f0460531091a5150d222248cba40e2388cbd6b"
+    }
+  },
+  "engineRevision": "05151cc7b83e0765446176ea4ba89ed3516d79cb",
+  "engineSourceSha256": "00aa986046bafaf25a6429c388903af10e7d8969049a336996b26f372e9908e9",
+  "harnessSha256": "b1872de9108a9e7783908daec5c070f97ceab97bb997195065b35d37baa13c07",
+  "selectedRule": "B72-1",
+  "validationPassed": false,
+  "developmentEvidenceSha256": "4a7898ee6e2fa9a38e4dea7337de04c52f80f5b5d5ffc45cc05d9e2bc2b9fb96",
+  "trainReportSha256": "4b97676b3125f8e1ef5c19e9db9714481bceafe00231bd94ebfb4ad84c22fff2",
+  "validationReportSha256": "7719b35dfad8b9b2d1d25852227e835e506a7a2636091adb3b0bfc4124d53bf4"
+}
