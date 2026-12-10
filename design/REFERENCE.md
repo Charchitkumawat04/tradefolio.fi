@@ -9,7 +9,7 @@ Internal reference captures are in `design/reference/` (git-ignored, never redis
 ### Typography
 | Role | Reference (computed) | tradefolio.fi |
 |---|---|---|
-| Display / headings | **General Sans** 600 (500/700 also loaded) | **Instrument Sans** 500/600 — substitute. General Sans is distributed by Fontshare under the ITF Free Font License, which is not an open-source licence, so we use the closest OFL grotesk. It is narrower and less geometric than General Sans (see gaps). |
+| Display / headings | **General Sans** 600 (500/700 also loaded) | **General Sans** 500/600, loaded from Fontshare's hosted CSS (T-A7-02). Instrument Sans (OFL, self-hosted) remains in the stack as the fallback if Fontshare is unreachable. Licence basis below (§ "General Sans licence", T-A7-02). |
 | Accent words | **Instrument Serif** 400 *italic* | Same family (OFL-1.1) |
 | Body | **Inter** 400/500/600 | Same family (OFL-1.1) |
 | Eyebrows / labels | **Geist Mono** 500, uppercase, +0.08em | Same family (OFL-1.1) |
@@ -97,3 +97,15 @@ What this means for us:
 6. **Tablet (810–1199)**: the reference has a dedicated tablet layout. Ours collapses splits and grids to one column with a 720px max width, and the hero cards hug the viewport edges.
 7. **Mobile hero**: the reference overlaps one card across the phone. We overlap two (challenge, portfolio) and hide two (outcome mix, evidence) below 810px, and hide the portfolio card below 360px.
 8. **Footer**: the reference wordmark sits on a deep-green band. Ours uses a lighter green gradient, and the wordmark is "tradefolio" without ".fi" for width.
+
+
+## General Sans licence (T-A7-02, read 2026-12-10 UTC)
+
+Source read in Brave: https://www.fontshare.com/licenses/itf-ffl — **ITF Free Font License (FFL), Version 2.0, 17 Aug 2026**. The General Sans page (https://www.fontshare.com/fonts/general-sans) lists the family as "Closed Source / ITF Free Font License".
+
+Clauses relied on:
+- **§01 Grant of License**: "a non-exclusive … license to access, download, install, store and use the Font Software for personal or commercial purposes, free of charge" and "You may use the Font Software in any media, including … Websites … at any scale and in any location worldwide." It also says "Use of the Fontshare API is optional and is not required for web use."
+- **Notice to User**: "Fontshare may also make the Font Software available through the Fontshare API. In this case, the Font Software is delivered directly from servers used by Indian Type Foundry to the Licensee's website, without the Licensee having to download or host the Font Software."
+- **§02 Limitations of Usage** forbids distributing the font files "through another font website, font library, marketplace, repository, download service … publicly accessible servers". Committing the files to a public Git repository would fall under this, so **no font files are committed**. The page loads `https://api.fontshare.com/v2/css?f[]=general-sans@500,600&display=swap` instead.
+
+Consequences: the page now makes third-party requests to `api.fontshare.com` (CSS) and `cdn.fontshare.com` (WOFF2), so visitors' IP addresses reach ITF's servers. If that is unacceptable for privacy, §01 also permits self-hosting on our own web server, but only if the files stay out of the public repository (for example, added at deploy time). That is a founder/A0 decision; it is not done here.
