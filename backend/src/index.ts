@@ -5,7 +5,8 @@ import { refreshQuotes } from "./lib/quote.ts";
 import { runSignalJob } from "./signals/job.ts";
 
 const app = createApp();
-export const QUOTE_CRON = "*/2 * * * *";
+// Not exported: workerd treats every named export of the entry module as a handler and refuses to start.
+const QUOTE_CRON = "*/2 * * * *";
 
 const nowS = () => Math.floor(Date.now() / 1000);
 const deps = (scheduledTime: number) => ({
