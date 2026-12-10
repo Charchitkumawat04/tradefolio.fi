@@ -5,7 +5,7 @@ import { type Bar, HORIZON_BARS } from "./lib/challenge.ts";
 import { ApiError } from "./lib/errors.ts";
 import { admit, clientId, LIMITS } from "./lib/limits.ts";
 import { getQuote } from "./lib/quote.ts";
-import { closeOrder, createOrder, getPortfolio, resetPortfolio } from "./paper/paper.ts";
+import { type Clock, closeOrder, createOrder, getPortfolio, resetPortfolio } from "./paper/paper.ts";
 import { evidenceFor, experimentLookup, MARKER_DEFAULT_LIMIT, parseMarkerPaging, parseSetupId, setupFeed } from "./research/setups.ts";
 import { freshness, getMarket, type MarketConfig, MARKETS, sourceFor } from "./lib/markets.ts";
 
@@ -13,6 +13,8 @@ export interface AppDeps {
   now?: () => number; // UNIX seconds
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
+  /** Test seam: SQL expression for database time in the paper write guard. Production leaves it unset and uses `unixepoch()`. */
+  dbNow?: string;
 }
 
 type Env = { Bindings: Cloudflare.Env; Variables: { now: number } };
@@ -62,7 +64,8 @@ async function aggregate(db: D1Database, m: MarketConfig, now: number): Promise<
 
 export function createApp(deps: AppDeps = {}) {
   const app = new Hono<Env>();
-  const clock = deps.now ?? (() => Math.floor(Date.now() / 1000));
+  const wall = deps.now ?? (() => Math.floor(Date.now() / 1000));
+  const clock: Clock = Object.assign(() => wall(), deps.dbNow ? { sql: deps.dbNow } : {});
   const netFetch: typeof fetch = deps.fetch ?? ((i, init) => fetch(i, init));
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 

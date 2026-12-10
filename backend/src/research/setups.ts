@@ -68,7 +68,7 @@ export async function setupFeed(db: D1Database, now: number) {
   let state: "NO_RELIABLE_SETUP" | "INSUFFICIENT_EVIDENCE" | "DATA_STALE" = allInsufficient ? "INSUFFICIENT_EVIDENCE" : "NO_RELIABLE_SETUP";
   let reason = allInsufficient
     ? "Every tested rule has too little evidence."
-    : "All 24 tested rule and coin combinations failed the validation test or were not selected; none shows a reliable edge after costs. The cards below are descriptive history, not recommendations.";
+    : "All 24 tested rule and coin combinations failed the validation test or were not selected; none shows a reliable edge after costs.";
   if (fresh.stale) {
     state = "DATA_STALE";
     reason = "The newest market data is older than two hours, so nothing is shown as current.";

@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: tradefolio.fi API
-  version: 0.5.1
+  version: 0.5.2
   description: |
-    Contract v0.5.1 (paper 409 CONFLICT and 429 RATE_LIMITED documented). v0.5.0 (setups/evidence settled after T-A3-03: research grade names, PRE_FINAL state, optional stats when no locked test exists, past-trigger paging; paper cancel reasons and 400s). v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
+    Contract v0.5.2 (paper close 409 names ORDER_NOT_ACTIVE and retryable CONFLICT). v0.5.1 (paper 409 CONFLICT and 429 RATE_LIMITED documented). v0.5.0 (setups/evidence settled after T-A3-03: research grade names, PRE_FINAL state, optional stats when no locked test exists, past-trigger paging; paper cancel reasons and 400s). v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
     FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
     PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
 
@@ -161,7 +161,7 @@ paths:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "409": { description: Already closed or cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`code` is ORDER_NOT_ACTIVE (already closed or cancelled) or CONFLICT (concurrent write; the pending settlement could not be saved; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/reset:
     post:
