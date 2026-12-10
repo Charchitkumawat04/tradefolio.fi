@@ -36,7 +36,10 @@ describe("setups feed", () => {
     expect(r.json.setups).toHaveLength(24);
     expect(r.json.state).toBe("NO_RELIABLE_SETUP");
     for (const s of r.json.setups) {
-      expect(s.evidence_grade).not.toBe("MEETS_THRESHOLD");
+      expect(["NO_EDGE", "INSUFFICIENT_EVIDENCE"]).toContain(s.evidence_grade);
+      expect(s.evidence_grade).not.toBe("EVIDENCE_QUALIFIED");
+      expect(typeof s.rule_id).toBe("string");
+      expect(s.outcome_period.to_ts).toBeGreaterThan(s.outcome_period.from_ts);
       expect(["VALIDATION_GATE_FAILED", "NOT_SELECTED_TRAIN_VALIDATION_DESCRIPTIVE_ONLY"]).toContain(s.evidence_basis);
       expect(s.outcomes.n).toBeGreaterThan(0);
     }
@@ -52,17 +55,15 @@ describe("setups feed", () => {
 
 describe("evidence", () => {
   const id = `${MKT}:B24-1`;
-  // Contract v0.4.1 requires net_expectancy_r and baseline, which the PRE_FINAL artifacts do not contain. They are served as null
-  // (not invented); the schema check substitutes placeholders for exactly those two fields and nothing else.
-  const checked = (body: any) => assertContract("/v1/setups/{setupId}/evidence", "get", 200,
-    { ...body, net_expectancy_r: { point: 0, lo: 0, hi: 0, ci_level: 0.95, method: "x" }, baseline: { name: "x", net_expectancy_r: 0 } });
+  const checked = (body: any) => assertContract("/v1/setups/{setupId}/evidence", "get", 200, body);
 
   it("serves methodology, outcomes, costs, band and capped markers with a null locked payload", async () => {
     const r = await call(`/v1/setups/${encodeURIComponent(id)}/evidence`);
     expect(r.status).toBe(200);
     expect(r.json.state).toBe("PRE_FINAL");
     expect(r.json.locked_evidence).toBeNull();
-    expect(r.json.net_expectancy_r ?? null).toBeNull();
+    expect(r.json.net_expectancy_r).toBeUndefined();
+    expect(r.json.baseline).toBeUndefined();
     expect(r.json.past_triggers).toHaveLength(500);
     expect(r.json.past_triggers_total).toBe(2850);
     expect(r.json.past_triggers_next_offset).toBe(500);
@@ -111,6 +112,9 @@ describe("experiments", () => {
 
 describe("paper ledger", () => {
   it("requires a session on every route", async () => {
+    const un = await post("/v1/paper/reset", {});
+    expect(un.status).toBe(401);
+    assertContract("/v1/paper/reset", "post", 401, un.json);
     expect((await call("/v1/paper/portfolio")).status).toBe(401);
     expect((await post("/v1/paper/orders", order(), { "idempotency-key": key() })).status).toBe(401);
     expect((await post("/v1/paper/positions/x/close", {})).status).toBe(401);
@@ -157,6 +161,7 @@ describe("paper ledger", () => {
     assertContract("/v1/paper/orders", "post", 200, b.json);
     const c = await placeOrder(u.auth, order());
     expect(c.status).toBe(409);
+    assertContract("/v1/paper/orders", "post", 409, c.json);
     expect(c.json.code).toBe("POSITION_ALREADY_OPEN");
     const rows = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE address = ?1").bind(u.address).first<{ n: number }>();
     expect(rows!.n).toBe(1);
@@ -170,7 +175,18 @@ describe("paper ledger", () => {
     expect(await code({ notional_micro_usd: 99_000_000_000_000 })).toBe("INSUFFICIENT_CASH");
     expect(await code({ leverage: 3 })).toBe("UNSUPPORTED_LEVERAGE");
     expect(await code({ sl_price: 101_000_000 })).toBe("INVALID_SL_TP");
-    expect((await post("/v1/paper/orders", order(), u.auth)).status).toBe(400);
+    const bad = async (body: unknown, headers: Record<string, string>, want: string) => {
+      const r = await post("/v1/paper/orders", body, { ...u.auth, ...headers });
+      expect(r.status).toBe(400);
+      expect(r.json.code).toBe(want);
+      assertContract("/v1/paper/orders", "post", 400, r.json);
+    };
+    await bad(order(), {}, "INVALID_IDEMPOTENCY_KEY");
+    await bad(order(), { "idempotency-key": "short" }, "INVALID_IDEMPOTENCY_KEY");
+    await bad(order({ market_id: "XRP-USD-1H" }), { "idempotency-key": key() }, "INVALID_MARKET");
+    await bad(order({ setup_id: "nope" }), { "idempotency-key": key() }, "INVALID_SETUP_ID");
+    await bad(order({ direction: "SIDEWAYS" }), { "idempotency-key": key() }, "BAD_REQUEST");
+    await bad(order({ horizon_bars: 0 }), { "idempotency-key": key() }, "BAD_REQUEST");
     clock.t = H + 5 * HOUR;
     expect((await placeOrder(u.auth, order())).json.code).toBe("DATA_STALE");
   });
@@ -231,5 +247,34 @@ describe("paper ledger", () => {
     const p = await call("/v1/paper/portfolio", { headers: u.auth });
     expect(p.json.cash_micro_usd).toBe(p.json.starting_cash_micro_usd - 1_000_000_000);
     expect(p.json.equity_micro_usd).toBe(p.json.starting_cash_micro_usd);
+  });
+
+  it("emits BARRIERS_AT_FILL and SIZE_TOO_SMALL cancel reasons", async () => {
+    const u = await session();
+    await bar(H, P, P + 1_000_000, P - 1_000_000, P);
+    // stop 0.5 USD below the decision close; the next open gaps below it, so the barriers no longer bracket the fill
+    const o = await placeOrder(u.auth, order({ sl_price: P - 500_000 }));
+    expect(o.status).toBe(201);
+    await bar(H + 2 * HOUR, P - 2_000_000, P - 1_500_000, P - 2_500_000, P - 2_000_000);
+    clock.t = H + 2 * HOUR + 60;
+    const p = await call("/v1/paper/portfolio", { headers: u.auth });
+    assertContract("/v1/paper/portfolio", "get", 200, p.json);
+    expect(p.json.orders[0].status).toBe("CANCELLED");
+    expect(p.json.orders[0].cancel_reason).toBe("BARRIERS_AT_FILL");
+    expect(p.json.cash_micro_usd).toBe(p.json.starting_cash_micro_usd);
+    const v = await post("/v1/paper/reset", {}, u.auth);
+    expect(v.status).toBe(200);
+    // a budget too small to buy one nano-unit at a very high price, with barriers that still bracket the fill
+    const BIG = 2 * 10 ** 15;
+    await bar(H + 3 * HOUR, BIG, BIG + 2_000_000, BIG - 2_000_000, BIG);
+    clock.t = H + 3 * HOUR + 600;
+    const t = await placeOrder(u.auth, order({ notional_micro_usd: 1_000_000, sl_price: BIG - 10 ** 13, tp_price: BIG + 10 ** 13 }));
+    expect(t.status).toBe(201);
+    await bar(H + 5 * HOUR, BIG, BIG + 1_000, BIG - 1_000, BIG);
+    clock.t = H + 5 * HOUR + 60;
+    const q = await call("/v1/paper/portfolio", { headers: u.auth });
+    assertContract("/v1/paper/portfolio", "get", 200, q.json);
+    expect(q.json.orders[0].status).toBe("CANCELLED");
+    expect(q.json.orders[0].cancel_reason).toBe("SIZE_TOO_SMALL");
   });
 });

@@ -28,9 +28,6 @@ export function parseSetupId(id: string): { market: string; rule: Rule } | null 
   return { market, rule };
 }
 
-/** The contract's setup grade never says MEETS_THRESHOLD here: the locked test has not passed for any rule. */
-const cardGrade = (g: string) => (g === "INSUFFICIENT_EVIDENCE" ? "INSUFFICIENT" : "WEAK");
-
 export async function setupFeed(db: D1Database, now: number) {
   const cards = [];
   let worst: ReturnType<typeof freshness> | null = null;
@@ -50,14 +47,13 @@ export async function setupFeed(db: D1Database, now: number) {
       cards.push({
         id: setupId(m.id, rule.id), market_id: m.id, family: rule.family, name: rule.name, direction: "LONG" as const,
         published_ts: ev.outcome_period?.to_ts ?? 0, data_cutoff_ts: last ?? 0, strategy_version: STRATEGY_VERSION, horizon_bars: HORIZON_BARS,
-        evidence_grade: cardGrade(ev.evidence_grade), outcomes: ev.outcomes, sparkline: spark,
-        // extras proposed to A0 (not in contract v0.4.1): the grade as published and why, and the period the outcomes cover
+        evidence_grade: ev.evidence_grade, outcomes: ev.outcomes, sparkline: spark,
         rule_id: rule.id, evidence_basis: ev.grade_basis, outcome_period: ev.outcome_period,
       });
     }
   }
   const fresh = worst ?? freshness(null, now, 3600);
-  const allInsufficient = cards.length > 0 && cards.every((c) => c.evidence_grade === "INSUFFICIENT");
+  const allInsufficient = cards.length > 0 && cards.every((c) => c.evidence_grade === "INSUFFICIENT_EVIDENCE");
   let state: "NO_RELIABLE_SETUP" | "INSUFFICIENT_EVIDENCE" | "DATA_STALE" = allInsufficient ? "INSUFFICIENT_EVIDENCE" : "NO_RELIABLE_SETUP";
   let reason = allInsufficient
     ? "Every tested rule has too little evidence."
@@ -127,7 +123,6 @@ export function evidenceFor(marketId: string, rule: Rule, paging: { limit: numbe
     source: sourceFor(m),
     forward_band: band ? { n: band.n, period_from_ts: period.from_ts, period_to_ts: period.to_ts, offsets_h: band.offsets_h, p10: band.p10, p50: band.p50, p90: band.p90 } : null,
     past_triggers: markers,
-    // extras proposed to A0 (not in contract v0.4.1)
     state: "PRE_FINAL" as const,
     evidence_grade: ev.evidence_grade,
     grade_basis: ev.grade_basis,
