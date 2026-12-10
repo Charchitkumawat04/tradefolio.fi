@@ -342,6 +342,23 @@ async function receiptView(db: D1Database, address: string, key: string): Promis
   throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
 }
 
+/**
+ * Read-only lookup of the order accepted for (wallet, key) (T-A4-11): the receipt's order row, or the projection frozen into the
+ * receipt if the finished order was pruned. It never writes: no account is created, nothing is persisted. If the order is the
+ * wallet's active one, the lazy advancement from stored bars is computed in memory only, so the answer matches what the next
+ * portfolio read would persist. Null when no receipt exists (no order was ever accepted for this key for this wallet).
+ */
+export async function lookupOrderByKey(db: D1Database, address: string, key: string, clock: Clock): Promise<OrderView | null> {
+  const view = await receiptView(db, address, key);
+  if (!view) return null;
+  if (view.status !== "PENDING" && view.status !== "OPEN") return view;
+  const acc = await readAccount(db, address);
+  const a = acc?.active;
+  if (!acc || !a || a.meta.id !== view.id) return view;
+  const adv = await advance(db, acc, clock(), ""); // statements are built but never executed
+  return adv.dirty ? viewOf(a) : view;
+}
+
 async function replay(db: D1Database, address: string, key: string, clock: Clock): Promise<OrderView | null> {
   if (!(await db.prepare("SELECT 1 AS x FROM idempotency_receipts WHERE address = ?1 AND key = ?2").bind(address, key).first())) return null;
   await getPortfolio(db, address, clock); // bring it up to date before returning
