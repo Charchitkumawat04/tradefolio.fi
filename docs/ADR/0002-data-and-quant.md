@@ -1,6 +1,6 @@
 # ADR 0002 — Research data and quantitative methodology
 
-**Status: PROPOSED, awaiting founder approval** (presented 2026-12-10 ~08:15 UTC). Until approved, no entry rule is implemented or evaluated; T-A3-03 (locked evaluation) and the setup/evidence endpoints stay blocked. Everything else proceeds under ADR 0001.
+**Status: APPROVED by the founder, 2026-12-10 ~08:25 UTC** ("yes, approve ADR 0002"). Presented ~08:15 UTC. Scope: SOL/USD as written below. The founder asked in the same message for BTC and ETH charts and "trade predictions"; how that extends this ADR is a separate decision recorded in TASKS.md (F9).
 
 **Sources.** Codex independent audit [`docs/research/DATA_AUDIT.md`](../research/DATA_AUDIT.md) and proposal [`docs/research/QUANT_PROTOCOL.md`](../research/QUANT_PROTOCOL.md) (T-A3-01, `gpt-6.2-sol` high, 597 CoinGecko calls, all HTTP 200), A1 evidence [`docs/research/API_MATRIX.md`](../research/API_MATRIX.md), A0 spot check. No strategy outcome has been computed by anyone. The final test period is unopened.
 

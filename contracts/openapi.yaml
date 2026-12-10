@@ -1,16 +1,17 @@
 openapi: 3.1.0
 info:
   title: tradefolio.fi API
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    Contract v0.1. Single writer: A0.
+    Contract v0.2 (additive over v0.1: BTC/ETH markets, live quote endpoint). Single writer: A0.
     FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
     PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
 
     Conventions
     - All timestamps are integer UNIX seconds, UTC.
-    - Money is integer micro-USD (1 USD = 1_000_000). Prices are integer micro-USD per 1 SOL.
-    - Quantities are integer nano-SOL (1 SOL = 1_000_000_000).
+    - Money is integer micro-USD (1 USD = 1_000_000). Prices are integer micro-USD per 1 unit of the market's base asset (SOL, BTC or ETH).
+    - Quantities are integer nano-units of the base asset (1 unit = 1_000_000_000).
+    - Markets: SOL-USD-1H, BTC-USD-1H, ETH-USD-1H (CoinGecko aggregated hourly OHLC, close-stamped) and SOL-USDC-ORCA-1H (pool, open-stamped).
     - Ratios and statistics are JSON numbers and are never used in ledger arithmetic.
     - Every data-bearing response carries `source` and `attribution`.
     - No endpoint returns future bars relative to its stated `data_cutoff_ts`.
@@ -49,6 +50,16 @@ paths:
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/CandleSeries" } } } }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/markets/{marketId}/quote:
+    get:
+      tags: [market]
+      summary: Latest CoinGecko price for the market's base asset, for the live chart edge. Served from a server cache of at most 60 s; never a candle, never used for paper fills.
+      parameters:
+        - { name: marketId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Quote" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/setups:
     get:
       tags: [research]
@@ -209,6 +220,17 @@ components:
           properties: { first_ts: { type: integer }, last_ts: { type: integer }, bars: { type: integer }, missing_bars: { type: integer } }
         freshness: { $ref: "#/components/schemas/Freshness" }
         source: { $ref: "#/components/schemas/Source" }
+    Quote:
+      type: object
+      required: [market_id, price, change_24h_bp, source_updated_ts, fetched_ts, stale, source]
+      properties:
+        market_id: { type: string }
+        price: { type: integer, description: micro-USD per 1 base unit }
+        change_24h_bp: { type: [integer, "null"], description: "24h change in basis points as reported by CoinGecko" }
+        source_updated_ts: { type: integer, description: "CoinGecko last_updated_at" }
+        fetched_ts: { type: integer }
+        stale: { type: boolean, description: "true when source_updated_ts is older than 300 s" }
+        source: { $ref: "#/components/schemas/Source" }
     Candle:
       type: object
       required: [open_ts, close_ts, o, h, l, c]
@@ -253,7 +275,7 @@ components:
         horizon_bars: { type: integer }
         evidence_grade: { enum: [MEETS_THRESHOLD, WEAK, INSUFFICIENT] }
         outcomes: { $ref: "#/components/schemas/OutcomeMix" }
-        sparkline: { type: array, items: { type: integer }, description: recent closes in micro-USD, oldest first }
+        sparkline: { type: array, items: { type: integer }, description: "recent closes in micro-USD, oldest first" }
     SetupFeed:
       type: object
       required: [state, as_of_ts, data_cutoff_ts, strategy_version, setups, freshness, source]
@@ -327,7 +349,7 @@ components:
         actual: { enum: [UP, DOWN, FLAT] }
         change_pct: { type: number }
         result: { enum: [CORRECT, INCORRECT, SKIPPED, FLAT_NO_SCORE] }
-        cutoff_ts: { type: integer, description: real UNIX time of the cutoff, revealed now }
+        cutoff_ts: { type: integer, description: "real UNIX time of the cutoff, revealed now" }
         future_candles: { type: array, items: { $ref: "#/components/schemas/Candle" } }
         explanation: { type: array, items: { type: string }, description: deterministic statements derived from the data }
         source: { $ref: "#/components/schemas/Source" }
