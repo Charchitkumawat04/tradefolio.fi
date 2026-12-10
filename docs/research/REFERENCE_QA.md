@@ -173,7 +173,74 @@ The winner and the validation trade count do not depend on any of these readings
 
 ## Part 2. Comparison with Codex's evaluation
 
-Written after Part 1 was committed. Pending.
+Written after Part 1 was committed (commit `8b819b5`, 2026-12-10 09:36 UTC). Only then did I open Codex's `docs/research/EVALUATION.md`, `research/lock/*.lock.json`, the ignored outputs under `.worktrees/quant/data/cache/a3/eval/<asset>/`, and, to explain the one difference, `research/src/inference.ts` and `research/src/simulation.ts`.
+
+### SOL verdict: reproduced
+
+| Question (addendum) | Codex | A6 (blind) | Result |
+|---|---|---|---|
+| Same winner? | B72-2 (lock `selectedRule`) | B72-2 | **Match** |
+| Train ranking, all eight medians and all 24 epoch counts | Table in EVALUATION.md | Part 1 table | **Match** at the 0.01 bp shown, every row |
+| Validation closed trades | 130 | 130 | **Match** |
+| Validation mean net per trade | −41.69 bp; full precision −0.004168597311548982 | −41.686 bp; −0.004168597311548832 | **Match**. Difference 1.5e-15 in return (1.5e-11 bp), far inside 0.5 bp |
+| Outcome mix TP / SL / timeout | 42 / 71 / 17 | 42 / 71 / 17 | **Match** |
+| Validation gate | FAIL (`validationPassed: false`) | FAIL | **Match** |
+| 2× / 3× / target-first | −90.24 / −155.68 / −41.69 | −90.24 / −155.68 / −41.69 | **Match** |
+| Trend-only control | −40.47 bp, n 303 | −40.47 bp, n 303 | **Match** |
+| Buy-and-hold | +73.54% | +73.54% | **Match** |
+| Matched-random control | −28.42 bp | −30.07 bp | **Explained difference**, see below |
+
+**Trade by trade.** `python3 -B qa/reference/compare_codex.py --asset sol` (exit 0) replays my simulator against Codex's event logs.
+- Train: all 96 rule × fold × scenario cells (base, 2×, 3×, target-first) contain the same 8,800 closed non-overlapping trades. Decision times and exit reasons are identical, and the largest relative difference in net return is 6.5e-13.
+- Validation: the same 130 candidate trades in all four scenarios and the same 303 trend-only trades, with the largest relative difference 1.7e-12.
+
+The residual comes from Codex rounding prices to integer micro-USD for the engine (SOL prices carry at most 6 decimals, so the rounding is exact) and from a different order of floating-point operations.
+
+**The one difference: the matched-random control.** The protocol leaves two choices open, and the implementations made them differently.
+1. *Holding length of a trade that exits at a bar's open.* I counted the exit bar as held (`exit bar − entry bar + 1`), which gives 1,509 h of exposure. Codex uses `(exitTs − entryTs)/1h`, which leaves the exit bar out for open exits, giving 1,500 h. Nine validation trades exited at the open.
+2. *Permutation algorithm.* I permuted holding lengths with a backward Fisher–Yates. Codex uses a forward partial Fisher–Yates, on the same `mulberry32(341201)` stream that draws the slots.
+
+With Codex's two choices substituted into my own Python, the control gives −0.002841522103753, equal to Codex's −0.002841522103753005. This also shows my independent `mulberry32` is bit-identical to the engine's. The difference does not change the gate: the candidate (−41.69) is below the random control under either algorithm (−28.42 or −30.07).
+
+Neither choice is a bug. Both are spec ambiguities. I recommend that the protocol pin both choices (holding hours = `(exitTs − entryTs)/1h`, minimum 1; forward partial Fisher–Yates for both draws), so that the control is reproducible from the text alone.
+
+**Inputs and digests.** Every input matches the lock file:
+- The lock's `receiptsSha256` for SOL (`b2cf2616…2989`) equals my SHA-256 of `calls.jsonl`. Every page hash I computed equals its receipt.
+- The lock's four split digests equal the SHA-256 of Codex's `input-<split>.json` files.
+- `trainReportSha256` and `validationReportSha256` equal the SHA-256 of `train.json` and `validation.json`, serialised with sorted keys, compact separators and a trailing LF. The raw file bytes hash differently, because the files are pretty-printed. That is expected, but worth knowing when re-verifying the lock.
+
+I did not reproduce the bootstrap intervals in EVALUATION.md. They are not needed for the addendum's questions, and with a failed gate they decide nothing.
+
+### BTC and ETH (not blind)
+
+I ran these after reading EVALUATION.md, so they are an independent-implementation check, not a blind one. The same code reads `bitcoin/aggregate/` and `ethereum/aggregate/` (91 files each; per-file SHA-256 in `qa/reference/results/{bitcoin,ethereum}_reproduction.json` under `provenance.files_read_sha256`). The `calls.jsonl` SHA-256 values, `529bfffc…dd92` (BTC) and `9044c11e…901e` (ETH), equal the locks' `receiptsSha256`. Bars before 2020-04-10 05:00 are loaded but fall outside every split, and no bar at or after 2025-07-01 00:00 is loaded.
+
+| Asset | Winner | Validation n | Mean (bp) | TP / SL / TO | Trend-only (bp; n) | Random, mine / Codex (bp) | Trade-by-trade |
+|---|---|---:|---:|---|---|---|---|
+| BTC | B72-1 (match) | 130 (match) | −44.56 (match) | 41 / 77 / 12 (match) | −45.90; 324 (match) | −43.50 / −43.53 | 9,792 train + 130 validation trades identical, max rel diff 4.9e-11 |
+| ETH | B72-2 (match) | 134 (match) | −48.51 (match) | 33 / 57 / 44 (match) | −42.03; 317 (match) | −39.17 / −39.61 | 9,712 train + 134 validation trades identical, max rel diff 2.8e-11 |
+
+The train ranking and per-epoch counts match EVALUATION.md for every rule on both assets, as do 2×, 3×, target-first and buy-and-hold. With Codex's two choices, my random control reproduces theirs exactly for BTC and ETH too. The slightly larger relative differences (about 5e-11) are consistent with Codex rounding BTC/ETH prices to micro-USD for the engine. **All three gates FAIL in both implementations**, so no asset is authorized for the sealed final test.
+
+### Files read for this comparison (SHA-256)
+
+| File (under `.worktrees/quant/`) | SHA-256 |
+|---|---|
+| `docs/research/EVALUATION.md` | `9a34e5e59e766721cba5b728883470d1807ed7f538f9cc3e576753e9e3166940` |
+| `research/lock/btc.lock.json` | `0cc882d57c0ded7933dc7e3fefe9b30955f79d760b8d10132f328134acc03ada` |
+| `research/lock/eth.lock.json` | `e4e90628b227d20f2e34e9cde42c52202a69bd0845026a8473906b42939e9d38` |
+| `research/lock/sol.lock.json` | `c5838b1ceb475f4d8b4fed904d095a0e8fa3de168625f02cb444661881ed98e0` |
+| `data/cache/a3/eval/btc/validation.json` | `022ecabd1c723b05f70ce43895c220e2c6b33ce19c9b570ac7704a84b55644c4` |
+| `data/cache/a3/eval/eth/validation.json` | `63a88f910d0ae7ac53395c3036760a81a0fcea5bcffc6c86cd87e8d4c78d6b38` |
+| `data/cache/a3/eval/sol/validation.json` | `6e7036fe395547b0f51eb025c1bb309e5b16f34fc83f9679554f438b454c4562` |
+| `data/cache/a3/eval/btc/validation-events.json` | `7060b84a3f52f6abc8d43ac7414b72f64d5c0c987c1c0a840ec84e2751d8235e` |
+| `data/cache/a3/eval/eth/validation-events.json` | `6955f0db733544c274f58a73c79702e4761176b51e5dd470a2c5940034bce03f` |
+| `data/cache/a3/eval/sol/validation-events.json` | `a61353f740ab02ffe635c1ec37ad86b74f96958b221ea74e21ff1eddb7e56cd5` |
+| `data/cache/a3/eval/btc/train-events.json` | `195ab536394ab8c0cc21eceea9916337791b7a09f0deab63461713b347c61e8d` |
+| `data/cache/a3/eval/eth/train-events.json` | `8b93532b8ee95a033a97da8b81f41a4d345bf05807c95f744aef93dcbb2620e4` |
+| `data/cache/a3/eval/sol/train-events.json` | `ce540e3b073fd1020d9c8f058beaffdfde0ce4ab28c82460a1cca7a0b7403541` |
+| `research/src/inference.ts` | `cb345b658305d5ef61ecf7048aa46488a7c815b2ae293eab6fe278ac544bde18` |
+| `research/src/simulation.ts` | `1ea236da2b001d1d7bc98d44dfd4c60fbc9711c478b9b84dde0b70f4198b3a64` |
 
 ## Part 3. Engine fixture comparison
 
