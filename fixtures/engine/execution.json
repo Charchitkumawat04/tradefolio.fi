@@ -1,0 +1,870 @@
+{
+  "synthetic": true,
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "delayed entry and both-side friction",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPct": 0.1,
+          "tpPct": 0.2,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 100,
+          "halfSpreadBps": 100,
+          "slippageBpsPerSide": 100
+        },
+        "qty": 2,
+        "bars": [
+          {
+            "openTs": 3600,
+            "closeTs": 7200,
+            "o": 160,
+            "h": 200,
+            "l": 70,
+            "c": 100,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 122,
+            "l": 95,
+            "c": 110,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 110,
+            "h": 125,
+            "l": 95,
+            "c": 120,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 102,
+        "slPrice": 91.8,
+        "tpPrice": 122.39999999999999,
+        "entryTs": 7200,
+        "exitTs": 14400,
+        "exitPrice": 119.95199999999998,
+        "exitReason": "TP",
+        "grossPnl": 35.90399999999997,
+        "fees": 4.43904,
+        "netPnl": 31.46495999999997,
+        "netReturn": 0.15271287128712857,
+        "r": 1.542399999999998
+      }
+    },
+    {
+      "name": "short target and both-side friction",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "SHORT",
+          "slPrice": 110,
+          "tpPrice": 80,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 100,
+          "halfSpreadBps": 100,
+          "slippageBpsPerSide": 100
+        },
+        "qty": 2,
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 102,
+            "l": 78,
+            "c": 90,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 98,
+        "slPrice": 110,
+        "tpPrice": 80,
+        "entryTs": 7200,
+        "exitTs": 10800,
+        "exitPrice": 81.6,
+        "exitReason": "TP",
+        "grossPnl": 32.80000000000001,
+        "fees": 3.5919999999999996,
+        "netPnl": 29.208000000000013,
+        "netReturn": 0.14754495857749045,
+        "r": 1.2170000000000005
+      }
+    },
+    {
+      "name": "open gaps below the stop",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 100,
+          "halfSpreadBps": 100,
+          "slippageBpsPerSide": 100
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 105,
+            "l": 95,
+            "c": 101,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 85,
+            "h": 130,
+            "l": 80,
+            "c": 100,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 102,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "exitTs": 10800,
+        "exitPrice": 83.3,
+        "exitReason": "SL",
+        "grossPnl": -18.700000000000003,
+        "fees": 1.853,
+        "netPnl": -20.553000000000004,
+        "netReturn": -0.19950495049504954,
+        "r": -1.7127500000000004
+      }
+    },
+    {
+      "name": "open gaps above the target",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 105,
+            "l": 95,
+            "c": 101,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 125,
+            "h": 130,
+            "l": 80,
+            "c": 100,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "exitTs": 10800,
+        "exitPrice": 120,
+        "exitReason": "TP",
+        "grossPnl": 20,
+        "fees": 0,
+        "netPnl": 20,
+        "netReturn": 0.2,
+        "r": 2
+      }
+    },
+    {
+      "name": "intrabar tie, default",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 120,
+            "l": 90,
+            "c": 110,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "exitTs": 10800,
+        "exitPrice": 90,
+        "exitReason": "SL",
+        "grossPnl": -10,
+        "fees": 0,
+        "netPnl": -10,
+        "netReturn": -0.1,
+        "r": -1
+      }
+    },
+    {
+      "name": "intrabar tie, sensitivity",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 120,
+            "l": 90,
+            "c": 110,
+            "v": null,
+            "valid": true
+          }
+        ],
+        "sameBarRule": "TARGET_FIRST"
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "exitTs": 10800,
+        "exitPrice": 120,
+        "exitReason": "TP",
+        "grossPnl": 20,
+        "fees": 0,
+        "netPnl": 20,
+        "netReturn": 0.2,
+        "r": 2
+      }
+    },
+    {
+      "name": "timeout after two execution intervals",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 105,
+            "l": 95,
+            "c": 101,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 101,
+            "h": 112,
+            "l": 93,
+            "c": 106,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "exitTs": 14400,
+        "exitPrice": 106,
+        "exitReason": "TIMEOUT",
+        "grossPnl": 6,
+        "fees": 0,
+        "netPnl": 6,
+        "netReturn": 0.06,
+        "r": 0.6
+      }
+    },
+    {
+      "name": "manual close before intrabar excursions",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 105,
+            "l": 95,
+            "c": 101,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 101,
+            "h": 122,
+            "l": 89,
+            "c": 106,
+            "v": null,
+            "valid": true
+          }
+        ],
+        "manualCloseTs": 10800
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "exitTs": 10800,
+        "exitPrice": 101,
+        "exitReason": "MANUAL",
+        "grossPnl": 1,
+        "fees": 0,
+        "netPnl": 1,
+        "netReturn": 0.01,
+        "r": 0.1
+      }
+    },
+    {
+      "name": "scheduled entry missing",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 101,
+            "h": 112,
+            "l": 93,
+            "c": 106,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "NO_FILL",
+        "decisionTs": 3600,
+        "scheduledEntryTs": 7200,
+        "resolvedTs": 10800,
+        "reason": "MISSING_ENTRY_BAR"
+      }
+    },
+    {
+      "name": "flat entry",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 100,
+            "l": 100,
+            "c": 100,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "NO_FILL",
+        "decisionTs": 3600,
+        "scheduledEntryTs": 7200,
+        "resolvedTs": 10800,
+        "reason": "INVALID_ENTRY_BAR"
+      }
+    },
+    {
+      "name": "invalid bar forces recovery below stop",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 105,
+            "l": 95,
+            "c": 101,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 0,
+            "h": 0,
+            "l": 0,
+            "c": 0,
+            "v": null,
+            "valid": false
+          },
+          {
+            "openTs": 18000,
+            "closeTs": 21600,
+            "o": 85,
+            "h": 117,
+            "l": 84,
+            "c": 105,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "exitTs": 18000,
+        "exitPrice": 85,
+        "exitReason": "GAP",
+        "grossPnl": -15,
+        "fees": 0,
+        "netPnl": -15,
+        "netReturn": -0.15,
+        "r": -1.5
+      }
+    },
+    {
+      "name": "missing bar forces short recovery at stop",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "SHORT",
+          "slPrice": 110,
+          "tpPrice": 80,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 105,
+            "l": 95,
+            "c": 101,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 18000,
+            "closeTs": 21600,
+            "o": 80,
+            "h": 85,
+            "l": 72,
+            "c": 75,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 110,
+        "tpPrice": 80,
+        "entryTs": 7200,
+        "exitTs": 18000,
+        "exitPrice": 110,
+        "exitReason": "GAP",
+        "grossPnl": -10,
+        "fees": 0,
+        "netPnl": -10,
+        "netReturn": -0.1,
+        "r": -1
+      }
+    },
+    {
+      "name": "open at snapshot end",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 105,
+            "l": 95,
+            "c": 101,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "UNRESOLVED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "lastObservedCloseTs": 10800,
+        "gapPending": false
+      }
+    },
+    {
+      "name": "unresolved gap at snapshot end",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100,
+            "h": 105,
+            "l": 95,
+            "c": 101,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 100,
+            "h": 100,
+            "l": 100,
+            "c": 100,
+            "v": null,
+            "valid": true
+          }
+        ]
+      },
+      "output": {
+        "status": "UNRESOLVED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "lastObservedCloseTs": 14400,
+        "gapPending": true
+      }
+    },
+    {
+      "name": "snapshot ends before scheduled entry",
+      "input": {
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99,
+          "h": 101,
+          "l": 98,
+          "c": 100,
+          "v": null,
+          "valid": true
+        },
+        "spec": {
+          "direction": "LONG",
+          "slPrice": 90,
+          "tpPrice": 120,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 0,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": []
+      },
+      "output": {
+        "status": "NO_FILL",
+        "decisionTs": 3600,
+        "scheduledEntryTs": 7200,
+        "resolvedTs": null,
+        "reason": "ENTRY_NOT_OBSERVED"
+      }
+    }
+  ]
+}

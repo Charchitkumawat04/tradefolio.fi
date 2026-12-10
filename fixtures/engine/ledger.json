@@ -1,0 +1,436 @@
+{
+  "synthetic": true,
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "manual and duplicate",
+      "input": {
+        "startingCashMicroUsd": 200000000,
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99000000,
+          "h": 101000000,
+          "l": 98000000,
+          "c": 100000000,
+          "v": null,
+          "valid": true
+        },
+        "request": {
+          "id": "manual and duplicate",
+          "notionalMicroUsd": 101000000,
+          "leverage": 1,
+          "direction": "LONG",
+          "slPrice": 90000000,
+          "tpPrice": 120000000,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 100,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100000000,
+            "h": 105000000,
+            "l": 95000000,
+            "c": 103000000,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 105000000,
+            "h": 122000000,
+            "l": 85000000,
+            "c": 110000000,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 10800,
+            "closeTs": 14400,
+            "o": 105000000,
+            "h": 122000000,
+            "l": 85000000,
+            "c": 110000000,
+            "v": null,
+            "valid": true
+          }
+        ],
+        "manualRequestBeforeIndex": 1
+      },
+      "output": {
+        "afterPlacement": {
+          "events": [
+            {
+              "type": "RESERVE",
+              "orderId": "manual and duplicate",
+              "budgetMicroUsd": 101000000,
+              "direction": "LONG",
+              "feeBpsPerSide": 100
+            }
+          ],
+          "ledger": {
+            "startingCashMicroUsd": 200000000,
+            "cashMicroUsd": 99000000,
+            "realizedPnlMicroUsd": 0,
+            "feesPaidMicroUsd": 0,
+            "reservation": {
+              "orderId": "manual and duplicate",
+              "direction": "LONG",
+              "feeBpsPerSide": 100,
+              "status": "PENDING",
+              "budgetMicroUsd": 101000000
+            }
+          },
+          "status": "PENDING"
+        },
+        "afterBars": [
+          {
+            "status": "OPEN",
+            "events": [
+              {
+                "type": "OPEN",
+                "orderId": "manual and duplicate",
+                "entryPrice": 100000000
+              }
+            ],
+            "ledger": {
+              "startingCashMicroUsd": 200000000,
+              "cashMicroUsd": 99000000,
+              "realizedPnlMicroUsd": 0,
+              "feesPaidMicroUsd": 1000000,
+              "reservation": {
+                "orderId": "manual and duplicate",
+                "direction": "LONG",
+                "feeBpsPerSide": 100,
+                "status": "OPEN",
+                "position": {
+                  "qtyNano": 1000000000,
+                  "collateralMicroUsd": 100000000,
+                  "entryFeeMicroUsd": 1000000,
+                  "entryPrice": 100000000,
+                  "direction": "LONG",
+                  "feeBpsPerSide": 100
+                }
+              }
+            },
+            "equityMicroUsd": 202000000
+          },
+          {
+            "status": "CLOSED",
+            "events": [
+              {
+                "type": "CLOSE",
+                "orderId": "manual and duplicate",
+                "exitPrice": 105000000
+              }
+            ],
+            "ledger": {
+              "startingCashMicroUsd": 200000000,
+              "cashMicroUsd": 202950000,
+              "realizedPnlMicroUsd": 2950000,
+              "feesPaidMicroUsd": 2050000,
+              "reservation": null
+            },
+            "equityMicroUsd": 202950000
+          },
+          {
+            "status": "CLOSED",
+            "events": [],
+            "ledger": {
+              "startingCashMicroUsd": 200000000,
+              "cashMicroUsd": 202950000,
+              "realizedPnlMicroUsd": 2950000,
+              "feesPaidMicroUsd": 2050000,
+              "reservation": null
+            },
+            "equityMicroUsd": 202950000
+          }
+        ],
+        "terminal": {
+          "entry": {
+            "qtyNano": 1000000000,
+            "collateralMicroUsd": 100000000,
+            "entryFeeMicroUsd": 1000000,
+            "entryPrice": 100000000,
+            "slPrice": 90000000,
+            "tpPrice": 120000000,
+            "entryTs": 7200,
+            "direction": "LONG",
+            "feeBpsPerSide": 100
+          },
+          "exit": {
+            "ts": 10800,
+            "reference": 105000000,
+            "reason": "MANUAL"
+          },
+          "exitPrice": 105000000,
+          "settlement": {
+            "grossPnl": 5000000,
+            "exitFeeMicroUsd": 1050000,
+            "fees": 2050000,
+            "netPnl": 2950000,
+            "collateralAdjustmentMicroUsd": 0,
+            "releasedMicroUsd": 103950000
+          }
+        }
+      }
+    },
+    {
+      "name": "gap beyond short collateral",
+      "input": {
+        "startingCashMicroUsd": 101000000,
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99000000,
+          "h": 101000000,
+          "l": 98000000,
+          "c": 100000000,
+          "v": null,
+          "valid": true
+        },
+        "request": {
+          "id": "gap beyond short collateral",
+          "notionalMicroUsd": 101000000,
+          "leverage": 1,
+          "direction": "SHORT",
+          "slPrice": 110000000,
+          "tpPrice": 80000000,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 100,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100000000,
+            "h": 105000000,
+            "l": 95000000,
+            "c": 103000000,
+            "v": null,
+            "valid": true
+          },
+          {
+            "openTs": 18000,
+            "closeTs": 21600,
+            "o": 250000000,
+            "h": 280000000,
+            "l": 245000000,
+            "c": 260000000,
+            "v": null,
+            "valid": true
+          }
+        ],
+        "manualRequestBeforeIndex": null
+      },
+      "output": {
+        "afterPlacement": {
+          "events": [
+            {
+              "type": "RESERVE",
+              "orderId": "gap beyond short collateral",
+              "budgetMicroUsd": 101000000,
+              "direction": "SHORT",
+              "feeBpsPerSide": 100
+            }
+          ],
+          "ledger": {
+            "startingCashMicroUsd": 101000000,
+            "cashMicroUsd": 0,
+            "realizedPnlMicroUsd": 0,
+            "feesPaidMicroUsd": 0,
+            "reservation": {
+              "orderId": "gap beyond short collateral",
+              "direction": "SHORT",
+              "feeBpsPerSide": 100,
+              "status": "PENDING",
+              "budgetMicroUsd": 101000000
+            }
+          },
+          "status": "PENDING"
+        },
+        "afterBars": [
+          {
+            "status": "OPEN",
+            "events": [
+              {
+                "type": "OPEN",
+                "orderId": "gap beyond short collateral",
+                "entryPrice": 100000000
+              }
+            ],
+            "ledger": {
+              "startingCashMicroUsd": 101000000,
+              "cashMicroUsd": 0,
+              "realizedPnlMicroUsd": 0,
+              "feesPaidMicroUsd": 1000000,
+              "reservation": {
+                "orderId": "gap beyond short collateral",
+                "direction": "SHORT",
+                "feeBpsPerSide": 100,
+                "status": "OPEN",
+                "position": {
+                  "qtyNano": 1000000000,
+                  "collateralMicroUsd": 100000000,
+                  "entryFeeMicroUsd": 1000000,
+                  "entryPrice": 100000000,
+                  "direction": "SHORT",
+                  "feeBpsPerSide": 100
+                }
+              }
+            },
+            "equityMicroUsd": 97000000
+          },
+          {
+            "status": "CLOSED",
+            "events": [
+              {
+                "type": "CLOSE",
+                "orderId": "gap beyond short collateral",
+                "exitPrice": 250000000
+              }
+            ],
+            "ledger": {
+              "startingCashMicroUsd": 101000000,
+              "cashMicroUsd": 0,
+              "realizedPnlMicroUsd": -101000000,
+              "feesPaidMicroUsd": 3500000,
+              "reservation": null
+            },
+            "equityMicroUsd": 0
+          }
+        ],
+        "terminal": {
+          "entry": {
+            "qtyNano": 1000000000,
+            "collateralMicroUsd": 100000000,
+            "entryFeeMicroUsd": 1000000,
+            "entryPrice": 100000000,
+            "slPrice": 110000000,
+            "tpPrice": 80000000,
+            "entryTs": 7200,
+            "direction": "SHORT",
+            "feeBpsPerSide": 100
+          },
+          "exit": {
+            "ts": 18000,
+            "reference": 250000000,
+            "reason": "GAP"
+          },
+          "exitPrice": 250000000,
+          "settlement": {
+            "grossPnl": -150000000,
+            "exitFeeMicroUsd": 2500000,
+            "fees": 3500000,
+            "netPnl": -101000000,
+            "collateralAdjustmentMicroUsd": 52500000,
+            "releasedMicroUsd": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "cancel and release",
+      "input": {
+        "startingCashMicroUsd": 200000000,
+        "decisionBar": {
+          "openTs": 0,
+          "closeTs": 3600,
+          "o": 99000000,
+          "h": 101000000,
+          "l": 98000000,
+          "c": 100000000,
+          "v": null,
+          "valid": true
+        },
+        "request": {
+          "id": "cancel and release",
+          "notionalMicroUsd": 101000000,
+          "leverage": 1,
+          "direction": "LONG",
+          "slPrice": 90000000,
+          "tpPrice": 120000000,
+          "horizonBars": 2
+        },
+        "costs": {
+          "feeBpsPerSide": 100,
+          "halfSpreadBps": 0,
+          "slippageBpsPerSide": 0
+        },
+        "bars": [
+          {
+            "openTs": 7200,
+            "closeTs": 10800,
+            "o": 100000000,
+            "h": 100000000,
+            "l": 100000000,
+            "c": 100000000,
+            "v": null,
+            "valid": true
+          }
+        ],
+        "manualRequestBeforeIndex": null
+      },
+      "output": {
+        "afterPlacement": {
+          "events": [
+            {
+              "type": "RESERVE",
+              "orderId": "cancel and release",
+              "budgetMicroUsd": 101000000,
+              "direction": "LONG",
+              "feeBpsPerSide": 100
+            }
+          ],
+          "ledger": {
+            "startingCashMicroUsd": 200000000,
+            "cashMicroUsd": 99000000,
+            "realizedPnlMicroUsd": 0,
+            "feesPaidMicroUsd": 0,
+            "reservation": {
+              "orderId": "cancel and release",
+              "direction": "LONG",
+              "feeBpsPerSide": 100,
+              "status": "PENDING",
+              "budgetMicroUsd": 101000000
+            }
+          },
+          "status": "PENDING"
+        },
+        "afterBars": [
+          {
+            "status": "CANCELLED",
+            "events": [
+              {
+                "type": "RELEASE",
+                "orderId": "cancel and release"
+              }
+            ],
+            "ledger": {
+              "startingCashMicroUsd": 200000000,
+              "cashMicroUsd": 200000000,
+              "realizedPnlMicroUsd": 0,
+              "feesPaidMicroUsd": 0,
+              "reservation": null
+            },
+            "equityMicroUsd": 200000000
+          }
+        ],
+        "terminal": {
+          "reason": "INVALID_ENTRY_BAR"
+        }
+      }
+    }
+  ]
+}
