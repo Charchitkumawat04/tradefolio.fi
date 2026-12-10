@@ -17,3 +17,9 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 07:58 | T-A4-01 | Claude / sonnet-5-5 / medium | running | 1 | UNKNOWN | RUNNING; one permission prompt (read `.env` via symlink) cancelled by A0, `.dev.vars` provided instead |
 | 2026-12-10 08:00 | Codex smoke test, base-URL override | Codex / gpt-6.2-sol / low, `-c openai_base_url="https://chatgpt.com/backend-api/codex"` | 8s | 2 | UNKNOWN | OK (attempt 1 hung waiting on stdin; rerun with stdin closed) |
 | 2026-12-10 08:04 | T-A3-02 | Codex / gpt-6.2-sol / high, interactive TUI, ChatGPT login | running | 1 | UNKNOWN | RUNNING in `quant-qa` pane 1 |
+| 2026-12-10 07:58 | T-A4-01 (result) | Claude / sonnet-5-5 / medium | 1h45 | 1 | UNKNOWN; no limit message seen | DONE; merged `564d63e` |
+| 2026-12-10 08:04 | T-A3-02 (result) | Codex / gpt-6.2-sol / high, interactive | ~20m | 1 | UNKNOWN; no limit message seen | DONE; merged `400eea7` |
+| 2026-12-10 08:24 | T-A7-03 | Claude / opus-5-5 / high | ~1h05 | 1 | UNKNOWN; no limit message seen | DONE; merged `b8074af` |
+| 2026-12-10 08:50 | T-A3-04 | Codex / gpt-6.2-sol / high, interactive | 22m | 1 | UNKNOWN; no limit message seen | DONE; BTC FIT, ETH FIT |
+| 2026-12-10 09:13 | T-A3-03 | Codex / gpt-6.2-sol / high, interactive | 17m | 1 | UNKNOWN; no limit message seen | DONE; all validation gates FAILED; merged `ddd94c7` |
+| 2026-12-10 09:37 | T-A6-01 | Claude / opus-5-5 / high, blind to T-A3-03 results | running | 1 | UNKNOWN | RUNNING |
