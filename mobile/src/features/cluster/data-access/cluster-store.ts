@@ -35,7 +35,9 @@ interface StoredClusterState {
   clusters?: StoredCluster[]
 }
 
-const DEFAULT_CLUSTER_ID = 'solana:devnet' as SolanaClusterId
+// Mainnet by default (ADR 0004 §1): Jupiter swaps exist only on mainnet-beta. Devnet stays selectable as a developer
+// option in Profile > Settings > Cluster, and wallet sign-in works on both.
+const DEFAULT_CLUSTER_ID = 'solana:mainnet' as SolanaClusterId
 
 export const DEFAULT_CLUSTERS = [
   {
@@ -56,7 +58,7 @@ export const DEFAULT_CLUSTERS = [
   {
     id: 'solana:mainnet' as SolanaClusterId,
     label: 'Mainnet',
-    url: '',
+    url: 'https://api.mainnet-beta.solana.com',
   },
 ] as const satisfies readonly Omit<AppCluster, 'isEnabled'>[]
 
@@ -135,9 +137,11 @@ function normalizeState(value: unknown) {
   const stored = getStoredClusterState(value)
   const clusters = DEFAULT_CLUSTERS.map((cluster) => {
     const storedCluster = stored.clusters?.find((item) => item.id === cluster.id)
+    // Mainnet must stay usable for swaps: a blank URL saved by an earlier build falls back to the default endpoint.
+    const storedUrl = storedCluster?.url ?? cluster.url
     return createAppCluster({
       ...cluster,
-      url: storedCluster?.url ?? cluster.url,
+      url: storedUrl.trim() === '' && cluster.id === 'solana:mainnet' ? cluster.url : storedUrl,
     })
   })
   const fallbackCluster = findFallbackCluster(clusters, stored.clusterId)

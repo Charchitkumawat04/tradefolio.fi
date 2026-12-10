@@ -9,3 +9,6 @@ pnpm-lock.yaml
 .agents
 agent
 src/uniwind-types.d.ts
+
+# Recorded Jupiter responses are stored byte-for-byte as received (T-A5-03)
+src/features/swap/__fixtures__/*.json
