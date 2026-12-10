@@ -1,0 +1,54 @@
+# Model registry
+
+Measured on this machine 2026-12-10 06:48–07:00 UTC by A0. "Preference" is what V4 asks for; "Resolved" is what the CLI actually returned. Quota is UNKNOWN unless observed.
+
+## Machine
+macOS (Darwin 25.5), Apple M5 Pro, 15 cores, 24 GB RAM, 259 GB free. tmux 3.7b, git 2.50.1, node 26.5.0, npm 11.17.0, python 3.9.6, Homebrew 7.0.17, Brave 156.1.98.60. **No Java runtime, no Android SDK, no adb** at kickoff.
+
+## Claude Code — CLI 2.1.337
+Auth: `claude.ai` login, subscription type `max`, first-party provider (not API-key billing). Login expiry reported by the CLI: 2026-12-12 17:01 UTC; the founder may need to sign in again mid-project.
+
+| Alias requested | Resolved model | Smoke test | Efforts supported by CLI |
+|---|---|---|---|
+| `sonnet` | `claude-sonnet-5-5` | OK, exit 0 | low, medium, high, xhigh, max |
+| `opus` | `claude-opus-5-5` | OK, exit 0 | low, medium, high, xhigh, max |
+| `haiku` | `claude-haiku-5-5` | OK, exit 0 | low, medium, high, xhigh, max |
+| (A0 session) | `claude-fable-5-2` | running | set by the host app |
+
+Capabilities seen in `claude --help`: `--model`, `--effort`, `--permission-mode` (acceptEdits, auto, bypassPermissions, manual, dontAsk, plan), `--mcp-config`, `--strict-mcp-config`, `-p/--print` with `--output-format json|stream-json`, `--resume`, `--session-id`, `-n/--name`, `--worktree`. We do not use `bypassPermissions` or `--dangerously-skip-permissions`.
+
+Quota: UNKNOWN. The CLI does not expose remaining Max usage non-interactively; read `/usage` inside an interactive session. The dollar figure in `-p` JSON output is an API-equivalent estimate, not a charge.
+
+## Codex — CLI 0.175.0
+Auth: `codex login status` → "Logged in using ChatGPT".
+
+| Path | Resolved model | Provider line | Default effort | Smoke test |
+|---|---|---|---|---|
+| Founder's `~/.codex/config.toml` as-is | `gpt-5.6-luna` | `openai`, but `openai_base_url` is `http://127.0.0.1:11434/api/codex/v1` (local Ollama 0.40.17 proxy) | xhigh | OK, exit 0, 13,671 tokens |
+| `--ignore-user-config` (plain ChatGPT login) | `gpt-6.2-sol` | `openai` | none | OK, exit 0, 10,650 tokens |
+
+Local catalog (`~/.codex/ollama-launch-models.json`): `gpt-5.6-luna`, `gpt-5.6-terra` (adds `ultra`), `gpt-reserve`, `codex-auto-review`, `kimi-k3.1-pro:cloud`. Efforts: low, medium, high, xhigh, max. The plain-login catalog did not print (`codex debug models` returned nothing); its full model list is UNKNOWN.
+
+**Open question for the founder (not blocking Gate 0):** which Codex path is the $20 Plus subscription? The as-configured path goes through a local Ollama proxy whose billing A0 cannot observe. Until told otherwise A0 will dispatch Codex on the plain ChatGPT-login path (`--ignore-user-config -m gpt-6.2-sol -c model_reasoning_effort=high`), because its billing is the ChatGPT login and nothing else. A0 has not modified `~/.codex/config.toml`.
+
+GPT-6.2 availability: `gpt-6.2-sol` resolved on the plain login. Whether a stronger GPT-6.2 variant exists on Plus is UNKNOWN.
+
+Quota: UNKNOWN. Read `/status` in the Codex TUI.
+
+`codex exec` runs non-interactively and rejects approval requests; flags available: `-m`, `-s read-only|workspace-write|danger-full-access`, `-C`, `--json`, `-o`, `--output-schema`, `--ephemeral`. We do not use `danger-full-access` or the bypass flags.
+
+## Browser tooling for design (Claude only)
+- Playwright MCP `@playwright/mcp@0.0.86` (Microsoft, Apache-2.0, https://github.com/microsoft/playwright-mcp), run with `--executable-path` pointing at Brave and `--isolated` (in-memory profile: no cookies, no logged-in accounts). Config: `.mcp.design.json`. Screenshot smoke test is A7's first step; result goes in `docs/DESIGN_TOOLING.md`.
+- Brave Search MCP: not installed (needs a separate API key; not required).
+
+## Routing in force
+| Role | Model | Effort | Where |
+|---|---|---|---|
+| A0 orchestrator | `claude-fable-5-2` (deviation, see below) | host default | Cursor extension session |
+| A7 design lead + landing | `claude-opus-5-5` | high | tmux `tradefolio:design` |
+| A1 API research | `claude-sonnet-5-5` | medium | tmux `tradefolio:api` |
+| A3 quant / A6 QA | Codex, strongest verified | high | tmux, after data exists |
+
+### Deviations from V4, recorded honestly
+1. **A0 is not Sonnet and is not inside tmux.** The founder started this session in the Cursor extension on `claude-fable-5-2`. A0 cannot change its own model or host. Workers do run in named tmux windows. To move A0 into tmux on Sonnet, run `claude --model sonnet --effort medium` in `tradefolio:orchestrator` and paste V4 §13.6; `STATUS.md` and `TASKS.md` carry the state.
+2. An earlier Codex session id (`01a25ea9-…`) appears in the `tradefolio:orchestrator` scrollback from the Codex install. No Codex CLI process was running at kickoff and the directory held only the spec, so this was treated as a fresh start.

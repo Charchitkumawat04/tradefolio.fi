@@ -1,0 +1,34 @@
+# secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.keystore
+*.jks
+
+# worktrees and local agent state
+.worktrees/
+.claude/settings.local.json
+logs/
+*.log
+
+# raw provider data (licensed; keep retrieval scripts + sanitized evidence only)
+data/raw/
+data/cache/
+
+# internal-only reference captures of third-party sites (not redistributable)
+design/reference/
+
+# tooling
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.playwright-mcp/
+.expo/
+android/app/build/
+*.apk
+!release/*.apk
