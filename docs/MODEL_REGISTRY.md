@@ -1,6 +1,6 @@
 # Model registry
 
-Measured on this machine 2026-12-10 06:48–07:00 UTC by A0. "Preference" is what V4 asks for; "Resolved" is what the CLI actually returned. Quota is UNKNOWN unless observed.
+Measured on this machine 2026-12-10 06:48–06:55 UTC by A0. "Preference" is what V4 asks for; "Resolved" is what the CLI actually returned. Quota is UNKNOWN unless observed.
 
 ## Machine
 macOS (Darwin 25.5), Apple M5 Pro, 15 cores, 24 GB RAM, 259 GB free. tmux 3.7b, git 2.50.1, node 26.5.0, npm 11.17.0, python 3.9.6, Homebrew 7.0.17, Brave 156.1.98.60. **No Java runtime, no Android SDK, no adb** at kickoff.
