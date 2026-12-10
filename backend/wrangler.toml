@@ -4,8 +4,9 @@ compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
 [triggers]
-# hourly, five minutes past: index bars are stamped at close, pool bars settle 120 s after close
-crons = ["5 * * * *"]
+# "5 * * * *": hourly ingest and signals (index bars are stamped at close, pool bars settle 120 s after close).
+# "*/2 * * * *": quote cache refresh (one provider call) and paper cleanup.
+crons = ["5 * * * *", "*/2 * * * *"]
 
 [[d1_databases]]
 binding = "DB"
