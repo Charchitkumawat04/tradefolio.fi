@@ -1,6 +1,6 @@
 # ADR 0003 — Live signals that users act on elsewhere
 
-**Status: DIRECTION SET by the founder, 2026-12-10 ~09:00 UTC. Amended ~09:20 UTC by [ADR 0004](0004-in-app-swap.md): users may now swap spot in-app from their own wallet; the "never executes a trade" lines below are superseded for spot swaps.** Founder's words, in substance: users get real-time signals based on historical data and past indicators, see them on screen and place trades in other applications; Settings shows connections to other trading apps as "coming soon". The strategy below is A0's implementation of that direction. Points marked **A0 default** are A0's choices; the founder may override them.
+**Status: DIRECTION SET by the founder, 2026-12-10 ~08:40 UTC. Amended ~08:45 UTC by [ADR 0004](0004-in-app-swap.md): users may now swap spot in-app from their own wallet; the "never executes a trade" lines below are superseded for spot swaps.** Founder's words, in substance: users get real-time signals based on historical data and past indicators, see them on screen and place trades in other applications; Settings shows connections to other trading apps as "coming soon". The strategy below is A0's implementation of that direction. Points marked **A0 default** are A0's choices; the founder may override them.
 
 ## 1. What changes and what does not
 

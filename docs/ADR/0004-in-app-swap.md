@@ -1,6 +1,6 @@
 # ADR 0004 — In-app spot swap from the connected wallet; futures view-only
 
-**Status: DIRECTION SET by the founder, 2026-12-10 ~09:20 UTC.** Founder's words, in substance: people connect a wallet and, based on the indicators, place a trade in their connected wallet from inside the app through a simple swap for spot; futures can only be viewed in the app. Test on the founder's Samsung, not the desktop emulator. **A0 defaults** are marked; the founder may override them.
+**Status: DIRECTION SET by the founder, 2026-12-10 ~08:45 UTC.** Founder's words, in substance: people connect a wallet and, based on the indicators, place a trade in their connected wallet from inside the app through a simple swap for spot; futures can only be viewed in the app. Test on the founder's Samsung, not the desktop emulator. **A0 defaults** are marked; the founder may override them.
 
 This supersedes the "tradefolio.fi never executes a trade" lines of ADR 0003 §1 and the V4 "no real-money trading" rule, for spot swaps only. Everything else in ADR 0003 (signal definition, evidence grades, wording) stands.
 

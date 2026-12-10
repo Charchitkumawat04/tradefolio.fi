@@ -1,4 +1,4 @@
-# Real-device wallet test — 2026-12-10 ~08:48 UTC
+# Real-device wallet test — 2026-12-10 08:17–08:28 UTC
 
 Device: Samsung Galaxy S23 FE (SM-S711B), Android 16 (SDK 36), arm64-v8a, over USB (adb). Build: template release APK, SHA-256 prefix `978e5caebdc9c958`, network Devnet.
 

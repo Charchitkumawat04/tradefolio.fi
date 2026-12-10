@@ -1,6 +1,6 @@
 # STATUS — single writer: A0
 
-**Checkpoint:** 2026-12-10 08:05 UTC · **Gate:** 1 APPROVED (ADR 0001 07:43, ADR 0002 08:25, BTC/ETH 08:35); product direction live signals (ADR 0003) ~09:00
+**Checkpoint:** 2026-12-10 08:05 UTC · **Gate:** 1 APPROVED (ADR 0001 07:43, ADR 0002 08:25, BTC/ETH 08:35); product direction live signals (ADR 0003) ~08:40, in-app swap (ADR 0004) ~08:45
 **Deadline:** 2026-12-15 23:59 UTC (2026-12-16 05:29 IST) · **Freeze:** 2026-12-15 11:59 UTC · **72h target:** 2026-12-13 06:48 UTC
 
 ## Critical path
@@ -14,8 +14,8 @@
 | Gate 1 founder approval | 10 Dec 16:48 | architecture 07:43; quant presented ~08:15 | WAITING ON FOUNDER (quant) |
 | Backend foundation (T-A4-01) | 11 Dec 06:48 | 08:20, merged `564d63e`, running at localhost:8787 | DONE |
 | Engine core (T-A3-02) | 11 Dec 06:48 | running since 08:04, forecast ~10:35 | RUNNING |
-| Mobile visual system + 3-tab shell + signal UI (T-A7-03) | 11 Dec 06:48 | running since ~08:40, first checkpoint `10be3e0` | RUNNING |
-| Locked evaluation (T-A3-03), SOL/BTC/ETH | 11 Dec 22:48 | ADR 0002 approved 08:25; needs T-A3-02 and BTC/ETH audit T-A3-04 | READY after deps |
+| Mobile visual system + 3-tab shell + signal UI (T-A7-03) | 11 Dec 06:48 | running since ~08:24, first checkpoint `10be3e0` | RUNNING |
+| Locked evaluation (T-A3-03), SOL/BTC/ETH | 11 Dec 22:48 | ADR 0002 approved ~08:10; needs T-A3-02 and BTC/ETH audit T-A3-04 | READY after deps |
 | Live signal job + feed (T-A4-03, ADR 0003) | 12 Dec 06:48 | needs T-A3-02 engine | BLOCKED on T-A3-02 |
 | Integration, wallet auth, notification, deploy | 12 Dec 12:48 | — | not started |
 | P0 release: APK, QA, demo | 13 Dec 06:48 | — | not started |
