@@ -29,7 +29,7 @@ States: READY → RUNNING → REVIEW → DONE, or BLOCKED. A failed test stays R
 | T-A3-04 | P0 | Independent Codex audit of BTC and ETH hourly data (ADR 0002 §7) | A3 / Codex gpt-6.2-sol / high | `agent/quant` | T-A3-02 handed off | READY after T-A3-02 |
 | T-A6-01 | P0 | Independent Python reference of simulator + statistics; compare on fixtures | A6 / Claude opus-5-5 high | `agent/qa` | T-A3-02 | BLOCKED |
 | T-A6-02 | P0 | Codex security review of wallet auth and ingest | A6 / Codex | `agent/quant` | T-A4-01 | BLOCKED |
-| T-A5-02 | P0 | App: tabs, challenge-first onboarding, discover, evidence, paper flow, wallet sign-in, notification | A5 nonvisual sonnet + A7 visual opus | `agent/mobile` | T-A4-01, T-A7-03 | BLOCKED |
+| T-A5-02 | P0 | App: tabs, challenge-first onboarding, discover, evidence, paper flow, wallet sign-in, notification. Device findings: set MWA identity to tradefolio.fi (Phantom shows "mobile"); plain-language messages for declined requests (template shows "-3/sign request declined") and for wallet not in Testnet mode | A5 nonvisual sonnet + A7 visual opus | `agent/mobile` | T-A4-01, T-A7-03 | BLOCKED |
 | T-A0-05 | P0 | Release: deploy, APK, README, screenshots, demo plan | A0 | main | all above | BLOCKED |
 
 ## Founder actions and open questions
