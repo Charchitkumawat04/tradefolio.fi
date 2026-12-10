@@ -1,0 +1,24 @@
+{
+  "asset": "ETH",
+  "configSha256": "c98024385e5ca496ec49308116768c22671f002ce9289ec47875ee6d676d176e",
+  "manifestSha256": "4ffe4f9db892a6b276324f9dd1d3f6e5520f82c3fdb8c1d56f410c13115c82e5",
+  "dataDigests": {
+    "fit": true,
+    "fullCanonicalSha256": "28992a4a8b9af6913aeed9ba8369654808816a2ab1f252c96d2c3f2fb31bf2a1",
+    "receiptsSha256": "9044c11eb01920f3039619fb183b65caee0d67c2070d4103d5c469fa9481901e",
+    "development": {
+      "train_1": "d2e6ba860552f563a8b0c529387c33975b2e1098f2e911638709f0d0ac825a99",
+      "train_2": "820ed42d537cd1808f0f62a792bf21fef7168c672d1cc2f0526429beac6387e9",
+      "train_3": "6188b473361af704f828a6a45c40ddc07f0647e08fa01056e7ad6098aac460d5",
+      "validation": "38f7c5054d9bb507fd83b64817ac6978a23a8abd4a208677f4e1b86b53396733"
+    }
+  },
+  "engineRevision": "05151cc7b83e0765446176ea4ba89ed3516d79cb",
+  "engineSourceSha256": "00aa986046bafaf25a6429c388903af10e7d8969049a336996b26f372e9908e9",
+  "harnessSha256": "b1872de9108a9e7783908daec5c070f97ceab97bb997195065b35d37baa13c07",
+  "selectedRule": "B72-2",
+  "validationPassed": false,
+  "developmentEvidenceSha256": "6ae420e2eb51f2f435aeda5a62ecbc37ccb3dfb1e5b5dc9033614b8652e6248f",
+  "trainReportSha256": "a4d9d72d05742e763b2a66b679083fa891d7473df35ae77e435e5f2c5024423e",
+  "validationReportSha256": "e6247887184c3ab2c38c0c9bfb6749c7db6542f57d221e283f34049f49e1d78e"
+}
