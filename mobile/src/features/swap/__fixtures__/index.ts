@@ -10,6 +10,11 @@ import orderSolUsdcMetis from './raw_order_sol_usdc_metis.json'
 import orderSolUsdcSlip50 from './raw_order_sol_usdc_slip50.json'
 import orderUsdcSol from './raw_order_usdc_sol.json'
 import orderUsdcSolMetis from './raw_order_usdc_sol_metis.json'
+import orderSolUsdcMetis2 from './raw_order_sol_usdc_metis_2.json'
+import rpcAdapterPrograms from './rpc_adapter_programs.json'
+import rpcAlts from './rpc_alts.json'
+import rpcAlts2 from './rpc_alts_2.json'
+import rpcFeeAccounts from './rpc_fee_accounts.json'
 
 // A public, funded mainnet address used as `taker` when recording. Nobody here holds its key.
 export const RECORDED_TAKER = 'H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS'
@@ -26,4 +31,9 @@ export const fixtures = {
   orderSolUsdcSlip50,
   orderUsdcSol,
   orderUsdcSolMetis,
+  orderSolUsdcMetis2,
+  rpcAdapterPrograms,
+  rpcAlts,
+  rpcAlts2,
+  rpcFeeAccounts,
 } as const

@@ -27,6 +27,20 @@ the test files, not stored here.
 | `raw_execute_unsigned_unsigned.json` | `/execute`, unsigned tx, real requestId: code `-1003`             | 10:01:44       | 400  |
 | `raw_execute_unsigned_badid.json`    | `/execute`, unknown requestId: code `-1`                          | 10:01:44       | 400  |
 
+## Added in T-A5-05 (read-only; no `/execute`, no signing)
+
+| File                              | Source and request                                                                                           | Recorded (UTC) |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------- |
+| `raw_order_sol_usdc_metis_2.json` | Jupiter `/order` SOL→USDC, 6496000, taker `H8sMJSCQ…`, same exclusions (routes Byreal + Flint)               | 10:30:35       |
+| `jupiter_v6_idl.json`             | Mainnet `getAccountInfo` of Jupiter v6's IDL account `C88XWfp…`, zlib-inflated; SHA-256 `8dfae21e…acc39`     | 2026-12-10     |
+| `rpc_alts.json`                   | `api.mainnet-beta.solana.com` `getMultipleAccounts`, 7 lookup tables of the two Metis orders, slot 479765216 | 10:25:41       |
+| `rpc_fee_accounts.json`           | Same RPC, the 2 platform-fee token accounts seen in the orders, slot 479766749                               | 10:31:06       |
+| `rpc_alts_2.json`                 | Same RPC, 3 lookup tables of `raw_order_sol_usdc_metis_2`, slot 479767245                                    | 10:32:51       |
+| `rpc_adapter_programs.json`       | Same RPC, the 6 pinned adapter program accounts (all executable), slot 479767245                             | 10:32:51       |
+
+Each `rpc_*.json` stores the exact JSON-RPC request and the unmodified response. Tests resolve lookup tables only from
+these recordings; no test touches the network.
+
 Not recorded (would need a real signature and a real swap, which agents never perform): a **successful** `/execute`
 response. Its test shape is taken from Jupiter's documentation (`status`, `signature`, `code`, `totalInputAmount`,
 `totalOutputAmount`) and is labelled "documented shape, not recorded" in the tests.

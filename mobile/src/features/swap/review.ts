@@ -3,8 +3,9 @@
 // whether the swap button may be enabled. No React or React Native imports.
 
 import { SwapError } from './errors'
+import type { SwapIntent } from './intent'
 import { MAX_MANUAL_SLIPPAGE_BPS, type JupiterOrder } from './jupiter'
-import { fromBaseUnits, SOL_MINT, TOKENS, tokenByMint, type SwapToken, type TokenSymbol } from './tokens'
+import { fromBaseUnits, TOKENS, tokenByMint, type SwapToken, type TokenSymbol } from './tokens'
 import type { VerifiedTransaction } from './verify'
 
 export const SWAP_RISK =
@@ -13,6 +14,9 @@ export const SWAP_RISK =
 export const PRICE_IMPACT_WARN_PCT = 1
 export const PRICE_IMPACT_BLOCK_PCT = 5
 export const QUOTE_MAX_AGE_MS = 30_000
+// Independent price bound (SW-03): the enforceable minimum, valued at tradefolio.fi's own SOL/USD quote, must be worth at
+// least 97% of what is paid (1% max slippage + fees + spread + quote age). USDC is valued at $1.00 (flagged on screen).
+export const PRICE_BOUND_TOLERANCE_BPS = 300
 // Kept in the wallet by the "max" preset and required before any swap: covers the network fee and the one-off rent
 // for a missing token account (0.00204 SOL), with room to spare.
 export const FEE_RESERVE_LAMPORTS = 10_000_000n
@@ -22,7 +26,7 @@ export type ImpactLevel = 'ok' | 'warn' | 'block'
 
 export interface Balances {
   SOL: bigint | null // lamports; null = not loaded yet
-  USDC: bigint | null // base units (6 decimals)
+  USDC: bigint | null // base units (6 decimals) of the wallet's canonical USDC account, the one a swap debits
 }
 
 export interface SignalRef {
@@ -61,8 +65,9 @@ export interface ReviewModel {
   signal: (SignalRef & { noEdge: boolean }) | null
   usdcAssumedAtPar: boolean
   riskLine: string
+  priceBound: 'ok' | 'failed' | 'unavailable' // independent check against tradefolio.fi's SOL/USD quote
   canSwap: boolean
-  blockReason: 'PRICE_IMPACT_BLOCKED' | null
+  blockReason: 'PRICE_IMPACT_BLOCKED' | 'PRICE_BOUND_FAILED' | 'PRICE_BOUND_UNAVAILABLE' | null
 }
 
 export function resolveSlippage(manualBps?: number): { mode: 'auto' | 'manual'; bps: number | undefined } {
@@ -103,7 +108,7 @@ export function presetAmount(percent: PresetPercent, symbol: TokenSymbol, balanc
 export function assertSufficientBalance(symbol: TokenSymbol, amountBase: bigint, balances: Balances): void {
   const sol = balances.SOL
   const token = balances[symbol]
-  if (token === null || sol === null) return // not loaded: the wallet and Jupiter will still refuse an unfunded swap
+  if (token === null || sol === null) throw new SwapError('BALANCE_UNAVAILABLE') // never quote against an unknown balance
   if (symbol === 'SOL') {
     if (amountBase + FEE_RESERVE_LAMPORTS > token) {
       throw new SwapError(amountBase > token ? 'INSUFFICIENT_FUNDS' : 'INSUFFICIENT_SOL_FEES')
@@ -112,6 +117,42 @@ export function assertSufficientBalance(symbol: TokenSymbol, amountBase: bigint,
   }
   if (amountBase > token) throw new SwapError('INSUFFICIENT_FUNDS')
   if (sol < FEE_RESERVE_LAMPORTS) throw new SwapError('INSUFFICIENT_SOL_FEES')
+}
+
+// After verification (SW-02): the decoded spend, fees and rent must fit the balance of the account actually debited.
+// SOL input: the wrap (= swap input) must leave the reserve, and fees + rent must fit inside that reserve.
+// USDC input: the canonical USDC account must hold the decoded input; SOL must hold the reserve and cover fees + rent.
+export function assertSpendCovered(intent: SwapIntent, verified: VerifiedTransaction, balances: Balances): void {
+  const sol = balances.SOL
+  const exposure = verified.signatureFeeLamports + verified.priorityFeeLamports + verified.rentLamports
+  if (sol === null) throw new SwapError('BALANCE_UNAVAILABLE')
+  if (intent.input === 'SOL') {
+    if (verified.wrapLamports > sol) throw new SwapError('INSUFFICIENT_FUNDS')
+    if (verified.wrapLamports + FEE_RESERVE_LAMPORTS > sol || exposure > FEE_RESERVE_LAMPORTS)
+      throw new SwapError('INSUFFICIENT_SOL_FEES')
+    return
+  }
+  const usdc = balances.USDC
+  if (usdc === null) throw new SwapError('BALANCE_UNAVAILABLE')
+  if (verified.inAmount > usdc) throw new SwapError('INSUFFICIENT_FUNDS')
+  if (sol < FEE_RESERVE_LAMPORTS || exposure > sol) throw new SwapError('INSUFFICIENT_SOL_FEES')
+}
+
+// SW-03: does the enforceable minimum hold up against an independent price? Integer maths in micro-dollars.
+export function checkPriceBound(args: {
+  input: TokenSymbol
+  inAmount: bigint
+  minOutAmount: bigint
+  usdPerSol: number | null
+}): 'ok' | 'failed' | 'unavailable' {
+  const { usdPerSol } = args
+  if (usdPerSol === null || !Number.isFinite(usdPerSol) || usdPerSol <= 0) return 'unavailable'
+  const microUsdPerSol = BigInt(Math.round(usdPerSol * 1_000_000))
+  const lamportsToMicroUsd = (lamports: bigint) => (lamports * microUsdPerSol) / 1_000_000_000n
+  // USDC base units are micro-dollars at par.
+  const paid = args.input === 'SOL' ? lamportsToMicroUsd(args.inAmount) : args.inAmount
+  const minimum = args.input === 'SOL' ? args.minOutAmount : lamportsToMicroUsd(args.minOutAmount)
+  return minimum * 10_000n >= paid * BigInt(10_000 - PRICE_BOUND_TOLERANCE_BPS) ? 'ok' : 'failed'
 }
 
 function usdOf(symbol: TokenSymbol, base: bigint, usdPerSol: number | null): number | null {
@@ -126,6 +167,8 @@ function tokenAmount(token: SwapToken, base: bigint, usdPerSol: number | null): 
   return { amount: fromBaseUnits(base, token), base, symbol: token.symbol, usd: usdOf(token.symbol, base, usdPerSol) }
 }
 
+// All consent figures (pay, quoted receive, minimum, slippage, platform fee) come from the DECODED transaction
+// (VerifiedTransaction), not from Jupiter's JSON. Provider price impact is shown as advisory.
 export function buildReview(args: {
   order: JupiterOrder
   verified: VerifiedTransaction
@@ -139,40 +182,55 @@ export function buildReview(args: {
 
   const usd = context.usdPerSol
   const level = impactLevel(order.priceImpactPct)
+  const priceBound = checkPriceBound({
+    inAmount: verified.inAmount,
+    input: input.symbol,
+    minOutAmount: verified.minOutAmount,
+    usdPerSol: usd,
+  })
 
-  // Jupiter's fee: feeBps of the fee-mint side. Computed here from the order, so it is labelled as an estimate.
-  const feeToken = tokenByMint(order.feeMint ?? '') ?? (order.feeMint === SOL_MINT ? TOKENS.SOL : output)
-  const feeSide = feeToken.mint === input.mint ? order.inAmount : order.outAmount
-  const feeBase = (feeSide * BigInt(Math.round(order.feeBps))) / 10_000n
+  // Platform fee from the decoded instruction, on the side of its fee mint (rounded up: an estimate, never understated).
+  const feeToken = (verified.feeMint && tokenByMint(verified.feeMint)) || output
+  const feeSide = feeToken.mint === input.mint ? verified.inAmount : verified.quotedOutAmount
+  const feeBase = (feeSide * BigInt(verified.platformFeeBps) + 9_999n) / 10_000n
 
   const networkLamports = verified.signatureFeeLamports + verified.priorityFeeLamports
   const sol = TOKENS.SOL
+  const blockReason =
+    priceBound === 'unavailable'
+      ? ('PRICE_BOUND_UNAVAILABLE' as const)
+      : priceBound === 'failed'
+        ? ('PRICE_BOUND_FAILED' as const)
+        : level === 'block'
+          ? ('PRICE_IMPACT_BLOCKED' as const)
+          : null
 
   return {
     accountRent:
       verified.rentLamports > 0n
         ? { lamports: verified.rentLamports, sol: fromBaseUnits(verified.rentLamports, sol) }
         : null,
-    blockReason: level === 'block' ? 'PRICE_IMPACT_BLOCKED' : null,
-    canSwap: level !== 'block',
+    blockReason,
+    canSwap: blockReason === null,
     impact: level,
-    jupiterFee: { ...tokenAmount(feeToken, feeBase, usd), bps: order.feeBps, estimated: true },
-    minReceived: tokenAmount(output, order.otherAmountThreshold, usd),
+    jupiterFee: { ...tokenAmount(feeToken, feeBase, usd), bps: verified.platformFeeBps, estimated: true },
+    minReceived: tokenAmount(output, verified.minOutAmount, usd),
     networkFee: {
       estimated: true,
       lamports: networkLamports,
       sol: fromBaseUnits(networkLamports, sol),
       usd: usd === null ? null : Number(fromBaseUnits(networkLamports, sol)) * usd,
     },
-    pay: tokenAmount(input, order.inAmount, usd),
+    pay: tokenAmount(input, verified.inAmount, usd),
+    priceBound,
     priceImpactPct: order.priceImpactPct,
     quoteReceivedAtMs: order.receivedAtMs,
-    receive: tokenAmount(output, order.outAmount, usd),
+    receive: tokenAmount(output, verified.quotedOutAmount, usd),
     requestId: order.requestId,
     riskLine: SWAP_RISK,
     route: order.routeLabels.length > 0 ? order.routeLabels.join(' → ') : `${input.symbol} → ${output.symbol}`,
     signal: context.signal ? { ...context.signal, noEdge: context.signal.grade === 'NO_EDGE' } : null,
-    slippage: { bps: order.slippageBps, mode: requestedSlippageBps === undefined ? 'auto' : 'manual' },
+    slippage: { bps: verified.slippageBps, mode: requestedSlippageBps === undefined ? 'auto' : 'manual' },
     usdcAssumedAtPar: input.symbol === 'USDC' || output.symbol === 'USDC',
   }
 }

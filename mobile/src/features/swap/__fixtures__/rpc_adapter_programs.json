@@ -1,0 +1,104 @@
+{
+ "recordedAtUtc": "2026-12-10T10:32:51.790Z",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "getMultipleAccounts",
+  "params": [
+   [
+    "dPro1D5wiqnGMH8vMDG23jh35btTHoWdyqXjqkqxe8n",
+    "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+    "HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq",
+    "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+    "REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2",
+    "HBVw6bZtcCaezhcBrmfyXBSBRWCdv72271xQ4GPvms2z"
+   ],
+   {
+    "encoding": "base64",
+    "commitment": "finalized",
+    "dataSlice": {
+     "offset": 0,
+     "length": 0
+    }
+   }
+  ]
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "result": {
+   "context": {
+    "apiVersion": "4.5.0-rc.1",
+    "slot": 479767245
+   },
+   "value": [
+    {
+     "data": [
+      "",
+      "base64"
+     ],
+     "executable": true,
+     "lamports": 833120,
+     "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+     "rentEpoch": 18446744073709552000,
+     "space": 36
+    },
+    {
+     "data": [
+      "",
+      "base64"
+     ],
+     "executable": true,
+     "lamports": 1857402515,
+     "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+     "rentEpoch": 18446744073709552000,
+     "space": 36
+    },
+    {
+     "data": [
+      "",
+      "base64"
+     ],
+     "executable": true,
+     "lamports": 1847449,
+     "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+     "rentEpoch": 18446744073709552000,
+     "space": 36
+    },
+    {
+     "data": [
+      "",
+      "base64"
+     ],
+     "executable": true,
+     "lamports": 102851581,
+     "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+     "rentEpoch": 18446744073709552000,
+     "space": 36
+    },
+    {
+     "data": [
+      "",
+      "base64"
+     ],
+     "executable": true,
+     "lamports": 1453448,
+     "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+     "rentEpoch": 18446744073709552000,
+     "space": 36
+    },
+    {
+     "data": [
+      "",
+      "base64"
+     ],
+     "executable": true,
+     "lamports": 1141440,
+     "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+     "rentEpoch": 18446744073709552000,
+     "space": 36
+    }
+   ]
+  },
+  "id": 1
+ }
+}

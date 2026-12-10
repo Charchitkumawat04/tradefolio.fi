@@ -13,7 +13,10 @@ import { useQuote } from '@/features/data/hooks'
 import { fetchSwapBalances } from './balances'
 import { MAINNET_CLUSTER_ID, type QuoteRequest } from './controller'
 import type { SignalRef } from './review'
+import { devicePendingStore } from './pending-store'
 import { createSwapRuntime, EMPTY_BALANCES } from './runtime'
+
+const PENDING_POLL_MS = 4_000
 
 export function useSwap(signal: SignalRef | null) {
   const { account, signTransactions } = useMobileWallet()
@@ -32,7 +35,7 @@ export function useSwap(signal: SignalRef | null) {
   // A stale backend quote is not used for the USD figures; they are then simply not shown.
   const usdPerSol = solQuote.data && !solQuote.data.stale ? solQuote.data.price : null
 
-  const [runtime] = useState(createSwapRuntime)
+  const [runtime] = useState(() => createSwapRuntime({ pendingStore: devicePendingStore }))
   const { controller } = runtime
 
   // The controller reads these at call time (event handlers), so updating them after render is enough.
@@ -49,8 +52,20 @@ export function useSwap(signal: SignalRef | null) {
 
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
 
-  // Leaving the screen drops any quote: a stale unsigned transaction is never kept around.
-  useEffect(() => () => controller.reset(), [controller])
+  // On entry: show and reconcile any swap still pending from before (navigation or app restart). Leaving the screen
+  // drops any quote and voids an open wallet request; a pending swap stays persisted.
+  useEffect(() => {
+    controller.reset()
+    void controller.reconcile()
+    return () => controller.reset()
+  }, [controller])
+
+  // While a swap is pending, re-check that exact signature on mainnet. Never resubmits.
+  useEffect(() => {
+    if (state.status !== 'pending') return
+    const id = setInterval(() => void controller.reconcile(), PENDING_POLL_MS)
+    return () => clearInterval(id)
+  }, [state.status, controller])
 
   const refetchBalances = balancesQuery.refetch
   useEffect(() => {
@@ -65,7 +80,8 @@ export function useSwap(signal: SignalRef | null) {
 
   return {
     balances,
-    balancesLoading: balancesQuery.isLoading,
+    // Loading until the first successful read for this wallet and cluster (never a placeholder zero).
+    balancesLoading: owner !== null && onMainnet && !balancesQuery.isSuccess && !balancesQuery.isError,
     confirmAndSign,
     connected: owner !== null,
     onMainnet,

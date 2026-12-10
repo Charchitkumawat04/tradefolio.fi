@@ -17,6 +17,7 @@ import {
   type SignalRef,
 } from '@/features/swap/review'
 import { fromBaseUnits, TOKENS, type TokenSymbol } from '@/features/swap/tokens'
+import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
 import { useSwap } from '@/features/swap/use-swap'
 import { color, radius } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
@@ -31,22 +32,35 @@ function amt(n: number, d = 2) {
   return n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d })
 }
 
-// Display only: exact amounts stay as decimal strings / bigints in the swap module.
-function show(amount: string | null | undefined, maxDigits: number) {
-  if (amount === null || amount === undefined) return '—'
-  const n = Number(amount)
-  return Number.isFinite(n)
-    ? n.toLocaleString('en-US', { maximumFractionDigits: maxDigits, minimumFractionDigits: Math.min(2, maxDigits) })
-    : '—'
+// Kill switch (T-A5-05): while EXPO_PUBLIC_SWAP_ENABLED is not "true" the live screen is never mounted, so no
+// quote, balance read, wallet request or /execute can start from here (deep links to /discover/swap included).
+export function SwapScreen() {
+  return isSwapEnabled() ? <LiveSwapScreen /> : <SwapDisabledScreen />
 }
 
-function digitsFor(symbol: TokenSymbol) {
-  return symbol === 'SOL' ? 6 : 4
+function SwapDisabledScreen() {
+  return (
+    <Screen
+      header={
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+          <BackButton />
+          <View style={{ flex: 1 }}>
+            <T variant="small">Spot · Solana mainnet · your wallet</T>
+            <T accessibilityRole="header" variant="cardTitle">
+              Swap
+            </T>
+          </View>
+        </View>
+      }
+    >
+      <Notice body={SWAP_DISABLED_NOTICE} icon="shield-check" title="Swap unavailable" />
+    </Screen>
+  )
 }
 
 // Swap review (ADR 0004 §4), wired to Jupiter Swap V2 and Mobile Wallet Adapter (T-A5-03). The visual design is A7's;
 // this component only supplies live state. All decisions (checks, thresholds, signing) live in features/swap/*.ts.
-export function SwapScreen() {
+function LiveSwapScreen() {
   const { signal: signalId } = useLocalSearchParams<{ signal?: string; market?: string }>()
   const signal = FIXTURE_SIGNALS.find((s) => s.id === signalId)
   const signalRef = useMemo<SignalRef | null>(
@@ -80,12 +94,21 @@ export function SwapScreen() {
   }, [hasReview])
 
   const review = state.review
-  const busy = state.status === 'quoting' || state.status === 'awaiting-wallet' || state.status === 'executing'
+  const busy =
+    state.status === 'quoting' ||
+    state.status === 'awaiting-wallet' ||
+    state.status === 'executing' ||
+    state.status === 'pending'
   const expired = review !== null && state.status === 'review' && isQuoteStale(review.quoteReceivedAtMs, nowMs)
   const impact = review?.priceImpactPct ?? 0
   const impactLvl = review ? review.impact : impactLevel(impact)
   const payBalance = balances[pay]
-  const payBalanceText = payBalance === null ? '—' : show(fromBaseUnits(payBalance, TOKENS[pay]), digitsFor(pay))
+  // Device finding (10:20): never a placeholder "0.00" while the balance loads; exact decimals once it has loaded.
+  const payBalanceText = swap.balancesLoading
+    ? 'loading…'
+    : payBalance === null
+      ? 'unavailable'
+      : `${fromBaseUnits(payBalance, TOKENS[pay])} ${pay}`
   const feeReserveSol = fromBaseUnits(FEE_RESERVE_LAMPORTS, TOKENS.SOL)
 
   function quoteFor(percent: PresetPercent, slippage: Slip, token: TokenSymbol) {
@@ -140,9 +163,8 @@ export function SwapScreen() {
       {state.status === 'success' && state.success ? (
         <SuccessPanel
           explorerUrl={state.success.explorerUrl}
-          paid={`${show(fromBaseUnits(state.success.paid.base, TOKENS[state.success.paid.symbol]), digitsFor(state.success.paid.symbol))} ${state.success.paid.symbol}`}
-          received={`${show(fromBaseUnits(state.success.received.base, TOKENS[state.success.received.symbol]), digitsFor(state.success.received.symbol))} ${state.success.received.symbol}`}
-          receivedFromExecute={state.success.receivedFromExecute}
+          minimumReceived={`${fromBaseUnits(state.success.minimumReceived.base, TOKENS[state.success.minimumReceived.symbol])} ${state.success.minimumReceived.symbol}`}
+          paid={`${fromBaseUnits(state.success.paid.base, TOKENS[state.success.paid.symbol])} ${state.success.paid.symbol}`}
           signature={state.success.signature}
         />
       ) : (
@@ -152,11 +174,11 @@ export function SwapScreen() {
             <Card style={{ gap: 10 }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
                 <T variant="small">You pay</T>
-                <T variant="micro">{`Balance ${payBalanceText} ${pay}`}</T>
+                <T variant="micro">{`Balance ${payBalanceText}`}</T>
               </View>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
                 <T style={{ flex: 1 }} variant="price">
-                  {state.status === 'quoting' ? '…' : review ? show(review.pay.amount, digitsFor(pay)) : '—'}
+                  {state.status === 'quoting' ? '…' : review ? review.pay.amount : '—'}
                 </T>
                 <TokenPill token={pay} />
               </View>
@@ -203,11 +225,7 @@ export function SwapScreen() {
               <T variant="small">You receive</T>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
                 <T style={{ flex: 1 }} variant="price">
-                  {state.status === 'quoting'
-                    ? '…'
-                    : review
-                      ? show(review.receive.amount, digitsFor(receiveToken))
-                      : '—'}
+                  {state.status === 'quoting' ? '…' : review ? review.receive.amount : '—'}
                 </T>
                 <TokenPill token={receiveToken} />
               </View>
@@ -215,7 +233,7 @@ export function SwapScreen() {
                 <Icon name="shield-check" size={14} tone={color.brand} />
                 <T tone={color.ink} variant="small">
                   {review
-                    ? `Minimum received ${show(review.minReceived.amount, digitsFor(receiveToken))} ${receiveToken} after slippage`
+                    ? `Minimum received ${review.minReceived.amount} ${receiveToken} after slippage and fees`
                     : 'Minimum received appears with the quote'}
                 </T>
               </View>
@@ -226,7 +244,7 @@ export function SwapScreen() {
           <Card style={{ gap: 0, paddingVertical: 8 }}>
             <Detail
               icon={impactLvl === 'ok' ? 'gauge' : 'triangle-alert'}
-              label="Price impact"
+              label="Price impact (Jupiter, advisory)"
               tone={impactLvl === 'block' ? color.coralInk : impactLvl === 'warn' ? color.amberInk : color.ink}
               value={review ? `${impact.toFixed(2)}%` : '—'}
             />
@@ -238,7 +256,7 @@ export function SwapScreen() {
               label="Jupiter fee (est.)"
               value={
                 review
-                  ? `${show(review.jupiterFee.amount, digitsFor(review.jupiterFee.symbol))} ${review.jupiterFee.symbol}${review.jupiterFee.usd != null ? ` · $${amt(review.jupiterFee.usd, 4)}` : ''}`
+                  ? `${review.jupiterFee.amount} ${review.jupiterFee.symbol}${review.jupiterFee.usd != null ? ` · ≈ $${amt(review.jupiterFee.usd, 4)}` : ''}`
                   : '—'
               }
             />
@@ -248,7 +266,7 @@ export function SwapScreen() {
               label="Network fee (est.)"
               value={
                 review
-                  ? `${review.networkFee.sol} SOL${review.networkFee.usd != null ? ` · $${amt(review.networkFee.usd, 4)}` : ''}`
+                  ? `${review.networkFee.sol} SOL${review.networkFee.usd != null ? ` · ≈ $${amt(review.networkFee.usd, 4)}` : ''}`
                   : '—'
               }
             />
@@ -332,7 +350,7 @@ export function SwapScreen() {
           ) : null}
 
           <StatePanel
-            balancesKnown={balances.SOL !== null}
+            balancesKnown={balances.SOL !== null && !swap.balancesLoading}
             connected={swap.connected}
             expired={expired}
             noAmountHint={noAmountHint}
@@ -348,6 +366,8 @@ export function SwapScreen() {
           </View>
 
           <PrimaryAction
+            balanceBlocked={noAmountHint}
+            balancesKnown={balances.SOL !== null && !swap.balancesLoading}
             expired={expired}
             hasPreset={preset !== null}
             onConfirm={() => void swap.confirmAndSign()}
@@ -456,6 +476,15 @@ function StatePanel({
       )
     case 'executing':
       return <Notice body="Sending your signed swap to Jupiter. Keep the app open." icon="loader" title="Executing…" />
+    case 'pending':
+      return (
+        <Notice
+          body={`${state.error?.message ?? ''}${state.pending ? ` Transaction: ${state.pending.signature}` : ''}`}
+          icon="clock"
+          title="Checking your swap on Solana"
+          tone="warning"
+        />
+      )
     case 'error': {
       const e = state.error
       if (!e) return null
@@ -518,6 +547,15 @@ function errorTitle(code: string) {
       return 'Wrong network'
     case 'EXECUTE_UNKNOWN':
       return 'Result unknown'
+    case 'SIGNED_DISCARDED':
+      return 'Signature discarded, nothing sent'
+    case 'PRICE_BOUND_FAILED':
+    case 'PRICE_BOUND_UNAVAILABLE':
+      return 'Price check failed'
+    case 'BALANCE_UNAVAILABLE':
+      return 'Balance not loaded'
+    case 'SWAP_DISABLED':
+      return 'Swap unavailable'
     case 'PRICE_IMPACT_BLOCKED':
       return 'Price impact too high'
     case 'VERIFY_FAILED':
@@ -530,6 +568,8 @@ function errorTitle(code: string) {
 function PrimaryAction({
   state,
   expired,
+  balanceBlocked,
+  balancesKnown,
   hasPreset,
   wallet,
   onConfirm,
@@ -539,6 +579,8 @@ function PrimaryAction({
 }: {
   state: ReturnType<typeof useSwap>['state']
   expired: boolean
+  balanceBlocked: boolean
+  balancesKnown: boolean
   hasPreset: boolean
   wallet: { connected: boolean; onMainnet: boolean }
   onConfirm: () => void
@@ -549,6 +591,8 @@ function PrimaryAction({
   if (!wallet.connected) return <Button icon="wallet" label="Connect your wallet" onPress={onProfile} />
   if (!wallet.onMainnet) return <Button icon="refresh-cw" label="Switch to mainnet" onPress={onSwitchToMainnet} />
   if (state.status === 'quoting') return <Button disabled label="Getting quote…" loading onPress={() => undefined} />
+  if (state.status === 'pending')
+    return <Button disabled icon="clock" label="Checking on Solana…" loading onPress={() => undefined} />
   if (state.status === 'awaiting-wallet' || state.status === 'executing') {
     return (
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'center', minHeight: 50 }}>
@@ -571,7 +615,14 @@ function PrimaryAction({
   if (state.status === 'review' && state.review) {
     if (expired) return <Button icon="refresh-cw" label="Refresh quote" onPress={onRetry} />
     if (!state.review.canSwap)
-      return <Button disabled icon="ban" label="Price impact too high" onPress={() => undefined} />
+      return (
+        <Button
+          disabled
+          icon="ban"
+          label={state.review.blockReason === 'PRICE_IMPACT_BLOCKED' ? 'Price impact too high' : 'Price check failed'}
+          onPress={() => undefined}
+        />
+      )
     return (
       <Button
         accessibilityHint="Opens your wallet to approve or reject."
@@ -581,11 +632,20 @@ function PrimaryAction({
       />
     )
   }
+  // Device finding (10:20): when the balance gate blocks a preset, say so instead of "Getting amount…".
   return (
     <Button
       disabled
       icon="wallet"
-      label={hasPreset ? 'Getting amount…' : 'Choose an amount'}
+      label={
+        balanceBlocked
+          ? balancesKnown
+            ? 'Balance too low'
+            : 'Balance not loaded yet'
+          : hasPreset
+            ? 'Getting amount…'
+            : 'Choose an amount'
+      }
       onPress={() => undefined}
     />
   )
@@ -593,16 +653,14 @@ function PrimaryAction({
 
 function SuccessPanel({
   paid,
-  received,
+  minimumReceived,
   signature,
   explorerUrl,
-  receivedFromExecute,
 }: {
   paid: string
-  received: string
+  minimumReceived: string
   signature: string
   explorerUrl: string
-  receivedFromExecute: boolean
 }) {
   return (
     <View style={{ gap: 14 }}>
@@ -623,7 +681,7 @@ function SuccessPanel({
           Swap confirmed
         </T>
         <T style={{ textAlign: 'center' }} variant="body">
-          {`You swapped ${paid} for ${received}${receivedFromExecute ? '' : ' (quoted)'}.`}
+          {`You swapped ${paid} and received at least ${minimumReceived}. The exact amount is on the explorer.`}
         </T>
       </Card>
       <Card>
