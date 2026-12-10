@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: tradefolio.fi API
-  version: 0.5.0
+  version: 0.5.1
   description: |
-    Contract v0.5.0 (setups/evidence settled after T-A3-03: research grade names, PRE_FINAL state, optional stats when no locked test exists, past-trigger paging; paper cancel reasons and 400s). v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
+    Contract v0.5.1 (paper 409 CONFLICT and 429 RATE_LIMITED documented). v0.5.0 (setups/evidence settled after T-A3-03: research grade names, PRE_FINAL state, optional stats when no locked test exists, past-trigger paging; paper cancel reasons and 400s). v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
     FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
     PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
 
@@ -135,6 +135,7 @@ paths:
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Portfolio" } } } }
         "401": { $ref: "#/components/responses/Error" }
+        "409": { description: "`code` is CONFLICT (concurrent write; retry). A committed mutation is never reported as CONFLICT", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/orders:
     post:
       tags: [paper]
@@ -149,6 +150,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "409": { description: "`code` is POSITION_ALREADY_OPEN, DATA_STALE or CONFLICT (lost concurrent write; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "422": { description: "`code` is INVALID_AMOUNT, INSUFFICIENT_CASH, UNSUPPORTED_LEVERAGE or INVALID_SL_TP", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/positions/{orderId}/close:
     post:
       tags: [paper]
@@ -160,6 +162,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { description: Already closed or cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/reset:
     post:
       tags: [paper]
@@ -168,6 +171,8 @@ paths:
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Portfolio" } } } }
         "401": { $ref: "#/components/responses/Error" }
+        "409": { description: "`code` is CONFLICT (concurrent write; retry). A committed mutation is never reported as CONFLICT", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/signals:
     get:
       tags: [audit]
