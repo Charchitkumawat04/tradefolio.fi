@@ -22,6 +22,6 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 08:24 | T-A7-03 | Claude / opus-5-5 / high | ~1h05 | 1 | UNKNOWN; no limit message seen | DONE; merged `b8074af` |
 | 2026-12-10 08:50 | T-A3-04 | Codex / gpt-6.2-sol / high, interactive | 22m | 1 | UNKNOWN; no limit message seen | DONE; BTC FIT, ETH FIT |
 | 2026-12-10 09:13 | T-A3-03 | Codex / gpt-6.2-sol / high, interactive | 17m | 1 | UNKNOWN; no limit message seen | DONE; all validation gates FAILED; merged `ddd94c7` |
-| 2026-12-10 09:37 | T-A6-01 | Claude / opus-5-5 / high, blind to T-A3-03 results | running | 1 | UNKNOWN | RUNNING |
+| 2026-12-10 ~09:35 | T-A6-01 | Claude / opus-5-5 / high, blind to T-A3-03 | ~15m | 1 | UNKNOWN; no limit message seen | DONE; reproduction matches; merged |
 | 2026-12-10 09:40 | T-A6-02 | Codex / gpt-6.2-sol / high, interactive (fresh /new) | running | 1 | Codex warns <50% of 5h limit left | RUNNING |
 | 2026-12-10 09:50 | T-A4-04 → T-A4-03 | Claude / sonnet-5-5 / medium | running | 1 | UNKNOWN | RUNNING |

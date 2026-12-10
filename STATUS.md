@@ -15,7 +15,7 @@
 | Backend foundation (T-A4-01) | 11 Dec 06:48 | 08:20, merged `564d63e`, running at localhost:8787 | DONE |
 | Engine core (T-A3-02) | 11 Dec 06:48 | 08:21, merged `400eea7` | DONE |
 | Mobile visual system + 3-tab shell + signal UI (T-A7-03) | 11 Dec 06:48 | 09:30, merged `b8074af`, on the Samsung | DONE |
-| Locked evaluation (T-A3-03), SOL/BTC/ETH | 11 Dec 22:48 | 09:30, merged `ddd94c7`: **all three validation gates FAILED; evaluation stops, sealed test unopened** | DONE (independent check T-A6-01 running) |
+| Locked evaluation (T-A3-03), SOL/BTC/ETH | 11 Dec 22:48 | 09:30, merged `ddd94c7`: **all three validation gates FAILED; evaluation stops, sealed test unopened** | DONE; independently reproduced (T-A6-01) |
 | Live signal job + feed (T-A4-03, ADR 0003) | 12 Dec 06:48 | engine + evidence grades on main | READY |
 | Integration, wallet auth, notification, deploy | 12 Dec 12:48 | — | not started |
 | P0 release: APK, QA, demo | 13 Dec 06:48 | — | not started |
@@ -40,7 +40,7 @@
 | every commit | Secret scan `git grep -nE "CG-[A-Za-z0-9]{16,}"` | empty |
 
 ## Not verified / open
-- T-A3-03 "no edge" result is not yet independently reproduced (A6 blind reference running).
+- Matched-random control has two protocol choices not pinned in text (A6 rec. 1); does not change any verdict. App integration: pass the last usable close as equity price (A6 rec. 3) → T-A5-02.
 - Wallet: decline/rejection path, SIWS against the backend, physical device: not tested. Fake Wallet flags the template's default dApp identity; app identity must become tradefolio.fi.
 - APK is 143 MB (four ABIs, debug keystore). Release build settings still to do.
 - Subscription quota for both providers: UNKNOWN. D1 free-tier limits not yet read.
