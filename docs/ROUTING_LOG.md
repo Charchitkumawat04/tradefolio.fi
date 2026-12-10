@@ -33,3 +33,4 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 09:59 | T-A6-02b re-check (restart) | Codex / gpt-6.2-sol / high | running | 2 | **Codex <25% of 5h left**: reserve for T-A6-03 swap review; fallback reviewer Claude opus-5-5 (separate session, no shared context) | RUNNING |
 | 2026-12-10 09:59 | T-A6-02b (result) | Codex / gpt-6.2-sol / high | 6m | 2 | **Codex <5% of 5h left** after this run | DONE; FAIL for public deploy; merged `43e7bd8` |
 | 2026-12-10 10:07 | T-A4-05 | Claude / sonnet-5-5 / medium (same A4 session, context kept) | running | 1 | UNKNOWN | RUNNING |
+| 2026-12-10 10:10 | Codex quota | — | — | — | Founder reset Codex limit; /status: 5h 100% left, weekly 100% left | Codex back as the T-A6-03 swap reviewer |
