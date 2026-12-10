@@ -114,6 +114,7 @@ while true; do
   # 3. handoffs and concurrency cap
   for h in "$ROOT"/docs/handoffs/*.md "$ROOT"/.worktrees/*/docs/handoffs/*.md; do
     [ -f "$h" ] || continue
+    case "$h" in "$ROOT"/.worktrees/*) [ -f "$ROOT/docs/handoffs/$(basename "$h")" ] && continue ;; esac   # already merged to main
     key=$(echo "$h" | sed "s|$ROOT/||; s|/|__|g")
     [ -f "$STATE/handoff.$key" ] || { touch "$STATE/handoff.$key"; event "ALERT handoff ${h#$ROOT/}"; }
   done
