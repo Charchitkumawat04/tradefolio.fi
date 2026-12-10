@@ -3,7 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { authenticate, issueChallenge, validAddress, verifySignIn } from "./lib/auth.ts";
 import { type Bar, HORIZON_BARS } from "./lib/challenge.ts";
 import { ApiError } from "./lib/errors.ts";
-import { clientId, hit, LIMITS } from "./lib/limits.ts";
+import { admit, clientId, LIMITS } from "./lib/limits.ts";
 import { getQuote } from "./lib/quote.ts";
 import { closeOrder, createOrder, getPortfolio, resetPortfolio } from "./paper/paper.ts";
 import { evidenceFor, experimentLookup, MARKER_DEFAULT_LIMIT, parseMarkerPaging, parseSetupId, setupFeed } from "./research/setups.ts";
@@ -87,6 +87,7 @@ export function createApp(deps: AppDeps = {}) {
     c.res.headers.append("vary", "Origin"); // every response varies by Origin, matching or not
     c.res.headers.set("x-content-type-options", "nosniff");
     if (c.req.path.startsWith("/v1/auth/")) c.res.headers.set("cache-control", "no-store");
+    if (c.req.path.startsWith("/v1/paper/")) c.res.headers.set("cache-control", "private, no-store"); // N03: wallet-linked state, also on errors
   });
 
   app.use(
@@ -255,7 +256,7 @@ export function createApp(deps: AppDeps = {}) {
   app.get("/v1/setups", async (c) => c.json(await setupFeed(c.env.DB, c.get("now"))));
 
   app.get("/v1/setups/:setupId/evidence", async (c) => {
-    const parsed = parseSetupId(decodeURIComponent(c.req.param("setupId")));
+    const parsed = parseSetupId(c.req.param("setupId"));
     if (!parsed) throw new ApiError(404, "SETUP_NOT_FOUND", "No such setup.");
     return c.json(evidenceFor(parsed.market, parsed.rule, parseMarkerPaging({ limit: c.req.query("limit"), offset: c.req.query("offset") })));
   });
@@ -269,6 +270,9 @@ export function createApp(deps: AppDeps = {}) {
     return c.json(evidenceFor(hit.market, hit.rule, { limit: MARKER_DEFAULT_LIMIT, offset: 0 }, "EXPLORATORY"));
   });
 
+  const paperThrottle = (db: D1Database, address: string, now: number) =>
+    admit(db, "paper", `wallet:${address}`, LIMITS.paperWallet, LIMITS.paperGlobal, now);
+
   // ---- paper ledger (wallet session; every query is scoped to the session address) ----------
   app.get("/v1/paper/portfolio", async (c) => {
     const now = c.get("now");
@@ -279,6 +283,7 @@ export function createApp(deps: AppDeps = {}) {
   app.post("/v1/paper/orders", async (c) => {
     const now = c.get("now");
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await paperThrottle(c.env.DB, address, now);
     const key = c.req.header("idempotency-key");
     if (!key || key.length < 8 || key.length > 64 || !/^[A-Za-z0-9_-]+$/.test(key)) {
       throw new ApiError(400, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key must be 8 to 64 characters of letters, digits, _ or -.");
@@ -291,12 +296,14 @@ export function createApp(deps: AppDeps = {}) {
   app.post("/v1/paper/positions/:orderId/close", async (c) => {
     const now = c.get("now");
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await paperThrottle(c.env.DB, address, now);
     return c.json(await closeOrder(c.env.DB, address, now, c.req.param("orderId")));
   });
 
   app.post("/v1/paper/reset", async (c) => {
     const now = c.get("now");
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await paperThrottle(c.env.DB, address, now);
     return c.json(await resetPortfolio(c.env.DB, address, now));
   });
 
@@ -309,10 +316,7 @@ export function createApp(deps: AppDeps = {}) {
     perIp: { max: number; windowS: number },
     global: { max: number; windowS: number },
   ) {
-    const now = c.get("now");
-    // Global cap first: once it is reached nothing else is written, so distinct addresses or IPs cannot grow limiter state.
-    await hit(c.env.DB, scope, "global", global.max, global.windowS, now);
-    await hit(c.env.DB, scope, `ip:${clientId(c.req)}`, perIp.max, perIp.windowS, now);
+    await admit(c.env.DB, scope, `ip:${clientId(c.req)}`, perIp, global, c.get("now"));
   }
 
   app.post("/v1/auth/challenge", async (c) => {
