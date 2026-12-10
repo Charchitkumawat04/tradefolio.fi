@@ -22,7 +22,7 @@ T-A2 dataset and causal features · T-A3 locked evaluation · T-A4 backend, simu
 ## Founder actions and open questions
 | # | Item | Blocking? |
 |---|---|---|
-| F1 | Confirm which Codex path is the $20 Plus subscription (see `docs/MODEL_REGISTRY.md`). Default until told: plain ChatGPT login, `gpt-6.2-sol`. | No |
+| F1 | ~~Which Codex path?~~ **Decided by founder, 2026-12-10 07:41 UTC: Codex via the Codex CLI on the ChatGPT login, not via Ollama.** Interactive launch needs a per-launch override of the Ollama base URL; A0 tests it when a slot frees and does not edit `~/.codex/config.toml` without asking. | Resolved |
 | F2 | Claude login reports expiry 2026-12-12 17:01 UTC. Sign in again before then if prompted. | Later |
 | F3 | Gate 1 approval, once presented. | Yes, for strategy and architecture |
 | F4 | Is a physical Seeker or Android phone available for testing? Otherwise emulator + Fake Wallet only. | No |
