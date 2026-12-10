@@ -1,5 +1,6 @@
 """Fetch independent CoinGecko evidence. Run from the worktree root with Python 3.9."""
 import argparse
+import fcntl
 import hashlib
 import json
 import time
@@ -15,6 +16,15 @@ AGG = "/coins/solana/ohlc/range"
 RAW = Path("data/raw/a3")
 HOUR = 3600
 MINUTE = 60
+AUDIT_COINS = ("solana", "bitcoin", "ethereum")
+EXTENSION_START = "2018-02-08T00:00:00Z"
+EXTENSION_CUTOFF = "2026-12-10T07:27:25Z"
+EXTENSION_WINDOWS = ("2026-05-08T12:00:00Z", "2026-08-08T12:00:00Z", "2026-11-08T12:00:00Z")
+EXTENSION_GAPS = (("2021-01-10T09:00:00Z", "2021-01-10T11:00:00Z"),
+                  ("2022-05-23T01:00:00Z", "2022-05-24T04:00:00Z"),
+                  ("2022-10-07T20:00:00Z", "2022-10-08T06:00:00Z"))
+EXTENSION_BUDGET = RAW / "T-A3-04-attempts.jsonl"
+EXTENSION_CAP = 300
 
 
 def epoch(value):
@@ -30,12 +40,24 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def reserve_extension_call(name, path, attempt):
+    with EXTENSION_BUDGET.open("a+") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        handle.seek(0)
+        if sum(1 for line in handle) >= EXTENSION_CAP:
+            raise SystemExit("T-A3-04 CoinGecko attempt budget reached")
+        handle.write(json.dumps({"name": name, "path": path, "attempt": attempt,
+                                  "reserved_utc": utc(time.time())}) + "\n")
+        handle.flush()
+
+
 class Client:
-    def __init__(self, directory):
+    def __init__(self, directory, reserve_call=None):
         self.directory = directory
         directory.mkdir(parents=True, exist_ok=True)
         self.log = directory / "calls.jsonl"
         self.opener = build_opener(NoRedirect)
+        self.reserve_call = reserve_call
         env = {}
         for line in Path(".env").read_text().splitlines():
             name, separator, value = line.strip().partition("=")
@@ -66,12 +88,15 @@ class Client:
         url = self.base + path + ("?" + urlencode(params) if params else "")
         request = Request(url, headers={"x-cg-pro-api-key": self.key})
         for attempt in range(2):
-            call_count = 0
-            for log in RAW.glob("*/calls.jsonl"):
-                with log.open() as handle:
-                    call_count += sum(1 for line in handle)
-            if call_count >= 1500:
-                raise SystemExit("CoinGecko call budget reached")
+            if self.reserve_call is not None:
+                self.reserve_call(name, path, attempt + 1)
+            else:
+                call_count = 0
+                for log in RAW.glob("*/calls.jsonl"):
+                    with log.open() as handle:
+                        call_count += sum(1 for line in handle)
+                if call_count >= 1500:
+                    raise SystemExit("CoinGecko call budget reached")
             started = time.time()
             body = None
             retry_after = ""
@@ -108,8 +133,9 @@ class Client:
             raise SystemExit(f"{name}: request failed with status {status}")
 
 
-def agg(client, name, start, end):
-    return client.get(name, AGG, vs_currency="usd", interval="hourly", **{"from": start, "to": end})
+def agg(client, name, start, end, coin_id="solana"):
+    path = AGG if coin_id == "solana" else f"/coins/{coin_id}/ohlc/range"
+    return client.get(name, path, vs_currency="usd", interval="hourly", **{"from": start, "to": end})
 
 
 def pool(client, name, unit="hour", aggregate=1, limit=1000, before=None, **params):
@@ -145,15 +171,81 @@ def live():
     save("live_start", utc(base))
 
 
-def aggregate_history(cutoff):
-    client = Client(RAW / "aggregate")
-    start = epoch("2020-04-01T00:00:00Z")
+def aggregate_windows(start, cutoff):
     width = 30 * 24 * HOUR
     for index, left in enumerate(range(start, cutoff, width)):
-        # Interior overlap makes it possible to check equality at window joins.
-        right = min(left + width + 2 * HOUR, cutoff)
-        agg(client, f"page_{index:03d}", left, right)
+        yield f"page_{index:03d}", left, min(left + width + 2 * HOUR, cutoff)
+
+
+def aggregate_history(cutoff, coin_id="solana"):
+    extension = coin_id != "solana"
+    directory = RAW / coin_id if extension else RAW
+    client = Client(directory / "aggregate", reserve_extension_call if extension else None)
+    start = epoch(EXTENSION_START if extension else "2020-04-01T00:00:00Z")
+    for name, left, right in aggregate_windows(start, cutoff):
+        agg(client, name, left, right, coin_id)
     print("Aggregate sweep complete", flush=True)
+
+
+def early_windows():
+    width = 30 * 24 * HOUR
+    for index in range(24):
+        right = epoch(EXTENSION_START) - index * width
+        yield f"page_{index:03d}", right - width, right + 2 * HOUR
+
+
+def hourly_edge(windows):
+    candidates = []
+    for window in windows:
+        timestamps = sorted({item[0] // 1000 for item in window})
+        sequence = 0
+        for index, (left, right) in enumerate(zip(timestamps, timestamps[1:])):
+            sequence = sequence + 1 if right - left == HOUR else 0
+            if sequence == 24:
+                candidates.append(timestamps[index + 1 - sequence])
+    return min(candidates, default=epoch(EXTENSION_START))
+
+
+def edge_controls(first_hour):
+    day = 24 * HOUR
+    midnight = first_hour // day * day
+    yield "hourly_transition", midnight - 7 * day, midnight + 14 * day
+    yield "pre_hourly_control", midnight - 14 * day, first_hour - 1
+
+
+def extension_early(coin_id):
+    client = Client(RAW / coin_id / "early", reserve_extension_call)
+    observed = []
+    for name, start, end in early_windows():
+        page = agg(client, name, start, end, coin_id)
+        if not page:
+            break
+        observed.append(page)
+    for name, start, end in edge_controls(hourly_edge(observed)):
+        agg(client, name, start, end, coin_id)
+    print("Early cadence sweep and boundary controls complete", flush=True)
+
+
+def extension_checks(coin_id):
+    client = Client(RAW / coin_id / "checks", reserve_extension_call)
+    for repeat in (1, 2):
+        for index, date in enumerate(EXTENSION_WINDOWS):
+            end = epoch(date)
+            start = end - 7 * 24 * HOUR
+            agg(client, f"agg_{index}_{repeat}", start, end, coin_id)
+            if repeat == 1:
+                client.get(f"market_{index}", f"/coins/{coin_id}/market_chart/range",
+                           vs_currency="usd", interval="hourly", **{"from": start, "to": end})
+        if repeat == 1:
+            time.sleep(15)
+    print("Historical repeat and clock requests complete", flush=True)
+
+
+def extension_gaps(coin_id):
+    client = Client(RAW / coin_id / "gaps", reserve_extension_call)
+    for index, (first, last) in enumerate(EXTENSION_GAPS):
+        agg(client, f"gap_{index}", epoch(first) - 4 * HOUR, epoch(last) + 4 * HOUR, coin_id)
+    print("Centered gap controls complete", flush=True)
 
 
 def pool_history(unit, step, aggregate, cutoff, max_pages):
@@ -182,13 +274,26 @@ def pool_history(unit, step, aggregate, cutoff, max_pages):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("live", "agg", "hour", "minute", "5m"))
+    parser.add_argument("mode", choices=("live", "agg", "early", "checks", "gaps", "hour", "minute", "5m"))
     parser.add_argument("--cutoff")
+    parser.add_argument("--coin-id", choices=AUDIT_COINS, default="solana")
     args = parser.parse_args()
+    extension_modes = {"early": extension_early, "checks": extension_checks, "gaps": extension_gaps}
+    if args.coin_id != "solana" and args.mode not in ("agg", *extension_modes):
+        parser.error("BTC and ETH use aggregate, early, checks, or gaps mode only")
+    if args.mode in extension_modes:
+        if args.coin_id == "solana":
+            parser.error("use audit_checks.py for SOL checks")
+        if args.cutoff is not None:
+            parser.error("historical check windows are fixed; do not supply a cutoff")
+        extension_modes[args.mode](args.coin_id)
+        return
+    if args.coin_id != "solana" and args.cutoff != EXTENSION_CUTOFF:
+        parser.error(f"T-A3-04 uses the fixed cutoff {EXTENSION_CUTOFF}")
     if args.mode == "live":
         live()
     elif args.mode == "agg":
-        aggregate_history(epoch(args.cutoff))
+        aggregate_history(epoch(args.cutoff), args.coin_id)
     else:
         unit, step, aggregate, max_pages = {
             "hour": ("hour", HOUR, 1, 14),
