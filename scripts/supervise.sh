@@ -90,7 +90,7 @@ while true; do
           setstate "$w" LIMIT "$(printf '%s\n' "$tailv" | grep -iE -m1 'limit' | cut -c1-100)"
         elif printf '%s\n' "$tailv" | grep -qE 'Do you want to|❯ 1\. Yes|Allow this|requires approval|\(y/N\)|\[y/n\]'; then
           setstate "$w" NEEDS-APPROVAL "permission or confirmation prompt on screen"
-        elif printf '%s\n' "$visible" | grep -q 'esc to interrupt' || { case "$cmd" in codex*) true;; *) false;; esac && ! printf '%s\n' "$tailv" | grep -qE '^[[:space:]]*[❯›]'; }; then
+        elif printf '%s\n' "$visible" | grep -qiE 'esc to interrupt|press esc to|ctrl ?\+ ?c to (interrupt|stop)' || { case "$cmd" in codex*) true;; *) false;; esac && ! printf '%s\n' "$tailv" | grep -qE '^[[:space:]]*[❯›]'; }; then
           if [ "$quiet" -gt "$STALL_SECS" ]; then setstate "$w" STALLED "busy, no new output for ${quiet}s"; else setstate "$w" BUSY; fi
         elif printf '%s\n' "$tailv" | grep -qE '[0-9]+ (shell|shells|monitor|monitors)'; then
           setstate "$w" WAITING-BG "at prompt, own background jobs still running"

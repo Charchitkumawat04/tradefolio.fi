@@ -63,7 +63,7 @@ while true; do
 
   echo "WORKTREES"
   git -C "$ROOT" worktree list 2>/dev/null | while read -r path sha branch; do
-    dirty=$(git -C "$path" status --short 2>/dev/null | wc -l | tr -d ' ')
+    dirty=$(git --no-optional-locks -C "$path" status --short 2>/dev/null | wc -l | tr -d ' ')
     last=$(git -C "$path" log -1 --format='%h %cr · %s' 2>/dev/null | cut -c1-70)
     printf "  %-22s %-16s uncommitted=%-3s %s\n" "${path#$ROOT/}" "$branch" "$dirty" "$last"
   done | sed "s|$ROOT|main checkout|"
