@@ -56,3 +56,5 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 21:20 | T-A5-06 | Claude / sonnet-5-5 high (same A5 session) | running | 1 | UNKNOWN | RUNNING |
 | 2026-12-10 21:28 | T-A4-09 | Claude / sonnet-5-5 / medium (same A4 session) | running | 1 | UNKNOWN | RUNNING |
 | 2026-12-10 21:34 | T-A6-02f | Codex / gpt-6.2-sol high | running | 1 | UNKNOWN | RUNNING |
+| 2026-12-10 22:01 | T-A6-04b | Codex / gpt-6.2-sol high | running | 1 | UNKNOWN | RUNNING |
+| 2026-12-10 22:01 | T-A5-07 | Claude / sonnet-5-5 high (same A5 session) | running | 1 | UNKNOWN | RUNNING |
