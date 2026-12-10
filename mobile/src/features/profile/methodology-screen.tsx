@@ -18,12 +18,12 @@ const POINTS: { icon: IconName; title: string; body: string }[] = [
   },
   {
     body: 'Cards show how often the target, the stop or the time limit came first in past cases, with the sample size. That is a record of the past, not a probability of the future.',
-    icon: 'bar-chart-2',
+    icon: 'chart-candlestick',
     title: 'What the numbers mean',
   },
   {
     body: 'If no rule clears the bar, the app says so. A "no reliable setup" result is a valid answer, not an error.',
-    icon: 'minus-circle',
+    icon: 'circle-minus',
     title: 'No forced signals',
   },
   {

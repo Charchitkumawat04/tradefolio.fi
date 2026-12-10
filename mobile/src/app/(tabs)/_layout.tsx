@@ -1,9 +1,9 @@
-import Feather from '@expo/vector-icons/Feather'
 import { Redirect } from 'expo-router'
 import { Tabs } from 'expo-router/js-tabs'
 
 import { useLocal } from '@/features/local/local-store'
 import { color, font } from '@/theme/tokens'
+import { Icon } from '@/ui/primitives'
 
 // Exactly three tabs (V4 §9 decision 7). Market chart, evidence, wallet tools and methodology are nested screens.
 export default function TabsLayout() {
@@ -24,15 +24,15 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="discover"
-        options={{ tabBarIcon: ({ color: c }) => <Feather color={c as string} name="compass" size={22} />, tabBarAccessibilityLabel: 'Discover', title: 'Discover' }}
+        options={{ tabBarIcon: ({ color: c }) => <Icon name="compass" size={22} tone={c as string} />, tabBarAccessibilityLabel: 'Discover', title: 'Discover' }}
       />
       <Tabs.Screen
         name="play"
-        options={{ tabBarIcon: ({ color: c }) => <Feather color={c as string} name="play-circle" size={22} />, tabBarAccessibilityLabel: 'Play', title: 'Play' }}
+        options={{ tabBarIcon: ({ color: c }) => <Icon name="circle-play" size={22} tone={c as string} />, tabBarAccessibilityLabel: 'Play', title: 'Play' }}
       />
       <Tabs.Screen
         name="profile"
-        options={{ tabBarIcon: ({ color: c }) => <Feather color={c as string} name="user" size={22} />, tabBarAccessibilityLabel: 'Profile', title: 'Profile' }}
+        options={{ tabBarIcon: ({ color: c }) => <Icon name="user" size={22} tone={c as string} />, tabBarAccessibilityLabel: 'Profile', title: 'Profile' }}
       />
     </Tabs>
   )

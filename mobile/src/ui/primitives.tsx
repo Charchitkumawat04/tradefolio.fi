@@ -1,16 +1,25 @@
-import Feather from '@expo/vector-icons/Feather'
 import type { ComponentProps, ReactNode } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, View, type ViewStyle } from 'react-native'
+import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { color, radius, shadow, space } from '@/theme/tokens'
 import { Gradient } from '@/ui/gradient'
+import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { T } from '@/ui/text'
 
-export type IconName = ComponentProps<typeof Feather>['name']
+export type IconName = LucideName
 
+// Lucide (ISC), vendored. Stroke 1.6 on the 24-unit grid with round caps, as the landing's `.ic` icons;
+// small icons get 2.0 like the landing's 12px hypothesis icons.
 export function Icon({ name, size = 18, tone = color.ink }: { name: IconName; size?: number; tone?: string }) {
-  return <Feather color={tone} name={name} size={size} />
+  const sw = size <= 13 ? 2 : 1.6
+  const xml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${tone}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${LUCIDE[name]}</svg>`
+  return (
+    <View importantForAccessibility="no-hide-descendants" style={{ height: size, width: size }}>
+      <SvgXml height={size} width={size} xml={xml} />
+    </View>
+  )
 }
 
 // ---------- surfaces ----------

@@ -33,7 +33,7 @@ export function SignalScreen() {
   if (!s) {
     return (
       <Screen header={<BackButton />}>
-        <Notice body="This signal is not available." icon="alert-circle" title="Signal not found" />
+        <Notice body="This signal is not available." icon="circle-alert" title="Signal not found" />
       </Screen>
     )
   }
@@ -154,7 +154,7 @@ export function SignalScreen() {
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         <Button
-          icon="bar-chart-2"
+          icon="chart-candlestick"
           label={`${baseAsset} chart`}
           onPress={() => router.push({ params: { id: s.market_id }, pathname: '/discover/market/[id]' })}
           variant="light"

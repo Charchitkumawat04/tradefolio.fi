@@ -123,7 +123,7 @@ export function DiscoverScreen() {
         list.map((m) => <MarketCard key={m.id} market={m} />)
       )}
       {markets.data && !list.length ? (
-        <Notice body="Change the filter or your asset preferences in Profile." icon="filter" title="No market matches this filter" />
+        <Notice body="Change the filter or your asset preferences in Profile." icon="funnel" title="No market matches this filter" />
       ) : null}
 
 

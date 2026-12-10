@@ -84,7 +84,7 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
             ? 'You have seen every challenge in the current set.'
             : 'Could not load a challenge. You may be offline or the server is not running.'
         }
-        icon={noneLeft ? 'check-circle' : 'wifi-off'}
+        icon={noneLeft ? 'circle-check' : 'wifi-off'}
         title={noneLeft ? 'No challenge left' : 'Challenge unavailable'}
         tone={noneLeft ? 'neutral' : 'danger'}
       />
@@ -163,7 +163,7 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
             variant="ghost"
           />
           {reveal.isError ? (
-            <Notice body="Your answer was not recorded. Try again." icon="alert-triangle" title="Reveal failed" tone="danger" />
+            <Notice body="Your answer was not recorded. Try again." icon="triangle-alert" title="Reveal failed" tone="danger" />
           ) : null}
         </>
       ) : (
@@ -175,9 +175,9 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
 
 function RevealPanel({ result, pair, onNext }: { result: ChallengeReveal; pair: string; onNext: () => void }) {
   const cfg: Record<ChallengeReveal['result'], { icon: IconName; title: string; bg: string; fg: string }> = {
-    CORRECT: { bg: color.mint100, fg: color.brand, icon: 'check-circle', title: 'Your read matched what happened' },
-    FLAT_NO_SCORE: { bg: color.grey50, fg: color.inkMuted, icon: 'minus-circle', title: 'Flat: not scored' },
-    INCORRECT: { bg: color.coralTint, fg: color.coralInk, icon: 'x-circle', title: 'The market went the other way' },
+    CORRECT: { bg: color.mint100, fg: color.brand, icon: 'circle-check', title: 'Your read matched what happened' },
+    FLAT_NO_SCORE: { bg: color.grey50, fg: color.inkMuted, icon: 'circle-minus', title: 'Flat: not scored' },
+    INCORRECT: { bg: color.coralTint, fg: color.coralInk, icon: 'circle-x', title: 'The market went the other way' },
     SKIPPED: { bg: color.grey50, fg: color.inkMuted, icon: 'skip-forward', title: 'Skipped. Here is what happened' },
   }
   const r = cfg[result.result]

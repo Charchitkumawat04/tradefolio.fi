@@ -5,7 +5,7 @@ import { assetName, utcShort, utcTime } from '@/features/data/format'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { GRADE, type EvidenceGrade, SIGNAL_NOTICE, type SignalRecord } from '@/features/signals/signal-types'
 import { color, radius } from '@/theme/tokens'
-import { Icon, IconTile, PressableCard, Tag } from '@/ui/primitives'
+import { Button, Icon, IconTile, PressableCard, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 export function GradeBadge({ grade, size = 'small' }: { grade: EvidenceGrade; size?: 'small' | 'large' }) {
@@ -106,6 +106,8 @@ export function SignalCard({ signal, fixture }: { signal: SignalRecord; fixture?
         <T variant="small">Historical outcomes appear once the locked evaluation has run for this rule.</T>
       )}
 
+      <SwapEntry base={base} signalId={signal.id} />
+
       <View style={{ borderTopColor: color.hairline, borderTopWidth: 1, gap: 4, paddingTop: 10 }}>
         <T variant="micro">{`Triggered at the ${utcShort(trig)} UTC close · reference entry is the next hourly open`}</T>
         <T style={{ fontSize: 11 }} variant="micro">
@@ -126,5 +128,26 @@ function PlanCell({ label, value, tone = color.ink }: { label: string; value: st
         {value}
       </T>
     </View>
+  )
+}
+
+// Swap entry (ADR 0004): SOL ↔ USDC only in P0. Opens the review screen; never trades from the card.
+export function SwapEntry({ base, signalId, market }: { base: string; signalId?: string; market?: string }) {
+  if (base !== 'SOL') {
+    return (
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+        <Icon name="arrow-down-up" size={13} tone={color.inkMuted} />
+        <T variant="micro">{`${base} swaps via wrapped tokens on Solana · planned`}</T>
+      </View>
+    )
+  }
+  return (
+    <Button
+      accessibilityHint="Opens the swap review. Nothing is traded until you approve in your wallet."
+      icon="arrow-down-up"
+      label="Swap SOL ↔ USDC"
+      onPress={() => router.push({ params: { market: market ?? 'SOL-USD-1H', ...(signalId ? { signal: signalId } : {}) }, pathname: '/discover/swap' })}
+      variant="light"
+    />
   )
 }

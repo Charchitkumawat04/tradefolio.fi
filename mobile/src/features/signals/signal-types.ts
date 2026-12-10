@@ -55,9 +55,9 @@ export const SIGNAL_NOTICE =
 
 // Grade presentation. Every grade carries icon + text, never colour alone. "No edge" is neutral, never a winner style.
 export const GRADE: Record<EvidenceGrade, { label: string; icon: IconName; bg: string; fg: string; rank: number; kind: string }> = {
-  EVIDENCE_QUALIFIED: { bg: color.mint100, fg: color.brand, icon: 'check-circle', kind: 'Signal', label: 'Evidence-qualified', rank: 0 },
+  EVIDENCE_QUALIFIED: { bg: color.mint100, fg: color.brand, icon: 'circle-check', kind: 'Signal', label: 'Evidence-qualified', rank: 0 },
   INSUFFICIENT_EVIDENCE: { bg: color.grey50, fg: color.inkMuted, icon: 'layers', kind: 'Rule triggered', label: 'Insufficient evidence', rank: 2 },
-  NO_EDGE: { bg: color.grey50, fg: color.inkMuted, icon: 'minus-circle', kind: 'Rule triggered', label: 'No edge after costs', rank: 3 },
+  NO_EDGE: { bg: color.grey50, fg: color.inkMuted, icon: 'circle-minus', kind: 'Rule triggered', label: 'No edge after costs', rank: 3 },
   PENDING: { bg: color.amberTint, fg: color.amberInk, icon: 'clock', kind: 'Rule triggered', label: 'Evaluation pending', rank: 1 },
 }
 

@@ -53,7 +53,7 @@ export function ProfileScreen() {
           <Card style={{ gap: 0, paddingVertical: 6 }}>
             <Row
               detail="Sign a message, sign in with Solana, test transactions"
-              icon="edit-3"
+              icon="pen-line"
               label="Wallet actions"
               onPress={() => router.push('/profile/wallet-actions')}
             />
@@ -126,6 +126,16 @@ export function ProfileScreen() {
             value={local.notifyQualifiedOnly}
           />
         ) : null}
+      </Card>
+
+      <Card style={{ gap: 0, paddingVertical: 6 }}>
+        <Row
+          detail="Open perp positions in your wallet, read-only"
+          icon="eye"
+          label="Futures positions"
+          onPress={() => router.push('/profile/futures')}
+          right={<Tag label="View only" tone="grey" />}
+        />
       </Card>
 
       {/* Trading-app connections: ADR 0003 §6. Disabled, generic categories, no brand names or logos. */}

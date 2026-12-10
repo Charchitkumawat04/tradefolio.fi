@@ -7,6 +7,7 @@ import { chartSummary, seriesStats } from '@/features/charts/summary'
 import { ago, assetName, pct, usd, utcDate, utcDay, utcShort, utcTime } from '@/features/data/format'
 import { useCandles, useMarkets, useNow, useQuote } from '@/features/data/hooks'
 import { ChangeBadge } from '@/features/discover/market-card'
+import { SwapEntry } from '@/features/signals/signal-card'
 import { color } from '@/theme/tokens'
 import {
   Attribution,
@@ -118,6 +119,8 @@ export function MarketScreen() {
           ) : null}
         </View>
       </View>
+
+      <SwapEntry base={base} market={id} />
 
       <Segmented accessibilityLabel="Chart range" onChange={setRange} options={RANGES.map((r) => ({ key: r.key, label: r.label }))} value={range} />
 

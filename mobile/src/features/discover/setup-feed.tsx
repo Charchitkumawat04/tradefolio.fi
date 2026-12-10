@@ -95,7 +95,7 @@ export function FeedStateCard({ state, reason }: { state: Exclude<FeedState, 'SE
   const cfg: Record<typeof state, { icon: IconName; title: string; tone: 'amber' | 'grey' }> = {
     DATA_STALE: { icon: 'clock', title: 'Market data is out of date', tone: 'amber' },
     INSUFFICIENT_EVIDENCE: { icon: 'layers', title: 'Not enough evidence yet', tone: 'grey' },
-    NO_RELIABLE_SETUP: { icon: 'minus-circle', title: 'No reliable setup right now', tone: 'grey' },
+    NO_RELIABLE_SETUP: { icon: 'circle-minus', title: 'No reliable setup right now', tone: 'grey' },
   }
   const c = cfg[state]
   return (
