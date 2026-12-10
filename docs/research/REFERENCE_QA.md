@@ -1,0 +1,180 @@
+# Independent reference QA (T-A6-01)
+
+Author: A6, independent QA (`claude-opus-5-5`). A6 did not write the engine or the evaluation harness.
+
+## Part 1. Blind reproduction of the SOL selection and validation result
+
+**Blindness statement.** The numbers in this part were computed and written down before I opened `research/`, `docs/research/EVALUATION.md`, the T-A3-03 handoff, any file of the quant worktree other than `data/raw/a3/aggregate/`, or the engine source. I worked only from `docs/ADR/0002-data-and-quant.md` §2–§3, `docs/research/QUANT_PROTOCOL.md`, `docs/research/DATA_AUDIT.md` (for the data layout) and `packages/engine/README.md`. This part is committed on `agent/qa` before Part 2 (the comparison) is written. Written 2026-12-10 ~09:35 UTC.
+
+### Command
+
+```sh
+python3 -B qa/reference/sol_reproduction.py --out qa/reference/results/sol_reproduction.json \
+    --trades qa/reference/results/sol_validation_trades.jsonl     # exit 0, ~1 s
+python3 -B qa/reference/sol_sensitivity.py > qa/reference/results/sol_sensitivity.json   # exit 0
+```
+
+CPython 3.9.6, standard library only. The raw directory defaults to `../quant/data/raw/a3/aggregate/` relative to the repo root (read only, not copied).
+
+### Sealed-period guard
+
+The sealed final test starts at close stamp 2025-07-01 00:00 UTC (epoch 1751328000).
+- Pages whose request window starts at or after that time (`page_064` … `page_081`, 18 files) were **never opened**.
+- `page_063` covers 2025-06-04 → 2025-07-04 02:00, so it straddles the cutoff. Its bytes had to be read to hash and parse it. Its 75 rows at or after the cutoff were dropped while parsing, before entering the bar map, and were never used.
+- The code asserts that the loaded bar map ends before the cutoff (it ends at 2025-06-30 23:00), and that every split ends at or before the cutoff.
+
+### Inputs and their SHA-256
+
+65 files were read from `/…/.worktrees/quant/data/raw/a3/aggregate/` (CoinGecko `/coins/solana/ohlc/range`, hourly, USD). For every page, my SHA-256 of the file bytes equals the `sha256` recorded in `calls.jsonl`. Parsed: 45,733 unique close stamps from 2020-04-10 05:00 to 2025-06-30 23:00, 189 duplicate rows at page joins (all identical, first wins), 0 conflicts, 0 off-grid stamps, 0 OHLC violations.
+
+| File | SHA-256 |
+|---|---|
+| `calls.jsonl` | `b2cf2616d6b589d0edb7205f2d8b369609ea6763a00c5ca9dd4097bb91ba2989` |
+| `page_000.json` | `3ef172409a54b5bbee5705762d87a8da7d5b34e38ce51fed6f1d68194280a6ab` |
+| `page_001.json` | `1911526270c8fefd24a11c508b0369b5484b3c1f9a643f50455ed1c5b747af15` |
+| `page_002.json` | `665bd8dc3b09ed6307e16a3d9fc0e146287aac0258aab27919d181739335eee3` |
+| `page_003.json` | `06f0f5a9c13251f941b3d108ae206157c4ee8a6a6f9985bf11b4bd5448601159` |
+| `page_004.json` | `15374ac8678899481a285a671e6e8e525c8a5a582209f0ce2d9c86d275304186` |
+| `page_005.json` | `e18d34b1589d39de335bf2dbc397c29875cb9c09b60f04d63f90ba6c64a4e749` |
+| `page_006.json` | `cd74a8baa2251ac1598975e786e712583f10f24dad5e229d14fd1776d6a19875` |
+| `page_007.json` | `447940c9b419e70b1da0053d933b239df095fa63645827ec885af2283f393d4d` |
+| `page_008.json` | `389ebeed6b6b6fc01eb706f5b29a75b569ad89df2ee0aa3f6487ae3ed2070244` |
+| `page_009.json` | `6bd391c05214e65e1604eabd310a0a55bc9a0965db96a89a319f4c10c46a3031` |
+| `page_010.json` | `142a73c1873a310cd544ffe9e657b23833f9115fa4a4d2aa8bb777fb3fcf9cdc` |
+| `page_011.json` | `924e813bf18d2e1adaeb7e9f1525d3cc6cce02476313c9fc1ad365e1da8648c9` |
+| `page_012.json` | `22e149de4f7c7c8e5f4a38e834876099f17b9fb54144c91737038149db3c6b85` |
+| `page_013.json` | `a933de745d84ace1f560fcd700303d1603e5a4821d5bef7562e845316b5744ce` |
+| `page_014.json` | `104590b56514667de7628bca2ab1e40af17e9a1bf37318ffcde5b9d5aa4955c0` |
+| `page_015.json` | `fd08c172026d2622e7988499edcdecbac755f18e016602d2eea407b7180a6fa0` |
+| `page_016.json` | `475fc76859e52405f58dba65eea821b4faf62cd6fe441079ff80275674bcde4a` |
+| `page_017.json` | `e281ce1a10ccb00aaba92b9a941c9df56b0405bd33ee3a9cc031b7259f55a51e` |
+| `page_018.json` | `5913c82b24fceab8e735b43181587191685080efefedad724d91c7660a840297` |
+| `page_019.json` | `8bfdf010fc2b298b50ee63a35b6db9fea2083dc0de3941cae18e281bf6f1b9dc` |
+| `page_020.json` | `0e2b733e4dd008e58e78b3c5f552d0dd6e2522f8fb17790797b2c266476a8acc` |
+| `page_021.json` | `f307902b98015fe7c17458f2a6db5023259f9ba2da07bfb55b987919a4a2251d` |
+| `page_022.json` | `9a1baadb9c8b0f76826e4725192e8c79339f1e28ebd4c2e2ffe3857ae7c2e2aa` |
+| `page_023.json` | `d1a87116b8cc67ba77074155962a7dd748e9e9bb6b97ce3d3fb245da7f8c14a9` |
+| `page_024.json` | `63e0c6553fd4bd20afc419419c58bb6c0e7e90dfe400d707aa7b0942d3d8c72b` |
+| `page_025.json` | `f2836dc6c1541cb337986edf89eeb1956d89c2c93a6b9f29190d1677f76ce7ea` |
+| `page_026.json` | `bf17f3222dfc92b1239915582f2b1f4c24eaa4f6fd92c35909505e7f225f0a77` |
+| `page_027.json` | `c3a0484289fbd85dc3426c32378eea278df6cf4400ac6d74c9f4dbe54d52e560` |
+| `page_028.json` | `5d5cba78c877acb42b068d33259305d207306fa156701bcdb080fad92806a585` |
+| `page_029.json` | `92e86c4bfdd67ea56b3a2559031a6b4a68310c288329c3d6cb94513543e10c1b` |
+| `page_030.json` | `0990445a771aeb884d8ea82496423acf2029d703434863ed94e5d6d8e2db043a` |
+| `page_031.json` | `ba2faba575bf8c2bcbc8d2935187d7f851a136c661e6621323ade607942a4a12` |
+| `page_032.json` | `f309c293385b6e27d6d91e24ecfe731d6d120bcb39a8319ac0b4ab4fe8f6077a` |
+| `page_033.json` | `33c62971c4501e2c16f3aa6682687f03fe16407d62bc61c29a4439a534352052` |
+| `page_034.json` | `976fe1038ce673ec66f30e822d4c18622901b1db88a52e1f7e1220cdbaeac9b5` |
+| `page_035.json` | `0faae5b17ed6b18ccf6902fcea4dbc68339cbd5bbdc17e17d0e3ff9305bee35d` |
+| `page_036.json` | `e75452334de91e01c0bcc46c666d5959b10cd539f945ae439b1e99d1b041a555` |
+| `page_037.json` | `85a21c44cdf362e499cd7506f4c765c3feebf0ea31ba16833265917155d4e6da` |
+| `page_038.json` | `24bfa5f6a2a9e0b0fcb0e2ae1e1fd09133fe26d3f2102d0174f2141d6eac9aca` |
+| `page_039.json` | `19ede05bbca627d1e5128f72f62dc79fc62c8e1b3cd4a4d502837127ed2d37e1` |
+| `page_040.json` | `fe85b444f781f925dc3fc1312f1ef6ff439521c7d3eed6eabe90e64b49b41eb5` |
+| `page_041.json` | `f0f64bdc96a3bb8669119b6dac60a03dc48c46c4c29f0f80a7db19a53f583168` |
+| `page_042.json` | `fa06a123d1771661db21787082bb4a38e5cb479ecb17c9b40440c4bda3b44956` |
+| `page_043.json` | `bcdb737dd0b2679e39ceeb812d4da877b4e9417737086437e9f756c6474e8925` |
+| `page_044.json` | `38fe937edea056c39821bbe382c8b38a1d8f20285fd59f220335a5fe1219abea` |
+| `page_045.json` | `ae156cae0226626e897b5c92da078ba9831e9361078ac89668a0aade440109b2` |
+| `page_046.json` | `0325dbec8c7981d7b278d5cb22f97d727f13f488075219567965458dd9ef4e30` |
+| `page_047.json` | `ee564c25bb325cf942cfeee6220c8a661c1a8dbd4a5862139fe9dc860091613e` |
+| `page_048.json` | `46859269e686013494d07f163fb31f80519a493339e8c899271579a02175f44d` |
+| `page_049.json` | `3372a3b2bae51a026f520d6fd58392505eac218413fb6cf08e3a8df0ba615855` |
+| `page_050.json` | `b1225ebd3256516b68bfd804d9b8beed9140c8eecea9e0ba23a0b0ce9e33c3d4` |
+| `page_051.json` | `d5a7e7ee853333511c048aee55e36b5d8f8f0cf5a605ad9049501b18b621205c` |
+| `page_052.json` | `3e79544f4a40e62f820320f1b944ac61805f9be04f46c34e196ae5d6c900a0dd` |
+| `page_053.json` | `ed4bb1a37e5fc88a651c0bd07c06fb295bd7816ec894563d15f4839fae1a5b0b` |
+| `page_054.json` | `cd23ede6ba7cec484585b6c6f8213ff2e2df2e80ce9c269fb03800e82f620491` |
+| `page_055.json` | `4a8ad51025eca86a5397893c3dbaed15a895f2b47132eb44a74e029b8b9f46c6` |
+| `page_056.json` | `d939bd8c2b07871faf736ea049d8dd7edb7e6c053259e9fc473916ace2bd5129` |
+| `page_057.json` | `08009526294ec6c3cedf17149abef1ff039b9369c9c943a7d6195365a25da962` |
+| `page_058.json` | `cf8e3773e350bacdf11c83943a4a53731a592893001d9ec6d5ff82d7627de287` |
+| `page_059.json` | `3a6802240d2d7c4372a9d55b03a981ad468e9d96610be71bc44f567f201c01f2` |
+| `page_060.json` | `cbe0239ad417ccac1050b73c6cfbea7cef7b693e362ae8f54ef4ac7f82113637` |
+| `page_061.json` | `70fc5d04ae8a44c910f6c3f9e8a85dc3038f55c97e34f8388bbe351ea29c6a14` |
+| `page_062.json` | `0bf628dde18bc049730aa678be859ea118257b0b219bd031b22d4b3e3c28da99` |
+| `page_063.json` | `040d2b34cd06753f2e99c7c1d92a24396e350bd35a2026915253246c4ad32d18` |
+
+### Readings of the protocol used
+
+| Item | Reading used (source) |
+|---|---|
+| Bar | Row timestamp = close stamp `c`, interval `[c−1h, c)`. Invalid = missing, non-positive, OHLC-inconsistent, or flat `o=h=l=c` (protocol, audit). |
+| Splits | Close stamps, start inclusive, end exclusive: E1 2020-04-10 05:00 → 2021-07-01, E2 → 2022-07-01, E3 → 2024-01-01, validation → 2025-07-01. Each split uses only its own bars (warm-up included). |
+| Decision window | Index `i` from `a` to `N−26`, `a = W` in E1 and `max(W, 25)` afterwards. Current bar and the W prior bars must be contiguous and valid inside the split. |
+| Signals | `B_W`: `C[t] > max(H[t−W..t−1])`. `R_W`: `C[t−W] < M[t]` and `C[t−1] ≤ M[t] < C[t]`, with `M[t]` the mean of `C[t−W..t−1]`. |
+| Entry | Open of the bar stamped `c+2h`; buy = open × (1 + s + l). If that bar is missing or flat, the order is cancelled and still reserves `c..c+25h`. |
+| Levels | Stop = buy × (1 − sl), target = buy × (1 + tp), from the cost-adjusted fill. |
+| Exit, per held bar `c+2h … c+25h` | Open ≤ stop: exit at open. Open ≥ target: exit at target. Else if low ≤ stop and high ≥ target: stop (primary) or target (sensitivity). Else single barrier at its level. No exit: timeout at the close of `c+25h`. |
+| Gap | Missing or flat bar while open: exit at the first later valid open, reference = min(open, stop), even past `c+25h`. Recovery beyond the split end: unresolved. |
+| Spacing | One trade at a time per rule; next decision admitted at `max(c+26h, time flat)`. |
+| Costs | Base: fee 10 bp per side, half-spread 5 bp, slippage 10 bp per side (50 bp round trip). Net = sell × (1 − f) / (buy × (1 + f)) − 1, sell = ref × (1 − s − l). 2× and 3× scale all three. |
+| Selection | Rank by the median over E1–E3 of the mean base-cost stop-first net return per closed trade, highest first, each epoch ≥ 25 closed trades; ties by ASCII ID. |
+| Closed trade | TP, SL, timeout or gap exit. Cancelled and unresolved are excluded from means. |
+
+**Data-handling check.** My uninterrupted-opportunity counts reproduce the protocol's capacity table exactly for every split and lookback: W=24 gives 331 / 328 / 500 / 503, W=72 gives 300 / 321 / 494 / 502, and W=168 gives 262 / 305 / 482 / 498. Splits: E1 10,723 grid hours with 2 missing and 129 flat; E2 8,760 hours with 39 missing; E3 13,176 hours with 13 missing; validation 13,128 hours with none missing.
+
+### Train (base cost, stop-first)
+
+Closed trades and mean net return per closed trade, in bp.
+
+| Rule | E1 n | E1 mean | E2 n | E2 mean | E3 n | E3 mean | Median of epoch means | Qualifies |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| B24-1 | 157 | -46.72 | 141 | -56.15 | 220 | -47.17 | -47.17 | yes |
+| B24-2 | 157 | -58.55 | 141 | -49.92 | 220 | -35.46 | -49.92 | yes |
+| B72-1 | 80 | -34.86 | 78 | -58.36 | 108 | -28.89 | -34.86 | yes |
+| **B72-2** | 80 | -24.06 | 78 | -15.33 | 108 | -24.04 | -24.04 | yes |
+| R72-1 | 73 | -55.40 | 52 | -68.56 | 84 | -54.63 | -55.40 | yes |
+| R72-2 | 73 | -64.12 | 52 | -109.69 | 84 | -61.19 | -64.12 | yes |
+| R168-1 | 41 | -50.20 | 25 | -54.88 | 41 | -74.49 | -54.88 | yes |
+| R168-2 | 41 | -64.99 | 25 | -44.14 | 41 | -49.27 | -49.27 | yes |
+
+Non-closed attempts in train: B24-1/B24-2 E1 one cancelled entry (2020-12-05 20:00, entry bar flat); R168-1/R168-2 E2 one cancelled (2022-05-20 02:00, entry bar missing). R168-1 and R168-2 qualify in E2 with exactly 25 closed trades, the minimum. Gap exits: B24-1 E1 1, B24-2 E1 1, B24-2 E2 1, B72-2 E3 1.
+
+**Selected rule: B72-2** (breakout above the prior 72h high, stop 2.0% / target 3.0%), median of epoch means **−24.04 bp**. Runner-up B72-1 at −34.86 bp. All eight rules have negative net expectancy in every train epoch.
+
+### Validation of B72-2 (2024-01-01 → 2025-07-01)
+
+| Measure | Value |
+|---|---:|
+| Accepted decisions | 130 |
+| **Closed trades** | **130** |
+| Cancelled / unresolved / gap | 0 / 0 / 0 |
+| **Mean net return per trade** | **−41.686 bp** (−41.68597311548832) |
+| Median net return | −234.25 bp (the stop-loss return) |
+| Profit factor | 0.688 |
+| **Outcome mix** | **TP 42** (5 at the open), **SL 71** (4 at the open), **timeout 17** |
+| Bars where both barriers were reachable | 0, so the target-first result is identical |
+| 2× cost | −90.24 bp (TP 40 / SL 76 / timeout 14) |
+| 3× cost | −155.68 bp (TP 33 / SL 85 / timeout 12) |
+
+Controls on validation (secondary; the task asks only for the rule's trades):
+- Trend-only (close above the prior 168h mean, same 2%/3% exits): 303 closed trades, −40.47 bp.
+- Random matched entry: −30.07 bp mean of 999 schedule means over 502 uninterrupted slots. This uses my own sampling algorithm with `mulberry32(341201)`; the protocol does not fix the algorithm, so it is not expected to match another implementation bit for bit.
+- Buy-and-hold: +73.54% (entry at the open of the 2024-01-08 02:00 bar, exit at the 2025-06-30 23:00 close).
+
+**Validation verdict: fail.** The rule passes ≥80 trades and zero unresolved. It fails on strictly positive net expectancy (−41.69 bp) and on beating trend-only (−40.47 bp) and random matched entry (−30.07 bp). Under the protocol the selection stops here and the sealed test is not needed for this rule. The expected app state for SOL is **"No edge"**.
+
+The per-trade validation list (decision close, outcome, held bars, net bp; no prices) is in `qa/reference/results/sol_validation_trades.jsonl`.
+
+### Blind sensitivity (alternative readings, computed before the comparison)
+
+| Variant | Winner | Winner median (bp) | Validation n | Validation mean (bp) | Mix TP/SL/TO |
+|---|---|---:|---:|---:|---|
+| Protocol (primary) | B72-2 | -24.04 | 130 | -41.69 | 42/71/17 |
+| Target-first in train and validation | B72-2 | -24.04 | 130 | -41.69 | 42/71/17 |
+| Entry at open of the c+1h bar (no publication lag) | B72-2 | -16.64 | 130 | -36.01 | 45/71/14 |
+| Cancelled entry does not reserve | B72-2 | -24.04 | 130 | -41.69 | 42/71/17 |
+| Flat bars treated as valid | B72-2 | -24.04 | 130 | -41.69 | 42/71/17 |
+| E1 also embargoed (a = max(W,25)) | B72-2 | -24.04 | 130 | -41.69 | 42/71/17 |
+| Full 10 bp spread each side (60 bp round trip) | B72-2 | -28.66 | 130 | -52.33 | 41/73/16 |
+
+The winner and the validation trade count do not depend on any of these readings. The validation mean moves by up to about 11 bp: entering one bar earlier gives −36.01, and charging a full 10 bp spread on each side gives −52.33.
+
+## Part 2. Comparison with Codex's evaluation
+
+Written after Part 1 was committed. Pending.
+
+## Part 3. Engine fixture comparison
+
+Pending.
