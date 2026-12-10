@@ -5,6 +5,8 @@ import { type Bar, HORIZON_BARS } from "./lib/challenge.ts";
 import { ApiError } from "./lib/errors.ts";
 import { clientId, hit, LIMITS } from "./lib/limits.ts";
 import { getQuote } from "./lib/quote.ts";
+import { closeOrder, createOrder, getPortfolio, resetPortfolio } from "./paper/paper.ts";
+import { evidenceFor, experimentLookup, MARKER_DEFAULT_LIMIT, parseMarkerPaging, parseSetupId, setupFeed } from "./research/setups.ts";
 import { freshness, getMarket, type MarketConfig, MARKETS, sourceFor } from "./lib/markets.ts";
 
 export interface AppDeps {
@@ -247,6 +249,55 @@ export function createApp(deps: AppDeps = {}) {
     ).bind(...args).all<Record<string, unknown>>();
     const signals = rows.results.map(projectSignal);
     return c.json({ signals });
+  });
+
+  // ---- setups, evidence, experiments (PROVISIONAL contract; served from precomputed artifacts only) ----
+  app.get("/v1/setups", async (c) => c.json(await setupFeed(c.env.DB, c.get("now"))));
+
+  app.get("/v1/setups/:setupId/evidence", async (c) => {
+    const parsed = parseSetupId(decodeURIComponent(c.req.param("setupId")));
+    if (!parsed) throw new ApiError(404, "SETUP_NOT_FOUND", "No such setup.");
+    return c.json(evidenceFor(parsed.market, parsed.rule, parseMarkerPaging({ limit: c.req.query("limit"), offset: c.req.query("offset") })));
+  });
+
+  app.post("/v1/research/experiments", async (c) => {
+    const body = await readObject(c);
+    const hit = experimentLookup(body);
+    if (!hit) {
+      throw new ApiError(422, "EXPERIMENT_UNAVAILABLE", "Only the eight preset rules on SOL, BTC and ETH have precomputed outcomes. Custom stop, target and horizon values are not available yet.");
+    }
+    return c.json(evidenceFor(hit.market, hit.rule, { limit: MARKER_DEFAULT_LIMIT, offset: 0 }, "EXPLORATORY"));
+  });
+
+  // ---- paper ledger (wallet session; every query is scoped to the session address) ----------
+  app.get("/v1/paper/portfolio", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    return c.json(await getPortfolio(c.env.DB, address, now));
+  });
+
+  app.post("/v1/paper/orders", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    const key = c.req.header("idempotency-key");
+    if (!key || key.length < 8 || key.length > 64 || !/^[A-Za-z0-9_-]+$/.test(key)) {
+      throw new ApiError(400, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key must be 8 to 64 characters of letters, digits, _ or -.");
+    }
+    const body = await readObject(c);
+    const r = await createOrder(c.env.DB, address, now, key, body);
+    return c.json(r.order, r.status);
+  });
+
+  app.post("/v1/paper/positions/:orderId/close", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    return c.json(await closeOrder(c.env.DB, address, now, c.req.param("orderId")));
+  });
+
+  app.post("/v1/paper/reset", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    return c.json(await resetPortfolio(c.env.DB, address, now));
   });
 
   // ---- auth ---------------------------------------------------------------------------------
