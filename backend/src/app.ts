@@ -5,7 +5,7 @@ import { type Bar, HORIZON_BARS } from "./lib/challenge.ts";
 import { ApiError } from "./lib/errors.ts";
 import { admit, clientId, LIMITS } from "./lib/limits.ts";
 import { getQuote } from "./lib/quote.ts";
-import { type Clock, closeOrder, createOrder, getPortfolio, resetPortfolio } from "./paper/paper.ts";
+import { type Clock, closeOrder, createOrder, getPortfolio, lookupOrderByKey, resetPortfolio } from "./paper/paper.ts";
 import { evidenceFor, experimentLookup, MARKER_DEFAULT_LIMIT, parseMarkerPaging, parseSetupId, setupFeed } from "./research/setups.ts";
 import { freshness, getMarket, type MarketConfig, MARKETS, sourceFor } from "./lib/markets.ts";
 
@@ -281,6 +281,19 @@ export function createApp(deps: AppDeps = {}) {
     const now = c.get("now");
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
     return c.json(await getPortfolio(c.env.DB, address, clock));
+  });
+
+  // Read-only: never creates an account, never persists advancement, debits no limiter row (like GET portfolio).
+  app.get("/v1/paper/orders/by-key/:key", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    const key = c.req.param("key");
+    if (key.length < 8 || key.length > 64 || !/^[A-Za-z0-9_-]+$/.test(key)) {
+      throw new ApiError(400, "INVALID_IDEMPOTENCY_KEY", "The key must be 8 to 64 characters of letters, digits, _ or -.");
+    }
+    const order = await lookupOrderByKey(c.env.DB, address, key, clock);
+    if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "No order was accepted for this key.");
+    return c.json(order);
   });
 
   app.post("/v1/paper/orders", async (c) => {
