@@ -38,6 +38,6 @@ States: READY → RUNNING → REVIEW → DONE, or BLOCKED. A failed test stays R
 | F2 | Claude login reports expiry 2026-12-12 17:01 UTC. Sign in again before then if prompted. | Later |
 | F3 | **Gate 1, architecture: APPROVED 2026-12-10 07:43 UTC** (ADR 0001). **Gate 1, quant methodology: NOT YET PRESENTED**, so not approved; A0 presents ADR 0002 after T-A3-01 and beeps. | Quant part blocks setup rules and evaluation only |
 | F4 | Is a physical Seeker or Android phone available for testing? Otherwise emulator + Fake Wallet only. | No |
-| F7 | Read CoinGecko API terms in a browser (https://www.coingecko.com/en/api_terms); scripts get a 403 challenge. Needed before the repo goes public. A0 can do it through a browser session if asked. | Before publication |
-| F5 | Backend hosting target (must be free tier or already paid) and public GitHub repo creation. | By hour 40 |
+| F7 | ~~Read CoinGecko API terms.~~ **Founder read them, 2026-12-10 ~07:50 UTC; no restriction reported to A0.** A0 has not seen the text, so it keeps conservative defaults: no bulk raw data in the repo, only scripts and small sanitized samples; server-side cache for the app only; "Data by CoinGecko" attribution on every data surface. | Resolved unless founder flags a clause |
+| F5 | Free Cloudflare account for backend deploy: **founder acknowledged ("ok"), 2026-12-10 ~07:50 UTC**. A0 will ask for `wrangler login` when the backend passes local tests. Public GitHub repo creation still to come. | By hour 40 |
 | F6 | ~~Approve accepting the Android SDK licence terms.~~ **Approved by founder in chat, 2026-12-10 ~07:01 UTC.** Scope: platform-tools, build-tools, platforms, NDK, CMake, emulator, one system image. | Resolved |
