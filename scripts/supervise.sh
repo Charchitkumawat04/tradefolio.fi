@@ -60,8 +60,8 @@ while true; do
   : > "$STATUSF.tmp"
   for w in $WORKERS; do
     tmux list-panes -t "$SESSION:$w" >/dev/null 2>&1 || { echo "$w ABSENT 0 0" >> "$STATUSF.tmp"; continue; }
-    cmd=$(tmux list-panes -t "$SESSION:$w" -F '#{pane_current_command}' | head -1)
-    tty=$(tmux list-panes -t "$SESSION:$w" -F '#{pane_tty}' | head -1)
+    cmd=$(tmux list-panes -t "$SESSION:$w" -F '#{pane_active} #{pane_current_command}' | awk '$1==1{print $2}')
+    tty=$(tmux list-panes -t "$SESSION:$w" -F '#{pane_active} #{pane_tty}' | awk '$1==1{print $2}')   # the active pane = the worker A0 dispatched last
     # a model may run under a wrapper script: look at every process on the pane's terminal
     m=$(ps -t "${tty#/dev/}" -o comm= 2>/dev/null | grep -oE 'codex|claude' | head -1); [ -n "$m" ] && cmd="$m"
     visible=$(tmux capture-pane -p -t "$SESSION:$w" 2>/dev/null)
