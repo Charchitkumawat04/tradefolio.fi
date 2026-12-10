@@ -29,8 +29,7 @@ export interface OrderView {
 
 const CANCEL: Record<string, string | null> = {
   MISSING_ENTRY_BAR: "ENTRY_BAR_MISSING", INVALID_ENTRY_BAR: "ENTRY_BAR_INVALID",
-  // not in the contract enum (v0.4.1): reported as null until A0 adds BARRIERS_AT_FILL and SIZE_TOO_SMALL
-  BARRIERS_AT_FILL: null, SIZE_TOO_SMALL: null,
+  BARRIERS_AT_FILL: "BARRIERS_AT_FILL", SIZE_TOO_SMALL: "SIZE_TOO_SMALL",
 };
 
 /** The contract Order, derived only from engine state. */
