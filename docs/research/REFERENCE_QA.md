@@ -2,6 +2,20 @@
 
 Author: A6, independent QA (`claude-opus-5-5`). A6 did not write the engine or the evaluation harness.
 
+## Summary
+
+| Check | Result |
+|---|---|
+| SOL blind reproduction: winner | **B72-2, same as Codex** |
+| SOL validation: closed trades / mean / mix | **130 / −41.69 bp / TP 42, SL 71, TO 17, same as Codex** (mean differs by 1.5e-15 in return) |
+| SOL validation gate | **FAIL in both** (negative expectancy; below trend-only and matched-random) |
+| SOL trade by trade | 8,800 train + 130 validation trades identical (decision time, exit reason, net return to 5e-13 rel) |
+| Only numeric difference | Matched-random control −30.07 vs −28.42 bp: two choices the protocol leaves open; reproduced Codex exactly once aligned |
+| BTC / ETH (not blind) | Same winners, counts, means and mixes; trade by trade identical; both FAIL |
+| Input digests | My SHA-256 of every raw page equals its receipt; `calls.jsonl` digests equal the locks' `receiptsSha256` |
+| Engine fixtures | 35/35 cases match (integers exact, floats ≤ 1e-12 rel) |
+| Differential vs the real engine | 54,000 random cases, 0 mismatches after 4 disputes (2 spec ambiguities, 1 reference bug, 1 test-generator issue); **no engine bug** |
+
 ## Part 1. Blind reproduction of the SOL selection and validation result
 
 **Blindness statement.** The numbers in this part were computed and written down before I opened `research/`, `docs/research/EVALUATION.md`, the T-A3-03 handoff, any file of the quant worktree other than `data/raw/a3/aggregate/`, or the engine source. I worked only from `docs/ADR/0002-data-and-quant.md` §2–§3, `docs/research/QUANT_PROTOCOL.md`, `docs/research/DATA_AUDIT.md` (for the data layout) and `packages/engine/README.md`. This part is committed on `agent/qa` before Part 2 (the comparison) is written. Written 2026-12-10 ~09:35 UTC.
@@ -244,4 +258,103 @@ The train ranking and per-epoch counts match EVALUATION.md for every rule on bot
 
 ## Part 3. Engine fixture comparison
 
-Pending.
+`qa/reference/engine_ref.py` is an independent Python 3.9 standard-library reference of the engine, written from `packages/engine/README.md` and ADR 0002. It covers:
+- indicators;
+- float bar execution: entry delay, open first, stop-first and target-first, gap exits, timeout, manual close, unresolved and no-fill;
+- the cost model;
+- the integer micro-USD / nano-SOL ledger and paper reducer: rounding, sizing, collateral adjustment and equity;
+- reservations and outcome statistics;
+- `mulberry32`, moving-block and circular aligned bootstraps, and linear-interpolation quantiles.
+
+I did not open the TypeScript source until the reference and `compare.py` existed and had been run. After that I read `scripts/fixtures.mjs` (to drive the engine), and `types.ts` and `simulator.ts` (to settle the disputes below).
+
+### Fixture comparison
+
+`python3 -B qa/reference/compare.py` (exit 0) runs every input in `fixtures/engine/*.json`. Integers must match exactly (every ledger value must also be an integer in the reference). Floats must match to 1e-12 relative.
+
+| Fixture file | Case | Result | Resolution |
+|---|---|---|---|
+| execution.json | delayed entry and both-side friction | match | none needed |
+| execution.json | short target and both-side friction | match | none needed |
+| execution.json | open gaps below the stop | match | none needed |
+| execution.json | open gaps above the target | match | none needed |
+| execution.json | intrabar tie, default | match | none needed |
+| execution.json | intrabar tie, sensitivity | match | none needed |
+| execution.json | timeout after two execution intervals | match | none needed |
+| execution.json | manual close before intrabar excursions | match | none needed |
+| execution.json | scheduled entry missing | match | none needed |
+| execution.json | flat entry | match | none needed |
+| execution.json | invalid bar forces recovery below stop | match | none needed |
+| execution.json | missing bar forces short recovery at stop | match | none needed |
+| execution.json | open at snapshot end | match | none needed |
+| execution.json | unresolved gap at snapshot end | match | none needed |
+| execution.json | snapshot ends before scheduled entry | match | none needed |
+| indicators.json | sma, ema, rsi, trueRange, atr, highestHigh, lowestLow, realizedVolatility, percentRankClose, percentRankVolume (10 outputs) | match (all 10) | none needed |
+| ledger.json | manual and duplicate | match | none needed |
+| ledger.json | gap beyond short collateral | match | none needed |
+| ledger.json | cancel and release | match | none needed |
+| statistics.json | picked (packReservations) | match | none needed |
+| statistics.json | summary (summarizeOutcomes) | match | none needed |
+| statistics.json | randomWords (mulberry32, seed 1) | match | none needed |
+| statistics.json | quantile | match | none needed |
+| statistics.json | circular (block 2) | match | none needed |
+| statistics.json | sparse (circular, block 1) | match | none needed |
+| statistics.json | moving (moving block) | match | none needed |
+
+**35 cases, 0 mismatching values.** No fixture dispute needed the TypeScript source.
+
+**The comparator is not vacuous.** `python3 -B qa/reference/mutation_check.py` (exit 0) injects seven deliberate defects into the reference: target-first default, no entry delay, sell fill rounding up, nearest-rank quantile, a perturbed mulberry32 word, an exclusive reservation boundary, and a perturbed EMA. Each produces at least one fixture mismatch.
+
+### Randomized differential test against the real engine (beyond the fixtures)
+
+The fixtures have only 35 cases, so I also ran the real engine on generated inputs. `qa/reference/differential.py` copies `packages/engine/src/*.ts` to a temporary directory and rewrites only the relative import extensions (`.js` → `.ts`); the engine is not edited. It then runs the copy unmodified on Node 26 through `qa/reference/engine_driver.mts`. The 9 kinds are: replay, paper reducer, outcome summary, circular bootstrap, moving bootstrap, quantile, reservations, mulberry32 words and indicators. Bars are random with missing, invalid and flat rows, and both directions, both barrier forms, all tie rules, entry delays 0/1/2, manual closes and duplicate bars are covered. Floats compare at 1e-12 relative, with an absolute floor of 1e-15 so that values that should be exactly 0 can differ by summation order (about 1e-19).
+
+| Seed | Cases (9 kinds × 2,000) | Mismatches | Inputs both reject |
+|---:|---:|---:|---:|
+| 7 | 18,000 | 0 | 110 |
+| 11 | 18,000 | 0 | 118 |
+| 2026 | 18,000 | 0 | 120 |
+
+Branch coverage for seed 7:
+- Replay: every exit reason (TP, SL, timeout, manual, gap including short gaps), every no-fill reason except `SIZE_TOO_SMALL` (replay has no sizing), and unresolved both with and without a pending gap.
+- Paper: every status, 658 entry-bar open+close event pairs, and duplicate bars.
+- Not reached by random inputs: `SIZE_TOO_SMALL` and a positive collateral adjustment. The `gap beyond short collateral` fixture covers the adjustment.
+
+The tested engine source is byte-identical to `.worktrees/quant/packages/engine/src` (the copy the evaluation ran on, revision `05151cc`).
+
+### Disputes found in the differential run and their resolution
+
+| # | Difference | Which side was "wrong" | Resolution after reading the source |
+|---|---|---|---|
+| 1 | A fill that no longer brackets its levels: the engine returns reason `BARRIERS_AT_FILL`; zero affordable size is `SIZE_TOO_SMALL`. I had invented `INVALID_LEVELS`. | Neither. | **Spec ambiguity**: the README says such orders "cannot open the order" but does not name the codes (`types.ts` does). Reference now uses the engine's codes. |
+| 2 | Absolute levels that do not bracket the decision close: the engine **throws**; my reference returned a no-fill. A replay `manualCloseTs` at or before the scheduled entry open: the engine throws; my reference accepted it. | Neither. | **Spec ambiguity** (README: levels "must bracket the decision close", which does not say throw or no-fill; manual-close validation unstated). Reference now raises in both cases. |
+| 3 | Paper manual close requested at a timestamp before the last processed close: the engine throws. | Reference API gap (my first version took no timestamp). | **Reference bug**, fixed. This matches the README ("first request at/after its last processed close"). |
+| 4 | The engine rejects non-integer bar prices in replay and indicators, and a mark of 0 in `equityMicroUsd`. | Test generator. | **Not a bug.** The README states integer micro-USD prices, and the mark is caller-supplied. **Integration note:** a caller that marks with an invalid bar's placeholder close (0) will throw, so the app should mark at the last usable close. |
+
+**Engine bugs found: none.**
+
+### Limitations
+
+- Floating-point agreement is at the 1e-12 relative level, not bit identity, as the README recommends. The SOL trade comparison agrees to about 5e-13.
+- The reference validates inputs less strictly than the engine (types, safe integers, cost ranges). The disputes above show only the validations I had to align.
+- The paired-difference bootstrap helper (README: "only difference replicates with two finite estimates at the same draw index") and `profitFactorBasis: 'NET_PNL'` / `allocationFraction` are not exercised by the fixtures or by my differential run.
+- I did not run `npm test` or `node scripts/fixtures.mjs --check`: there is no `node_modules` or `dist` in this worktree, and installing is outside my packet. The differential run executes the same source directly.
+
+### Engine and fixture files compared (SHA-256)
+
+| File | SHA-256 |
+|---|---|
+| `packages/engine/README.md` | `672b8e7c0dbe3afddfe2cb888e24caf4c5195caa792680059cf4a465d86574d5` |
+| `packages/engine/src/execution.ts` | `d624f3b4ab2757d242208631eb5533be4ee7265d4653c8490f6c765ef0bbd9d7` |
+| `packages/engine/src/index.ts` | `ab231ca9ec6c90b5d61ed02033cc23991a07a7cce817349e483d20e0c9c6d988` |
+| `packages/engine/src/indicators.ts` | `c2bc1bd3998ad96b5fb222d63e33cc0cdd2a9943a485570139801b0035b8ac89` |
+| `packages/engine/src/ledger.ts` | `66eade804bc62093d42263af9cca0ec086cd2856aef370c72d1f66eca066960c` |
+| `packages/engine/src/orders.ts` | `da5ee0115a2c7483e50e4b519105c62063d243127fd40afd3dfb2b38d7fd1be4` |
+| `packages/engine/src/simulator.ts` | `122fb9e75765d772483bf84ad82ab7fed581e2a76489cff07cbaf44f0a223444` |
+| `packages/engine/src/statistics.ts` | `a11874ede55bd75d1c1aa1b6ff1c8569f3e80b567093d5df66cdc6a554414a7b` |
+| `packages/engine/src/types.ts` | `5b166124a317e1ef768eb7aff16b1db940eb0f2ff4dc6a2e72a83f8ae81af524` |
+| `packages/engine/src/validation.ts` | `79f677983a5b464b6d211c5641ee0c2d8b2d67b82d75feb16969258aa4386607` |
+| `fixtures/engine/execution.json` | `b5f4c67724cd02938482f93fed36c879cdd10d82df6be788718fee10b0d9472c` |
+| `fixtures/engine/indicators.json` | `43865173ce5c22bd65c0cccedca4fdf77efb0af3b1f8236edeef4945eb0d363a` |
+| `fixtures/engine/ledger.json` | `b9774bc04040a6a5491a5aec7d3124e7586f9cadafb1c7e290381b4a594bf8fa` |
+| `fixtures/engine/statistics.json` | `2b511c8dc57d995099a85f101a18d8129ac401c94cb044303eefc913af3a32cd` |
