@@ -28,3 +28,4 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 09:55 | T-A5-03 | Claude / sonnet-5-5 / high | running | 1 | UNKNOWN | RUNNING (engineering pane 2) |
 | 2026-12-10 09:58 | T-A6-02b re-check | Codex / gpt-6.2-sol / high, interactive (/new) | running | 1 | Codex <50% of 5h left (earlier warning) | RUNNING |
 | 2026-12-10 09:52 | cap breach | — | ~3m | — | — | 4 sessions open (A6 idle after T-A6-01 + A4 + A5 + Codex); A0 closed A6 at 09:52 |
+| 2026-12-10 09:54 | cap correction | — | — | — | — | Earlier row was wrong: the breach was A0 + A4 + A5 + Codex busy (A6 was idle and did not count). A0 interrupted the T-A6-02b re-check at 09:54 (no files written); re-dispatch when A4 or A5 finishes |
