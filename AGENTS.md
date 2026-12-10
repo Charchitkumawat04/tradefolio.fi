@@ -3,7 +3,7 @@
 Source of truth: `MASTER_WORKFLOW_V4.md`. This file is a short derivation; if they conflict, V4 wins.
 
 ## What we are building
-A native Android (Solana Seeker-compatible) live-signal and research app driven by CoinGecko data, plus a landing page. Users see live signals for SOL, BTC and ETH (triggers of the eight ADR 0002 rules, each with its tested evidence) and decide for themselves whether to trade in other apps; inside tradefolio.fi there is paper trading only (`docs/ADR/0003-live-signals.md`). tradefolio.fi never executes, routes or signs a trade: no custody, deposits or payments. Deterministic maths and conventional statistics; no LLM at runtime.
+A native Android (Solana Seeker-compatible) live-signal and research app driven by CoinGecko data, plus a landing page. Users see live signals for SOL, BTC and ETH (triggers of the eight ADR 0002 rules, each with its tested evidence, `docs/ADR/0003-live-signals.md`). They may swap spot from their own connected wallet inside the app via Jupiter, signing every transaction themselves; futures are view-only (`docs/ADR/0004-in-app-swap.md`). tradefolio.fi never holds keys or funds, never signs and never trades automatically. Paper trading stays available. Deterministic maths and conventional statistics; no LLM at runtime.
 
 ## Hard rules
 1. **No fabrication.** No invented data, metrics, test results, testimonials, user counts or progress. A result of "no edge" or "blocked" is valid; say it.
@@ -17,6 +17,7 @@ A native Android (Solana Seeker-compatible) live-signal and research app driven 
 9. **Name.** The product is `tradefolio.fi`, lowercase, including `.fi`. Internal slug: `tradefolio`.
 10. **No recursion.** Workers do not spawn further agents. Session cap is three including A0.
 11. **Signal wording (ADR 0003 §2 and §7).** Every signal shows its evidence grade from the locked test and the notice "Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps." Never use "prediction", "guaranteed" or a win rate without its sample and interval. A rule that failed the test is never presented as a plain signal. No third-party exchange or wallet names or logos for the "coming soon" connections.
+12. **Device and money (ADR 0004 §6).** Test on the founder's Samsung over USB. Before any tap, swipe or screenshot, check the foreground app is `fi.tradefolio.app` (or the launcher); if any other app is in front, wait and never capture. Never approve or reject anything inside a wallet; the founder does. **Never execute a real swap or any transaction that moves funds**; stop at the wallet's approval sheet.
 
 ## Task protocol
 - Your packet is `docs/tasks/<TASK-ID>.md`. Read it and the V4 sections it cites.
