@@ -59,3 +59,7 @@ The founder chose "same test, all 3" over "charts only for BTC/ETH". Changes to 
 - **Multiple testing:** three assets × three final claims = nine. Bonferroni one-sided bounds at 0.05/9 instead of 0.05/3. The 95% interval on net expectancy stays as stated.
 - **Data first:** BTC and ETH do not enter evaluation until Codex audits them like SOL (gaps, flat bars, repeat reads, clock) in T-A3-04. If an asset's data fails the audit, it shows charts and replay only, labelled "Insufficient evidence".
 - **Wording:** the app shows historical outcome counts and intervals per asset. It never calls them predictions, forecasts or accuracy.
+
+## 8. Use of these rules for live signals (ADR 0003, 2026-12-10 ~09:00 UTC)
+
+The founder set the product direction that users see live triggers of these rules and may trade elsewhere. Nothing in §2–§7 changes: same eight rules, same locked test, same publication bar. The test's outcome now sets each live signal's evidence grade (`EVIDENCE_QUALIFIED`, `NO_EDGE`, `INSUFFICIENT_EVIDENCE`, `PENDING`). Live triggers are also recorded append-only and resolved forward, giving a track record separate from the historical test. See [ADR 0003](0003-live-signals.md).

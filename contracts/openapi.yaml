@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: tradefolio.fi API
-  version: 0.2.0
+  version: 0.3.0
   description: |
-    Contract v0.2 (additive over v0.1: BTC/ETH markets, live quote endpoint). Single writer: A0.
+    Contract v0.3 (additive over v0.2: live signal fields and feed filters, ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
     FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
     PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
 
@@ -165,8 +165,13 @@ paths:
   /v1/signals:
     get:
       tags: [audit]
-      summary: Append-only public record of every published setup, including losses. No user data.
-      parameters: [ { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } } ]
+      summary: Live signal feed and append-only public record of every rule trigger, including losses (ADR 0003). Newest first. No user data. Signals are historical-research triggers; tradefolio.fi never executes trades.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: market_id, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { enum: [PUBLISHED, OPEN, RESOLVED] } }
+        - { name: evidence_grade, in: query, description: "comma-separated list", schema: { type: string } }
+        - { name: since_ts, in: query, schema: { type: integer } }
       responses:
         "200": { description: ok, content: { application/json: { schema: { type: object, required: [signals], properties: { signals: { type: array, items: { $ref: "#/components/schemas/SignalRecord" } } } } } } }
 components:
@@ -431,4 +436,26 @@ components:
         resolution: { enum: [TP, SL, TIMEOUT, null] }
         net_r: { type: [number, "null"] }
         record_hash: { type: string, description: sha256 of the canonical serialization at publication }
+        rule_id: { type: string, description: "ADR 0002 rule id, e.g. B24-1" }
+        rule_name: { type: string }
+        setup_id: { type: [string, "null"], description: "evidence reference for this rule on this market" }
+        evidence_grade: { enum: [EVIDENCE_QUALIFIED, NO_EDGE, INSUFFICIENT_EVIDENCE, PENDING], description: "from the locked evaluation; PENDING only until it has run" }
+        trigger_close_ts: { type: integer, description: "close of the hourly bar that triggered the rule" }
+        reference_entry_ts: { type: integer, description: "tested entry time (next eligible open, ADR 0002)" }
+        reference_entry_price: { type: [integer, "null"], description: "micro-USD; null until that bar's open is known" }
+        sl_pct: { type: number, description: "stop distance as a fraction of entry, e.g. 0.01" }
+        tp_pct: { type: number }
+        outcomes: { oneOf: [ { $ref: "#/components/schemas/OutcomeMix" }, { type: "null" } ], description: "historical outcome mix from the locked test for this rule and market" }
+        indicators:
+          type: [object, "null"]
+          description: "Descriptive context at the trigger close, causal. Not used to make the signal. Each value carries its percentile (0-100) against the market's own history."
+          properties:
+            rsi_14: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
+            atr_14_pct: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
+            dist_mean_24h_pct: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
+            dist_mean_72h_pct: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
+            dist_mean_168h_pct: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
+            realized_vol_24h: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
+        resolved_ts: { type: [integer, "null"] }
+        disclaimer: { type: string, description: "Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps." }
         commitment: { type: [object, "null"], properties: { cluster: { type: string }, tx_signature: { type: string } } }
