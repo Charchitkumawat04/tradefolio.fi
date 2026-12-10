@@ -139,7 +139,7 @@ paths:
   /v1/paper/orders/by-key/{key}:
     get:
       tags: [paper]
-      summary: "Read-only lookup of the order accepted for an Idempotency-Key. Never creates or changes anything. A 404 means no order was ever accepted for this key for this wallet (receipts are kept 180 days)."
+      summary: "Read-only lookup of the order accepted for an Idempotency-Key. Never creates or changes anything. A 404 means no receipt for this key and wallet is retained at lookup time; it is not proof that nothing will be or was ever accepted (a create still in flight may commit after the lookup, and receipts are pruned after 180 days). Clients keep the key and check again."
       security: [ { session: [] } ]
       parameters: [ { name: key, in: path, required: true, description: "same shape as the Idempotency-Key header", schema: { type: string, minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$" } } ]
       responses:
