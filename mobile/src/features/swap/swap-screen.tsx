@@ -1,49 +1,125 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
 
 import { BackButton } from '@/features/discover/market-screen'
 import { GradeBadge } from '@/features/signals/signal-card'
 import { FIXTURE_SIGNALS } from '@/features/signals/signal-fixtures'
 import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
-import { FIXTURE_QUOTE, FIXTURE_TX, type SwapState } from '@/features/swap/swap-fixtures'
+import {
+  FEE_RESERVE_LAMPORTS,
+  impactLevel,
+  isQuoteStale,
+  presetAmount,
+  quoteAgeMs,
+  SWAP_RISK,
+  type PresetPercent,
+  type SignalRef,
+} from '@/features/swap/review'
+import { fromBaseUnits, TOKENS, type TokenSymbol } from '@/features/swap/tokens'
+import { useSwap } from '@/features/swap/use-swap'
 import { color, radius } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
 import { Button, Card, Chip, Divider, Icon, type IconName, Notice, Screen, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-export const SWAP_RISK = 'You are swapping real funds from your wallet. tradefolio.fi does not hold your funds and cannot reverse a swap.'
+export { SWAP_RISK }
 
-type Preview = SwapState | 'impact'
-
-const PREVIEWS: { key: Preview; label: string }[] = [
-  { key: 'ready', label: 'Ready' },
-  { key: 'quoting', label: 'Quoting' },
-  { key: 'expired', label: 'Expired' },
-  { key: 'wallet', label: 'In wallet' },
-  { key: 'declined', label: 'Declined' },
-  { key: 'failed', label: 'Failed' },
-  { key: 'success', label: 'Success' },
-  { key: 'impact', label: 'High impact' },
-]
+type Slip = 'auto' | 10 | 50 | 100
 
 function amt(n: number, d = 2) {
   return n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d })
 }
 
-// Swap review (ADR 0004 §4). DESIGN ONLY with a fixture quote: the Jupiter client, transaction checks and
-// Mobile Wallet Adapter signing are T-A5-03. This screen never builds or sends a transaction.
+// Display only: exact amounts stay as decimal strings / bigints in the swap module.
+function show(amount: string | null | undefined, maxDigits: number) {
+  if (amount === null || amount === undefined) return '—'
+  const n = Number(amount)
+  return Number.isFinite(n)
+    ? n.toLocaleString('en-US', { maximumFractionDigits: maxDigits, minimumFractionDigits: Math.min(2, maxDigits) })
+    : '—'
+}
+
+function digitsFor(symbol: TokenSymbol) {
+  return symbol === 'SOL' ? 6 : 4
+}
+
+// Swap review (ADR 0004 §4), wired to Jupiter Swap V2 and Mobile Wallet Adapter (T-A5-03). The visual design is A7's;
+// this component only supplies live state. All decisions (checks, thresholds, signing) live in features/swap/*.ts.
 export function SwapScreen() {
   const { signal: signalId } = useLocalSearchParams<{ signal?: string; market?: string }>()
   const signal = FIXTURE_SIGNALS.find((s) => s.id === signalId)
-  const [preview, setPreview] = useState<Preview>('ready')
-  const [slip, setSlip] = useState<'auto' | 10 | 50 | 100>('auto')
-  const [preset, setPreset] = useState<25 | 50 | 100 | null>(null)
+  const signalRef = useMemo<SignalRef | null>(
+    () =>
+      signal
+        ? {
+            grade: signal.evidence_grade ?? 'PENDING',
+            id: signal.id,
+            marketLabel: signal.market_id.split('-')[0] ?? '',
+            ruleName: signal.rule_name ?? '',
+          }
+        : null,
+    [signal],
+  )
+  const swap = useSwap(signalRef)
+  const { state, balances } = swap
 
-  const q = FIXTURE_QUOTE
-  const impact = preview === 'impact' ? 6.2 : q.priceImpactPct
-  const impactLevel = impact > 5 ? 'block' : impact > 1 ? 'warn' : 'ok'
-  const busy = preview === 'quoting' || preview === 'wallet'
+  const [pay, setPay] = useState<TokenSymbol>('SOL')
+  const receiveToken: TokenSymbol = pay === 'SOL' ? 'USDC' : 'SOL'
+  const [slip, setSlip] = useState<Slip>('auto')
+  const [preset, setPreset] = useState<PresetPercent | null>(null)
+  const [noAmountHint, setNoAmountHint] = useState(false)
+
+  // A 1 s clock only while a quote is on screen, for the quote-age row and the expiry state.
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const hasReview = state.review !== null
+  useEffect(() => {
+    if (!hasReview) return
+    const id = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [hasReview])
+
+  const review = state.review
+  const busy = state.status === 'quoting' || state.status === 'awaiting-wallet' || state.status === 'executing'
+  const expired = review !== null && state.status === 'review' && isQuoteStale(review.quoteReceivedAtMs, nowMs)
+  const impact = review?.priceImpactPct ?? 0
+  const impactLvl = review ? review.impact : impactLevel(impact)
+  const payBalance = balances[pay]
+  const payBalanceText = payBalance === null ? '—' : show(fromBaseUnits(payBalance, TOKENS[pay]), digitsFor(pay))
+  const feeReserveSol = fromBaseUnits(FEE_RESERVE_LAMPORTS, TOKENS.SOL)
+
+  function quoteFor(percent: PresetPercent, slippage: Slip, token: TokenSymbol) {
+    const base = presetAmount(percent, token, balances)
+    if (base <= 0n) {
+      setNoAmountHint(true)
+      return
+    }
+    setNoAmountHint(false)
+    void swap.requestQuote({
+      amountBase: base,
+      input: token,
+      output: token === 'SOL' ? 'USDC' : 'SOL',
+      slippageBps: slippage === 'auto' ? undefined : slippage,
+    })
+  }
+
+  function onPreset(percent: PresetPercent) {
+    setPreset(percent)
+    quoteFor(percent, slip, pay)
+  }
+
+  function onSlippage(next: Slip) {
+    setSlip(next)
+    if (preset !== null) quoteFor(preset, next, pay)
+  }
+
+  function onDirection() {
+    if (busy) return
+    swap.reset()
+    setPreset(null)
+    setNoAmountHint(false)
+    setPay(receiveToken)
+  }
 
   return (
     <Screen
@@ -57,27 +133,18 @@ export function SwapScreen() {
                 Review swap
               </T>
             </View>
-            <Tag label="Fixture quote" />
-          </View>
-          <Notice
-            body="Design preview. No quote is fetched and nothing can be signed from this screen yet."
-            icon="info"
-            title="Not connected to Jupiter"
-            tone="warning"
-          />
-          <View style={{ gap: 6 }}>
-            <T variant="micro">Preview state</T>
-            <ScrollView contentContainerStyle={{ gap: 6, paddingRight: 20 }} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, paddingLeft: 20 }}>
-              {PREVIEWS.map((p) => (
-                <Chip key={p.key} label={p.label} onPress={() => setPreview(p.key)} selected={preview === p.key} />
-              ))}
-            </ScrollView>
           </View>
         </View>
       }
     >
-      {preview === 'success' ? (
-        <SuccessPanel />
+      {state.status === 'success' && state.success ? (
+        <SuccessPanel
+          explorerUrl={state.success.explorerUrl}
+          paid={`${show(fromBaseUnits(state.success.paid.base, TOKENS[state.success.paid.symbol]), digitsFor(state.success.paid.symbol))} ${state.success.paid.symbol}`}
+          received={`${show(fromBaseUnits(state.success.received.base, TOKENS[state.success.received.symbol]), digitsFor(state.success.received.symbol))} ${state.success.received.symbol}`}
+          receivedFromExecute={state.success.receivedFromExecute}
+          signature={state.success.signature}
+        />
       ) : (
         <>
           {/* You pay */}
@@ -85,27 +152,37 @@ export function SwapScreen() {
             <Card style={{ gap: 10 }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
                 <T variant="small">You pay</T>
-                <T variant="micro">{`Fixture balance ${amt(q.balance)} ${q.payToken}`}</T>
+                <T variant="micro">{`Balance ${payBalanceText} ${pay}`}</T>
               </View>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
                 <T style={{ flex: 1 }} variant="price">
-                  {busy && preview === 'quoting' ? '…' : amt(q.payAmount)}
+                  {state.status === 'quoting' ? '…' : review ? show(review.pay.amount, digitsFor(pay)) : '—'}
                 </T>
-                <TokenPill token={q.payToken} />
+                <TokenPill token={pay} />
               </View>
-              <T variant="small">{`≈ $${amt(q.payUsd)}`}</T>
+              <T variant="small">{review?.pay.usd != null ? `≈ $${amt(review.pay.usd)}` : ' '}</T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <Chip label="25%" onPress={() => setPreset(25)} selected={preset === 25} />
-                <Chip label="50%" onPress={() => setPreset(50)} selected={preset === 50} />
-                <Chip accessibilityLabel={`Max, keeps ${q.feeReserve} SOL for network fees`} label="Max" onPress={() => setPreset(100)} selected={preset === 100} />
+                <Chip label="25%" onPress={() => !busy && onPreset(25)} selected={preset === 25} />
+                <Chip label="50%" onPress={() => !busy && onPreset(50)} selected={preset === 50} />
+                <Chip
+                  accessibilityLabel={pay === 'SOL' ? `Max, keeps ${feeReserveSol} SOL for network fees` : 'Max'}
+                  label="Max"
+                  onPress={() => !busy && onPreset(100)}
+                  selected={preset === 100}
+                />
               </View>
-              <T variant="micro">{`Presets use your wallet balance, never the signal. Max keeps ${q.feeReserve} SOL for fees.`}</T>
+              <T variant="micro">
+                {pay === 'SOL'
+                  ? `Presets use your wallet balance, never the signal. Max keeps ${feeReserveSol} SOL for fees.`
+                  : 'Presets use your wallet balance, never the signal. Network fees are paid in SOL.'}
+              </T>
             </Card>
 
             <View style={{ alignItems: 'center', marginVertical: -22, zIndex: 2 }}>
               <Pressable
                 accessibilityLabel="Swap direction"
                 accessibilityRole="button"
+                onPress={onDirection}
                 style={{
                   alignItems: 'center',
                   backgroundColor: color.white,
@@ -126,13 +203,21 @@ export function SwapScreen() {
               <T variant="small">You receive</T>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
                 <T style={{ flex: 1 }} variant="price">
-                  {preview === 'quoting' ? '…' : amt(q.receiveAmount)}
+                  {state.status === 'quoting'
+                    ? '…'
+                    : review
+                      ? show(review.receive.amount, digitsFor(receiveToken))
+                      : '—'}
                 </T>
-                <TokenPill token={q.receiveToken} />
+                <TokenPill token={receiveToken} />
               </View>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
                 <Icon name="shield-check" size={14} tone={color.brand} />
-                <T tone={color.ink} variant="small">{`Minimum received ${amt(q.minReceived)} ${q.receiveToken} after slippage`}</T>
+                <T tone={color.ink} variant="small">
+                  {review
+                    ? `Minimum received ${show(review.minReceived.amount, digitsFor(receiveToken))} ${receiveToken} after slippage`
+                    : 'Minimum received appears with the quote'}
+                </T>
               </View>
             </Card>
           </View>
@@ -140,17 +225,39 @@ export function SwapScreen() {
           {/* Details */}
           <Card style={{ gap: 0, paddingVertical: 8 }}>
             <Detail
-              icon={impactLevel === 'ok' ? 'gauge' : 'triangle-alert'}
+              icon={impactLvl === 'ok' ? 'gauge' : 'triangle-alert'}
               label="Price impact"
-              tone={impactLevel === 'block' ? color.coralInk : impactLevel === 'warn' ? color.amberInk : color.ink}
-              value={`${impact.toFixed(2)}%`}
+              tone={impactLvl === 'block' ? color.coralInk : impactLvl === 'warn' ? color.amberInk : color.ink}
+              value={review ? `${impact.toFixed(2)}%` : '—'}
             />
             <Divider />
-            <Detail icon="route" label="Route via Jupiter" value={q.routeLabel} />
+            <Detail icon="route" label="Route via Jupiter" value={review ? review.route : '—'} />
             <Divider />
-            <Detail icon="receipt" label="Jupiter fee" value={`$${amt(q.jupiterFeeUsd)}`} />
+            <Detail
+              icon="receipt"
+              label="Jupiter fee (est.)"
+              value={
+                review
+                  ? `${show(review.jupiterFee.amount, digitsFor(review.jupiterFee.symbol))} ${review.jupiterFee.symbol}${review.jupiterFee.usd != null ? ` · $${amt(review.jupiterFee.usd, 4)}` : ''}`
+                  : '—'
+              }
+            />
             <Divider />
-            <Detail icon="fuel" label="Network fee (est.)" value={`${q.networkFeeSol} SOL · $${amt(q.networkFeeUsd)}`} />
+            <Detail
+              icon="fuel"
+              label="Network fee (est.)"
+              value={
+                review
+                  ? `${review.networkFee.sol} SOL${review.networkFee.usd != null ? ` · $${amt(review.networkFee.usd, 4)}` : ''}`
+                  : '—'
+              }
+            />
+            {review?.accountRent ? (
+              <>
+                <Divider />
+                <Detail icon="wallet" label="Token account, one-off" value={`${review.accountRent.sol} SOL`} />
+              </>
+            ) : null}
             <Divider />
             <Detail icon="percent" label="tradefolio.fi fee" value="None" />
             <Divider />
@@ -161,14 +268,16 @@ export function SwapScreen() {
                   Slippage
                 </T>
                 <T tone={color.ink} variant="small">
-                  {slip === 'auto' ? 'Auto (Jupiter)' : `${(slip / 100).toFixed(1)}%`}
+                  {slip === 'auto'
+                    ? `Auto (Jupiter)${review ? ` · ${(review.slippage.bps / 100).toFixed(2)}%` : ''}`
+                    : `${(slip / 100).toFixed(1)}%`}
                 </T>
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                <Chip label="Auto" onPress={() => setSlip('auto')} selected={slip === 'auto'} />
-                <Chip label="0.1%" onPress={() => setSlip(10)} selected={slip === 10} />
-                <Chip label="0.5%" onPress={() => setSlip(50)} selected={slip === 50} />
-                <Chip label="1.0%" onPress={() => setSlip(100)} selected={slip === 100} />
+                <Chip label="Auto" onPress={() => !busy && onSlippage('auto')} selected={slip === 'auto'} />
+                <Chip label="0.1%" onPress={() => !busy && onSlippage(10)} selected={slip === 10} />
+                <Chip label="0.5%" onPress={() => !busy && onSlippage(50)} selected={slip === 50} />
+                <Chip label="1.0%" onPress={() => !busy && onSlippage(100)} selected={slip === 100} />
               </View>
               <T variant="micro">Manual slippage is capped at 1%.</T>
             </View>
@@ -176,22 +285,32 @@ export function SwapScreen() {
             <Detail
               icon="timer"
               label="Quote age"
-              tone={preview === 'expired' ? color.amberInk : color.ink}
-              value={preview === 'expired' ? '34 s · expired' : `${q.quoteAgeS} s · refreshed before signing after 30 s`}
+              tone={expired ? color.amberInk : color.ink}
+              value={
+                review
+                  ? expired
+                    ? `${Math.floor(quoteAgeMs(review.quoteReceivedAtMs, nowMs) / 1000)} s · expired`
+                    : `${Math.floor(quoteAgeMs(review.quoteReceivedAtMs, nowMs) / 1000)} s · refreshed before signing after 30 s`
+                  : '—'
+              }
             />
           </Card>
 
-          {impactLevel !== 'ok' ? (
+          {review && impactLvl !== 'ok' ? (
             <Notice
               body={
-                impactLevel === 'block'
+                impactLvl === 'block'
                   ? 'This trade would move the price by more than 5%. Swapping is disabled; try a smaller amount.'
                   : 'This trade moves the price by more than 1%. You may receive noticeably less.'
               }
               icon="triangle-alert"
-              title={impactLevel === 'block' ? 'Price impact too high' : 'High price impact'}
-              tone={impactLevel === 'block' ? 'danger' : 'warning'}
+              title={impactLvl === 'block' ? 'Price impact too high' : 'High price impact'}
+              tone={impactLvl === 'block' ? 'danger' : 'warning'}
             />
+          ) : null}
+
+          {review?.usdcAssumedAtPar ? (
+            <T variant="micro">USDC is shown at $1.00. SOL in USD uses tradefolio.fi’s market quote.</T>
           ) : null}
 
           {/* Source signal */}
@@ -212,7 +331,14 @@ export function SwapScreen() {
             </Card>
           ) : null}
 
-          <StatePanel preview={preview} />
+          <StatePanel
+            balancesKnown={balances.SOL !== null}
+            connected={swap.connected}
+            expired={expired}
+            noAmountHint={noAmountHint}
+            onMainnet={swap.onMainnet}
+            state={state}
+          />
 
           <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 8 }}>
             <Icon name="shield-alert" size={16} tone={color.coralInk} />
@@ -221,7 +347,16 @@ export function SwapScreen() {
             </T>
           </View>
 
-          <PrimaryAction blocked={impactLevel === 'block'} preview={preview} />
+          <PrimaryAction
+            expired={expired}
+            hasPreset={preset !== null}
+            onConfirm={() => void swap.confirmAndSign()}
+            onProfile={() => router.push('/profile')}
+            onRetry={() => void swap.retryQuote()}
+            onSwitchToMainnet={swap.switchToMainnet}
+            state={state}
+            wallet={{ connected: swap.connected, onMainnet: swap.onMainnet }}
+          />
         </>
       )}
     </Screen>
@@ -250,7 +385,17 @@ function TokenPill({ token }: { token: 'SOL' | 'USDC' }) {
   )
 }
 
-function Detail({ icon, label, value, tone = color.ink }: { icon: IconName; label: string; value: string; tone?: string }) {
+function Detail({
+  icon,
+  label,
+  value,
+  tone = color.ink,
+}: {
+  icon: IconName
+  label: string
+  value: string
+  tone?: string
+}) {
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 48, paddingVertical: 8 }}>
       <Icon name={icon} size={16} tone={color.brand} />
@@ -264,13 +409,44 @@ function Detail({ icon, label, value, tone = color.ink }: { icon: IconName; labe
   )
 }
 
-function StatePanel({ preview }: { preview: Preview }) {
-  switch (preview) {
+function StatePanel({
+  state,
+  expired,
+  connected,
+  onMainnet,
+  balancesKnown,
+  noAmountHint,
+}: {
+  state: ReturnType<typeof useSwap>['state']
+  expired: boolean
+  connected: boolean
+  onMainnet: boolean
+  balancesKnown: boolean
+  noAmountHint: boolean
+}) {
+  if (!connected) {
+    return <Notice body="Connect your wallet in Profile to get a quote." icon="wallet" title="Wallet not connected" />
+  }
+  if (!onMainnet) {
+    return (
+      <Notice
+        body="Swaps run on Solana mainnet. Switch the app to mainnet; your wallet must be on mainnet too."
+        icon="triangle-alert"
+        title="App is not on mainnet"
+        tone="warning"
+      />
+    )
+  }
+  switch (state.status) {
     case 'quoting':
-      return <Notice icon="loader" title="Getting a quote from Jupiter…" body="Prices and fees appear when the quote arrives." />
-    case 'expired':
-      return <Notice icon="timer-reset" title="Quote expired" body="Quotes older than 30 seconds are refreshed before you sign." tone="warning" />
-    case 'wallet':
+      return (
+        <Notice
+          icon="loader"
+          title="Getting a quote from Jupiter…"
+          body="Prices and fees appear when the quote arrives."
+        />
+      )
+    case 'awaiting-wallet':
       return (
         <Notice
           body="Approve or reject in your wallet app. tradefolio.fi cannot see or change this step."
@@ -278,70 +454,189 @@ function StatePanel({ preview }: { preview: Preview }) {
           title="Waiting for your wallet…"
         />
       )
-    case 'declined':
-      return <Notice body="Nothing was signed or sent." icon="circle-x" title="You declined in your wallet" />
-    case 'failed':
+    case 'executing':
+      return <Notice body="Sending your signed swap to Jupiter. Keep the app open." icon="loader" title="Executing…" />
+    case 'error': {
+      const e = state.error
+      if (!e) return null
+      const declined = e.code === 'DECLINED'
       return (
         <Notice
-          body="The price moved more than your slippage allows, so Jupiter did not complete the swap. Your funds did not move; only a network fee may apply."
-          icon="circle-alert"
-          title="Swap failed: slippage exceeded"
-          tone="danger"
+          body={e.signature ? `${e.message} Signature: ${e.signature}` : e.message}
+          icon={declined ? 'circle-x' : 'circle-alert'}
+          title={declined ? 'You declined in your wallet' : errorTitle(e.code)}
+          tone={
+            declined || e.code === 'QUOTE_EXPIRED' || e.code === 'WRONG_CLUSTER' || e.code === 'NOT_CONNECTED'
+              ? 'neutral'
+              : 'danger'
+          }
         />
       )
+    }
     default:
-      return null
+      break
+  }
+  if (expired) {
+    return (
+      <Notice
+        icon="timer-reset"
+        title="Quote expired"
+        body="Quotes older than 30 seconds are refreshed before you sign."
+        tone="warning"
+      />
+    )
+  }
+  if (noAmountHint) {
+    return (
+      <Notice
+        body={
+          balancesKnown
+            ? 'Your balance is too low for this preset after keeping SOL for fees.'
+            : 'Your balance could not be loaded yet. Try again in a moment.'
+        }
+        icon="info"
+        title="No amount to swap"
+      />
+    )
+  }
+  return null
+}
+
+function errorTitle(code: string) {
+  switch (code) {
+    case 'SLIPPAGE_EXCEEDED':
+      return 'Swap failed: slippage exceeded'
+    case 'QUOTE_EXPIRED':
+      return 'Quote expired'
+    case 'INSUFFICIENT_SOL_FEES':
+      return 'Not enough SOL for fees'
+    case 'INSUFFICIENT_FUNDS':
+      return 'Not enough balance'
+    case 'NETWORK':
+      return 'Network error'
+    case 'WRONG_CLUSTER':
+      return 'Wrong network'
+    case 'EXECUTE_UNKNOWN':
+      return 'Result unknown'
+    case 'PRICE_IMPACT_BLOCKED':
+      return 'Price impact too high'
+    case 'VERIFY_FAILED':
+      return 'Transaction not signed'
+    default:
+      return 'Swap not completed'
   }
 }
 
-function PrimaryAction({ preview, blocked }: { preview: Preview; blocked: boolean }) {
-  if (preview === 'quoting') return <Button disabled label="Getting quote…" loading onPress={() => undefined} />
-  if (preview === 'wallet') {
+function PrimaryAction({
+  state,
+  expired,
+  hasPreset,
+  wallet,
+  onConfirm,
+  onRetry,
+  onProfile,
+  onSwitchToMainnet,
+}: {
+  state: ReturnType<typeof useSwap>['state']
+  expired: boolean
+  hasPreset: boolean
+  wallet: { connected: boolean; onMainnet: boolean }
+  onConfirm: () => void
+  onRetry: () => void
+  onProfile: () => void
+  onSwitchToMainnet: () => void
+}) {
+  if (!wallet.connected) return <Button icon="wallet" label="Connect your wallet" onPress={onProfile} />
+  if (!wallet.onMainnet) return <Button icon="refresh-cw" label="Switch to mainnet" onPress={onSwitchToMainnet} />
+  if (state.status === 'quoting') return <Button disabled label="Getting quote…" loading onPress={() => undefined} />
+  if (state.status === 'awaiting-wallet' || state.status === 'executing') {
     return (
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'center', minHeight: 50 }}>
         <ActivityIndicator color={color.brand} />
         <T tone={color.ink} variant="bodyStrong">
-          Waiting for wallet approval
+          {state.status === 'awaiting-wallet' ? 'Waiting for wallet approval' : 'Executing swap'}
         </T>
       </View>
     )
   }
-  if (preview === 'expired') return <Button icon="refresh-cw" label="Refresh quote" onPress={() => undefined} />
-  if (preview === 'declined') return <Button icon="rotate-ccw" label="Try again" onPress={() => undefined} />
-  if (preview === 'failed') return <Button icon="refresh-cw" label="Get a new quote" onPress={() => undefined} />
-  if (blocked) return <Button disabled icon="ban" label="Price impact too high" onPress={() => undefined} />
+  if (state.status === 'error') {
+    const code = state.error?.code
+    if (code === 'DECLINED') return <Button icon="rotate-ccw" label="Try again" onPress={onRetry} />
+    if (code === 'WRONG_CLUSTER')
+      return <Button icon="refresh-cw" label="Switch to mainnet" onPress={onSwitchToMainnet} />
+    if (code === 'EXECUTE_UNKNOWN')
+      return <Button disabled icon="clock" label="Check your wallet first" onPress={() => undefined} />
+    return <Button icon="refresh-cw" label="Get a new quote" onPress={onRetry} />
+  }
+  if (state.status === 'review' && state.review) {
+    if (expired) return <Button icon="refresh-cw" label="Refresh quote" onPress={onRetry} />
+    if (!state.review.canSwap)
+      return <Button disabled icon="ban" label="Price impact too high" onPress={() => undefined} />
+    return (
+      <Button
+        accessibilityHint="Opens your wallet to approve or reject."
+        icon="wallet"
+        label="Review in wallet"
+        onPress={onConfirm}
+      />
+    )
+  }
   return (
     <Button
-      accessibilityHint="Opens your wallet to approve or reject. Disabled in this preview."
       disabled
       icon="wallet"
-      label="Review in wallet"
+      label={hasPreset ? 'Getting amount…' : 'Choose an amount'}
       onPress={() => undefined}
     />
   )
 }
 
-function SuccessPanel() {
+function SuccessPanel({
+  paid,
+  received,
+  signature,
+  explorerUrl,
+  receivedFromExecute,
+}: {
+  paid: string
+  received: string
+  signature: string
+  explorerUrl: string
+  receivedFromExecute: boolean
+}) {
   return (
     <View style={{ gap: 14 }}>
       <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 28 }} tone="mint">
-        <View style={{ alignItems: 'center', backgroundColor: color.white, borderRadius: 100, height: 56, justifyContent: 'center', width: 56 }}>
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: color.white,
+            borderRadius: 100,
+            height: 56,
+            justifyContent: 'center',
+            width: 56,
+          }}
+        >
           <Icon name="circle-check" size={28} tone={color.brand} />
         </View>
         <T accessibilityRole="header" variant="title">
           Swap confirmed
         </T>
         <T style={{ textAlign: 'center' }} variant="body">
-          {`You swapped ${amt(FIXTURE_QUOTE.payAmount)} SOL for ${amt(FIXTURE_QUOTE.receiveAmount)} USDC.`}
+          {`You swapped ${paid} for ${received}${receivedFromExecute ? '' : ' (quoted)'}.`}
         </T>
-        <Tag label="Fixture" />
       </Card>
       <Card>
         <T variant="small">Transaction signature</T>
         <T selectable tone={color.ink} variant="mono">
-          {FIXTURE_TX}
+          {signature}
         </T>
-        <Button disabled icon="external-link" label="View on Solana explorer" onPress={() => undefined} variant="light" />
+        <Button
+          icon="external-link"
+          label="View on Solana explorer"
+          onPress={() => void Linking.openURL(explorerUrl)}
+          variant="light"
+        />
       </Card>
       <T variant="small">{SWAP_RISK}</T>
       <Button icon="check" label="Done" onPress={() => router.back()} variant="primary" />
