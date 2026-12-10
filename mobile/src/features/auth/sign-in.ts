@@ -13,7 +13,7 @@ import type { StoredSession } from './session-core'
 
 export class SignInError extends Error {
   constructor(
-    public readonly code: 'BAD_CHALLENGE' | 'BAD_SIGNATURE' | 'SUPERSEDED',
+    public readonly code: 'BAD_CHALLENGE' | 'BAD_SIGNATURE' | 'SUPERSEDED' | 'STORAGE',
     message: string,
   ) {
     super(message)

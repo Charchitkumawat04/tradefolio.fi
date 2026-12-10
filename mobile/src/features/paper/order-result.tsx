@@ -5,7 +5,13 @@ import { useActiveSession } from '@/features/auth/active-session'
 import { plainApiError } from '@/features/data/error-text'
 import { OrderRefusal, type FlowResult } from '@/features/paper/order-flow'
 import { orderStatusLine } from '@/features/paper/paper-format'
-import { useCheckOrder, useCooldownSeconds, usePendingOrder } from '@/features/paper/use-paper'
+import {
+  retryPendingRead,
+  useCheckOrder,
+  useCooldownSeconds,
+  usePendingOrder,
+  usePendingReadFailed,
+} from '@/features/paper/use-paper'
 import { Button, Notice } from '@/ui/primitives'
 
 const PLACED_TITLE = {
@@ -58,6 +64,28 @@ export function OrderResultNotice({ result }: { result: FlowResult | undefined }
       )
     case 'none':
       return <Notice body="There is no unconfirmed order to check." icon="info" title="Nothing to check" />
+    case 'aborted':
+      return (
+        <Notice
+          body="Your wallet or sign-in changed, so nothing was sent. Any saved order stays with the wallet that made it; connect that wallet to check it."
+          icon="info"
+          title="Nothing was sent"
+          tone="warning"
+        />
+      )
+    case 'storage_error':
+      return (
+        <Notice
+          body={
+            result.during === 'place'
+              ? 'Saved orders could not be read or written on this device, so no order was sent. Try again; if it keeps happening, restart the app.'
+              : 'The saved order could not be read from this device, so nothing was sent. Try again; if it keeps happening, restart the app.'
+          }
+          icon="circle-alert"
+          title="Could not use secure storage"
+          tone="warning"
+        />
+      )
     // 'unknown' and 'blocked' are shown by <PendingOrderNotice>, which has the Check order button.
     default:
       return null
@@ -72,9 +100,22 @@ export function PendingOrderNotice() {
   const session = useActiveSession()
   const wallet = session?.address ?? null
   const pending = usePendingOrder(wallet)
+  const readFailed = usePendingReadFailed(wallet)
   const check = useCheckOrder()
   const waiting = useCooldownSeconds(wallet)
 
+  if (readFailed && wallet) {
+    // Fail closed: a saved order might exist, so no new order is allowed until storage can be read.
+    return (
+      <Notice
+        action={<Button icon="refresh-cw" label="Try again" onPress={() => retryPendingRead(wallet)} variant="light" />}
+        body="Saved orders could not be read from this device, so new orders are paused. This protects an order that may already exist."
+        icon="circle-alert"
+        title="Could not read saved orders"
+        tone="warning"
+      />
+    )
+  }
   if (!pending) return check.data ? <OrderResultNotice result={check.data} /> : null
   return (
     <View style={{ gap: 10 }}>
@@ -94,6 +135,14 @@ export function PendingOrderNotice() {
         title="An order is waiting to be confirmed"
         tone="warning"
       />
+      {check.data?.kind === 'unknown' ? (
+        <Notice
+          body={`${plainApiError(check.data.error)} The order is still not confirmed and is still saved. Nothing was sent twice; check again in a moment.`}
+          icon="clock"
+          title="Still not confirmed"
+          tone="warning"
+        />
+      ) : null}
       {check.data && check.data.kind !== 'placed' ? <OrderResultNotice result={check.data} /> : null}
     </View>
   )

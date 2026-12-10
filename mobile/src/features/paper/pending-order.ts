@@ -1,7 +1,13 @@
 // The one paper order per wallet whose outcome is not known yet, kept in secure storage so it survives leaving the screen
 // and restarting the app (review A04). The server returns the ORIGINAL order for a reused Idempotency-Key, so the only
 // safe way to find out is to replay the SAME serialized body with the SAME key. This record is that pair.
-// No native imports: storage is injected, so this is unit-tested.
+//
+// Rules (A04):
+// - A storage read that FAILS is not "no record": load() throws, nothing is cached, and the flow refuses to send anything
+//   until storage can be read again. Only a read that succeeds and finds nothing means "none".
+// - A record that is corrupt, for another wallet, or older than the server's receipt retention (180 days) is removed.
+// - A record is cleared only if its key is still the one the caller resolved (`clearIf`).
+// No native imports: storage and the clock are injected, so this is unit-tested.
 
 import type { SecureKv } from '@/features/auth/session-core'
 
@@ -15,6 +21,9 @@ export interface PendingOrder {
   key: string
   created_ts: number
 }
+
+/** The server keeps idempotency receipts for at least 180 days; a saved intent older than that can no longer be checked. */
+export const PENDING_MAX_AGE_S = 180 * 86_400
 
 const PREFIX = 'tradefolio-paper-pending-v1-'
 // SecureStore keys may contain only letters, digits, ".", "-" and "_": a base58 address is safe, anything else is not.
@@ -31,12 +40,24 @@ function valid(x: unknown, wallet: string): x is PendingOrder {
     p.body.length > 0 &&
     typeof p.key === 'string' &&
     /^[A-Za-z0-9_-]{8,64}$/.test(p.key) &&
-    typeof p.created_ts === 'number'
+    typeof p.created_ts === 'number' &&
+    Number.isFinite(p.created_ts)
   )
 }
 
-export function createPendingStore(kv: SecureKv) {
+/** Secure storage could not be read or written. Nothing may be sent on the strength of a record that could not be read. */
+export class PendingStorageError extends Error {
+  constructor(public readonly op: 'read' | 'write') {
+    super(
+      op === 'read' ? 'The saved order could not be read from this device.' : 'The order could not be saved safely.',
+    )
+    this.name = 'PendingStorageError'
+  }
+}
+
+export function createPendingStore(kv: SecureKv, nowSec: () => number = () => Math.floor(Date.now() / 1000)) {
   const cache = new Map<string, PendingOrder | null>()
+  const failedReads = new Set<string>()
   const listeners = new Set<() => void>()
   let queue: Promise<void> = Promise.resolve()
   const emit = () => listeners.forEach((l) => l())
@@ -54,37 +75,67 @@ export function createPendingStore(kv: SecureKv) {
     return PREFIX + wallet
   }
 
-  return {
-    /** Forgets the saved order after the server has given a definite answer. */
-    clear(wallet: string): Promise<void> {
-      cache.set(wallet, null)
-      emit()
-      return enqueue(() => kv.remove(keyOf(wallet)))
-    },
-    /** Reads this wallet's saved order from storage (also on first use after a restart). */
-    load(wallet: string): Promise<PendingOrder | null> {
-      return enqueue(async () => {
-        if (cache.has(wallet)) return cache.get(wallet) ?? null
-        let found: PendingOrder | null = null
-        try {
-          const raw = await kv.get(keyOf(wallet))
-          const parsed: unknown = raw ? JSON.parse(raw) : null
-          found = valid(parsed, wallet) ? parsed : null
-        } catch {
-          found = null
-        }
-        cache.set(wallet, found)
+  /** Reads (or recalls) this wallet's record. Runs inside the queue. Throws PendingStorageError on a failed read. */
+  async function read(wallet: string): Promise<PendingOrder | null> {
+    if (cache.has(wallet)) return cache.get(wallet) ?? null
+    let raw: string | null
+    try {
+      raw = await kv.get(keyOf(wallet))
+    } catch {
+      if (!failedReads.has(wallet)) {
+        failedReads.add(wallet)
         emit()
-        return found
+      }
+      throw new PendingStorageError('read')
+    }
+    let found: PendingOrder | null = null
+    let drop = false
+    if (raw) {
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        if (valid(parsed, wallet) && nowSec() - parsed.created_ts <= PENDING_MAX_AGE_S) found = parsed
+        else drop = true // corrupt, someone else's, or too old to be checked on the server any more
+      } catch {
+        drop = true
+      }
+    }
+    if (drop) await kv.remove(keyOf(wallet)).catch(() => undefined)
+    failedReads.delete(wallet)
+    cache.set(wallet, found)
+    emit()
+    return found
+  }
+
+  return {
+    /** Forgets the saved order only if it is still the one with `key` (a different, newer record is left alone). */
+    clearIf(wallet: string, key: string): Promise<boolean> {
+      return enqueue(async () => {
+        const current = await read(wallet)
+        if (!current || current.key !== key) return false
+        await kv.remove(keyOf(wallet))
+        cache.set(wallet, null)
+        emit()
+        return true
       })
+    },
+    /** Reads this wallet's saved order from storage. Throws PendingStorageError if storage cannot be read. */
+    load(wallet: string): Promise<PendingOrder | null> {
+      return enqueue(() => read(wallet))
     },
     /** `undefined` until loaded. */
     peek: (wallet: string): PendingOrder | null | undefined => cache.get(wallet),
-    /** Persists BEFORE the request is sent. Throws if it could not be saved, and then nothing may be sent. */
+    /** True after a read failed and until one succeeds. New orders are paused meanwhile. */
+    readFailed: (wallet: string): boolean => failedReads.has(wallet),
+    /** Persists BEFORE the request is sent. Throws PendingStorageError if it could not be saved: nothing may be sent. */
     save(order: PendingOrder): Promise<void> {
       return enqueue(async () => {
-        await kv.set(keyOf(order.wallet), JSON.stringify(order))
+        try {
+          await kv.set(keyOf(order.wallet), JSON.stringify(order))
+        } catch {
+          throw new PendingStorageError('write')
+        }
         cache.set(order.wallet, order)
+        failedReads.delete(order.wallet)
         emit()
       })
     },

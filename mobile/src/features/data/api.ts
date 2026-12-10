@@ -14,6 +14,9 @@ export const API_ORIGIN: string | null = resolveApiOrigin(
   process.env.EXPO_PUBLIC_API_URL,
   IS_DEV,
   process.env.EXPO_PUBLIC_DEVICE_LOOPBACK === 'true',
+  // Release builds: the origin must equal this pin exactly or the client makes no request (review A08). A0 sets it to
+  // the deployed Worker's origin; `npm run check:release-env` checks the build environment.
+  process.env.EXPO_PUBLIC_API_ORIGIN_PIN,
 )
 /** Display text for the configured server. */
 export const API_URL: string = API_ORIGIN ?? ''
@@ -329,14 +332,10 @@ export class ApiError extends Error {
   }
 }
 
-// Session token supplier. features/auth/session-store.ts registers the real one at start-up; tests register their own.
-// Kept as a plain function slot so this module has no native dependency.
-let tokenSupplier: () => string | null = () => null
+// There is deliberately no "current session" lookup in this module (review A02): every authenticated call is handed the
+// token it must use, captured by the caller when its operation began, so work that started under one wallet's session
+// can never go out under another's.
 let unauthorizedHandler: (token: string) => void = () => undefined
-
-export function setAuthTokenSupplier(fn: () => string | null) {
-  tokenSupplier = fn
-}
 
 /**
  * Called when a request that sent a session token comes back 401, with THAT token, so the app drops only the session
@@ -349,10 +348,15 @@ export function setUnauthorizedHandler(fn: (token: string) => void) {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'DELETE'
   body?: unknown
-  /** Send the session token as a bearer header. */
+  /** Send `token` as a bearer header. With no token the call is refused (401) before the network is touched. */
   auth?: boolean
-  /** Use this token instead of the current session's (revoking a session that is no longer the current one). */
+  /** The session token to send, as captured by the caller. */
   token?: string
+  /**
+   * Asked immediately before the request is sent; false means the session this call belongs to is no longer the one in
+   * force, and nothing is sent (STALE_SESSION).
+   */
+  guard?: () => boolean
   /** `body` is already serialized JSON and is sent as is. */
   rawBody?: boolean
   headers?: Record<string, string>
@@ -375,12 +379,16 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   if (API_ORIGIN === null) {
     throw new ApiError(0, 'CONFIG', 'The app has no trusted server address configured.')
   }
-  const token = opts.auth ? (opts.token ?? tokenSupplier()) : null
+  const token = opts.auth ? (opts.token ?? null) : null
   if (opts.auth && !token) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in with your wallet first.')
   const url = `${API_ORIGIN}${path}`
   // The bearer only ever goes to the configured origin (paths here are fixed app strings that start with "/v1/").
   if (!path.startsWith('/') || !isOnOrigin(url, API_ORIGIN)) {
     throw new ApiError(0, 'CONFIG', 'The request address was not on the trusted server.')
+  }
+  // The last moment before the bytes go out: if the wallet or session changed since the operation began, send nothing.
+  if (opts.guard && !opts.guard()) {
+    throw new ApiError(0, 'STALE_SESSION', 'The wallet or sign-in changed before this was sent, so nothing was sent.')
   }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 12_000)
@@ -465,20 +473,27 @@ export const api = {
     request<Session>('/v1/auth/verify', { body: input, method: 'POST' }),
   candles: (id: string, limit: number) =>
     request<CandleSeries>(`/v1/markets/${encodeURIComponent(id)}/candles?limit=${limit}`),
-  closePosition: (orderId: string) =>
-    request<Order>(`/v1/paper/positions/${encodeURIComponent(orderId)}/close`, { auth: true, method: 'POST' }),
+  closePosition: (token: string, orderId: string, guard?: () => boolean) =>
+    request<Order>(`/v1/paper/positions/${encodeURIComponent(orderId)}/close`, {
+      auth: true,
+      guard,
+      method: 'POST',
+      token,
+    }),
   /**
    * `bodyJson` is the serialized OrderRequest and is sent exactly as given: a replay of a saved order must be
    * byte-identical to the first attempt. A 2xx that is not an order is reported as BAD_RESPONSE, an unknown outcome:
    * the order may exist on the server.
    */
-  createOrder: async (bodyJson: string, idempotencyKey: string) => {
+  createOrder: async (token: string, bodyJson: string, idempotencyKey: string, guard?: () => boolean) => {
     const created = await request<Order>('/v1/paper/orders', {
       auth: true,
       body: bodyJson,
-      rawBody: true,
+      guard,
       headers: { 'idempotency-key': idempotencyKey },
       method: 'POST',
+      rawBody: true,
+      token,
     })
     if (!isOrder(created))
       throw new ApiError(200, 'BAD_RESPONSE', 'The server answered, but the answer was not an order.')
@@ -495,16 +510,18 @@ export const api = {
     request<Challenge>(
       `/v1/challenges/next${exclude.length ? `?exclude=${encodeURIComponent(exclude.slice(-50).join(','))}` : ''}`,
     ),
-  portfolio: () => request<Portfolio>('/v1/paper/portfolio', { auth: true }),
+  portfolio: (token: string, guard?: () => boolean) =>
+    request<Portfolio>('/v1/paper/portfolio', { auth: true, guard, token }),
   quote: (id: string) => request<Quote>(`/v1/markets/${encodeURIComponent(id)}/quote`),
   reveal: (id: string, choice: Choice, attemptId: string) =>
     request<ChallengeReveal>(`/v1/challenges/${encodeURIComponent(id)}/reveal`, {
       body: { attempt_id: attemptId, choice },
       method: 'POST',
     }),
-  resetPaper: () => request<Portfolio>('/v1/paper/reset', { auth: true, method: 'POST' }),
-  /** Revokes `token` if given (a session already dropped locally), otherwise the current session. */
-  revokeSession: (token?: string) => request<void>('/v1/auth/session', { auth: true, method: 'DELETE', token }),
+  resetPaper: (token: string, guard?: () => boolean) =>
+    request<Portfolio>('/v1/paper/reset', { auth: true, guard, method: 'POST', token }),
+  /** Revokes exactly `token` (often a session already dropped locally). */
+  revokeSession: (token: string) => request<void>('/v1/auth/session', { auth: true, method: 'DELETE', token }),
   setups: () => request<SetupFeed>('/v1/setups'),
   signals: (q: SignalQuery = {}) =>
     request<{ signals: SignalRecord[] }>(

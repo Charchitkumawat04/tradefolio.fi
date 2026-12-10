@@ -12,7 +12,22 @@ export const DEV_API_ORIGIN = 'http://localhost:8787'
  * `raw` is EXPO_PUBLIC_API_URL. Returns the normalized origin (scheme://host[:port], no path), or null when it is
  * missing or not acceptable: callers must then refuse to make any request.
  */
-export function resolveApiOrigin(raw: string | undefined, dev: boolean, deviceLoopback = false): string | null {
+export function resolveApiOrigin(
+  raw: string | undefined,
+  dev: boolean,
+  deviceLoopback = false,
+  pin?: string,
+): string | null {
+  const origin = resolveUnpinned(raw, dev, deviceLoopback)
+  // EXPO_PUBLIC_API_ORIGIN_PIN (A08): in a release build the configured origin must be exactly this one, or the client
+  // has no origin and makes no request. A pin that is not itself a plain https origin pins nothing usable: fail closed.
+  const wanted = pin?.trim()
+  if (dev || !wanted) return origin
+  const pinned = resolveUnpinned(wanted, false, false)
+  return origin !== null && pinned !== null && origin === pinned ? origin : null
+}
+
+function resolveUnpinned(raw: string | undefined, dev: boolean, deviceLoopback: boolean): string | null {
   const value = raw?.trim()
   if (!value) return dev ? DEV_API_ORIGIN : null
   const m = /^(https?):\/\/([^/?#@\s]+)\/?$/i.exec(value)

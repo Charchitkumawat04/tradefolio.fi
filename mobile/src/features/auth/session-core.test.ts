@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createSessionStore, type SecureKv, type StoredSession } from './session-core'
+import { createSessionStore, SessionStorageError, type SecureKv, type StoredSession } from './session-core'
 
 const KEY = 'tradefolio-session-v1'
 
@@ -174,6 +174,92 @@ describe('A03: writes are serialized', () => {
     await cleared
     expect(kv.data.size).toBe(0)
     expect(kv.log.at(-1)).toBe('remove')
+  })
+})
+
+describe('A03: a sign-in counts only after the secure write succeeded and is still current', () => {
+  it('serves no token while the write is still pending, and serves it once it has finished', async () => {
+    const kv = memoryKv()
+    kv.delay = 50
+    const s = createSessionStore(kv, () => 1000)
+    s.observeWallet(A)
+    const commit = s.commitSignIn(sess(), s.generation())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(s.token()).toBeNull()
+    expect(s.snapshot()).toBeNull()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await commit).toBe(true)
+    expect(s.token()).toBe('T-' + A)
+  })
+
+  it('a failed secure write is a failed sign-in: no session in memory, nothing left on disk', async () => {
+    const kv = memoryKv()
+    kv.set = async () => {
+      throw new Error('keystore full')
+    }
+    const s = createSessionStore(kv, () => 1000)
+    s.observeWallet(A)
+    await expect(s.commitSignIn(sess(), s.generation())).rejects.toBeInstanceOf(SessionStorageError)
+    expect(s.token()).toBeNull()
+    expect(s.snapshot()).toBeNull()
+    expect(kv.data.size).toBe(0)
+  })
+
+  it('a wallet switch during the write drops the sign-in and leaves storage matching memory (empty)', async () => {
+    const kv = memoryKv()
+    kv.delay = 50
+    const s = createSessionStore(kv, () => 1000)
+    s.observeWallet(A)
+    const commit = s.commitSignIn(sess(), s.generation())
+    await vi.advanceTimersByTimeAsync(10)
+    s.observeWallet(B)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(await commit).toBe(false)
+    expect(s.token()).toBeNull()
+    expect(kv.data.size).toBe(0)
+  })
+
+  it('a sign-out during the write drops the sign-in', async () => {
+    const kv = memoryKv()
+    kv.delay = 50
+    const s = createSessionStore(kv, () => 1000)
+    s.observeWallet(A)
+    const commit = s.commitSignIn(sess(), s.generation())
+    await vi.advanceTimersByTimeAsync(10)
+    const out = s.clear()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(await commit).toBe(false)
+    await out
+    expect(s.token()).toBeNull()
+    expect(kv.data.size).toBe(0)
+  })
+
+  it('a newer sign-in that started during the write wins, in memory and on disk', async () => {
+    const kv = memoryKv()
+    kv.delay = 50
+    const s = createSessionStore(kv, () => 1000)
+    s.observeWallet(A)
+    const first = s.commitSignIn(sess(A, 2000, 'one'), s.generation())
+    const second = s.commitSignIn(sess(A, 2000, 'two'), s.generation())
+    await vi.advanceTimersByTimeAsync(500)
+    expect(await first).toBe(false)
+    expect(await second).toBe(true)
+    expect(s.token()).toBe('two')
+    expect(JSON.parse(kv.data.get(KEY)!).token).toBe('two')
+  })
+
+  it('a session that expires while it is being written is not published', async () => {
+    let t = 1000
+    const kv = memoryKv()
+    kv.delay = 50
+    const s = createSessionStore(kv, () => t)
+    s.observeWallet(A)
+    const commit = s.commitSignIn(sess(A, 1010), s.generation())
+    t = 1020
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await commit).toBe(false)
+    expect(s.token()).toBeNull()
+    expect(kv.data.size).toBe(0)
   })
 })
 

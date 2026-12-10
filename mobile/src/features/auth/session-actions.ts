@@ -3,7 +3,7 @@
 
 import { ApiError } from '@/features/data/api'
 
-import type { SessionStore, StoredSession } from './session-core'
+import { SessionStorageError, type SessionStore, type StoredSession } from './session-core'
 import { SignInError, signInWithSolana, type SignInDeps } from './sign-in'
 
 /**
@@ -18,7 +18,21 @@ export async function signInAndCommit(
 ): Promise<StoredSession> {
   const startedGeneration = store.generation()
   const session = await signInWithSolana(deps)
-  if (!(await store.commitSignIn(session, startedGeneration))) {
+  let committed = false
+  try {
+    committed = await store.commitSignIn(session, startedGeneration)
+  } catch (e) {
+    // The secure write failed: the sign-in does not count. The server session it created is revoked, best effort.
+    void revoke(session.token).catch(() => undefined)
+    if (e instanceof SessionStorageError) {
+      throw new SignInError(
+        'STORAGE',
+        'Could not save the sign-in on this device, so you are not signed in. Try again.',
+      )
+    }
+    throw e
+  }
+  if (!committed) {
     void revoke(session.token).catch(() => undefined)
     throw new SignInError(
       'SUPERSEDED',
@@ -29,8 +43,10 @@ export async function signInAndCommit(
 }
 
 export interface SignOutResult {
-  /** Whether the server confirmed the revoke. The device is signed out either way. */
+  /** Whether the server confirmed the revoke. The app is signed out either way. */
   revoked: boolean
+  /** Whether the saved session was deleted from this device's secure storage. False: say so, do not report success. */
+  cleared: boolean
 }
 
 /**
@@ -43,16 +59,18 @@ export async function signOutSession(
   revoke: (token: string) => Promise<void>,
 ): Promise<SignOutResult> {
   const captured = store.get()
-  if (!captured) return { revoked: true }
+  if (!captured) return { cleared: true, revoked: true }
+  let cleared = true
   try {
     await store.clearIfToken(captured.token)
   } catch {
-    // The secure store could not delete; the token is already forgotten in memory.
+    // The token is already forgotten in memory, but the secure store could not delete it. Not reported as success.
+    cleared = false
   }
   try {
     await revoke(captured.token)
-    return { revoked: true }
+    return { cleared, revoked: true }
   } catch (e) {
-    return { revoked: e instanceof ApiError && e.status === 401 }
+    return { cleared, revoked: e instanceof ApiError && e.status === 401 }
   }
 }

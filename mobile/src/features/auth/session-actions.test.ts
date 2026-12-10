@@ -83,7 +83,72 @@ describe('signInAndCommit (A02)', () => {
   })
 })
 
+describe('signInAndCommit (A03): durable before reported', () => {
+  it('a failed secure write is reported as a failed sign-in, the session is not kept, and the server session is revoked', async () => {
+    const store = kv()
+    store.set = async () => {
+      throw new Error('keystore full')
+    }
+    const s = createSessionStore(store, () => NOW)
+    s.observeWallet(A)
+    const revoke = vi.fn(async () => undefined)
+    const err = await signInAndCommit(s, deps(A), revoke).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(SignInError)
+    expect((err as SignInError).code).toBe('STORAGE')
+    expect((err as SignInError).message).toMatch(/not signed in/i)
+    expect(s.token()).toBeNull()
+    expect(revoke).toHaveBeenCalledWith('tok-9xQe')
+  })
+
+  it('a sign-out during the write is reported as superseded and revoked', async () => {
+    const store = kv()
+    const realSet = store.set
+    let s!: ReturnType<typeof createSessionStore>
+    store.set = async (k, v) => {
+      void s.clear() // the user signs out while the write is in flight (its own delete queues behind this write)
+      await realSet(k, v)
+    }
+    s = createSessionStore(store, () => NOW)
+    s.observeWallet(A)
+    const revoke = vi.fn(async () => undefined)
+    const err = await signInAndCommit(s, deps(A), revoke).catch((e: unknown) => e)
+    expect((err as SignInError).code).toBe('SUPERSEDED')
+    expect(s.token()).toBeNull()
+    expect(revoke).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('signOutSession (A03)', () => {
+  it('says so when the secure store could not delete the session, even if the server revoked it', async () => {
+    const store = kv()
+    const s = createSessionStore(store, () => NOW)
+    s.observeWallet(A)
+    await s.commitSignIn({ address: A, expires_ts: NOW + 1000, token: 'one' }, s.generation())
+    store.remove = async () => {
+      throw new Error('keystore unavailable')
+    }
+    const revoke = vi.fn(async () => undefined)
+    await expect(signOutSession(s, revoke)).resolves.toEqual({ cleared: false, revoked: true })
+    expect(s.token()).toBeNull() // gone from memory regardless
+    expect(revoke).toHaveBeenCalledWith('one') // and still revoked on the server
+  })
+
+  it('reports both failures together', async () => {
+    const store = kv()
+    const s = createSessionStore(store, () => NOW)
+    s.observeWallet(A)
+    await s.commitSignIn({ address: A, expires_ts: NOW + 1000, token: 'one' }, s.generation())
+    store.remove = async () => {
+      throw new Error('keystore unavailable')
+    }
+    await expect(
+      signOutSession(
+        s,
+        vi.fn(async () => Promise.reject(new ApiError(0, 'NETWORK', 'x'))),
+      ),
+    ).resolves.toEqual({ cleared: false, revoked: false })
+  })
+
   it('turns the session off locally first, then revokes the captured token', async () => {
     const s = createSessionStore(kv(), () => NOW)
     s.observeWallet(A)
@@ -92,7 +157,7 @@ describe('signOutSession (A03)', () => {
     const revoke = vi.fn(async () => {
       tokenWhileRevoking = s.token()
     })
-    await expect(signOutSession(s, revoke)).resolves.toEqual({ revoked: true })
+    await expect(signOutSession(s, revoke)).resolves.toEqual({ cleared: true, revoked: true })
     expect(revoke).toHaveBeenCalledWith('one')
     expect(tokenWhileRevoking).toBeNull() // already off on this device while the server call ran
   })
@@ -113,7 +178,7 @@ describe('signOutSession (A03)', () => {
     s.observeWallet(A)
     await s.commitSignIn({ address: A, expires_ts: NOW + 1000, token: 'one' }, s.generation())
     const offline = vi.fn(async () => Promise.reject(new ApiError(0, 'NETWORK', 'x')))
-    await expect(signOutSession(s, offline)).resolves.toEqual({ revoked: false })
+    await expect(signOutSession(s, offline)).resolves.toEqual({ cleared: true, revoked: false })
     expect(s.token()).toBeNull()
   })
 
@@ -126,9 +191,9 @@ describe('signOutSession (A03)', () => {
         s,
         vi.fn(async () => Promise.reject(new ApiError(401, 'UNAUTHORIZED', 'x'))),
       ),
-    ).resolves.toEqual({ revoked: true })
+    ).resolves.toEqual({ cleared: true, revoked: true })
     const none = vi.fn()
-    await expect(signOutSession(s, none)).resolves.toEqual({ revoked: true })
+    await expect(signOutSession(s, none)).resolves.toEqual({ cleared: true, revoked: true })
     expect(none).not.toHaveBeenCalled()
   })
 })

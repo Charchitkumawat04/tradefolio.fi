@@ -12,21 +12,26 @@ import { SignInError } from './sign-in'
 // True after a sign-out the server did not confirm, until the next sign-in. Module-level because the screen that
 // started the sign-out is replaced by the signed-out view as soon as the session goes.
 let localOnly = false
+// True after a sign-out whose saved session could not be deleted from this device's secure storage (review A03).
+let clearFailed = false
 const localOnlyListeners = new Set<() => void>()
-function setLocalOnly(v: boolean) {
-  if (localOnly === v) return
-  localOnly = v
+function setSignOutFlags(next: { localOnly: boolean; clearFailed: boolean }) {
+  if (localOnly === next.localOnly && clearFailed === next.clearFailed) return
+  localOnly = next.localOnly
+  clearFailed = next.clearFailed
   localOnlyListeners.forEach((l) => l())
+}
+function subscribeSignOutFlags(l: () => void) {
+  localOnlyListeners.add(l)
+  return () => localOnlyListeners.delete(l)
 }
 /** "You are signed out on this device, but the server could not confirm it ended the session." */
 export function useSignedOutLocallyOnly(): boolean {
-  return useSyncExternalStore(
-    (l) => {
-      localOnlyListeners.add(l)
-      return () => localOnlyListeners.delete(l)
-    },
-    () => localOnly,
-  )
+  return useSyncExternalStore(subscribeSignOutFlags, () => localOnly)
+}
+/** "Could not clear the session on this device." The app is signed out, but the saved copy is still in secure storage. */
+export function useSignOutClearFailed(): boolean {
+  return useSyncExternalStore(subscribeSignOutFlags, () => clearFailed)
 }
 
 export function useSignIn() {
@@ -36,7 +41,7 @@ export function useSignIn() {
     mutationFn: async () => {
       const account = wallet.account
       if (!account) throw new SignInError('BAD_CHALLENGE', 'Connect your wallet first.')
-      setLocalOnly(false)
+      setSignOutFlags({ clearFailed: false, localOnly: false })
       // The session is committed only if the wallet and the sign-in state are unchanged when the signature returns.
       const session = await signInAndCommit(
         sessionStore,
@@ -61,7 +66,7 @@ export function useSignOut() {
       // Off on this device first; the server is asked to revoke exactly the token that was signed in.
       const result = await signOutSession(sessionStore, (token) => api.revokeSession(token))
       qc.removeQueries({ queryKey: ['paper'] })
-      setLocalOnly(!result.revoked)
+      setSignOutFlags({ clearFailed: !result.cleared, localOnly: !result.revoked })
       return result
     },
   })

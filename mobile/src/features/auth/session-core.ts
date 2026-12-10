@@ -23,6 +23,14 @@ export interface SecureKv {
   remove(key: string): Promise<void>
 }
 
+/** The secure store could not save a new sign-in, so it does not count (review A03). */
+export class SessionStorageError extends Error {
+  constructor() {
+    super('The sign-in could not be saved in secure storage on this device.')
+    this.name = 'SessionStorageError'
+  }
+}
+
 const KEY = 'tradefolio-session-v1'
 const MAX_TIMER_MS = 2_000_000_000 // below the 2^31-1 ms setTimeout limit
 
@@ -43,6 +51,8 @@ export function createSessionStore(kv: SecureKv, now: () => number = () => Math.
   let current: StoredSession | null = null
   let hydrated = false
   let generation = 0
+  // Counts sign-in commits that reached the secure write; the latest decision owns what is on disk.
+  let commitSeq = 0
   let wallet: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let queue: Promise<void> = Promise.resolve()
@@ -88,6 +98,7 @@ export function createSessionStore(kv: SecureKv, now: () => number = () => Math.
 
   return {
     async clear() {
+      generation += 1 // also when nothing was signed in: a sign-in whose write is still pending must not publish
       setCurrent(null)
       await persist(null)
     },
@@ -97,13 +108,37 @@ export function createSessionStore(kv: SecureKv, now: () => number = () => Math.
       await this.clear()
       return true
     },
-    /** Signs in only if nothing changed since `startedGeneration` and the connected wallet is still this address. */
+    /**
+     * The wallet the app reports as connected (null = none). Operations compare this with the session they started
+     * under before they send anything.
+     */
+    connectedWallet: (): string | null => wallet,
+    /**
+     * A sign-in counts only once it is durable and still current (review A03): it is written to the secure store FIRST,
+     * and only then does the bearer become visible. Returns false if nothing changed in storage terms but the sign-in
+     * is no longer wanted (another sign-in, sign-out, wallet switch or expiry happened meanwhile); throws
+     * `SessionStorageError` if the secure write failed. In both cases there is no session in memory from this call.
+     */
     async commitSignIn(session: StoredSession, startedGeneration: number): Promise<boolean> {
       if (generation !== startedGeneration) return false
       if (wallet !== session.address) return false
       if (now() >= session.expires_ts) return false
-      setCurrent({ address: session.address, expires_ts: session.expires_ts, token: session.token })
-      await persist(current)
+      const next: StoredSession = { address: session.address, expires_ts: session.expires_ts, token: session.token }
+      const mine = ++commitSeq
+      try {
+        await persist(next)
+      } catch {
+        // Put storage back in line with memory (best effort); a newer commit owns the disk, so leave it alone.
+        if (commitSeq === mine) void persist(current).catch(() => undefined)
+        throw new SessionStorageError()
+      }
+      if (commitSeq !== mine) return false // a newer sign-in decided after this one; its write is the later one
+      if (generation !== startedGeneration || wallet !== next.address || now() >= next.expires_ts) {
+        // Superseded during the write (sign-out, wallet switch, expiry): the disk must match memory again.
+        void persist(current).catch(() => undefined)
+        return false
+      }
+      setCurrent(next)
       return true
     },
     generation: () => generation,

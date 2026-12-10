@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api, API_ORIGIN, ApiError, parseRetryAfter, setAuthTokenSupplier, setUnauthorizedHandler } from './api'
+import { api, API_ORIGIN, ApiError, parseRetryAfter, setUnauthorizedHandler } from './api'
 import { isRetryable, plainApiError } from './error-text'
 
 type Call = { url: string; init: RequestInit }
@@ -19,7 +19,6 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
   new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json', ...headers }, status })
 
 beforeEach(() => {
-  setAuthTokenSupplier(() => null)
   setUnauthorizedHandler(() => undefined)
 })
 afterEach(() => vi.restoreAllMocks())
@@ -48,15 +47,13 @@ describe('request building', () => {
     expect(calls[0]!.url).toContain('/v1/setups/SOL-USD-1H%3AB24-1/evidence?limit=1000&offset=2000')
   })
 
-  it('never sends a bearer header on public calls, even when a token exists', async () => {
-    setAuthTokenSupplier(() => 'tok')
+  it('never sends a bearer header on public calls', async () => {
     mockFetch(json({ markets: [] }))
     await api.markets()
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBeUndefined()
   })
 
   it('sends the bearer token and Idempotency-Key on order creation', async () => {
-    setAuthTokenSupplier(() => 'T'.repeat(43))
     mockFetch(json({ id: 'o1', status: 'PENDING' }, 201))
     const bodyJson = JSON.stringify({
       direction: 'LONG',
@@ -66,7 +63,7 @@ describe('request building', () => {
       sl_price: 1,
       tp_price: 2,
     })
-    await api.createOrder(bodyJson, 'ord_abcdefgh')
+    await api.createOrder('T'.repeat(43), bodyJson, 'ord_abcdefgh')
     const h = calls[0]!.init.headers as Record<string, string>
     expect(h.authorization).toBe(`Bearer ${'T'.repeat(43)}`)
     expect(h['idempotency-key']).toBe('ord_abcdefgh')
@@ -74,17 +71,56 @@ describe('request building', () => {
     expect(calls[0]!.init.body).toBe(bodyJson) // sent exactly as saved, never re-serialized
   })
 
-  it('refuses an authenticated call without a session before touching the network', async () => {
+  it('refuses an authenticated call without a token before touching the network', async () => {
     mockFetch(json({}))
-    await expect(api.portfolio()).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 })
+    await expect(api.portfolio('')).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 })
+    await expect(api.resetPaper('')).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 })
+    await expect(api.closePosition('', 'o1')).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 })
+    await expect(api.createOrder('', '{}', 'ord_12345678')).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 })
     expect(calls).toHaveLength(0)
   })
 
   it('treats 204 on sign-out as success', async () => {
-    setAuthTokenSupplier(() => 'tok')
     mockFetch(new Response(null, { status: 204 }))
-    await expect(api.revokeSession()).resolves.toBeUndefined()
+    await expect(api.revokeSession('tok')).resolves.toBeUndefined()
     expect(calls[0]!.init.method).toBe('DELETE')
+  })
+})
+
+describe('A02: every paper call carries the token it was given and can be stopped at dispatch', () => {
+  const sent = () => (calls[0]!.init.headers as Record<string, string>).authorization
+  const paperCalls: [string, (token: string, guard?: () => boolean) => Promise<unknown>, unknown][] = [
+    ['portfolio', (t, g) => api.portfolio(t, g), { address: 'a', orders: [] }],
+    ['closePosition', (t, g) => api.closePosition(t, 'o1', g), { id: 'o1', status: 'CLOSED' }],
+    ['resetPaper', (t, g) => api.resetPaper(t, g), { address: 'a', orders: [] }],
+    ['createOrder', (t, g) => api.createOrder(t, '{}', 'ord_12345678', g), { id: 'o1', status: 'OPEN' }],
+  ]
+  it.each(paperCalls)('%s sends the given token, never another', async (_n, call, body) => {
+    mockFetch(json(body))
+    await call('captured-token')
+    expect(sent()).toBe('Bearer captured-token')
+  })
+
+  it.each(paperCalls)('%s sends nothing when the guard says the session changed', async (_n, call, body) => {
+    mockFetch(json(body))
+    const e = (await call('captured-token', () => false).catch((x: unknown) => x)) as ApiError
+    expect(e).toBeInstanceOf(ApiError)
+    expect(e.code).toBe('STALE_SESSION')
+    expect(calls).toHaveLength(0)
+  })
+
+  it('says so plainly, not "could not reach the server"', () => {
+    const text = plainApiError(new ApiError(0, 'STALE_SESSION', 'x'))
+    expect(text).toContain('wallet or sign-in changed')
+    expect(text).not.toContain('reach')
+  })
+
+  it('does not call the unauthorized handler for a request that was never sent', async () => {
+    const spy = vi.fn()
+    setUnauthorizedHandler(spy)
+    mockFetch(json({}))
+    await api.portfolio('t', () => false).catch(() => undefined)
+    expect(spy).not.toHaveBeenCalled()
   })
 })
 
@@ -109,9 +145,8 @@ describe('error handling', () => {
   })
 
   it('maps 409 DATA_STALE and CONFLICT on order creation', async () => {
-    setAuthTokenSupplier(() => 'tok')
     mockFetch(json({ code: 'DATA_STALE', message: 'internal wording' }, 409))
-    const stale = (await api.createOrder('{}', 'ord_12345678').catch((x: unknown) => x)) as ApiError
+    const stale = (await api.createOrder('tok', '{}', 'ord_12345678').catch((x: unknown) => x)) as ApiError
     expect(stale.code).toBe('DATA_STALE')
     expect(plainApiError(stale)).toBe(
       'Market data is behind right now, so new paper orders are paused until it catches up.',
@@ -153,12 +188,10 @@ describe('error handling', () => {
   it('calls the unauthorized handler on a 401 to an authenticated request, not on public ones', async () => {
     const spy = vi.fn()
     setUnauthorizedHandler(spy)
-    setAuthTokenSupplier(() => 'tok')
     mockFetch(json({ code: 'UNAUTHORIZED', message: 'x' }, 401))
-    await api.portfolio().catch(() => undefined)
+    await api.portfolio('tok').catch(() => undefined)
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith('tok') // the token that was refused, so only that session can be dropped
-    setAuthTokenSupplier(() => null)
     await api.markets().catch(() => undefined)
     expect(spy).toHaveBeenCalledTimes(1)
   })
@@ -196,30 +229,26 @@ describe('A09: error codes and server text', () => {
 
 describe('A04: unreadable successes are not treated as answers', () => {
   it('reports a 2xx with an unreadable body as BAD_RESPONSE', async () => {
-    setAuthTokenSupplier(() => 'tok')
     mockFetch(new Response('<html>gateway</html>', { status: 200 }))
-    const e = (await api.createOrder('{}', 'ord_12345678').catch((x: unknown) => x)) as ApiError
+    const e = (await api.createOrder('tok', '{}', 'ord_12345678').catch((x: unknown) => x)) as ApiError
     expect(e).toBeInstanceOf(ApiError)
     expect(e.code).toBe('BAD_RESPONSE')
   })
 
   it('reports a 2xx JSON that is not an order as BAD_RESPONSE', async () => {
-    setAuthTokenSupplier(() => 'tok')
     mockFetch(json({ ok: true }, 201))
-    const e = (await api.createOrder('{}', 'ord_12345678').catch((x: unknown) => x)) as ApiError
+    const e = (await api.createOrder('tok', '{}', 'ord_12345678').catch((x: unknown) => x)) as ApiError
     expect(e.code).toBe('BAD_RESPONSE')
   })
 
   it('returns a real order, including one that has already moved on', async () => {
-    setAuthTokenSupplier(() => 'tok')
     mockFetch(json({ id: 'o1', status: 'OPEN' }, 200))
-    await expect(api.createOrder('{}', 'ord_12345678')).resolves.toMatchObject({ id: 'o1', status: 'OPEN' })
+    await expect(api.createOrder('tok', '{}', 'ord_12345678')).resolves.toMatchObject({ id: 'o1', status: 'OPEN' })
   })
 })
 
 describe('A03: revoke targets the token it was given', () => {
-  it('sends the given token, not the current session', async () => {
-    setAuthTokenSupplier(() => 'current')
+  it('sends the given token', async () => {
     mockFetch(new Response(null, { status: 204 }))
     await api.revokeSession('captured')
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer captured')
@@ -229,9 +258,8 @@ describe('A03: revoke targets the token it was given', () => {
 
 describe('A08: the bearer only goes to the configured origin', () => {
   it('sends authenticated calls to the trusted origin without following redirects', async () => {
-    setAuthTokenSupplier(() => 'tok')
     mockFetch(json({ address: 'a', orders: [] }))
-    await api.portfolio()
+    await api.portfolio('tok')
     expect(calls[0]!.url.startsWith(`${API_ORIGIN}/v1/paper/portfolio`)).toBe(true)
     expect(calls[0]!.init.redirect).toBe('error')
   })
@@ -243,9 +271,8 @@ describe('A08: the bearer only goes to the configured origin', () => {
     try {
       const fresh = await import('./api')
       expect(fresh.API_ORIGIN).toBeNull()
-      fresh.setAuthTokenSupplier(() => 'tok')
       mockFetch(json({ markets: [] }))
-      const e = (await fresh.api.portfolio().catch((x: unknown) => x)) as ApiError
+      const e = (await fresh.api.portfolio('tok').catch((x: unknown) => x)) as ApiError
       expect(e.code).toBe('CONFIG')
       expect(calls).toHaveLength(0)
     } finally {
@@ -254,20 +281,44 @@ describe('A08: the bearer only goes to the configured origin', () => {
     }
   })
 
-  it('does not attach a bearer to public calls', async () => {
-    setAuthTokenSupplier(() => 'tok')
-    mockFetch(json({ markets: [] }))
-    await api.markets()
-    expect((calls[0]!.init.headers as Record<string, string>).authorization).toBeUndefined()
-  })
-
   it('rejects an authenticated answer that came from another origin', async () => {
-    setAuthTokenSupplier(() => 'tok')
     const res = json({ address: 'a', orders: [] })
     Object.defineProperty(res, 'url', { value: 'https://evil.example/v1/paper/portfolio' })
     mockFetch(res)
-    const e = (await api.portfolio().catch((x: unknown) => x)) as ApiError
+    const e = (await api.portfolio('tok').catch((x: unknown) => x)) as ApiError
     expect(e.code).toBe('NETWORK')
+  })
+
+  it('a release build whose origin differs from EXPO_PUBLIC_API_ORIGIN_PIN makes no request at all (A08)', async () => {
+    vi.resetModules()
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('EXPO_PUBLIC_API_URL', 'https://other.example')
+    vi.stubEnv('EXPO_PUBLIC_API_ORIGIN_PIN', 'https://tradefolio-api.example.workers.dev')
+    try {
+      const fresh = await import('./api')
+      expect(fresh.API_ORIGIN).toBeNull()
+      mockFetch(json({ markets: [] }))
+      const e = (await fresh.api.markets().catch((x: unknown) => x)) as ApiError
+      expect(e.code).toBe('CONFIG')
+      expect(calls).toHaveLength(0)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+  })
+
+  it('a release build whose origin equals the pin is used', async () => {
+    vi.resetModules()
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('EXPO_PUBLIC_API_URL', 'https://tradefolio-api.example.workers.dev/')
+    vi.stubEnv('EXPO_PUBLIC_API_ORIGIN_PIN', 'https://tradefolio-api.example.workers.dev')
+    try {
+      const fresh = await import('./api')
+      expect(fresh.API_ORIGIN).toBe('https://tradefolio-api.example.workers.dev')
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
   })
 })
 

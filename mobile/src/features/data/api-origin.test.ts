@@ -64,6 +64,38 @@ describe('resolveApiOrigin', () => {
   })
 })
 
+describe('A08: EXPO_PUBLIC_API_ORIGIN_PIN', () => {
+  const PIN = 'https://tradefolio-api.example.workers.dev'
+  it('release: the configured origin must equal the pin exactly, or there is no origin', () => {
+    expect(resolveApiOrigin(PIN, false, false, PIN)).toBe(PIN)
+    expect(resolveApiOrigin(`${PIN}/`, false, false, ` ${PIN}/ `)).toBe(PIN) // same origin after normalizing both
+    expect(resolveApiOrigin(PIN.toUpperCase(), false, false, PIN)).toBe(PIN)
+    expect(resolveApiOrigin('https://tradefolio-api.example.workers.dev:8443', false, false, PIN)).toBeNull()
+    expect(resolveApiOrigin('https://tradefolio-api.example.workers.dev.evil.example', false, false, PIN)).toBeNull()
+    expect(resolveApiOrigin('https://api.tradefolio.fi', false, false, PIN)).toBeNull()
+    expect(resolveApiOrigin(undefined, false, false, PIN)).toBeNull()
+  })
+
+  it('release: a pin that is not itself an https origin pins nothing usable (fails closed)', () => {
+    for (const bad of ['http://tradefolio-api.example.workers.dev', 'not a url', 'https://x.example/path']) {
+      expect(resolveApiOrigin('https://x.example', false, false, bad), bad).toBeNull()
+      expect(resolveApiOrigin(bad, false, false, bad), bad).toBeNull()
+    }
+  })
+
+  it('release: the loopback opt-in cannot get around a pin', () => {
+    expect(resolveApiOrigin('http://localhost:8787', false, true, PIN)).toBeNull()
+    expect(resolveApiOrigin('http://127.0.0.1:8787', false, true, PIN)).toBeNull()
+  })
+
+  it('an empty or blank pin is no pin; development ignores the pin', () => {
+    expect(resolveApiOrigin('https://api.tradefolio.fi', false, false, '')).toBe('https://api.tradefolio.fi')
+    expect(resolveApiOrigin('https://api.tradefolio.fi', false, false, '   ')).toBe('https://api.tradefolio.fi')
+    expect(resolveApiOrigin('https://api.tradefolio.fi', false, false, undefined)).toBe('https://api.tradefolio.fi')
+    expect(resolveApiOrigin(undefined, true, false, PIN)).toBe('http://localhost:8787')
+  })
+})
+
 describe('isOnOrigin', () => {
   it('matches the exact origin only', () => {
     const o = 'https://api.tradefolio.fi'

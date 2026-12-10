@@ -40,6 +40,9 @@ function waitText(seconds: number | null) {
 
 export function plainApiError(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Something went wrong. Try again.'
+  if (error.code === 'STALE_SESSION') {
+    return 'Your wallet or sign-in changed, so nothing was sent. Check which wallet is connected and try again.'
+  }
   if (error.code === 'NETWORK' || error.status === 0) {
     return 'Could not reach the tradefolio.fi server. Check your connection and try again.'
   }

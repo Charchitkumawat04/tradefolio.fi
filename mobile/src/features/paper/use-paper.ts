@@ -9,6 +9,7 @@ import { api, ApiError, type Order, type Portfolio } from '@/features/data/api'
 import { createCooldown } from './cooldown'
 import { checkPendingOrder, placeFromSignal, type FlowResult, type OrderFlowDeps } from './order-flow'
 import { newIdempotencyKey } from './paper-format'
+import { captureSession, isCurrent, paperCall, type PaperSession } from './paper-ops'
 import { createPendingStore, type PendingOrder } from './pending-order'
 
 export const PAPER_KEY = ['paper', 'portfolio'] as const
@@ -17,17 +18,8 @@ export const PAPER_KEY = ['paper', 'portfolio'] as const
 export const pendingStore = createPendingStore(secureKv)
 export const cooldown = createCooldown()
 
-function currentWallet(): string {
-  const s = sessionStore.get()
-  if (!s) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in with your wallet first.')
-  return s.address
-}
-
-/** Paper writes are off while the server's requested wait runs: refuse before sending, with the same plain text. */
-function assertNotCooling(wallet: string) {
-  const seconds = cooldown.remainingSeconds(wallet)
-  if (seconds > 0) throw new ApiError(429, 'COOLDOWN', 'Waiting as the server asked.', seconds)
-}
+// Every operation below captures {wallet, token, generation} when it starts and sends with THAT token (review A02).
+const env = { cooldown, store: sessionStore }
 
 /** Seconds left of the wait for this wallet; re-renders every second while one runs. */
 export function useCooldownSeconds(wallet: string | null | undefined): number {
@@ -50,16 +42,16 @@ export function useCooldownSeconds(wallet: string | null | undefined): number {
 export function usePortfolio() {
   const session = useActiveSession()
   const wallet = session?.address ?? null
+  const token = session?.token ?? null
   const waiting = useCooldownSeconds(wallet)
   return useQuery({
     enabled: !!session && waiting === 0,
-    queryFn: async () => {
-      try {
-        return await api.portfolio()
-      } catch (e) {
-        if (wallet) cooldown.note(wallet, e)
-        throw e
-      }
+    // The key holds the wallet, and the request uses that wallet's own token from the same render, never "whoever is
+    // signed in when the request runs" (A02). If the session changed in between, the request is not sent.
+    queryFn: () => {
+      if (!wallet || !token) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in with your wallet first.')
+      const s: PaperSession = { generation: sessionStore.generation(), token, wallet }
+      return paperCall(env, s, (t, guard) => api.portfolio(t, guard))
     },
     queryKey: [...PAPER_KEY, wallet ?? 'none'],
     // Orders advance when the wallet makes a request; a minute keeps the screen current without hammering the API, and
@@ -69,7 +61,9 @@ export function usePortfolio() {
     retry: (count, error) =>
       !(
         error instanceof ApiError &&
-        ((error.status >= 400 && error.status < 500) || error.retryAfterSeconds !== null)
+        ((error.status >= 400 && error.status < 500) ||
+          error.retryAfterSeconds !== null ||
+          error.code === 'STALE_SESSION')
       ) && count < 1,
     staleTime: 20_000,
   })
@@ -84,30 +78,34 @@ export function usePendingOrder(wallet: string | null | undefined): PendingOrder
   return value
 }
 
-function flowDeps(wallet: string): OrderFlowDeps {
+/** True when this wallet's saved order could not be read from secure storage. New orders stay paused until it can be. */
+export function usePendingReadFailed(wallet: string | null | undefined): boolean {
+  return useSyncExternalStore(pendingStore.subscribe, () => (wallet ? pendingStore.readFailed(wallet) : false))
+}
+
+/** Reads the saved order again after a failed read. */
+export function retryPendingRead(wallet: string) {
+  void pendingStore.load(wallet).catch(() => undefined)
+}
+
+function flowDeps(s: PaperSession): OrderFlowDeps {
   return {
-    cooldownSeconds: () => cooldown.remainingSeconds(wallet),
+    cooldownSeconds: () => cooldown.remainingSeconds(s.wallet),
     fetchLastClose: async (marketId) => (await api.candles(marketId, 5)).candles.at(-1)?.c ?? null,
     fetchSignals: async () => (await api.signals({ limit: 200 })).signals,
     newKey: newIdempotencyKey,
     nowSec: () => Math.floor(Date.now() / 1000),
-    send: async (bodyJson, key) => {
-      try {
-        return await api.createOrder(bodyJson, key)
-      } catch (e) {
-        cooldown.note(wallet, e)
-        throw e
-      }
-    },
+    send: (bodyJson, key) => paperCall(env, s, (token, guard) => api.createOrder(token, bodyJson, key, guard)),
     store: pendingStore,
-    wallet,
+    valid: () => isCurrent(sessionStore, s),
+    wallet: s.wallet,
   }
 }
 
 export function usePlaceOrder() {
   const qc = useQueryClient()
   return useMutation<FlowResult, unknown, { signalId: string; sizeUsd: number }>({
-    mutationFn: ({ signalId, sizeUsd }) => placeFromSignal(flowDeps(currentWallet()), signalId, sizeUsd),
+    mutationFn: ({ signalId, sizeUsd }) => placeFromSignal(flowDeps(captureSession(sessionStore)), signalId, sizeUsd),
     onSettled: () => void qc.invalidateQueries({ queryKey: PAPER_KEY }),
   })
 }
@@ -116,24 +114,19 @@ export function usePlaceOrder() {
 export function useCheckOrder() {
   const qc = useQueryClient()
   return useMutation<FlowResult, unknown, void>({
-    mutationFn: () => checkPendingOrder(flowDeps(currentWallet())),
+    mutationFn: () => checkPendingOrder(flowDeps(captureSession(sessionStore))),
     onSettled: () => void qc.invalidateQueries({ queryKey: PAPER_KEY }),
   })
 }
 
+/** Closes an open position or cancels a pending order (same endpoint). */
 export function useClosePosition() {
   const qc = useQueryClient()
   return useMutation<Order, unknown, string>({
-    mutationFn: async (orderId) => {
-      const wallet = currentWallet()
-      assertNotCooling(wallet)
-      try {
-        return await api.closePosition(orderId)
-      } catch (e) {
-        cooldown.note(wallet, e)
-        throw e
-      }
-    },
+    mutationFn: (orderId) =>
+      paperCall(env, captureSession(sessionStore), (token, guard) => api.closePosition(token, orderId, guard), {
+        checkCooldown: true,
+      }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: PAPER_KEY }),
   })
 }
@@ -141,16 +134,10 @@ export function useClosePosition() {
 export function useResetPaper() {
   const qc = useQueryClient()
   return useMutation<Portfolio, unknown, void>({
-    mutationFn: async () => {
-      const wallet = currentWallet()
-      assertNotCooling(wallet)
-      try {
-        return await api.resetPaper()
-      } catch (e) {
-        cooldown.note(wallet, e)
-        throw e
-      }
-    },
+    mutationFn: () =>
+      paperCall(env, captureSession(sessionStore), (token, guard) => api.resetPaper(token, guard), {
+        checkCooldown: true,
+      }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: PAPER_KEY }),
   })
 }
