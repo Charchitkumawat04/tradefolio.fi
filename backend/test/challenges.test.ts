@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Bar, classify, resolve, selectChallenges } from "../src/lib/challenge.ts";
-import { call, clock, HOUR, post, resetDb } from "./helpers.ts";
+import { assertContract, call, clock, HOUR, post, resetDb } from "./helpers.ts";
 
 const T0 = Date.UTC(2020, 3, 10, 5) / 1000;
 const GAP_AT = Date.UTC(2021, 5, 1) / 1000; // 6 missing hours
@@ -144,18 +144,18 @@ describe("POST /v1/challenges/{id}/reveal", () => {
     }
   });
 
-  it("is idempotent on attempt_id: same answer, one stored attempt; conflicts are 409", async () => {
+  it("B03: reveal is stateless: same (challenge, choice) gives the same result, nothing is written, attempt_id is echoed", async () => {
     await load();
     const id = sel.challenges[0]!.id;
     const a = await post(`/v1/challenges/${id}/reveal`, { choice: "DOWN", attempt_id: "attempt-0001" });
-    const b = await post(`/v1/challenges/${id}/reveal`, { choice: "DOWN", attempt_id: "attempt-0001" });
-    expect(b.status).toBe(200);
-    expect(b.json).toEqual(a.json);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM challenge_attempts").first<any>()).n).toBe(1);
-    const diffChoice = await post(`/v1/challenges/${id}/reveal`, { choice: "UP", attempt_id: "attempt-0001" });
-    expect(diffChoice.status).toBe(409);
-    const other = sel.challenges[1]!.id;
-    expect((await post(`/v1/challenges/${other}/reveal`, { choice: "DOWN", attempt_id: "attempt-0001" })).status).toBe(409);
+    const b = await post(`/v1/challenges/${id}/reveal`, { choice: "DOWN", attempt_id: "attempt-0002" });
+    expect(a.status).toBe(200);
+    expect(a.json.attempt_id).toBe("attempt-0001");
+    expect({ ...b.json, attempt_id: undefined }).toEqual({ ...a.json, attempt_id: undefined });
+    // repeated and conflicting attempt ids are no longer errors and never persist
+    expect((await post(`/v1/challenges/${id}/reveal`, { choice: "UP", attempt_id: "attempt-0001" })).status).toBe(200);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM challenge_attempts").first<any>()).n).toBe(0);
+    assertContract("/v1/challenges/{challengeId}/reveal", "post", 200, a.json);
   });
 
   it("SKIP is SKIPPED; unknown challenge 404; bad input 400", async () => {

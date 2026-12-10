@@ -78,14 +78,14 @@ export async function verifySignIn(
     throw new ApiError(401, "SIGNATURE_INVALID", "The signature is not valid for this address.");
   }
 
-  // Consume and create the session in ONE transaction. Expiry is judged by a fresh clock inside the conditional
-  // write, so a proof that finishes verifying after the deadline cannot be redeemed (B04). The session row is
+  // Consume and create the session in ONE transaction. Expiry is judged inside the conditional write, against the later of a
+  // fresh app clock and SQLite's unixepoch() at statement time (so a delayed batch cannot redeem an expired proof; B04). The session row is
   // inserted only if the consume changed exactly one row, so no signed proof is burned without a session.
   const consumeTs = clock();
   const token = base64Url(randomBytes(32)); // 256-bit
   const expires = consumeTs + SESSION_TTL_S;
   const [used] = await env.DB.batch([
-    env.DB.prepare("UPDATE auth_nonces SET used_ts = ?1 WHERE nonce = ?2 AND used_ts IS NULL AND expires_ts > ?1").bind(consumeTs, input.nonce),
+    env.DB.prepare("UPDATE auth_nonces SET used_ts = ?1 WHERE nonce = ?2 AND used_ts IS NULL AND expires_ts > max(?1, unixepoch())").bind(consumeTs, input.nonce),
     env.DB.prepare("INSERT INTO sessions (token_hash, address, created_ts, expires_ts) SELECT ?1,?2,?3,?4 WHERE changes() = 1")
       .bind(await sha256Hex(token), input.address, consumeTs, expires),
   ]);

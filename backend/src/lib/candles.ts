@@ -41,8 +41,9 @@ function build(market: MarketConfig, ts: number, o: number, h: number, l: number
 }
 
 /** Aggregated index: `[[ts_ms, o, h, l, c], ...]`, timestamp = candle close. */
-export function parseIndexOhlc(market: MarketConfig, body: unknown): Candle[] {
+export function parseIndexOhlc(market: MarketConfig, body: unknown, maxRows = Infinity): Candle[] {
   if (!Array.isArray(body)) throw new ProviderShapeError("index body is not an array");
+  if (body.length > maxRows) throw new ProviderShapeError(`too many rows (${body.length})`); // checked before any row is parsed
   return body.map((row) => {
     if (!Array.isArray(row) || row.length < 5) throw new ProviderShapeError("index row shape");
     const ms = num(row[0], "timestamp");
@@ -52,9 +53,10 @@ export function parseIndexOhlc(market: MarketConfig, body: unknown): Candle[] {
 }
 
 /** Pool OHLCV: `data.attributes.ohlcv_list = [[ts_s, o, h, l, c, volume_usd], ...]`, timestamp = candle open. */
-export function parsePoolOhlcv(market: MarketConfig, body: unknown): Candle[] {
+export function parsePoolOhlcv(market: MarketConfig, body: unknown, maxRows = Infinity): Candle[] {
   const list = (body as { data?: { attributes?: { ohlcv_list?: unknown } } } | null)?.data?.attributes?.ohlcv_list;
   if (!Array.isArray(list)) throw new ProviderShapeError("pool body has no ohlcv_list");
+  if (list.length > maxRows) throw new ProviderShapeError(`too many rows (${list.length})`); // raw count, before zero-volume rows are discarded
   const out: Candle[] = [];
   for (const row of list) {
     if (!Array.isArray(row) || row.length < 6) throw new ProviderShapeError("pool row shape");

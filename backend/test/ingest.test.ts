@@ -314,3 +314,55 @@ describe("B10: key destination", () => {
     expect((f.calls[0]!.init as RequestInit).redirect).toBe("manual");
   });
 });
+
+describe("B07 remainder: endpoint-specific bounds before parsing", () => {
+  it("a pool answer with more than the 6 requested rows is rejected on the raw count, even if extras are zero-volume", async () => {
+    const stamps = Array.from({ length: 8 }, (_, i) => H - (i + 1) * HOUR);
+    const body = poolBody(stamps);
+    for (const row of body.data.attributes.ohlcv_list.slice(6)) (row as number[])[5] = 0; // would be discarded after parsing
+    const r = await ingestMarket(fullEnv(), POOL, ingestDeps(mockFetch(() => jsonResponse(body)).fn));
+    expect(r.status).toBe("error");
+    expect(r.error).toContain("too many rows");
+    expect(await rows(POOL.id)).toHaveLength(0);
+  });
+
+  it("pool rows older than the six requested bars are ignored; index uses its own window", async () => {
+    // now = H + 600: the six latest bars open at H-5h .. H
+    const r = await ingestMarket(fullEnv(), POOL, ingestDeps(mockFetch(() => jsonResponse(poolBody([H - 7 * HOUR, H - 6 * HOUR, H - 5 * HOUR, H - HOUR]))).fn));
+    expect(r.status).toBe("ok");
+    expect((await rows(POOL.id)).map((x) => x.open_ts)).toEqual([H - 5 * HOUR, H - HOUR]);
+  });
+
+  it("an index answer with more than 8 rows is rejected before any row is parsed (malformed rows do not matter)", async () => {
+    const r = await ingestMarket(fullEnv(), IDX, ingestDeps(mockFetch(() => jsonResponse(Array.from({ length: 9 }, () => "garbage"))).fn));
+    expect(r.status).toBe("error");
+    expect(r.error).toContain("too many rows");
+  });
+});
+
+describe("B08: replay does not append", () => {
+  it("an identical disagreement seen again is recorded once; a different one is a new revision", async () => {
+    await ingestMarket(fullEnv(), IDX, ingestDeps(mockFetch(() => jsonResponse(indexBody([H], 100))).fn));
+    for (let i = 0; i < 3; i++) {
+      clock.t += 60;
+      const r = await ingestMarket(fullEnv(), IDX, ingestDeps(mockFetch(() => jsonResponse(indexBody([H], 105))).fn));
+      expect(r.revisions).toBe(i === 0 ? 1 : 0);
+    }
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM candle_revisions").first<any>()).n).toBe(1);
+    clock.t += 60;
+    const r = await ingestMarket(fullEnv(), IDX, ingestDeps(mockFetch(() => jsonResponse(indexBody([H], 110))).fn));
+    expect(r.revisions).toBe(1);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM candle_revisions").first<any>()).n).toBe(2);
+  });
+
+  it("run logs are keyed by scheduled time: a retried event updates its row", async () => {
+    const f = mockFetch(() => jsonResponse(indexBody([H])));
+    const bad = mockFetch(() => new Response("x", { status: 500 }));
+    await ingestMarket(fullEnv(), IDX, { ...ingestDeps(bad.fn), scheduledTs: H + 300 });
+    await ingestMarket(fullEnv(), IDX, { ...ingestDeps(f.fn), scheduledTs: H + 300 });
+    const runs = await env.DB.prepare("SELECT status, scheduled_ts FROM ingest_runs WHERE market_id = ?1").bind(IDX.id).all<any>();
+    expect(runs.results).toEqual([{ status: "ok", scheduled_ts: H + 300 }]);
+    await ingestMarket(fullEnv(), IDX, { ...ingestDeps(f.fn), scheduledTs: H + 3900 });
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ingest_runs WHERE market_id = ?1").bind(IDX.id).first<any>()).n).toBe(2);
+  });
+});
