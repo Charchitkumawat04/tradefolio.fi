@@ -12,7 +12,7 @@ crons = ["5 * * * *", "*/2 * * * *"]
 binding = "DB"
 database_name = "tradefolio"
 # Local dev uses a miniflare D1. Replace with the real id after `wrangler d1 create tradefolio` (founder action).
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "ea731b7c-251c-4a9d-a51a-ae1d4726ecab"
 migrations_dir = "migrations"
 
 [vars]
@@ -22,5 +22,5 @@ SIWS_DOMAIN = "tradefolio.fi"
 SIWS_URI = "https://tradefolio.fi"
 SIWS_CHAIN_ID = "mainnet"
 # Comma-separated list of allowed browser origins. Empty = no CORS headers.
-CORS_ORIGINS = "http://localhost:8081,http://localhost:3000"
+CORS_ORIGINS = ""
 APP_VERSION = "0.1.0"
