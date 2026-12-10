@@ -7,8 +7,10 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
-      "package": "com.anonymous.mobile",
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "package": "fi.tradefolio.app",
       "predictiveBackGestureEnabled": false
     },
     "experiments": {
@@ -19,7 +21,7 @@
     "ios": {
       "icon": "./assets/expo.icon"
     },
-    "name": "Mobile",
+    "name": "tradefolio.fi",
     "orientation": "portrait",
     "plugins": [
       [
@@ -43,8 +45,8 @@
       "expo-status-bar",
       "expo-font"
     ],
-    "scheme": "mobile",
-    "slug": "mobile",
+    "scheme": "tradefolio",
+    "slug": "tradefolio",
     "userInterfaceStyle": "automatic",
     "web": {
       "favicon": "./assets/images/favicon.png",
