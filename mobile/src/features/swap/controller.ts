@@ -14,6 +14,7 @@
 import { getBase64EncodedWireTransaction, type Transaction } from '@solana/kit'
 
 import { isSwapError, SwapError, type SwapErrorCode } from './errors'
+import { assertSwapEnabled } from './flags'
 import type { ExecuteResult, JupiterClient, JupiterOrder } from './jupiter'
 import { buildReview, isQuoteStale, assertSufficientBalance, type ReviewContext, type ReviewModel } from './review'
 import { assertAllowedPair, TOKENS, type TokenSymbol } from './tokens'
@@ -106,6 +107,7 @@ export function createSwapController(deps: SwapDeps) {
     current = null
     set({ error: null, request, review: null, status: 'quoting', success: null })
     try {
+      assertSwapEnabled('requestQuote')
       const wallet = requireWallet()
       const { input, output } = assertAllowedPair(TOKENS[request.input].mint, TOKENS[request.output].mint)
       const context = deps.getContext()
@@ -149,6 +151,7 @@ export function createSwapController(deps: SwapDeps) {
     generation++ // any late quote result is now irrelevant
     let wallet: string
     try {
+      assertSwapEnabled('confirmAndSign')
       wallet = requireWallet()
     } catch (error) {
       fail(error, true)
@@ -158,6 +161,7 @@ export function createSwapController(deps: SwapDeps) {
 
     let signed: Transaction
     try {
+      assertSwapEnabled('signTransactions')
       signed = await deps.signTransactions(snapshot.verified.transaction)
     } catch (error) {
       fail(mapWalletError(error), true)
@@ -177,6 +181,7 @@ export function createSwapController(deps: SwapDeps) {
     let result: ExecuteResult
     try {
       // One call, no retry: a second POST could not be told apart from a duplicate submission.
+      assertSwapEnabled('execute')
       result = await deps.jupiter.execute({ requestId: snapshot.order.requestId, signedTransaction: signedBase64 })
     } catch (error) {
       fail(error, true)

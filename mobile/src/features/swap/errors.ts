@@ -23,6 +23,7 @@ export type SwapErrorCode =
   | 'SLIPPAGE_EXCEEDED'
   | 'EXECUTE_UNKNOWN'
   | 'EXECUTE_FAILED'
+  | 'SWAP_DISABLED'
 
 export const SWAP_ERROR_MESSAGE: Readonly<Record<SwapErrorCode, string>> = Object.freeze({
   BAD_RESPONSE: 'Jupiter sent a reply this app does not understand, so nothing was signed. Try again in a moment.',
@@ -42,6 +43,7 @@ export const SWAP_ERROR_MESSAGE: Readonly<Record<SwapErrorCode, string>> = Objec
   SLIPPAGE_EXCEEDED:
     'The price moved more than your slippage allows, so Jupiter did not complete the swap. Your swap amount did not move; a network fee may apply.',
   SLIPPAGE_INVALID: 'Manual slippage can be at most 1%.',
+  SWAP_DISABLED: 'In-app swap is in security review. Coming soon.',
   VERIFY_FAILED:
     'This transaction did not pass the safety checks, so nothing was signed. Get a new quote and try again.',
   WALLET_AUTH: 'Your wallet session expired. Reconnect your wallet and try again.',

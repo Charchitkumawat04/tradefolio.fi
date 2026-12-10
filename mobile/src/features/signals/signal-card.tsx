@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { assetName, utcShort, utcTime } from '@/features/data/format'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { GRADE, type EvidenceGrade, SIGNAL_NOTICE, type SignalRecord } from '@/features/signals/signal-types'
+import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
 import { color, radius } from '@/theme/tokens'
 import { Button, Icon, IconTile, PressableCard, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
@@ -132,7 +133,16 @@ function PlanCell({ label, value, tone = color.ink }: { label: string; value: st
 }
 
 // Swap entry (ADR 0004): SOL ↔ USDC only in P0. Opens the review screen; never trades from the card.
+// Kill switch (T-A5-05): while EXPO_PUBLIC_SWAP_ENABLED is not "true", there is no swap CTA, only the notice.
 export function SwapEntry({ base, signalId, market }: { base: string; signalId?: string; market?: string }) {
+  if (!isSwapEnabled()) {
+    return (
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+        <Icon name="arrow-down-up" size={13} tone={color.inkMuted} />
+        <T variant="micro">{SWAP_DISABLED_NOTICE}</T>
+      </View>
+    )
+  }
   if (base !== 'SOL') {
     return (
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>

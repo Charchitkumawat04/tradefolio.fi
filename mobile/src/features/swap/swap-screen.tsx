@@ -17,6 +17,7 @@ import {
   type SignalRef,
 } from '@/features/swap/review'
 import { fromBaseUnits, TOKENS, type TokenSymbol } from '@/features/swap/tokens'
+import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
 import { useSwap } from '@/features/swap/use-swap'
 import { color, radius } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
@@ -44,9 +45,35 @@ function digitsFor(symbol: TokenSymbol) {
   return symbol === 'SOL' ? 6 : 4
 }
 
+// Kill switch (T-A5-05): while EXPO_PUBLIC_SWAP_ENABLED is not "true" the live screen is never mounted, so no
+// quote, balance read, wallet request or /execute can start from here (deep links to /discover/swap included).
+export function SwapScreen() {
+  return isSwapEnabled() ? <LiveSwapScreen /> : <SwapDisabledScreen />
+}
+
+function SwapDisabledScreen() {
+  return (
+    <Screen
+      header={
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+          <BackButton />
+          <View style={{ flex: 1 }}>
+            <T variant="small">Spot · Solana mainnet · your wallet</T>
+            <T accessibilityRole="header" variant="cardTitle">
+              Swap
+            </T>
+          </View>
+        </View>
+      }
+    >
+      <Notice body={SWAP_DISABLED_NOTICE} icon="shield-check" title="Swap unavailable" />
+    </Screen>
+  )
+}
+
 // Swap review (ADR 0004 §4), wired to Jupiter Swap V2 and Mobile Wallet Adapter (T-A5-03). The visual design is A7's;
 // this component only supplies live state. All decisions (checks, thresholds, signing) live in features/swap/*.ts.
-export function SwapScreen() {
+function LiveSwapScreen() {
   const { signal: signalId } = useLocalSearchParams<{ signal?: string; market?: string }>()
   const signal = FIXTURE_SIGNALS.find((s) => s.id === signalId)
   const signalRef = useMemo<SignalRef | null>(

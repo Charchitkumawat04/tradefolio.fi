@@ -9,6 +9,7 @@
 // Pure logic: no React or React Native imports.
 
 import { SwapError, type SwapErrorCode } from './errors'
+import { assertSwapEnabled } from './flags'
 import { assertAllowedPair } from './tokens'
 
 export const JUPITER_BASE_URL = 'https://api.jup.ag/swap/v2'
@@ -253,6 +254,7 @@ export function createJupiterClient(options: JupiterClientOptions = {}) {
   }
 
   async function getOrder(params: OrderParams): Promise<JupiterOrder> {
+    assertSwapEnabled('getOrder') // kill switch: no request at all while swap is off
     // 1. Allow-list first: no request is made for any other token.
     const { input, output } = assertAllowedPair(params.inputMint, params.outputMint)
     if (typeof params.amount !== 'bigint' || params.amount <= 0n) throw new SwapError('INVALID_AMOUNT')
@@ -303,6 +305,7 @@ export function createJupiterClient(options: JupiterClientOptions = {}) {
 
   // Never retried: a second POST could not be told apart from a duplicate submission.
   async function execute(params: { signedTransaction: string; requestId: string }): Promise<ExecuteResult> {
+    assertSwapEnabled('execute') // kill switch: never POST while swap is off
     if (!params.signedTransaction || !params.requestId)
       throw new SwapError('BAD_RESPONSE', 'execute needs a signed transaction and requestId')
     let res: Response

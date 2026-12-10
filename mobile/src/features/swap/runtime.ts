@@ -4,6 +4,7 @@
 
 import { SwapError } from './errors'
 import { createSwapController, type SwapController } from './controller'
+import { isSwapEnabled } from './flags'
 import { createJupiterClient } from './jupiter'
 import type { Balances, ReviewContext, SignalRef } from './review'
 import type { Transaction } from '@solana/kit'
@@ -34,6 +35,8 @@ export function createSwapRuntime(): { controller: SwapController; setLive: (nex
     jupiter: createJupiterClient(),
     now: () => Date.now(),
     signTransactions: (tx) => {
+      // Kill switch: the wallet is never asked to sign while swap is off.
+      if (!isSwapEnabled()) return Promise.reject(new SwapError('SWAP_DISABLED', 'runtime signTransactions'))
       if (!live.signTransactions) return Promise.reject(new SwapError('NOT_CONNECTED'))
       return live.signTransactions(tx)
     },

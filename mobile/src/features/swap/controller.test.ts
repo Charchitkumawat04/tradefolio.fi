@@ -12,7 +12,9 @@ import {
 import { SwapError } from './errors'
 import { mapExecuteFailure, type JupiterOrder } from './jupiter'
 import type { Balances } from './review'
-import { fakeSign, orderOf, rawSolUsdc, WALLET } from './test-utils'
+import { enableSwapFlagForTests, fakeSign, orderOf, rawSolUsdc, WALLET } from './test-utils'
+
+enableSwapFlagForTests()
 
 const SIG = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW'
 const REQ: QuoteRequest = { amountBase: 1_000_000n, input: 'SOL', output: 'USDC' }

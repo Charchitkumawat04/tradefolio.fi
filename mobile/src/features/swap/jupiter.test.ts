@@ -4,7 +4,9 @@ import { fixtures } from './__fixtures__'
 import { SwapError } from './errors'
 import { createJupiterClient, EXCLUDED_ROUTERS, mapExecuteFailure, parseExecute, parseOrder } from './jupiter'
 import { SOL_MINT, USDC_MINT } from './tokens'
-import { orderOf, RECORDED_TAKER, WALLET } from './test-utils'
+import { enableSwapFlagForTests, orderOf, RECORDED_TAKER, WALLET } from './test-utils'
+
+enableSwapFlagForTests()
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, status })

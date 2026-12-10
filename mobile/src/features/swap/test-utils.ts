@@ -13,6 +13,8 @@ import {
   type Transaction,
 } from '@solana/kit'
 
+import { afterEach, beforeEach, vi } from 'vitest'
+
 import { fixtures, RECORDED_TAKER } from './__fixtures__'
 import { parseOrder, type JupiterOrder } from './jupiter'
 
@@ -92,4 +94,15 @@ export function fakeSign(tx: Transaction, wallet = WALLET): Transaction {
     messageBytes: tx.messageBytes,
     signatures: { [wallet]: new Uint8Array(64).fill(7) },
   } as unknown as Transaction
+}
+
+// The swap kill switch is OFF by default (flags.ts). Test files that exercise the enabled flow turn it on for each
+// test and restore the environment afterwards. kill-switch.test.ts covers the default-off behaviour.
+export function enableSwapFlagForTests(): void {
+  beforeEach(() => {
+    vi.stubEnv('EXPO_PUBLIC_SWAP_ENABLED', 'true')
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
 }
