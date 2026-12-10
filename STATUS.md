@@ -1,6 +1,6 @@
 # STATUS — single writer: A0
 
-**Checkpoint:** 2026-12-10 08:05 UTC · **Gate:** 1 APPROVED (ADR 0001 07:43, ADR 0002 08:25, BTC/ETH 08:35); product direction live signals (ADR 0003) ~08:40, in-app swap (ADR 0004) ~08:45
+**Checkpoint:** 2026-12-10 09:35 UTC · **Gate:** 1 APPROVED (ADR 0001 07:43, ADR 0002 08:25, BTC/ETH 08:35); product direction live signals (ADR 0003) ~08:40, in-app swap (ADR 0004) ~08:45
 **Deadline:** 2026-12-15 23:59 UTC (2026-12-16 05:29 IST) · **Freeze:** 2026-12-15 11:59 UTC · **72h target:** 2026-12-13 06:48 UTC
 
 ## Critical path
@@ -11,12 +11,12 @@
 | Android template builds | 10 Dec 12:48 | release APK 07:47 | DONE |
 | Wallet connect + sign proof | 10 Dec 16:48 | 07:50, emulator + Fake Wallet, scripted | DONE |
 | Codex data audit + protocol | 10 Dec 16:48 | 07:50, merged `b195b93` | DONE |
-| Gate 1 founder approval | 10 Dec 16:48 | architecture 07:43; quant presented ~08:15 | WAITING ON FOUNDER (quant) |
+| Gate 1 founder approval | 10 Dec 16:48 | architecture 07:43; quant ~08:10 | DONE |
 | Backend foundation (T-A4-01) | 11 Dec 06:48 | 08:20, merged `564d63e`, running at localhost:8787 | DONE |
-| Engine core (T-A3-02) | 11 Dec 06:48 | running since 08:04, forecast ~10:35 | RUNNING |
-| Mobile visual system + 3-tab shell + signal UI (T-A7-03) | 11 Dec 06:48 | running since ~08:24, first checkpoint `10be3e0` | RUNNING |
-| Locked evaluation (T-A3-03), SOL/BTC/ETH | 11 Dec 22:48 | ADR 0002 approved ~08:10; needs T-A3-02 and BTC/ETH audit T-A3-04 | READY after deps |
-| Live signal job + feed (T-A4-03, ADR 0003) | 12 Dec 06:48 | needs T-A3-02 engine | BLOCKED on T-A3-02 |
+| Engine core (T-A3-02) | 11 Dec 06:48 | 08:21, merged `400eea7` | DONE |
+| Mobile visual system + 3-tab shell + signal UI (T-A7-03) | 11 Dec 06:48 | 09:30, merged `b8074af`, on the Samsung | DONE |
+| Locked evaluation (T-A3-03), SOL/BTC/ETH | 11 Dec 22:48 | 09:30, merged `ddd94c7`: **all three validation gates FAILED; evaluation stops, sealed test unopened** | DONE (independent check T-A6-01 running) |
+| Live signal job + feed (T-A4-03, ADR 0003) | 12 Dec 06:48 | engine + evidence grades on main | READY |
 | Integration, wallet auth, notification, deploy | 12 Dec 12:48 | — | not started |
 | P0 release: APK, QA, demo | 13 Dec 06:48 | — | not started |
 | Freeze / submission | 15 Dec 11:59 / 23:59 | — | margin intact |
@@ -36,10 +36,11 @@
 | 07:55 | Landing v2 static checks (A0) | 1 `h1`, 0 forms, 24 "Illustrative", SOL-only, hosts: CoinGecko + Fontshare |
 | 07:53 | Landing v2 overflow, console, contrast (reviewer-measured in Brave) | 0 px at 5 widths; 0 console errors; hero CTA 6.9–7.4:1 |
 | 08:00 | Codex on ChatGPT login with base-URL override | OK in 8 s |
+| 09:33 | T-A3-03 A0 rerun: harness tests, `verify.mjs`, lock guard | 14/14; exit 0; validation rerun refused (locked) |
 | every commit | Secret scan `git grep -nE "CG-[A-Za-z0-9]{16,}"` | empty |
 
 ## Not verified / open
-- Quant methodology not approved yet (ADR 0002).
+- T-A3-03 "no edge" result is not yet independently reproduced (A6 blind reference running).
 - Wallet: decline/rejection path, SIWS against the backend, physical device: not tested. Fake Wallet flags the template's default dApp identity; app identity must become tradefolio.fi.
 - APK is 143 MB (four ABIs, debug keystore). Release build settings still to do.
 - Subscription quota for both providers: UNKNOWN. D1 free-tier limits not yet read.
