@@ -67,7 +67,7 @@ export function FuturesScreen() {
             No open futures positions found for this wallet
           </T>
           <T style={{ textAlign: 'center' }} variant="small">
-            Positions opened in other apps appear here when the read-only lookup is available.
+            Design preview: the read-only lookup is not connected yet, so nothing was checked. Positions opened in other apps will appear here once it is.
           </T>
         </Card>
       ) : (

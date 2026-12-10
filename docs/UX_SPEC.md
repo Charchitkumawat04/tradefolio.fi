@@ -71,6 +71,8 @@ Each licence below was checked against the project's own LICENSE file on 2026-12
 | Geist Mono | `@expo-google-fonts/geist-mono@0.4.3` | OFL-1.1 / MIT | npm, exact pin |
 | Lucide icons | `lucide-static@1.80.0` (published 2026-11-25) | ISC; `LICENSE` copied verbatim into `src/assets/icons/lucide/` | Vendored SVGs, unmodified |
 | Coin marks | `cryptocurrency-icons@0.18.1` | CC0-1.0; `LICENSE.md` copied verbatim into `src/assets/icons/coins/` | Vendored SVGs, unmodified |
+| TradingView Lightweight Charts | `lightweight-charts@5.3.0` (published 2026-11-10) | Apache-2.0; `LICENSE` from the package and `NOTICE` from the GitHub tag `v5.3.0`, both in `src/assets/chart/` | Vendored standalone build, inlined into the chart WebView by `scripts/gen-chart.js`; `attributionLogo` kept on; NOTICE shown in Profile → Licences |
+| react-native-webview | 14.0.1 (Expo SDK 58 pin) | MIT | npm, used only by the chart |
 | HeroUI Native | 1.1.2 | Apache-2.0 | npm (template) |
 | Uniwind | 1.14.1 | MIT | npm (template) |
 | react-native-svg | 15.16.0 | MIT | npm (template) |
@@ -110,7 +112,10 @@ Exactly three tabs, each with a nested stack (expo-router, `src/app/(tabs)/`):
 | `Chip`, `Segmented`, `Tag`, `LiveDot`, `Eyebrow` | `ui/primitives.tsx` | Chips and segments expose `selected` to accessibility |
 | `Screen`, `PageHeader`, `SectionHead`, `Row`, `Divider` | `ui/primitives.tsx` | Safe area, status-bar scrim, page tint |
 | `Notice`, `Attribution`, `Skeleton` | `ui/primitives.tsx` | Notice tones: info / warning / danger |
-| `CandleChart` | `features/charts/candle-chart.tsx` | Candles (line above 200 slots), live-quote line, scrub OHLC card, challenge "Hidden" zone, text summary |
+| `TvChart` | `features/charts/tv/*` | Full market and signal chart (ADR 0005): Lightweight Charts in a WebView with no network access (inline document, CSP `default-src 'none'`, navigation blocked; the attribution link opens in the system browser). Brand theme, Geist Mono axis, UTC ticks, pan/pinch, accessible OHLC readout and text summary outside the canvas |
+| Rule lines | `features/charts/rule-lines.ts` | Prior 24h/72h high and 72h/168h mean, computed with `packages/engine` (`highestHigh`, `sma`) imported read-only through a Metro resolver |
+| Overlays | `features/charts/tv/overlays.ts` | Plan lines (entry, stop, target), 24 h limit box; **fixture** past-trigger band (p10/p50/p90, labelled "Not a forecast") and **fixture** past-trigger markers |
+| `CandleChart` | `features/charts/candle-chart.tsx` | SVG candles, kept for the Play challenge (hidden-future zone and reveal) |
 | `Sparkline` | `features/charts/sparkline.tsx` | Market-card mini chart |
 | `MarketCard`, `ChangeBadge`, `FreshnessPill` | `features/discover/*` | Real data; stale tag when the API marks the market or quote `stale` |
 | `SignalCard`, `GradeBadge`, `SwapEntry` | `features/signals/signal-card.tsx` | ADR 0003 §2 card: grade badge always visible, plan cells, outcome bar with sample, trigger time, notice |
@@ -126,12 +131,18 @@ Exactly three tabs, each with a nested stack (expo-router, `src/app/(tabs)/`):
 |---|---|---|
 | Onboarding welcome → challenge → asset prefs | Skip on every step; challenge before and after reveal | Real (`/v1/quote`, challenges) |
 | Discover | Loading skeletons, live, stale, API unreachable; signal feed: triggers, quiet hour, stale feed | Markets and charts real. **Signals are fixtures** (dashed cards, "Fixture" tags) until `/v1/signals` v0.3 ships |
-| Market chart (SOL, BTC, ETH) | 1D / 3D / 1W / 3W; live quote; stale; scrub; accessible summary | Real |
-| Signal detail | Four evidence grades; pending (no outcomes); fixture notice | Fixture |
+| Market chart (SOL, BTC, ETH) | Lightweight Charts; 1D / 3D / 1W / 3W visible window over 500 fetched bars; live-quote line; stale; rule-line overlay (real); past-trigger markers (fixture); accessible summary | Real candles and rule lines |
+| Signal detail | Four evidence grades; pending (no outcomes); fixture notice; chart with plan lines, 24 h box, rule line, past-trigger band and markers | Signal, band and markers are fixtures; candles and rule line are real |
+| Licences | TradingView NOTICE verbatim, plus each licence in §2 | Static |
 | Swap review | Ready, quoting, quote expired, waiting for wallet, declined, failed (slippage), success with explorer link, price impact over 1% (warning) and over 5% (button disabled) | Fixture; no Jupiter call |
 | Play | Challenges; challenge unavailable (404) with Start over; error; paper portfolio empty state ("Not available yet") | Real / empty |
 | Profile | Wallet connected / not connected; settings; signal notifications (UI only, evidence-qualified only by default); futures entry; "Connect your trading apps · Coming soon" (disabled generic categories); Premium "Planned"; Methodology; Clear local data | Local |
 | Futures (view-only) | Empty ("No open futures positions found for this wallet"); example row (fixture); no wallet | Fixture |
+
+## 5.1 Chart overlay honesty (ADR 0005 §3)
+- No forecast is drawn. The band is labelled on the canvas ("NOT A FORECAST") and in full under the chart: "How price moved after past triggers of this rule (n = …, 2020–2025). Not a forecast." Until `forward_band` exists, n reads "fixture".
+- On a fixture signal, the plan is anchored to the latest completed bar so the layout reads as a live signal would. The chart says so in amber text.
+- Completed candles are never modified. The live quote is a dashed price line labelled "Live", not a forming candle.
 
 ## 6. Copy rules applied
 - "Prediction", "guaranteed" and "win rate" do not appear. Outcome mixes always show the sample ("200 trades, 150 non-overlapping") and are labelled "observed fractions, not a probability".

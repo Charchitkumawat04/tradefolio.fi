@@ -85,7 +85,7 @@ export function SwapScreen() {
             <Card style={{ gap: 10 }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
                 <T variant="small">You pay</T>
-                <T variant="micro">{`Balance ${amt(q.balance)} ${q.payToken}`}</T>
+                <T variant="micro">{`Fixture balance ${amt(q.balance)} ${q.payToken}`}</T>
               </View>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
                 <T style={{ flex: 1 }} variant="price">
