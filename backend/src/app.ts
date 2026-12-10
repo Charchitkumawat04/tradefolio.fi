@@ -16,6 +16,21 @@ export interface AppDeps {
 type Env = { Bindings: Cloudflare.Env; Variables: { now: number } };
 
 const INDEX_MARKET = MARKETS[0]!;
+const GRADES = ["EVIDENCE_QUALIFIED", "NO_EDGE", "INSUFFICIENT_EVIDENCE", "PENDING"];
+
+/** Fields the contract allows to be null; any other null (a column a legacy row never had) is omitted. */
+const NULLABLE = new Set(["resolution", "net_r", "setup_id", "reference_entry_price", "resolved_ts", "outcomes", "indicators", "forward_band", "commitment"]);
+
+function projectSignal(r: Record<string, unknown>): Record<string, unknown> {
+  const { commitment_cluster, commitment_tx, outcomes_json, indicators_json, forward_band_json, ...rest } = r;
+  const parse = (x: unknown) => (typeof x === "string" ? JSON.parse(x) : null);
+  const full: Record<string, unknown> = {
+    ...rest,
+    outcomes: parse(outcomes_json), indicators: parse(indicators_json), forward_band: parse(forward_band_json),
+    commitment: commitment_tx ? { cluster: commitment_cluster, tx_signature: commitment_tx } : null,
+  };
+  return Object.fromEntries(Object.entries(full).filter(([k, v]) => v !== null || NULLABLE.has(k)));
+}
 
 async function readObject(c: { req: { json(): Promise<unknown> } }): Promise<Record<string, unknown>> {
   let body: unknown;
@@ -200,12 +215,36 @@ export function createApp(deps: AppDeps = {}) {
       }
       limit = Number(raw);
     }
-    const rows = await c.env.DB.prepare("SELECT * FROM signals ORDER BY published_ts DESC, id DESC LIMIT ?1").bind(limit)
-      .all<Record<string, unknown>>();
-    const signals = rows.results.map((r) => {
-      const { commitment_cluster, commitment_tx, ...rest } = r;
-      return { ...rest, commitment: commitment_tx ? { cluster: commitment_cluster, tx_signature: commitment_tx } : null };
-    });
+    // Every contract filter is validated and applied in SQL before the limit (B06).
+    const where: string[] = [];
+    const args: unknown[] = [];
+    const marketId = c.req.query("market_id");
+    if (marketId !== undefined) {
+      if (!getMarket(marketId)) throw new ApiError(400, "INVALID_MARKET_ID", "market_id is not a known market.");
+      args.push(marketId); where.push(`market_id = ?${args.length}`);
+    }
+    const status = c.req.query("status");
+    if (status !== undefined) {
+      if (status !== "PUBLISHED" && status !== "OPEN" && status !== "RESOLVED") throw new ApiError(400, "INVALID_STATUS", "status must be PUBLISHED, OPEN or RESOLVED.");
+      args.push(status); where.push(`status = ?${args.length}`);
+    }
+    const grades = c.req.query("evidence_grade");
+    if (grades !== undefined) {
+      const list = grades.split(",");
+      if (list.length > 4 || list.some((g) => !GRADES.includes(g))) throw new ApiError(400, "INVALID_EVIDENCE_GRADE", "evidence_grade must be a comma-separated list of EVIDENCE_QUALIFIED, NO_EDGE, INSUFFICIENT_EVIDENCE, PENDING.");
+      const marks = list.map((g) => { args.push(g); return `?${args.length}`; });
+      where.push(`evidence_grade IN (${marks.join(",")})`);
+    }
+    const since = c.req.query("since_ts");
+    if (since !== undefined) {
+      if (!/^\d{1,12}$/.test(since)) throw new ApiError(400, "INVALID_SINCE_TS", "since_ts must be a UNIX timestamp in seconds.");
+      args.push(Number(since)); where.push(`published_ts >= ?${args.length}`);
+    }
+    args.push(limit);
+    const rows = await c.env.DB.prepare(
+      `SELECT * FROM signals ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY published_ts DESC, id DESC LIMIT ?${args.length}`,
+    ).bind(...args).all<Record<string, unknown>>();
+    const signals = rows.results.map(projectSignal);
     return c.json({ signals });
   });
 
