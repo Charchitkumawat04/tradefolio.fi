@@ -345,6 +345,13 @@ a { color: inherit; text-decoration: none; }
 .phone-research { position: absolute; left: 50%; top: 50%; width: 266px; height: 548px; margin: -274px 0 0 -133px; border-radius: 48px; background: linear-gradient(160deg, #e4ebe8, #b9c4bf); box-shadow: 0 40px 80px -30px rgba(6, 8, 12, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.6); }
 .phone-research .phone-screen { border-radius: 40px; padding: 0 12px; }
 .phone-research .ph-island { background: #8a938f; }
+/* T-A7-04 rev: tested-preset picker (replaces the custom sliders) */
+.xp-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.xp-preset { display: flex; flex-direction: column; gap: 5px; padding: 9px 9px 10px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--grey-100); font: 500 9.5px/12px var(--f-body); color: var(--ink-muted); }
+.xp-preset b { display: inline-flex; align-items: center; gap: 4px; font: 600 11px/1 var(--f-body); color: var(--ink); }
+.xp-preset .ic { width: 11px; height: 11px; stroke-width: 2.2; color: var(--brand); }
+.xp-preset-on { background: var(--mint-100); box-shadow: inset 0 0 0 1.5px var(--brand-400); color: var(--ink); }
+.xp-block .xp-row + .xp-row { margin-top: 10px; }
 .xp-block { margin-top: 6px; padding: 12px; border-radius: 16px; background: var(--grey-50); }
 .xp-row { display: flex; justify-content: space-between; font: 500 11px/1 var(--f-body); color: var(--ink-muted); }
 .xp-row b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
