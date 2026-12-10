@@ -26,7 +26,7 @@ export function post(path: string, body: unknown, headers: Record<string, string
 }
 
 export async function resetDb() {
-  for (const t of ["candle_revisions", "candles", "ingest_runs", "auth_nonces", "sessions", "challenge_attempts", "challenges", "ledger_events", "orders", "rate_limits"]) {
+  for (const t of ["candle_revisions", "candles", "ingest_runs", "auth_nonces", "sessions", "challenge_attempts", "challenges", "ledger_events", "orders", "paper_accounts", "rate_limits"]) {
     await env.DB.prepare(`DELETE FROM ${t}`).run();
   }
   await env.DB.prepare("UPDATE upstream_state SET lease_until = 0, cooldown_until = 0, hour_bucket = 0, hour_count = 0").run();
