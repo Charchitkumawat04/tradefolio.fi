@@ -7,7 +7,7 @@ import { api } from '@/features/data/api'
 import { isSignInDecline, plainSignInError } from './plain-sign-in-error'
 import { signInAndCommit, signOutSession } from './session-actions'
 import { sessionStore } from './session-store'
-import { SignInError } from './sign-in'
+import { decodeWalletBytes, SignInError } from './sign-in'
 import { waitForForeground } from './wait-for-foreground'
 
 // True after a sign-out the server did not confirm, until the next sign-in. Module-level because the screen that
@@ -55,8 +55,9 @@ export function useSignIn() {
             const out = await wallet.signIn(payload)
             return {
               address: out.account.address.toString(),
-              signature: out.signature,
-              signedMessage: out.signedMessage,
+              // The kit hands back the wallet's base64 text as bytes; decode it (see decodeWalletBytes).
+              signature: decodeWalletBytes(out.signature),
+              signedMessage: decodeWalletBytes(out.signedMessage),
             }
           },
           signMessage: (bytes) => wallet.signMessages(bytes),

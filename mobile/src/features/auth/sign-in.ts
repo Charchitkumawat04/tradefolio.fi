@@ -161,6 +161,33 @@ function checkWalletSignIn(out: unknown, address: string, bytes: Uint8Array): Ui
   return r.signature
 }
 
+const B64_TEXT = /^[A-Za-z0-9+/_-]+={0,2}$/
+
+/**
+ * `@wallet-ui/react-native-kit` 4.4.2 `convertSignInResult` turns the wallet's base64 `signed_message` and `signature`
+ * strings into bytes with `TextEncoder` instead of decoding them, so the app receives the base64 text's bytes.
+ * Device finding (Phantom, production): the wallet signed the exact canonical message, and the app refused it.
+ * When the bytes are entirely base64 / base64url text, decode them; anything else (real raw bytes) passes through.
+ * The strict comparison in `checkWalletSignIn` still runs on the result, and the server verifies the signature.
+ */
+export function decodeWalletBytes(value: Uint8Array): Uint8Array {
+  if (value.length === 0) return value
+  let text = ''
+  for (let i = 0; i < value.length; i++) text += String.fromCharCode(value[i])
+  if (!B64_TEXT.test(text)) return value
+  const std = text.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '')
+  if (std.length % 4 === 1) return value
+  let bin: string
+  try {
+    bin = atob(std + '='.repeat((4 - (std.length % 4)) % 4))
+  } catch {
+    return value
+  }
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
 function toBase64(bytes: Uint8Array): string {
   let s = ''
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
