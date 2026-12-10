@@ -62,3 +62,9 @@ Web app or PWA; wallet flow failing on install; claimed integrations not in the 
 - `npx skills add solana-mobile/solana-mobile-skills -g -y`, `npx skills add coingecko/skills -g -y` (global installs; inspect first)
 - CoinGecko MCP `https://mcp.pro-api.coingecko.com/mcp`, docs MCP `https://docs.coingecko.com/mcp`
 - Fake Wallet: https://github.com/solana-mobile/mobile-wallet-adapter/releases
+
+## Product framing for judges (ADR 0003, 2026-12-10)
+- tradefolio.fi shows live signals for SOL, BTC and ETH, built from CoinGecko hourly data, each with its historical evidence and a live forward track record. Users decide whether to trade in other apps; tradefolio.fi never executes, routes or signs a trade. Paper trading inside the app is virtual.
+- CoinGecko is the core: hourly OHLC history (evaluation, challenges, indicator context), hourly ingest (signals), live quotes (charts).
+- Solana Mobile: Mobile Wallet Adapter connect and Sign In With Solana (proven on a Samsung with Phantom and on the emulator with Fake Wallet), opt-in local signal notifications.
+- Expect the question "is this financial advice?": the answer and the on-screen notices are in ADR 0003 §7–§8.

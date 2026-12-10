@@ -4,6 +4,10 @@ Provider-agnostic engineering, product experience and release protocol
 
 **Version:** 4.0 | **Date:** 10 December 2026 | **Owner:** Founder | **Target:** working Android MVP in 72 hours; submission-ready before the actual hackathon deadline (verify immediately; calendar time remaining overrides the nominal seven-day plan).
 
+> **Founder amendments (recorded by A0; the original text below is unchanged):**
+> - 2026-12-10 ~08:35 UTC: BTC and ETH join SOL with the same locked methodology ([ADR 0002 §7](docs/ADR/0002-data-and-quant.md)). This bounds the "no unbounded expansion into BTC/ETH" line in §1.
+> - 2026-12-10 ~09:00 UTC: the product shows live signals that users may act on in other apps, and Settings shows trading-app connections as "coming soon" ([ADR 0003](docs/ADR/0003-live-signals.md)). Where V4 says "paper-trading research app", read "live-signal and research app; paper trading only inside the app". "No real-money trading" still holds: tradefolio.fi never executes a trade.
+
 ## 0. Operating mandate — read first
 
 ### V4 founder overrides (highest priority)
