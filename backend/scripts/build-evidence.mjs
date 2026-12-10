@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const out = {};
+// PRE_FINAL allowlist (N06): this build refuses any artifact that is not PRE_FINAL or carries a grade other than these.
+const PRE_FINAL_GRADES = ["NO_EDGE", "INSUFFICIENT_EVIDENCE"];
 const markers = {};
 const CODE = { TP: "T", SL: "S", TIMEOUT: "O", GAP: "G", UNRESOLVED: "U", NO_FILL: "N" };
 for (const asset of ["sol", "btc", "eth"]) {
@@ -26,6 +28,9 @@ for (const asset of ["sol", "btc", "eth"]) {
       prev = p.trigger_close_ts;
     }
     mk[r.rule_id] = { t0: pts.length ? pts[0].trigger_close_ts : 0, d, o: pts.map((p) => CODE[p.outcome]).join("") };
+    if (ev.state !== "PRE_FINAL" || !PRE_FINAL_GRADES.includes(r.evidence_grade)) {
+      throw new Error(`refusing ${asset} ${r.rule_id}: state ${ev.state}, grade ${r.evidence_grade} is not allowed before a locked final run`);
+    }
     rules[r.rule_id] = {
       evidence_grade: r.evidence_grade,
       grade_basis: r.grade_basis,

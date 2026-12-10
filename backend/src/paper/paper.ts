@@ -9,7 +9,6 @@ import { COSTS, HOUR } from "../signals/rules.ts";
 import { parseSetupId, SETUP_MARKETS } from "../research/setups.ts";
 
 export const STARTING_CASH_MICRO_USD = 10_000_000_000; // 10,000 virtual USD
-export const MAX_AGE_S = 2 * HOUR;
 const MAX_BARS_PER_SYNC = 900;
 const MAX_ORDERS_LISTED = 100;
 
@@ -50,7 +49,8 @@ export function viewOf(a: Active, userCancelled = false): OrderView {
 }
 
 async function load(db: D1Database, address: string, now: number): Promise<Account> {
-  await db.prepare("INSERT OR IGNORE INTO paper_accounts (address, epoch, starting_cash_micro_usd, ledger_json, version, updated_ts) VALUES (?1, 0, ?2, ?3, 0, ?4)")
+  const have = await db.prepare("SELECT 1 AS x FROM paper_accounts WHERE address = ?1").bind(address).first();
+  if (!have) await db.prepare("INSERT OR IGNORE INTO paper_accounts (address, epoch, starting_cash_micro_usd, ledger_json, version, updated_ts) VALUES (?1, 0, ?2, ?3, 0, ?4)")
     .bind(address, STARTING_CASH_MICRO_USD, JSON.stringify(createLedger(STARTING_CASH_MICRO_USD)), now).run();
   const r = await db.prepare("SELECT epoch, starting_cash_micro_usd, ledger_json, active_json, version FROM paper_accounts WHERE address = ?1").bind(address)
     .first<{ epoch: number; starting_cash_micro_usd: number; ledger_json: string; active_json: string | null; version: number }>();
@@ -125,13 +125,29 @@ async function advance(db: D1Database, acc: Account, now: number, token: string)
   return { stmts, dirty };
 }
 
-/** Load, advance, run `fn`, save; retried on a lost race. `fn` returns the response and any extra statements (built with the given token). */
+/**
+ * Load, advance with stored bars, run `fn`, save; retried on a lost race. `fn` returns the response and any extra statements
+ * (built with the given token). Valid advancement is persisted even when the command is rejected (N04): if `fn` throws, the
+ * advanced state is saved first and the error is rethrown.
+ */
 async function transact<T>(db: D1Database, address: string, now: number, fn: (acc: Account, token: string) => Promise<{ result: T; stmts: D1PreparedStatement[]; dirty: boolean }>): Promise<T> {
   for (let attempt = 0; attempt < 4; attempt++) {
     const acc = await load(db, address, now);
     const token = toHex(randomBytes(8));
     const adv = await advance(db, acc, now, token);
-    const out = await fn(acc, token);
+    let out;
+    try {
+      out = await fn(acc, token);
+    } catch (e) {
+      if (adv.dirty) {
+        // fn may have mutated acc before throwing; persist only the advancement, from a fresh copy of the advanced state
+        const clean = await load(db, address, now);
+        const t2 = toHex(randomBytes(8));
+        const again = await advance(db, clean, now, t2);
+        if (again.dirty) await save(db, clean, now, t2, again.stmts);
+      }
+      throw e;
+    }
     if (!adv.dirty && !out.dirty) return out.result;
     if (await save(db, acc, now, token, [...adv.stmts, ...out.stmts])) return out.result;
   }
@@ -151,26 +167,38 @@ const rowView = (r: any): OrderView => ({
   pnl_micro_usd: r.pnl_micro_usd, close_requested: r.close_requested === 1,
 });
 
-async function portfolioOf(db: D1Database, acc: Account, now: number) {
-  let mark: number | undefined;
-  if (acc.ledger.reservation?.status === "OPEN" && acc.active) {
-    const m = await db.prepare("SELECT c FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1").bind(acc.active.meta.market_id, now).first<{ c: number }>();
-    mark = m?.c ?? acc.ledger.reservation.position.entryPrice;
+/** Render from one consistent snapshot: read account, orders and mark, then confirm the account version did not move. */
+async function snapshotPortfolio(db: D1Database, address: string, now: number) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const acc = await load(db, address, now);
+    const orders = await listOrders(db, acc);
+    let mark: number | undefined;
+    if (acc.ledger.reservation?.status === "OPEN" && acc.active) {
+      const m = await db.prepare("SELECT c FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1").bind(acc.active.meta.market_id, now).first<{ c: number }>();
+      mark = m?.c ?? acc.ledger.reservation.position.entryPrice;
+    }
+    const v = await db.prepare("SELECT version FROM paper_accounts WHERE address = ?1").bind(address).first<{ version: number }>();
+    if (v?.version !== acc.version) continue;
+    return {
+      address, starting_cash_micro_usd: acc.starting, cash_micro_usd: acc.ledger.cashMicroUsd, equity_micro_usd: equityMicroUsd(acc.ledger, mark),
+      realized_pnl_micro_usd: acc.ledger.realizedPnlMicroUsd, fees_paid_micro_usd: acc.ledger.feesPaidMicroUsd, orders, as_of_ts: now,
+    };
   }
-  return {
-    address: acc.address, starting_cash_micro_usd: acc.starting, cash_micro_usd: acc.ledger.cashMicroUsd, equity_micro_usd: equityMicroUsd(acc.ledger, mark),
-    realized_pnl_micro_usd: acc.ledger.realizedPnlMicroUsd, fees_paid_micro_usd: acc.ledger.feesPaidMicroUsd, orders: await listOrders(db, acc), as_of_ts: now,
-  };
+  throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
 }
 
-/** Advance and persist first, then render from a fresh read, so the response never shows state older than what was written. */
+/** Advance and persist first, then render from a snapshot, so the response never shows state older than what was written. */
 export async function getPortfolio(db: D1Database, address: string, now: number) {
   await transact(db, address, now, async () => ({ result: null, stmts: [], dirty: false }));
-  return portfolioOf(db, await load(db, address, now), now);
+  return snapshotPortfolio(db, address, now);
 }
 
 const int = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x);
 
+/**
+ * Idempotency: a reused key returns the CURRENT projection of the order it first created (it may since have filled or closed),
+ * scoped to the wallet, and survives resets. The request body is not fingerprinted: a different body under the same key is ignored.
+ */
 export async function createOrder(db: D1Database, address: string, now: number, key: string, body: Record<string, unknown>): Promise<{ status: 200 | 201; order: OrderView }> {
   const existing = await db.prepare("SELECT * FROM orders WHERE address = ?1 AND idempotency_key = ?2").bind(address, key).first<any>();
   if (existing) {
@@ -200,7 +228,9 @@ export async function createOrder(db: D1Database, address: string, now: number, 
     if (dup) return { result: { status: 200 as const, order: rowView(dup) }, stmts: [], dirty: false };
     if (acc.ledger.reservation !== null) throw new ApiError(409, "POSITION_ALREADY_OPEN", "A virtual order is already pending or open. Only one at a time.");
     const bar = await db.prepare(`SELECT ${COLS} FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1`).bind(market.id, now).first<BarRow>();
-    if (!bar || now - bar.close_ts > MAX_AGE_S) throw new ApiError(409, "DATA_STALE", "Market data is too old to place a virtual order.");
+    // N02: the order enters at the open one bar after this close. If that open is already in the past (delayed ingest, or a
+    // missing or invalid bar since), accepting it would fill before it was accepted, so refuse instead.
+    if (!bar || bar.close_ts + HOUR < now) throw new ApiError(409, "DATA_STALE", "Market data is too old to place a virtual order.");
     if (request.notional > acc.ledger.cashMicroUsd) throw new ApiError(422, "INSUFFICIENT_CASH", "Not enough virtual cash.");
     const id = `ord_${toHex(randomBytes(10))}`;
     let placed;
@@ -250,6 +280,11 @@ export async function closeOrder(db: D1Database, address: string, now: number, o
 
 export async function resetPortfolio(db: D1Database, address: string, now: number) {
   await transact(db, address, now, async (acc, token) => {
+    // N01: a reset of an untouched account writes nothing
+    const untouched = acc.active === null && acc.ledger.reservation === null && acc.ledger.cashMicroUsd === acc.starting
+      && acc.ledger.realizedPnlMicroUsd === 0 && acc.ledger.feesPaidMicroUsd === 0
+      && (await db.prepare("SELECT COUNT(*) AS n FROM orders WHERE address = ?1 AND epoch = ?2").bind(address, acc.epoch).first<{ n: number }>())!.n === 0;
+    if (untouched) return { result: null, stmts: [], dirty: false };
     const stmts: D1PreparedStatement[] = [
       eventStmt(db, address, "RESET", null, now, { epoch_from: acc.epoch, epoch_to: acc.epoch + 1, starting_cash_micro_usd: acc.starting }, token),
       db.prepare("UPDATE orders SET status = 'CANCELLED', cancel_reason = 'USER_CANCELLED' WHERE address = ?1 AND epoch = ?2 AND status IN ('PENDING','OPEN') AND EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?3)")
@@ -260,5 +295,5 @@ export async function resetPortfolio(db: D1Database, address: string, now: numbe
     acc.active = null;
     return { result: null, stmts, dirty: true };
   });
-  return portfolioOf(db, await load(db, address, now), now);
+  return snapshotPortfolio(db, address, now);
 }

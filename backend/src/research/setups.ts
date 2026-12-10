@@ -14,6 +14,16 @@ const EV = evidenceFile as unknown as Record<string, { state: string; strategy_v
 const MK = markersFile as unknown as Record<string, { dataset_digest: string; rules: Record<string, { t0: number; d: number[]; o: string }> }>;
 const OUTCOME: Record<string, string> = { T: "TP", S: "SL", O: "TIMEOUT", G: "GAP", U: "UNRESOLVED", N: "NO_FILL" };
 
+/** PRE_FINAL allowlist (N06): until a locked final run passes, no setup or evidence response may carry a qualified grade. Fails closed. */
+export const PRE_FINAL_GRADES = ["NO_EDGE", "INSUFFICIENT_EVIDENCE"] as const;
+export function assertPreFinal(state: string, grade: string): void {
+  if (state !== "PRE_FINAL" || !(PRE_FINAL_GRADES as readonly string[]).includes(grade)) {
+    throw new ApiError(500, "INTERNAL", "Internal error.");
+  }
+}
+/** Percent value of a preset barrier, canonical to 6 decimals so equality with a request is exact. */
+const pct = (x: number) => Number((x * 100).toFixed(6));
+
 export const MARKER_DEFAULT_LIMIT = 500;
 export const MARKER_MAX_LIMIT = 1000;
 export const SETUP_MARKETS = MARKETS.filter((m) => m.priceKind === "aggregated_index");
@@ -44,6 +54,7 @@ export async function setupFeed(db: D1Database, now: number) {
     for (const rule of RULES) {
       const ev = EV[m.id]?.rules[rule.id];
       if (!ev || !ev.outcomes) continue;
+      assertPreFinal(EV[m.id]!.state, ev.evidence_grade);
       cards.push({
         id: setupId(m.id, rule.id), market_id: m.id, family: rule.family, name: rule.name, direction: "LONG" as const,
         published_ts: ev.outcome_period?.to_ts ?? 0, data_cutoff_ts: last ?? 0, strategy_version: STRATEGY_VERSION, horizon_bars: HORIZON_BARS,
@@ -87,6 +98,7 @@ export function parseMarkerPaging(q: { limit?: string; offset?: string }) {
 /** Evidence-shaped payload for one rule on one market, from the pre-final artifact. */
 export function evidenceFor(marketId: string, rule: Rule, paging: { limit: number; offset: number }, label: "PRESET_EVALUATED" | "EXPLORATORY" = "EXPLORATORY") {
   const ev = EV[marketId]!.rules[rule.id]!;
+  assertPreFinal(EV[marketId]!.state, ev.evidence_grade);
   const mk = MK[marketId]!;
   const m = getMarket(marketId)!;
   const raw = mk.rules[rule.id] ?? { t0: 0, d: [], o: "" };
@@ -105,7 +117,7 @@ export function evidenceFor(marketId: string, rule: Rule, paging: { limit: numbe
     label,
     market_id: marketId,
     direction: "LONG" as const,
-    params: { sl: { kind: "PERCENT" as const, value: rule.sl * 100 }, tp: { kind: "PERCENT" as const, value: rule.tp * 100 }, horizon_bars: HORIZON_BARS },
+    params: { sl: { kind: "PERCENT" as const, value: pct(rule.sl) }, tp: { kind: "PERCENT" as const, value: pct(rule.tp) }, horizon_bars: HORIZON_BARS },
     test_window: { segment: "ALL_HISTORY" as const, from_ts: period.from_ts, to_ts: period.to_ts },
     outcomes: ev.outcomes,
     costs: { fee_bps_per_side: COSTS.feeBpsPerSide, slippage_bps_per_side: COSTS.slippageBpsPerSide, half_spread_bps: COSTS.halfSpreadBps },
@@ -132,14 +144,19 @@ export function evidenceFor(marketId: string, rule: Rule, paging: { limit: numbe
   };
 }
 
-/** A custom parameter set is served only when it is exactly one of the eight precomputed presets (no new research). */
+/** A custom parameter set is served only when it is exactly one of the eight precomputed presets (no new research). Strict types, exact values. */
 export function experimentLookup(body: Record<string, unknown>): { market: string; rule: Rule } | null {
-  const sl = body.sl as { kind?: unknown; value?: unknown } | undefined;
-  const tp = body.tp as { kind?: unknown; value?: unknown } | undefined;
-  if (typeof body.market_id !== "string" || typeof body.family !== "string" || body.direction !== "LONG") return null;
-  if (!sl || !tp || sl.kind !== "PERCENT" || tp.kind !== "PERCENT") return null;
-  if (body.horizon_bars !== HORIZON_BARS) return null;
-  const rule = RULES.find((r) => r.family === body.family && Math.abs(r.sl * 100 - Number(sl.value)) < 1e-9 && Math.abs(r.tp * 100 - Number(tp.value)) < 1e-9);
-  if (!rule || !SETUP_MARKETS.some((m) => m.id === body.market_id) || !EV[body.market_id]?.rules[rule.id]) return null;
-  return { market: body.market_id, rule };
+  const { market_id, family, direction, sl, tp, horizon_bars } = body;
+  if (typeof market_id !== "string" || typeof family !== "string" || direction !== "LONG" || horizon_bars !== HORIZON_BARS) return null;
+  const barrier = (b: unknown): number | null => {
+    if (typeof b !== "object" || b === null || Array.isArray(b)) return null;
+    const { kind, value } = b as { kind?: unknown; value?: unknown };
+    return kind === "PERCENT" && typeof value === "number" && Number.isFinite(value) ? value : null;
+  };
+  const slv = barrier(sl);
+  const tpv = barrier(tp);
+  if (slv === null || tpv === null) return null;
+  const rule = RULES.find((r) => r.family === family && pct(r.sl) === slv && pct(r.tp) === tpv);
+  if (!rule || !SETUP_MARKETS.some((m) => m.id === market_id) || !EV[market_id]?.rules[rule.id]) return null;
+  return { market: market_id, rule };
 }
