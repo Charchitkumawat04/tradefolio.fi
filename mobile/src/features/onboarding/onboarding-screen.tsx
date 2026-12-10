@@ -88,7 +88,7 @@ export function OnboardingScreen() {
               }}
             >
               <T variant="micro" style={{ textAlign: 'center' }} tone={color.onDark}>
-                No trading happens in tradefolio.fi · Paper trades are virtual · Past results don&apos;t guarantee future results
+                Paper trading by default. Optional spot swap from your own wallet is coming soon · Past results don&apos;t guarantee future results
               </T>
             </View>
           </View>

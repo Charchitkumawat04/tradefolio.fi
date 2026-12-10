@@ -1,105 +1,53 @@
 import { router } from 'expo-router'
-import { useState } from 'react'
 import { View } from 'react-native'
 
+import type { SetupCard, SetupFeedState } from '@/features/data/api'
+import { monthYear } from '@/features/charts/tv/overlays'
+import { GRADE } from '@/features/signals/signal-types'
 import { color, radius } from '@/theme/tokens'
-import { Sparkline } from '@/features/charts/sparkline'
-import { Button, Card, Eyebrow, Icon, type IconName, IconTile, Segmented, Tag } from '@/ui/primitives'
+import { Button, Card, Icon, type IconName, IconTile, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-// The setup feed (GET /v1/setups) is PROVISIONAL and not evaluated yet (ADR 0002, T-A3-03).
-// Everything below the "Preview" control renders FIXTURE content only, visibly labelled as such,
-// so the four contract states can be designed and reviewed without inventing statistics.
+// The tested-rule feed (GET /v1/setups, contract v0.5.0). The state is shown as the server states it, with its reason;
+// "no reliable setup" is a valid answer, not an error (V4 §9).
 
-type FeedState = 'SETUPS' | 'NO_RELIABLE_SETUP' | 'INSUFFICIENT_EVIDENCE' | 'DATA_STALE'
-
-interface FixtureSetup {
-  pair: string
-  name: string
-  direction: 'LONG' | 'SHORT'
-  horizonBars: number
-  outcomes: { tp: number; sl: number; timeout: number; n: number; nEff: number }
-  shape: number[]
-}
-
-// Round, obviously schematic numbers. Not derived from any data.
-const FIXTURE_SETUPS: FixtureSetup[] = [
-  {
-    direction: 'LONG',
-    horizonBars: 24,
-    name: 'Placeholder rule A',
-    outcomes: { n: 100, nEff: 50, sl: 0.3, timeout: 0.3, tp: 0.4 },
-    pair: 'SOL / USD · 1h',
-    shape: [4, 5, 4, 6, 5, 7, 6, 8, 7, 9, 8, 10],
+const STATE_CARD: Record<
+  Exclude<SetupFeedState, 'SETUPS'>,
+  { icon: IconName; title: string; tone: 'amber' | 'grey'; fallback: string }
+> = {
+  DATA_STALE: {
+    fallback:
+      'The newest completed hourly bar is older than the freshness limit, so signals are paused until data catches up.',
+    icon: 'clock',
+    title: 'Market data is out of date',
+    tone: 'amber',
   },
-  {
-    direction: 'SHORT',
-    horizonBars: 12,
-    name: 'Placeholder rule B',
-    outcomes: { n: 100, nEff: 40, sl: 0.4, timeout: 0.2, tp: 0.4 },
-    pair: 'ETH / USD · 1h',
-    shape: [9, 8, 9, 7, 8, 6, 7, 5, 6, 5, 4, 4],
+  INSUFFICIENT_EVIDENCE: {
+    fallback: 'There are too few independent past cases to say anything useful about these rules yet.',
+    icon: 'layers',
+    title: 'Not enough evidence yet',
+    tone: 'grey',
   },
-]
-
-const FIXTURE_REASONS: Record<Exclude<FeedState, 'SETUPS'>, string> = {
-  DATA_STALE: 'Fixture text: the newest completed hourly bar is older than the freshness threshold, so setups are paused.',
-  INSUFFICIENT_EVIDENCE: 'Fixture text: too few independent past cases to say anything useful about this rule yet.',
-  NO_RELIABLE_SETUP: 'Fixture text: no rule met the publication bar on the reserved test period after costs.',
+  NO_RELIABLE_SETUP: {
+    fallback: 'No rule has cleared the publication bar after costs, so none is presented as a signal to act on.',
+    icon: 'circle-minus',
+    title: 'No reliable setup right now',
+    tone: 'grey',
+  },
 }
 
-export function ResearchFeed() {
-  const [preview, setPreview] = useState<FeedState>('NO_RELIABLE_SETUP')
+export function FeedStateCard({
+  state,
+  reason,
+  detail,
+}: {
+  state: Exclude<SetupFeedState, 'SETUPS'>
+  reason?: string
+  detail?: string
+}) {
+  const c = STATE_CARD[state]
   return (
-    <View style={{ gap: 14 }}>
-      <Card tone="tint">
-        <Eyebrow label="Research feed" />
-        <T variant="cardTitle">Setups appear here after the locked evaluation.</T>
-        <T variant="body">
-          Each rule is tested the same way on SOL, BTC and ETH hourly history, with fees and slippage. If nothing clears the
-          bar, this feed will say so rather than show a forced signal.
-        </T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <Button icon="play" label="Try a history challenge" onPress={() => router.push('/play')} variant="primary" />
-          <Button label="How we test" onPress={() => router.push('/profile/methodology')} variant="light" />
-        </View>
-      </Card>
-
-      <View style={{ gap: 10 }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
-          <T variant="bodyStrong">Feed states preview</T>
-          <Tag label="Fixture · not market data" />
-        </View>
-        <Segmented
-          accessibilityLabel="Preview a feed state"
-          onChange={setPreview}
-          options={[
-            { key: 'SETUPS', label: 'Setups' },
-            { key: 'NO_RELIABLE_SETUP', label: 'None' },
-            { key: 'INSUFFICIENT_EVIDENCE', label: 'Thin' },
-            { key: 'DATA_STALE', label: 'Stale' },
-          ]}
-          value={preview}
-        />
-        {preview === 'SETUPS' ? (
-          FIXTURE_SETUPS.map((s) => <FixtureSetupCard key={s.name} setup={s} />)
-        ) : (
-          <FeedStateCard reason={FIXTURE_REASONS[preview]} state={preview} />
-        )}
-      </View>
-    </View>
-  )
-}
-
-export function FeedStateCard({ state, reason }: { state: Exclude<FeedState, 'SETUPS'>; reason: string }) {
-  const cfg: Record<typeof state, { icon: IconName; title: string; tone: 'amber' | 'grey' }> = {
-    DATA_STALE: { icon: 'clock', title: 'Market data is out of date', tone: 'amber' },
-    INSUFFICIENT_EVIDENCE: { icon: 'layers', title: 'Not enough evidence yet', tone: 'grey' },
-    NO_RELIABLE_SETUP: { icon: 'circle-minus', title: 'No reliable setup right now', tone: 'grey' },
-  }
-  const c = cfg[state]
-  return (
-    <Card dashed>
+    <Card>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
         <View
           style={{
@@ -118,7 +66,8 @@ export function FeedStateCard({ state, reason }: { state: Exclude<FeedState, 'SE
           <T variant="mono" style={{ fontSize: 10 }}>{`state · ${state}`}</T>
         </View>
       </View>
-      <T variant="body">{reason}</T>
+      <T variant="body">{reason ?? c.fallback}</T>
+      {detail ? <T variant="small">{detail}</T> : null}
       {state === 'DATA_STALE' ? (
         <T variant="small">Charts stay visible with a stale label; nothing is presented as current.</T>
       ) : (
@@ -130,35 +79,41 @@ export function FeedStateCard({ state, reason }: { state: Exclude<FeedState, 'SE
   )
 }
 
-function FixtureSetupCard({ setup }: { setup: FixtureSetup }) {
-  const { outcomes: o } = setup
+/** Cards for state `SETUPS`: only used once a rule has a gradable result; each shows grade, sample and period. */
+export function SetupsList({ setups }: { setups: SetupCard[] }) {
   return (
-    <Card
-      dashed
-      style={{ gap: 14 }}
-    >
-      <View
-        accessibilityLabel={`Fixture card, not market data. ${setup.pair}, ${setup.name}, ${setup.direction === 'LONG' ? 'long' : 'short'} research hypothesis, ${setup.horizonBars} hour horizon.`}
-        accessible
-        style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
-      >
-        <IconTile label={setup.pair[0]} />
-        <View style={{ flex: 1, gap: 1 }}>
-          <T variant="small">{setup.pair}</T>
-          <T variant="cardTitle">{setup.name}</T>
-        </View>
-        <Tag label="Fixture" />
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Tag label={`${setup.direction === 'LONG' ? 'Long' : 'Short'} idea · hypothesis`} tone="mint" />
-        <Tag label={`Horizon ${setup.horizonBars}h`} tone="grey" />
-      </View>
-      <Sparkline height={52} muted values={setup.shape} />
-      <OutcomeBar sl={o.sl} timeout={o.timeout} tp={o.tp} />
-      <T variant="micro">
-        {`Past cases ${o.n} (${o.nEff} non-overlapping) · placeholder numbers, no setup has been evaluated`}
-      </T>
-    </Card>
+    <View style={{ gap: 12 }}>
+      {setups.map((s) => {
+        const g = GRADE[s.evidence_grade]
+        const period = s.outcome_period
+          ? `${monthYear(s.outcome_period.from_ts)} – ${monthYear(s.outcome_period.to_ts)}`
+          : null
+        return (
+          <Card key={s.id} style={{ gap: 12 }}>
+            <View
+              accessibilityLabel={`${s.market_id.split('-')[0]} ${s.name}, ${g.text}.`}
+              accessible
+              style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
+            >
+              <IconTile label={s.market_id[0]} />
+              <View style={{ flex: 1, gap: 1 }}>
+                <T variant="small">{`${s.market_id.split('-')[0]} / USD · 1h`}</T>
+                <T variant="cardTitle">{s.name}</T>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Tag label={g.text} tone={s.evidence_grade === 'EVIDENCE_QUALIFIED' ? 'mint' : 'grey'} />
+              <Tag label={`${s.direction === 'LONG' ? 'Long' : 'Short'} idea · hypothesis`} tone="grey" />
+              <Tag label={`Horizon ${s.horizon_bars}h`} tone="grey" />
+            </View>
+            <OutcomeBar sl={s.outcomes.sl_first} timeout={s.outcomes.timeout} tp={s.outcomes.tp_first} />
+            <T variant="micro">
+              {`Past cases${period ? ` (${period}, train and validation)` : ''}: ${s.outcomes.n}${s.outcomes.n_effective ? `, ${s.outcomes.n_effective} non-overlapping` : ''} · observed fractions, not a probability`}
+            </T>
+          </Card>
+        )
+      })}
+    </View>
   )
 }
 

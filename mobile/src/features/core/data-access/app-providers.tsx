@@ -8,12 +8,15 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import type { PropsWithChildren, ReactNode } from 'react'
 
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+// Side effect on purpose: registers the session-token supplier for the API client and loads any saved session.
+import '@/features/auth/session-store'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
+import { APP_IDENTITY } from '@/features/core/data-access/app-identity'
+import { DeepLinkRouter } from '@/features/core/data-access/deep-link-router'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
-// Wallet-facing app name is tradefolio.fi. The identity URI stays the template value until A0 confirms the
-// domain used for Sign-In-With-Solana binding on the backend (see docs/handoffs/T-A7-03.md).
-const identity: AppIdentity = { name: 'tradefolio.fi', uri: 'mobile://mobile' }
+// Wallet-facing identity is tradefolio.fi (name, https URI, icon), not the template's "mobile".
+const identity: AppIdentity = { ...APP_IDENTITY }
 // The app follows the landing page's light system (V4 §9); a dark mapping is not designed yet.
 Uniwind.setTheme('light')
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } })
@@ -40,6 +43,7 @@ function AppWalletProviders({ children }: PropsWithChildren) {
     <MobileWalletProvider cluster={cluster} identity={identity}>
       <View className="flex-1 bg-white">
         {children}
+        <DeepLinkRouter />
         <ShellUiThemeStatusBar />
       </View>
     </MobileWalletProvider>

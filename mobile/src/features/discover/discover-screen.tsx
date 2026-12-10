@@ -131,7 +131,7 @@ export function DiscoverScreen() {
         <Attribution />
         <T variant="micro">
           Prices are CoinGecko aggregated indices across venues, not prices you could trade at. Hourly bars are shown only once
-          complete. No trading happens in tradefolio.fi. Paper trades are virtual.
+          complete. Paper trading by default. Optional spot swap from your own wallet is coming soon.
         </T>
       </View>
     </Screen>

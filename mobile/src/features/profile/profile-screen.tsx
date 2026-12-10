@@ -4,6 +4,9 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Alert, Linking, Switch, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 
+import { SessionRow, SignInPanel } from '@/features/auth/sign-in-panel'
+import { useSession } from '@/features/auth/session-store'
+import { useSignOut } from '@/features/auth/use-auth'
 import { API_URL } from '@/features/data/api'
 import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
@@ -18,6 +21,8 @@ export function ProfileScreen() {
   const wallet = useMobileWallet()
   const local = useLocal()
   const qc = useQueryClient()
+  const session = useSession()
+  const signOut = useSignOut()
 
   function toggleAsset(a: (typeof ASSETS)[number]) {
     const has = local.assets.includes(a)
@@ -28,12 +33,13 @@ export function ProfileScreen() {
   function confirmClear() {
     Alert.alert(
       'Clear local data?',
-      'This removes your preferences, challenge history and onboarding progress from this device. A connected wallet stays connected until you disconnect it.',
+      'This removes your preferences, challenge history and onboarding progress from this device and signs you out of tradefolio.fi. Your paper portfolio stays saved to your wallet address. A connected wallet stays connected until you disconnect it.',
       [
         { style: 'cancel', text: 'Cancel' },
         {
           onPress: () => {
             clearLocal()
+            signOut.mutate()
             qc.clear()
             router.replace('/onboarding')
           },
@@ -62,6 +68,12 @@ export function ProfileScreen() {
             <Divider />
             <Row detail="RPC and wallet authorization target" icon="server" label="Network" onPress={() => router.push('/profile/cluster')} />
           </Card>
+          <SignInPanel why="Sign in with your wallet to save paper trades to your address. It is optional; browsing works without it." />
+          {session ? (
+            <Card>
+              <SessionRow />
+            </Card>
+          ) : null}
         </View>
       ) : (
         <View style={{ borderRadius: radius.card, gap: 12, overflow: 'hidden', padding: 20 }}>
@@ -75,8 +87,8 @@ export function ProfileScreen() {
             </T>
           </T>
           <T variant="body" tone={color.onDark}>
-            Browsing and challenges work as a guest. A wallet is only used to sign in and, later, to save paper trades. We never
-            ask for a seed phrase or move funds.
+            Browsing and challenges work as a guest. A wallet is used to sign in and to save your paper trades. We never ask
+            for a seed phrase, and signing in moves no funds.
           </T>
           <WalletUiConnectButton className="bg-white" connect={wallet.connect} size="lg" variant="tertiary">
             Connect wallet
@@ -188,7 +200,7 @@ export function ProfileScreen() {
       </Card>
 
       <T variant="micro" style={{ textAlign: 'center' }}>
-        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · no trading happens in tradefolio.fi · server ${API_URL.replace(/^https?:\/\//, '')}`}
+        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · paper trading by default · server ${API_URL.replace(/^https?:\/\//, '')}`}
       </T>
     </Screen>
   )

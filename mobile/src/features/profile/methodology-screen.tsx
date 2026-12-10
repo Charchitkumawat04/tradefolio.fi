@@ -32,7 +32,7 @@ const POINTS: { icon: IconName; title: string; body: string }[] = [
     title: 'Live signals',
   },
   {
-    body: "No trading happens in tradefolio.fi; paper trades are virtual. Prices are aggregated indices, not venue prices you could trade at. Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps.",
+    body: "Paper trading by default. Optional spot swap from your own wallet is coming soon. Prices are aggregated indices, not venue prices you could trade at. Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps.",
     icon: 'shield',
     title: 'Limits',
   },

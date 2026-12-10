@@ -4,7 +4,7 @@ import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
 
 import { BackButton } from '@/features/discover/market-screen'
 import { GradeBadge } from '@/features/signals/signal-card'
-import { FIXTURE_SIGNALS } from '@/features/signals/signal-fixtures'
+import { useSignals } from '@/features/data/hooks'
 import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
 import {
   FEE_RESERVE_LAMPORTS,
@@ -62,7 +62,10 @@ function SwapDisabledScreen() {
 // this component only supplies live state. All decisions (checks, thresholds, signing) live in features/swap/*.ts.
 function LiveSwapScreen() {
   const { signal: signalId } = useLocalSearchParams<{ signal?: string; market?: string }>()
-  const signal = FIXTURE_SIGNALS.find((s) => s.id === signalId)
+  // The "from signal" context comes from the live feed (no fixtures). It is display only: nothing in the swap's
+  // checks, quote or signing reads it.
+  const signals = useSignals()
+  const signal = signals.data?.find((s) => s.id === signalId)
   const signalRef = useMemo<SignalRef | null>(
     () =>
       signal
