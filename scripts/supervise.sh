@@ -61,6 +61,9 @@ while true; do
   for w in $WORKERS; do
     tmux list-panes -t "$SESSION:$w" >/dev/null 2>&1 || { echo "$w ABSENT 0 0" >> "$STATUSF.tmp"; continue; }
     cmd=$(tmux list-panes -t "$SESSION:$w" -F '#{pane_current_command}' | head -1)
+    tty=$(tmux list-panes -t "$SESSION:$w" -F '#{pane_tty}' | head -1)
+    # a model may run under a wrapper script: look at every process on the pane's terminal
+    m=$(ps -t "${tty#/dev/}" -o comm= 2>/dev/null | grep -oE 'codex|claude' | head -1); [ -n "$m" ] && cmd="$m"
     visible=$(tmux capture-pane -p -t "$SESSION:$w" 2>/dev/null)
 
     # 1. persistent log: lines not seen in the previous snapshot

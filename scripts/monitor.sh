@@ -30,7 +30,8 @@ while true; do
 
   echo "WINDOWS (model sessions = windows running claude or codex; cap is 3 including A0)"
   active=0
-  while IFS='|' read -r idx name cmd pid path; do
+  while IFS='|' read -r idx name cmd pid path tty; do
+    m=$(ps -t "${tty#/dev/}" -o comm= 2>/dev/null | grep -oE 'codex|claude' | head -1); [ -n "$m" ] && cmd="$m"
     kind="idle"
     case "$cmd" in
       claude*|codex*) kind="MODEL"; active=$((active+1));;
@@ -38,8 +39,8 @@ while true; do
       *) kind="$cmd";;
     esac
     printf "  %s:%-13s %-11s pid=%-6s %s\n" "$idx" "$name" "$kind" "$pid" "${path#$ROOT/}"
-  done < <(tmux list-panes -s -t "$SESSION" -F '#{window_index}|#{window_name}|#{pane_current_command}|#{pane_pid}|#{pane_current_path}' 2>/dev/null)
-  printf "  worker model sessions in tmux: %s   (+1 for A0 orchestrator, which runs in the Cursor extension)\n" "$active"
+  done < <(tmux list-panes -s -t "$SESSION" -F '#{window_index}|#{window_name}|#{pane_current_command}|#{pane_pid}|#{pane_current_path}|#{pane_tty}' 2>/dev/null)
+  printf "  model processes in tmux: %s (running or idle)   +1 for A0 orchestrator in the Cursor extension\n" "$active"
   rule
 
   echo "SUPERVISOR (scripts/supervise.sh; logs in logs/<window>.log, events in logs/events.log)"
