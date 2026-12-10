@@ -1,0 +1,360 @@
+{
+  "synthetic": true,
+  "schemaVersion": 1,
+  "input": {
+    "decisions": [
+      {
+        "decisionTs": 0
+      },
+      {
+        "decisionTs": 3600
+      },
+      {
+        "decisionTs": 7200
+      },
+      {
+        "decisionTs": 14400
+      },
+      {
+        "decisionTs": 18000
+      },
+      {
+        "decisionTs": 25200
+      }
+    ],
+    "reserveBars": 3,
+    "intervalSeconds": 3600,
+    "alignedSeries": [
+      {
+        "returns": [
+          0,
+          4,
+          9
+        ],
+        "counts": [
+          0,
+          2,
+          1
+        ]
+      },
+      {
+        "returns": [
+          0,
+          12,
+          27
+        ],
+        "counts": [
+          0,
+          2,
+          1
+        ]
+      },
+      {
+        "returns": [
+          0,
+          0,
+          5
+        ],
+        "counts": [
+          0,
+          0,
+          1
+        ]
+      }
+    ],
+    "bootstrapOptions": {
+      "blockLength": 2,
+      "seed": 1,
+      "replicates": 8,
+      "confidenceLevel": 0.8
+    },
+    "sparseOptions": {
+      "blockLength": 1,
+      "seed": 1,
+      "replicates": 8,
+      "confidenceLevel": 0.8
+    },
+    "outcomes": [
+      {
+        "status": "CLOSED",
+        "decisionTs": 0,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 3600,
+        "exitTs": 7200,
+        "exitPrice": 90,
+        "exitReason": "SL",
+        "grossPnl": -10,
+        "fees": 0,
+        "netPnl": -10,
+        "netReturn": -0.1,
+        "r": -1
+      },
+      {
+        "status": "CLOSED",
+        "decisionTs": 3600,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 7200,
+        "exitTs": 10800,
+        "exitPrice": 120,
+        "exitReason": "TP",
+        "grossPnl": 20,
+        "fees": 0,
+        "netPnl": 20,
+        "netReturn": 0.2,
+        "r": 2
+      },
+      {
+        "status": "CLOSED",
+        "decisionTs": 7200,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 10800,
+        "exitTs": 14400,
+        "exitPrice": 120,
+        "exitReason": "TP",
+        "grossPnl": 20,
+        "fees": 0,
+        "netPnl": 20,
+        "netReturn": 0.2,
+        "r": 2
+      },
+      {
+        "status": "NO_FILL",
+        "decisionTs": 10800,
+        "scheduledEntryTs": 14400,
+        "resolvedTs": 18000,
+        "reason": "MISSING_ENTRY_BAR"
+      },
+      {
+        "status": "UNRESOLVED",
+        "decisionTs": 14400,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 18000,
+        "lastObservedCloseTs": 21600,
+        "gapPending": false
+      },
+      {
+        "status": "CLOSED",
+        "decisionTs": 18000,
+        "entryPrice": 100,
+        "slPrice": 90,
+        "tpPrice": 120,
+        "entryTs": 21600,
+        "exitTs": 25200,
+        "exitPrice": 101,
+        "exitReason": "MANUAL",
+        "grossPnl": 1,
+        "fees": 0,
+        "netPnl": 1,
+        "netReturn": 0.01,
+        "r": 0.1
+      }
+    ],
+    "statsOptions": {
+      "reserveBars": 2,
+      "intervalSeconds": 3600
+    },
+    "numbers": [
+      1,
+      3,
+      9
+    ],
+    "probability": 0.75
+  },
+  "output": {
+    "picked": [
+      {
+        "decisionTs": 0
+      },
+      {
+        "decisionTs": 14400
+      },
+      {
+        "decisionTs": 25200
+      }
+    ],
+    "summary": {
+      "raw": {
+        "n": 6,
+        "tp": 2,
+        "sl": 1,
+        "timeout": 0,
+        "manual": 1,
+        "gap": 0,
+        "noFill": 1,
+        "unresolved": 1,
+        "tpFirstFraction": 0.3333333333333333,
+        "slFirstFraction": 0.16666666666666666,
+        "timeoutFraction": 0,
+        "fillCoverage": 0.8333333333333334,
+        "closedCoverage": 0.6666666666666666
+      },
+      "nonOverlapping": {
+        "n": 3,
+        "tp": 1,
+        "sl": 1,
+        "timeout": 0,
+        "manual": 0,
+        "gap": 0,
+        "noFill": 0,
+        "unresolved": 1,
+        "tpFirstFraction": 0.3333333333333333,
+        "slFirstFraction": 0.3333333333333333,
+        "timeoutFraction": 0,
+        "fillCoverage": 1,
+        "closedCoverage": 0.6666666666666666
+      },
+      "selectedDecisionTs": [
+        0,
+        7200,
+        14400
+      ],
+      "closedCount": 2,
+      "netExpectancyR": 0.5,
+      "medianR": 0.5,
+      "worstR": -1,
+      "profitFactor": 2,
+      "maxDrawdownR": 1,
+      "maxDrawdownFraction": 0.09999999999999998,
+      "equityPath": [
+        1,
+        0.9,
+        1.08
+      ]
+    },
+    "randomWords": [
+      2693262067,
+      11749833,
+      2265367787,
+      4213581821,
+      4159151403,
+      1207330352,
+      2632122864,
+      3095568220
+    ],
+    "quantile": 6,
+    "circular": [
+      {
+        "point": 4.333333333333333,
+        "lo": 2,
+        "hi": 6.549999999999999,
+        "validReplicates": 8,
+        "draws": [
+          4.333333333333333,
+          5.5,
+          9,
+          5.5,
+          5.5,
+          3.4,
+          2,
+          2
+        ]
+      },
+      {
+        "point": 13,
+        "lo": 6,
+        "hi": 19.65,
+        "validReplicates": 8,
+        "draws": [
+          13,
+          16.5,
+          27,
+          16.5,
+          16.5,
+          10.2,
+          6,
+          6
+        ]
+      },
+      {
+        "point": 5,
+        "lo": 5,
+        "hi": 5,
+        "validReplicates": 6,
+        "draws": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          null,
+          null
+        ]
+      }
+    ],
+    "sparse": [
+      {
+        "point": 4.333333333333333,
+        "lo": 2,
+        "hi": 5.7333333333333325,
+        "validReplicates": 8,
+        "draws": [
+          2,
+          9,
+          3.4,
+          3.4,
+          2,
+          2,
+          4.333333333333333,
+          2
+        ]
+      },
+      {
+        "point": 13,
+        "lo": 6,
+        "hi": 17.199999999999996,
+        "validReplicates": 8,
+        "draws": [
+          6,
+          27,
+          10.2,
+          10.2,
+          6,
+          6,
+          13,
+          6
+        ]
+      },
+      {
+        "point": 5,
+        "lo": 5,
+        "hi": 5,
+        "validReplicates": 4,
+        "draws": [
+          null,
+          5,
+          5,
+          5,
+          null,
+          null,
+          5,
+          null
+        ]
+      }
+    ],
+    "moving": {
+      "point": 4.333333333333333,
+      "lo": 1.666666666666667,
+      "hi": 5,
+      "validReplicates": 8,
+      "draws": [
+        4.333333333333333,
+        5,
+        4.333333333333333,
+        5,
+        2.3333333333333335,
+        1.6666666666666667,
+        1.6666666666666667,
+        1.6666666666666667
+      ]
+    }
+  }
+}
