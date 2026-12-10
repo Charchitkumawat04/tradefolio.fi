@@ -17,7 +17,7 @@ export function SettingsFeatureEntry() {
   return (
     <ShellUiPage contentClassName="flex-1 justify-between gap-0">
       <View className="gap-6">
-        <Link asChild href="/settings/cluster">
+        <Link asChild href="/profile/cluster">
           <Pressable accessibilityRole="button">
             <Card className="gap-2 p-5">
               <View className="flex-row items-center gap-2">

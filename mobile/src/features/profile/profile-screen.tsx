@@ -1,0 +1,162 @@
+import Constants from 'expo-constants'
+import { router } from 'expo-router'
+import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { Alert, Linking, Switch, View } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
+
+import { API_URL } from '@/features/data/api'
+import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
+import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
+import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
+import { color, radius } from '@/theme/tokens'
+import { Gradient } from '@/ui/gradient'
+import { Card, Chip, Divider, Eyebrow, PageHeader, Row, Screen, SectionHead, Tag } from '@/ui/primitives'
+import { T } from '@/ui/text'
+import packageJson from '../../../package.json'
+
+export function ProfileScreen() {
+  const wallet = useMobileWallet()
+  const local = useLocal()
+  const qc = useQueryClient()
+
+  function toggleAsset(a: (typeof ASSETS)[number]) {
+    const has = local.assets.includes(a)
+    const next = has ? local.assets.filter((x) => x !== a) : [...local.assets, a]
+    if (next.length) setLocal({ assets: ASSETS.filter((x) => next.includes(x)) })
+  }
+
+  function confirmClear() {
+    Alert.alert(
+      'Clear local data?',
+      'This removes your preferences, challenge history and onboarding progress from this device. A connected wallet stays connected until you disconnect it.',
+      [
+        { style: 'cancel', text: 'Cancel' },
+        {
+          onPress: () => {
+            clearLocal()
+            qc.clear()
+            router.replace('/onboarding')
+          },
+          style: 'destructive',
+          text: 'Clear',
+        },
+      ],
+    )
+  }
+
+  return (
+    <Screen header={<PageHeader kicker={wallet.account ? 'Wallet connected' : 'Guest · data stays on this device'} title="Profile" />}>
+      {/* Wallet */}
+      {wallet.account ? (
+        <View style={{ gap: 10 }}>
+          <WalletFeatureAccount account={wallet.account} disconnect={wallet.disconnect} />
+          <Card style={{ gap: 0, paddingVertical: 6 }}>
+            <Row
+              detail="Sign a message, sign in with Solana, test transactions"
+              icon="edit-3"
+              label="Wallet actions"
+              onPress={() => router.push('/profile/wallet-actions')}
+            />
+            <Divider />
+            <Row detail="Recent signatures for this address" icon="list" label="Activity" onPress={() => router.push('/profile/activity')} />
+            <Divider />
+            <Row detail="RPC and wallet authorization target" icon="server" label="Network" onPress={() => router.push('/profile/cluster')} />
+          </Card>
+        </View>
+      ) : (
+        <View style={{ borderRadius: radius.card, gap: 12, overflow: 'hidden', padding: 20 }}>
+          <Gradient glow name="cta" radius={radius.card} />
+          <Eyebrow label="Optional" onDark />
+          <T variant="title" tone="#fff">
+            Connect a Solana wallet
+            <T variant="serif" style={{ fontSize: 28 }} tone="#fff">
+              {' '}
+              when you want to.
+            </T>
+          </T>
+          <T variant="body" tone={color.onDark}>
+            Browsing and challenges work as a guest. A wallet is only used to sign in and, later, to save paper trades. We never
+            ask for a seed phrase or move funds.
+          </T>
+          <WalletUiConnectButton connect={wallet.connect} size="lg">
+            Connect wallet
+          </WalletUiConnectButton>
+          <T
+            accessibilityRole="link"
+            onPress={() => router.push('/profile/cluster')}
+            variant="small"
+            style={{ textDecorationLine: 'underline' }}
+            tone={color.onDarkSoft}
+          >
+            Network settings
+          </T>
+        </View>
+      )}
+
+      {/* Preferences */}
+      <SectionHead accent="preferences" title="Your" />
+      <Card>
+        <T variant="bodyStrong">Assets on Discover</T>
+        <T variant="small">Hourly markets with verified CoinGecko history. Keep at least one.</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {ASSETS.map((a) => (
+            <Chip
+              accessibilityLabel={`${a}, ${local.assets.includes(a) ? 'shown' : 'hidden'}`}
+              key={a}
+              label={`${local.assets.includes(a) ? '✓ ' : ''}${a} / USD`}
+              onPress={() => toggleAsset(a)}
+              selected={local.assets.includes(a)}
+            />
+          ))}
+        </View>
+        <Divider />
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T variant="bodyStrong">Research reminders</T>
+            <T variant="small">Opt-in. Not active in this build: nothing is scheduled or sent.</T>
+          </View>
+          <Switch
+            accessibilityLabel="Research reminders, opt-in"
+            onValueChange={(v) => setLocal({ remindersOptIn: v })}
+            thumbColor={local.remindersOptIn ? color.brand : '#fff'}
+            trackColor={{ false: color.grey100, true: color.brand300 }}
+            value={local.remindersOptIn}
+          />
+        </View>
+      </Card>
+
+      {/* Premium */}
+      <Card tone="tint">
+        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Eyebrow label="Premium intelligence" />
+          <Tag label="Planned" />
+        </View>
+        <T variant="cardTitle">Deeper research, later.</T>
+        <T variant="body">
+          Proposed at $20/month for extra markets and research tools. Not released and not available to buy; discovery stays
+          free.
+        </T>
+      </Card>
+
+      {/* About */}
+      <SectionHead accent="data" title="About the" />
+      <Card style={{ gap: 0, paddingVertical: 6 }}>
+        <Row detail="How setups are tested, and what we don't claim" icon="book-open" label="Methodology & limitations" onPress={() => router.push('/profile/methodology')} />
+        <Divider />
+        <Row
+          detail="Market data provided by CoinGecko"
+          icon="database"
+          label="Data attribution"
+          onPress={() => void Linking.openURL('https://www.coingecko.com/en/api')}
+          right={<T variant="micro">coingecko.com</T>}
+        />
+        <Divider />
+        <Row detail="Preferences, challenge history, onboarding" icon="trash-2" label="Clear local data" onPress={confirmClear} />
+      </Card>
+
+      <T variant="micro" style={{ textAlign: 'center' }}>
+        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · paper trading only · server ${API_URL.replace(/^https?:\/\//, '')}`}
+      </T>
+    </Screen>
+  )
+}

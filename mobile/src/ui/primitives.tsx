@@ -1,0 +1,497 @@
+import Feather from '@expo/vector-icons/Feather'
+import type { ComponentProps, ReactNode } from 'react'
+import { ActivityIndicator, Linking, Pressable, ScrollView, View, type ViewStyle } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+import { color, radius, shadow, space } from '@/theme/tokens'
+import { Gradient } from '@/ui/gradient'
+import { T } from '@/ui/text'
+
+export type IconName = ComponentProps<typeof Feather>['name']
+
+export function Icon({ name, size = 18, tone = color.ink }: { name: IconName; size?: number; tone?: string }) {
+  return <Feather color={tone} name={name} size={size} />
+}
+
+// ---------- surfaces ----------
+
+export function Card({
+  children,
+  style,
+  tone = 'white',
+  dashed,
+}: {
+  children: ReactNode
+  style?: ViewStyle
+  tone?: 'white' | 'tint' | 'mint'
+  dashed?: boolean
+}) {
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: tone === 'white' ? color.white : tone === 'mint' ? color.mint100 : color.page,
+          borderColor: dashed ? 'rgba(196,113,18,0.45)' : color.hairline,
+          borderRadius: radius.card,
+          borderStyle: dashed ? 'dashed' : 'solid',
+          borderWidth: 1,
+          gap: 12,
+          padding: space.cardPad,
+        },
+        tone === 'white' && !dashed ? shadow.card : null,
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  )
+}
+
+export function PressableCard({
+  children,
+  onPress,
+  accessibilityLabel,
+  accessibilityHint,
+  style,
+}: {
+  children: ReactNode
+  onPress: () => void
+  accessibilityLabel: string
+  accessibilityHint?: string
+  style?: ViewStyle
+}) {
+  return (
+    <Pressable
+      accessibilityHint={accessibilityHint}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      android_ripple={{ borderless: false, color: 'rgba(14,92,72,0.06)', foreground: true }}
+      onPress={onPress}
+      style={({ pressed }) => [{ borderRadius: radius.card, opacity: pressed ? 0.94 : 1, overflow: 'hidden' }]}
+    >
+      <Card style={style}>{children}</Card>
+    </Pressable>
+  )
+}
+
+export function IconTile({ label, icon, size = 40 }: { label?: string; icon?: IconName; size?: number }) {
+  return (
+    <View
+      style={{
+        alignItems: 'center',
+        borderRadius: size * 0.3,
+        height: size,
+        justifyContent: 'center',
+        overflow: 'hidden',
+        width: size,
+      }}
+    >
+      <Gradient name="tile" radius={size * 0.3} />
+      {icon ? (
+        <Icon name={icon} size={size * 0.48} tone="#fff" />
+      ) : (
+        <T variant="cardTitle" style={{ fontSize: size * 0.42, lineHeight: size * 0.5 }} tone="#fff">
+          {label}
+        </T>
+      )}
+    </View>
+  )
+}
+
+// ---------- buttons ----------
+
+type ButtonVariant = 'primary' | 'dark' | 'light' | 'ghost'
+
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  icon,
+  disabled,
+  loading,
+  accessibilityHint,
+  style,
+}: {
+  label: string
+  onPress: () => void
+  variant?: ButtonVariant
+  icon?: IconName
+  disabled?: boolean
+  loading?: boolean
+  accessibilityHint?: string
+  style?: ViewStyle
+}) {
+  const fg = variant === 'primary' || variant === 'dark' ? '#fff' : color.ink
+  return (
+    <Pressable
+      accessibilityHint={accessibilityHint}
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ busy: loading, disabled }}
+      disabled={disabled || loading}
+      onPress={onPress}
+      style={({ pressed }) => [
+        {
+          alignItems: 'center',
+          // solid base under the gradient so Android elevation draws a proper pill shadow
+          backgroundColor:
+            variant === 'light' ? color.white : variant === 'ghost' ? 'transparent' : variant === 'primary' ? color.brand700 : '#0B1A16',
+          borderColor: variant === 'light' ? color.hairlineStrong : 'transparent',
+          borderRadius: radius.pill,
+          borderWidth: variant === 'light' ? 1 : 0,
+          flexDirection: 'row',
+          gap: 8,
+          justifyContent: 'center',
+          minHeight: 50,
+          opacity: disabled ? 0.45 : pressed ? 0.88 : 1,
+          paddingHorizontal: 22,
+          transform: [{ scale: pressed ? 0.985 : 1 }],
+        },
+        variant === 'primary' ? shadow.button : null,
+        style,
+      ]}
+    >
+      {variant === 'primary' ? <Gradient name="button" radius={radius.pill} /> : null}
+      {variant === 'dark' ? <Gradient name="buttonDark" radius={radius.pill} /> : null}
+      {loading ? <ActivityIndicator color={fg} size="small" /> : icon ? <Icon name={icon} size={17} tone={fg} /> : null}
+      <T variant="button" tone={fg}>
+        {label}
+      </T>
+    </Pressable>
+  )
+}
+
+// ---------- chips, tags, badges ----------
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+  accessibilityLabel,
+}: {
+  label: string
+  selected?: boolean
+  onPress?: () => void
+  accessibilityLabel?: string
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityState={onPress ? { selected } : undefined}
+      disabled={!onPress}
+      hitSlop={6}
+      onPress={onPress}
+      style={{
+        alignItems: 'center',
+        backgroundColor: selected ? color.ink : color.grey50,
+        borderRadius: radius.pill,
+        justifyContent: 'center',
+        minHeight: 36,
+        paddingHorizontal: 14,
+      }}
+    >
+      <T variant="small" tone={selected ? '#fff' : color.ink}>
+        {label}
+      </T>
+    </Pressable>
+  )
+}
+
+// Amber tag used on the landing for "Illustrative"; here it marks fixture/placeholder content.
+export function Tag({ label, tone = 'amber' }: { label: string; tone?: 'amber' | 'mint' | 'grey' | 'coral' }) {
+  const palette = {
+    amber: { bg: color.amberTint, border: 'rgba(196,113,18,0.22)', fg: color.amberInk },
+    coral: { bg: color.coralTint, border: 'rgba(168,50,31,0.18)', fg: color.coralInk },
+    grey: { bg: color.grey50, border: color.hairline, fg: color.inkMuted },
+    mint: { bg: color.mint100, border: 'rgba(14,92,72,0.12)', fg: color.brand },
+  }[tone]
+  return (
+    <View
+      style={{
+        alignSelf: 'flex-start',
+        backgroundColor: palette.bg,
+        borderColor: palette.border,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+      }}
+    >
+      <T maxFontSizeMultiplier={1.3} variant="eyebrow" style={{ fontSize: 9.5, letterSpacing: 0.76, lineHeight: 12 }} tone={palette.fg}>
+        {label}
+      </T>
+    </View>
+  )
+}
+
+export function LiveDot({ stale }: { stale?: boolean }) {
+  return (
+    <View
+      style={{
+        backgroundColor: stale ? color.amber : color.live,
+        borderColor: stale ? 'rgba(255,184,107,0.3)' : color.liveRing,
+        borderRadius: 6,
+        borderWidth: 3,
+        height: 12,
+        width: 12,
+      }}
+    />
+  )
+}
+
+// Eyebrow pill (landing hero "PAPER-TRADING RESEARCH FOR CRYPTO").
+export function Eyebrow({ label, dot, onDark }: { label: string; dot?: boolean; onDark?: boolean }) {
+  return (
+    <View
+      style={{
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        backgroundColor: onDark ? 'rgba(255,255,255,0.12)' : color.white,
+        borderColor: onDark ? 'rgba(255,255,255,0.18)' : 'rgba(14,92,72,0.08)',
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        flexDirection: 'row',
+        gap: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+      }}
+    >
+      {dot ? <LiveDot /> : null}
+      <T variant="eyebrow" tone={onDark ? '#fff' : color.brand}>
+        {label}
+      </T>
+    </View>
+  )
+}
+
+export function Segmented<K extends string>({
+  options,
+  value,
+  onChange,
+  accessibilityLabel,
+}: {
+  options: { key: K; label: string }[]
+  value: K
+  onChange: (k: K) => void
+  accessibilityLabel: string
+}) {
+  return (
+    <View
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="tablist"
+      style={{ backgroundColor: color.grey50, borderRadius: radius.pill, flexDirection: 'row', gap: 4, padding: 4 }}
+    >
+      {options.map((o) => {
+        const active = o.key === value
+        return (
+          <Pressable
+            accessibilityLabel={o.label}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            key={o.key}
+            onPress={() => onChange(o.key)}
+            style={[
+              {
+                alignItems: 'center',
+                backgroundColor: active ? color.white : 'transparent',
+                borderRadius: radius.pill,
+                flex: 1,
+                justifyContent: 'center',
+                minHeight: 40,
+                paddingHorizontal: 10,
+              },
+              active ? shadow.card : null,
+            ]}
+          >
+            <T variant="small" tone={active ? color.ink : color.inkMuted}>
+              {o.label}
+            </T>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
+// ---------- layout ----------
+
+export function Screen({
+  children,
+  header,
+  refreshControl,
+  tint = true,
+}: {
+  children: ReactNode
+  header?: ReactNode
+  refreshControl?: ComponentProps<typeof ScrollView>['refreshControl']
+  tint?: boolean
+}) {
+  const insets = useSafeAreaInsets()
+  return (
+    <View style={{ backgroundColor: color.white, flex: 1 }}>
+      {tint ? <Gradient name="page" style={{ bottom: undefined, height: 360 }} /> : null}
+      <ScrollView
+        contentContainerStyle={{ gap: 18, paddingBottom: 32, paddingHorizontal: space.gutter, paddingTop: insets.top + 12 }}
+        refreshControl={refreshControl}
+      >
+        {header}
+        {children}
+      </ScrollView>
+      {/* status-bar scrim so scrolled content never sits under the system icons */}
+      <View
+        pointerEvents="none"
+        style={{ backgroundColor: 'rgba(255,255,255,0.94)', height: insets.top, left: 0, position: 'absolute', right: 0, top: 0 }}
+      />
+    </View>
+  )
+}
+
+export function PageHeader({ kicker, title, right }: { kicker?: string; title: string; right?: ReactNode }) {
+  return (
+    <View style={{ alignItems: 'flex-end', flexDirection: 'row', gap: 12, justifyContent: 'space-between' }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        {kicker ? <T variant="small">{kicker}</T> : null}
+        <T accessibilityRole="header" variant="display">
+          {title}
+        </T>
+      </View>
+      {right}
+    </View>
+  )
+}
+
+export function SectionHead({ title, accent, right }: { title: string; accent?: string; right?: ReactNode }) {
+  return (
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: 8 }}>
+      <T accessibilityRole="header" variant="title" style={{ flexShrink: 1, fontSize: 22, lineHeight: 26 }} tone={color.inkMuted}>
+        {title}
+        {accent ? (
+          <T variant="serif" style={{ fontSize: 24, lineHeight: 26 }}>
+            {` ${accent}`}
+          </T>
+        ) : null}
+      </T>
+      {right}
+    </View>
+  )
+}
+
+export function Row({
+  icon,
+  label,
+  detail,
+  onPress,
+  right,
+}: {
+  icon: IconName
+  label: string
+  detail?: string
+  onPress?: () => void
+  right?: ReactNode
+}) {
+  const body = (
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 14, minHeight: 56, paddingVertical: 8 }}>
+      <View
+        style={{
+          alignItems: 'center',
+          backgroundColor: color.mint100,
+          borderRadius: radius.tile,
+          height: 36,
+          justifyContent: 'center',
+          width: 36,
+        }}
+      >
+        <Icon name={icon} size={17} tone={color.brand} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T variant="bodyStrong">{label}</T>
+        {detail ? <T variant="small">{detail}</T> : null}
+      </View>
+      {right ?? (onPress ? <Icon name="chevron-right" size={18} tone={color.inkMuted} /> : null)}
+    </View>
+  )
+  if (!onPress) return body
+  return (
+    <Pressable
+      accessibilityHint={detail}
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      android_ripple={{ color: 'rgba(14,92,72,0.06)' }}
+      onPress={onPress}
+    >
+      {body}
+    </Pressable>
+  )
+}
+
+export function Divider() {
+  return <View style={{ backgroundColor: color.hairline, height: 1 }} />
+}
+
+// CoinGecko attribution required next to displayed data (attribution guide). Text link, no logo.
+export function Attribution({ text = 'Data provided by CoinGecko', url = 'https://www.coingecko.com/en/api' }) {
+  return (
+    <Pressable
+      accessibilityHint="Opens coingecko.com in the browser"
+      accessibilityLabel={text}
+      accessibilityRole="link"
+      hitSlop={8}
+      onPress={() => void Linking.openURL(url)}
+      style={{ alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 6, minHeight: 32 }}
+    >
+      <T variant="micro" style={{ textDecorationLine: 'underline' }} tone={color.inkMuted}>
+        {text}
+      </T>
+      <Icon name="external-link" size={11} tone={color.inkMuted} />
+    </Pressable>
+  )
+}
+
+export function Notice({
+  icon,
+  title,
+  body,
+  tone = 'neutral',
+  action,
+}: {
+  icon: IconName
+  title: string
+  body?: string
+  tone?: 'neutral' | 'warning' | 'danger'
+  action?: ReactNode
+}) {
+  const p = {
+    danger: { bg: color.coralTint, fg: color.coralInk },
+    neutral: { bg: color.page, fg: color.brand },
+    warning: { bg: color.amberTint, fg: color.amberInk },
+  }[tone]
+  return (
+    <View
+      accessibilityRole={tone === 'neutral' ? undefined : 'alert'}
+      style={{ backgroundColor: p.bg, borderColor: color.hairline, borderRadius: radius.cardSmall, borderWidth: 1, gap: 10, padding: 14 }}
+    >
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ paddingTop: 2 }}>
+          <Icon name={icon} size={17} tone={p.fg} />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T variant="bodyStrong" tone={tone === 'neutral' ? color.ink : p.fg}>
+            {title}
+          </T>
+          {body ? <T variant="small">{body}</T> : null}
+        </View>
+      </View>
+      {action}
+    </View>
+  )
+}
+
+export function Skeleton({ height, style }: { height: number; style?: ViewStyle }) {
+  return (
+    <View
+      accessibilityLabel="Loading"
+      style={[{ backgroundColor: color.grey50, borderRadius: radius.cardSmall, height }, style]}
+    />
+  )
+}
