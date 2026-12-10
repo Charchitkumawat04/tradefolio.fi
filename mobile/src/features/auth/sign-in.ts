@@ -130,7 +130,18 @@ export interface SignInDeps {
   verify: (input: { address: string; nonce: string; signed_message: string; signature: string }) => Promise<Session>
   /** Unix seconds; injectable for tests. */
   now?: () => number
+  /**
+   * Resolves once the app is back in the foreground (bounded). Measured on the founder's Samsung against the deployed
+   * Worker: a verify sent the instant the wallet returned, while the wallet app was still in front, failed to connect.
+   */
+  waitForForeground?: () => Promise<void>
+  /** Injectable delay for the verify retry. */
+  sleep?: (ms: number) => Promise<void>
 }
+
+const VERIFY_ATTEMPTS = 3
+const isNetworkError = (e: unknown) =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'NETWORK'
 
 export async function signInWithSolana(deps: SignInDeps): Promise<StoredSession> {
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000))
@@ -139,12 +150,26 @@ export async function signInWithSolana(deps: SignInDeps): Promise<StoredSession>
   const bytes = checkChallenge(challenge, deps.address, now())
   const signed = await deps.signMessage(bytes)
   const signature = extractSignature(bytes, signed)
-  const session = await deps.verify({
+  if (deps.waitForForeground) await deps.waitForForeground()
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const body = {
     address: deps.address,
     nonce: challenge.nonce,
     signature: toBase64(signature),
     signed_message: toBase64(bytes),
-  })
+  }
+  // Only a request that never reached the server (NETWORK) is retried, with the same single-use nonce: if an earlier
+  // attempt did reach it, the server refuses the reused nonce and the user simply signs in again.
+  let session: Session | undefined
+  for (let attempt = 1; ; attempt++) {
+    try {
+      session = await deps.verify(body)
+      break
+    } catch (e) {
+      if (!isNetworkError(e) || attempt >= VERIFY_ATTEMPTS) throw e
+      await sleep(attempt * 750)
+    }
+  }
   if (session.address !== deps.address) {
     throw new SignInError(
       'BAD_CHALLENGE',

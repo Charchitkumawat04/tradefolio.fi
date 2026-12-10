@@ -211,6 +211,52 @@ describe('signInWithSolana', () => {
     expect(d.verify).not.toHaveBeenCalled()
   })
 
+  it('waits for the app to be in front again before verifying (measured device failure)', async () => {
+    const order: string[] = []
+    const d = deps({
+      waitForForeground: vi.fn(async () => {
+        order.push('foreground')
+      }),
+    })
+    const verify = d.verify
+    d.verify = vi.fn(async (input) => {
+      order.push('verify')
+      return verify(input)
+    })
+    await signInWithSolana(d)
+    expect(order).toEqual(['foreground', 'verify'])
+  })
+
+  it('retries verify only when the request never reached the server, with the same body', async () => {
+    const d = deps({ sleep: vi.fn(async () => {}) })
+    const ok = d.verify
+    let calls = 0
+    d.verify = vi.fn(async (input) => {
+      calls++
+      if (calls < 3) throw new ApiError(0, 'NETWORK', 'Could not reach the tradefolio.fi server.')
+      return ok(input)
+    })
+    await expect(signInWithSolana(d)).resolves.toBeTruthy()
+    expect(d.verify).toHaveBeenCalledTimes(3)
+    const bodies = (d.verify as ReturnType<typeof vi.fn>).mock.calls.map((c) => JSON.stringify(c[0]))
+    expect(new Set(bodies).size).toBe(1)
+  })
+
+  it('gives up after three network failures and never retries a server answer', async () => {
+    const net = deps({
+      sleep: vi.fn(async () => {}),
+      verify: vi.fn(async () => Promise.reject(new ApiError(0, 'NETWORK', 'x'))),
+    })
+    await expect(signInWithSolana(net)).rejects.toMatchObject({ code: 'NETWORK' })
+    expect(net.verify).toHaveBeenCalledTimes(3)
+    const refused = deps({
+      sleep: vi.fn(async () => {}),
+      verify: vi.fn(async () => Promise.reject(new ApiError(401, 'NONCE_USED', 'x'))),
+    })
+    await expect(signInWithSolana(refused)).rejects.toMatchObject({ code: 'NONCE_USED' })
+    expect(refused.verify).toHaveBeenCalledTimes(1)
+  })
+
   it('surfaces a server refusal as plain text', async () => {
     const d = deps({ verify: vi.fn(async () => Promise.reject(new ApiError(401, 'NONCE_EXPIRED', 'x'))) })
     const err = await signInWithSolana(d).catch((e: unknown) => e)

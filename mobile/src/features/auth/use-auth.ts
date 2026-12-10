@@ -8,6 +8,7 @@ import { isSignInDecline, plainSignInError } from './plain-sign-in-error'
 import { signInAndCommit, signOutSession } from './session-actions'
 import { sessionStore } from './session-store'
 import { SignInError } from './sign-in'
+import { waitForForeground } from './wait-for-foreground'
 
 // True after a sign-out the server did not confirm, until the next sign-in. Module-level because the screen that
 // started the sign-out is replaced by the signed-out view as soon as the session goes.
@@ -50,6 +51,7 @@ export function useSignIn() {
           challenge: api.authChallenge,
           signMessage: (bytes) => wallet.signMessages(bytes),
           verify: api.authVerify,
+          waitForForeground,
         },
         (token) => api.revokeSession(token),
       )
