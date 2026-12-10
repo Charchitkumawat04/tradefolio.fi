@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SESSION="tradefolio"
 CYCLE="${1:-20}"
 WORKERS="design engineering quant-qa"
-CAP=3                 # model sessions including A0
+CAP=3                 # ACTIVE model sessions including A0 (a finished session idle at its prompt is not active, V4 §4B)
 STALL_SECS=900        # busy with no new output for this long
 IDLE_SECS=180         # model sitting at an empty prompt for this long
 LOGS="$ROOT/logs"; STATE="$LOGS/.state"
@@ -82,13 +82,12 @@ while true; do
     # 2. classify
     case "$cmd" in
       claude*|codex*)
-        models=$((models+1))
         tailv=$(printf '%s\n' "$visible" | grep -v '^[[:space:]]*$' | tail -25)
         if printf '%s\n' "$tailv" | grep -qiE '(hit|reached) your (usage |rate |session |weekly )?limit|usage limit reached|(5-hour|weekly|session) limit reached|limit will reset|limit resets (at|in)|out of extra usage'; then
           setstate "$w" LIMIT "$(printf '%s\n' "$tailv" | grep -iE -m1 'limit' | cut -c1-100)"
         elif printf '%s\n' "$tailv" | grep -qE 'Do you want to|❯ 1\. Yes|Allow this|requires approval|\(y/N\)|\[y/n\]'; then
           setstate "$w" NEEDS-APPROVAL "permission or confirmation prompt on screen"
-        elif printf '%s\n' "$visible" | grep -q 'esc to interrupt'; then
+        elif printf '%s\n' "$visible" | grep -q 'esc to interrupt' || { case "$cmd" in codex*) true;; *) false;; esac && ! printf '%s\n' "$tailv" | grep -qE '^[[:space:]]*[❯›]'; }; then
           if [ "$quiet" -gt "$STALL_SECS" ]; then setstate "$w" STALLED "busy, no new output for ${quiet}s"; else setstate "$w" BUSY; fi
         elif printf '%s\n' "$tailv" | grep -qE '[0-9]+ (shell|shells|monitor|monitors)'; then
           setstate "$w" WAITING-BG "at prompt, own background jobs still running"
@@ -100,6 +99,7 @@ while true; do
           fi
         fi
         [ "$(cat "$STATE/$w.state" 2>/dev/null)" != IDLE ] && rm -f "$STATE/$w.idle-alerted"
+        case "$(cat "$STATE/$w.state" 2>/dev/null)" in IDLE) :;; *) models=$((models+1));; esac
         echo model > "$STATE/$w.kind";;
       *)
         if [ "$(cat "$STATE/$w.kind" 2>/dev/null)" = model ]; then setstate "$w" EXITED "model process ended, window is a shell"; echo shell > "$STATE/$w.kind"

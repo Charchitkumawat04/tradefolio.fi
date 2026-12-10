@@ -45,7 +45,7 @@ while true; do
   echo "SUPERVISOR (scripts/supervise.sh; logs in logs/<window>.log, events in logs/events.log)"
   if [ -f "$ROOT/logs/supervisor.status" ]; then
     age=$(( now - $(stat -f %m "$ROOT/logs/supervisor.status") ))
-    awk '$1!="models"{printf "  %-13s %-15s quiet %5ss   fail-markers %s\n",$1,$2,$3,$4} $1=="models"{printf "  model sessions incl. A0: %s of cap %s\n",$2,$3}' "$ROOT/logs/supervisor.status"
+    awk '$1!="models"{printf "  %-13s %-15s quiet %5ss   fail-markers %s\n",$1,$2,$3,$4} $1=="models"{printf "  ACTIVE model sessions incl. A0: %s of cap %s (finished idle sessions not counted)\n",$2,$3}' "$ROOT/logs/supervisor.status"
     [ "$age" -gt 90 ] && echo "  WARNING: supervisor status is ${age}s old; supervisor may not be running"
     echo "  recent events:"; tail -5 "$ROOT/logs/events.log" 2>/dev/null | cut -c1-"$cols" | sed 's/^/    /'
   else echo "  not running"; fi
