@@ -28,8 +28,8 @@ export function PlayScreen() {
         <>
           <ChallengeCard />
           <T variant="micro">
-            Challenges use completed CoinGecko hourly history. The future part is withheld by the server until you answer. Cases
-            include rises, falls and sideways moves.
+            Challenges use completed CoinGecko hourly history. The part after the cut-off is withheld by the server until you
+            answer. No points, streaks or rankings.
           </T>
         </>
       ) : (
@@ -54,7 +54,7 @@ function PaperEmpty() {
           involved.
         </T>
         <View style={{ alignSelf: 'flex-start' }}>
-          <Tag label="Arrives in the next build" tone="mint" />
+          <Tag label="Not available yet" tone="mint" />
         </View>
       </View>
 
@@ -65,7 +65,7 @@ function PaperEmpty() {
         <Step icon="clock" text="Pending until the next hourly bar opens" title="Pending" />
         <Step icon="activity" text="Open with your stop-loss, take-profit and time limit" title="Open" />
         <Step icon="flag" text="Closed by target, stop, timeout or by you; net of fees" title="Closed" />
-        <T variant="small">Reset is always available and asks you to confirm first.</T>
+        <T variant="small">Resetting the portfolio will always ask you to confirm first.</T>
       </Card>
 
       <Button icon="compass" label="Browse markets" onPress={() => router.push('/discover')} variant="light" />

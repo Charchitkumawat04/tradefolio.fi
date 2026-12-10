@@ -24,15 +24,15 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="discover"
-        options={{ tabBarIcon: ({ color: c }) => <Feather color={c as string} name="compass" size={22} />, title: 'Discover' }}
+        options={{ tabBarIcon: ({ color: c }) => <Feather color={c as string} name="compass" size={22} />, tabBarAccessibilityLabel: 'Discover', title: 'Discover' }}
       />
       <Tabs.Screen
         name="play"
-        options={{ tabBarIcon: ({ color: c }) => <Feather color={c as string} name="play-circle" size={22} />, title: 'Play' }}
+        options={{ tabBarIcon: ({ color: c }) => <Feather color={c as string} name="play-circle" size={22} />, tabBarAccessibilityLabel: 'Play', title: 'Play' }}
       />
       <Tabs.Screen
         name="profile"
-        options={{ tabBarIcon: ({ color: c }) => <Feather color={c as string} name="user" size={22} />, title: 'Profile' }}
+        options={{ tabBarIcon: ({ color: c }) => <Feather color={c as string} name="user" size={22} />, tabBarAccessibilityLabel: 'Profile', title: 'Profile' }}
       />
     </Tabs>
   )

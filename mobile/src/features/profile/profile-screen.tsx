@@ -78,7 +78,7 @@ export function ProfileScreen() {
             Browsing and challenges work as a guest. A wallet is only used to sign in and, later, to save paper trades. We never
             ask for a seed phrase or move funds.
           </T>
-          <WalletUiConnectButton connect={wallet.connect} size="lg">
+          <WalletUiConnectButton className="bg-white" connect={wallet.connect} size="lg" variant="tertiary">
             Connect wallet
           </WalletUiConnectButton>
           <T

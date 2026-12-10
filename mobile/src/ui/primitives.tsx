@@ -364,7 +364,7 @@ export function PageHeader({ kicker, title, right }: { kicker?: string; title: s
 export function SectionHead({ title, accent, right }: { title: string; accent?: string; right?: ReactNode }) {
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: 8 }}>
-      <T accessibilityRole="header" variant="title" style={{ flexShrink: 1, fontSize: 22, lineHeight: 26 }} tone={color.inkMuted}>
+      <T accessibilityRole="header" variant="title" style={{ flex: 1, fontSize: 22, lineHeight: 26 }} tone={color.inkMuted}>
         {title}
         {accent ? (
           <T variant="serif" style={{ fontSize: 24, lineHeight: 26 }}>

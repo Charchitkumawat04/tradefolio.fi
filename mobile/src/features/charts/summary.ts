@@ -1,5 +1,5 @@
 import type { Candle } from '@/features/data/api'
-import { pct, usd, utcShort } from '@/features/data/format'
+import { usd, utcShort } from '@/features/data/format'
 
 export function seriesStats(candles: Candle[]) {
   if (!candles.length) return null
@@ -23,7 +23,7 @@ export function chartSummary(pair: string, candles: Candle[], live?: { price: nu
   const dir = s.changePct > 0.05 ? 'rose' : s.changePct < -0.05 ? 'fell' : 'was roughly flat'
   const parts = [
     `${pair}, ${hours} hourly candles from ${utcShort(s.first.open_ts)} to ${utcShort(s.last.close_ts)} UTC.`,
-    `Price ${dir} ${dir === 'was roughly flat' ? '' : `${pct(Math.abs(s.changePct))} `}from ${usd(s.open)} to ${usd(s.close)}.`,
+    `Price ${dir} ${dir === 'was roughly flat' ? '' : `${Math.abs(s.changePct).toFixed(2)}% `}from ${usd(s.open)} to ${usd(s.close)}.`,
     `High ${usd(s.high)}, low ${usd(s.low)}.`,
   ]
   if (live) parts.push(`Latest quote ${usd(live.price)}.`)

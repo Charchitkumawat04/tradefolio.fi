@@ -28,6 +28,8 @@ export function Gradient({
   const [size, setSize] = useState({ h: 0, w: 0 })
   const g = gradient[name]
   const v = vector(g.angle)
+  // CSS clamps border-radius to half the box; SVG does not, so clamp here to keep pills round.
+  const r = Math.min(radius, size.h / 2, size.w / 2)
   return (
     <View
       onLayout={(e) => setSize({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}
@@ -50,7 +52,7 @@ export function Gradient({
               </RadialGradient>
             ) : null}
           </Defs>
-          <Rect fill={`url(#g${id})`} height={size.h} rx={radius} width={size.w} />
+          <Rect fill={`url(#g${id})`} height={size.h} rx={r} ry={r} width={size.w} />
           {glow ? <Rect fill={`url(#r${id})`} height={size.h} width={size.w} /> : null}
         </Svg>
       ) : null}
