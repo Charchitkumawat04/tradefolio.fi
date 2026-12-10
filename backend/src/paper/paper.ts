@@ -48,7 +48,8 @@ export function viewOf(a: Active, userCancelled = false): OrderView {
   };
 }
 
-type Clock = () => number;
+/** Wall clock in UNIX seconds; `sql` optionally overrides the database time expression (see `sqlNow`). */
+export type Clock = { (): number; sql?: string };
 
 /** The stored account, or null when the wallet has never placed an order (reads never create one, T3-02). */
 async function readAccount(db: D1Database, address: string): Promise<Account | null> {
@@ -90,14 +91,32 @@ function eventStmt(db: D1Database, address: string, kind: string, orderId: strin
   ).bind(address, kind, orderId, ts, JSON.stringify(payload), token);
 }
 
-/** One guarded transition: the account UPDATE succeeds only for the version we read; every other statement needs our write token. Returns false on a lost race. */
-async function save(db: D1Database, acc: Account, now: number, token: string, extra: D1PreparedStatement[]): Promise<boolean> {
+/**
+ * The database time source, in one place. Production evaluates SQL `unixepoch()` inside the write itself. Tests may give the app a
+ * different SQL expression (for example a SELECT from a table they control) because `unixepoch()` cannot be moved in a test.
+ */
+const sqlNow = (clock: Clock): string => clock.sql ?? "unixepoch()";
+
+/**
+ * One guarded transition: the account UPDATE succeeds only for the version we read and, when `deadline` is given, only while
+ * database time is strictly before it (N02/T3-01). Every other statement needs our write token, which only a successful UPDATE sets,
+ * so a failed guard writes no order, receipt, event or reservation. Result: "ok", "lost" (version race, retry) or "late" (deadline passed).
+ */
+type Saved = "ok" | "lost" | "late";
+async function save(db: D1Database, acc: Account, now: number, token: string, extra: D1PreparedStatement[], clock: Clock, deadline: number | null = null): Promise<Saved> {
   const results = await db.batch([
-    db.prepare("UPDATE paper_accounts SET epoch = ?2, ledger_json = ?3, active_json = ?4, version = version + 1, last_write = ?5, updated_ts = ?6 WHERE address = ?1 AND version = ?7")
-      .bind(acc.address, acc.epoch, JSON.stringify(acc.ledger), acc.active ? JSON.stringify(acc.active) : null, token, now, acc.version),
+    db.prepare(`UPDATE paper_accounts SET epoch = ?2, ledger_json = ?3, active_json = ?4, version = version + 1, last_write = ?5, updated_ts = ?6
+                WHERE address = ?1 AND version = ?7 AND (?8 IS NULL OR ${sqlNow(clock)} < ?8)`)
+      .bind(acc.address, acc.epoch, JSON.stringify(acc.ledger), acc.active ? JSON.stringify(acc.active) : null, token, now, acc.version, deadline),
     ...extra,
   ]);
-  return (results[0]!.meta.changes ?? 0) === 1;
+  if ((results[0]!.meta.changes ?? 0) === 1) return "ok";
+  if (deadline !== null) {
+    // Distinguish a lost version race from a missed deadline: an unchanged version with database time at or past the deadline is "late".
+    const s = await db.prepare(`SELECT version, (${sqlNow(clock)} < ?2) AS ontime FROM paper_accounts WHERE address = ?1`).bind(acc.address, deadline).first<{ version: number; ontime: number }>();
+    if (s && s.version === acc.version && s.ontime === 0) return "late";
+  }
+  return "lost";
 }
 
 /** Feed stored bars to the active order (lazy: no timer needed). Returns the bookkeeping to persist. */
@@ -139,7 +158,7 @@ async function advance(db: D1Database, acc: Account, now: number, token: string)
  * A wallet with no stored account is a virtual default account; only `create` makes the row.
  */
 async function transact<T>(
-  db: D1Database, address: string, clock: Clock, fn: (acc: Account, token: string, now: number) => Promise<{ result: T; stmts: D1PreparedStatement[]; dirty: boolean }>,
+  db: D1Database, address: string, clock: Clock, fn: (acc: Account, token: string, now: number) => Promise<{ result: T; stmts: D1PreparedStatement[]; dirty: boolean; deadline?: number }>,
   opts: { create?: boolean } = {},
 ): Promise<T> {
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -152,25 +171,38 @@ async function transact<T>(
     try {
       out = await fn(acc, token, now);
     } catch (e) {
-      if (adv.dirty) await persistAdvancement(db, address, clock);
+      // The command was rejected, but any valid advancement must still land. If it cannot (still due after the bounded retries),
+      // the rejection may describe a stale view, so answer with a retryable conflict instead of the original error (T3-04).
+      if (adv.dirty && !(await persistAdvancement(db, address, clock))) {
+        throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
+      }
       throw e;
     }
     if (!adv.dirty && !out.dirty) return out.result;
-    if (await save(db, acc, now, token, [...adv.stmts, ...out.stmts])) return out.result;
+    const saved = await save(db, acc, now, token, [...adv.stmts, ...out.stmts], clock, out.deadline ?? null);
+    if (saved === "ok") return out.result;
+    if (saved === "late") {
+      if (adv.dirty) await persistAdvancement(db, address, clock); // the refused order wrote nothing; valid advancement still lands
+      throw new ApiError(409, "DATA_STALE", "Market data is too old to place a virtual order.");
+    }
   }
   throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
 }
 
-/** Save only the lazy advancement from a fresh read; retried a few times, and done as soon as nothing is left to advance. */
-async function persistAdvancement(db: D1Database, address: string, clock: Clock): Promise<void> {
+/**
+ * Save only the lazy advancement from a fresh read, retried up to 3 times. True when nothing is left to advance or it was saved;
+ * false when advancement was still due after the last attempt.
+ */
+async function persistAdvancement(db: D1Database, address: string, clock: Clock): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const now = clock();
     const acc = await readAccount(db, address);
-    if (!acc) return;
+    if (!acc) return true;
     const token = toHex(randomBytes(8));
     const adv = await advance(db, acc, now, token);
-    if (!adv.dirty || (await save(db, acc, now, token, adv.stmts))) return;
+    if (!adv.dirty || (await save(db, acc, now, token, adv.stmts, clock)) === "ok") return true;
   }
+  return false;
 }
 
 async function listOrders(db: D1Database, acc: Account): Promise<OrderView[]> {
@@ -257,7 +289,7 @@ export async function createOrder(db: D1Database, address: string, clock: Clock,
       // The order enters at the open one bar after this close; if that open is already behind the acceptance time (delayed ingest, or
       // a missing or invalid bar since) it would fill before it was accepted, so refuse. created_ts is this same acceptance time.
       const accepted = clock();
-      if (!bar || bar.close_ts + HOUR < accepted) throw new ApiError(409, "DATA_STALE", "Market data is too old to place a virtual order.");
+      if (!bar || bar.close_ts + HOUR <= accepted) throw new ApiError(409, "DATA_STALE", "Market data is too old to place a virtual order.");
       if (request.notional > acc.ledger.cashMicroUsd) throw new ApiError(422, "INSUFFICIENT_CASH", "Not enough virtual cash.");
       const id = `ord_${toHex(randomBytes(10))}`;
       let placed;
@@ -283,6 +315,8 @@ export async function createOrder(db: D1Database, address: string, clock: Clock,
             .bind(address, key, id, accepted, token),
         ],
         dirty: true,
+        // The entry open (decision close + 1 bar). The guarded write requires database time to be strictly before it.
+        deadline: bar.close_ts + HOUR,
       };
     }, { create: true });
   } catch (e) {

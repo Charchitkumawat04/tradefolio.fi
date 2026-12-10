@@ -7,6 +7,7 @@ import { runSignalJob } from "./signals/job.ts";
 const app = createApp();
 // Not exported: workerd treats every named export of the entry module as a handler and refuses to start.
 const QUOTE_CRON = "*/2 * * * *";
+const HOURLY_CRON = "5 * * * *";
 
 const nowS = () => Math.floor(Date.now() / 1000);
 const deps = (scheduledTime: number) => ({
@@ -25,6 +26,13 @@ export default {
         await refreshQuotes(env, deps(event.scheduledTime)).then(() => recordJob(env.DB, "quote_refresh", nowS(), null), (e) => recordJob(env.DB, "quote_refresh", nowS(), e));
         await runPaperCleanup(env.DB, nowS()).then((r) => recordJob(env.DB, "paper_cleanup", nowS(), null, r), (e) => recordJob(env.DB, "paper_cleanup", nowS(), e));
       })());
+      return;
+    }
+    if (event.cron !== HOURLY_CRON) {
+      // An unexpected schedule (misconfiguration or an ad hoc trigger) does no work; the job log shows it happened.
+      const msg = `unknown cron expression: ${String(event.cron).slice(0, 60)}`;
+      console.error(msg);
+      ctx.waitUntil(recordJob(env.DB, "cron_dispatch", nowS(), new Error(msg)));
       return;
     }
     // Hourly: auth housekeeping, ingest, then the signal job.

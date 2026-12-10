@@ -48,7 +48,9 @@ describe("N02: an order never fills before it was accepted", () => {
   it("an accepted order's entry open is at or after created_ts", async () => {
     const u = await session();
     await bar(H);
-    clock.t = H + HOUR; // exactly at the scheduled open: still acceptable
+    clock.t = H + HOUR; // exactly at the scheduled open: refused (the deadline is strict, T-A4-09)
+    expect((await place(u.auth)).json.code).toBe("DATA_STALE");
+    clock.t = H + HOUR - 1; // one second earlier: acceptable
     const r = await place(u.auth);
     expect(r.status).toBe(201);
     await bar(H + 2 * HOUR, P, P + 500_000, P - 500_000, P);
