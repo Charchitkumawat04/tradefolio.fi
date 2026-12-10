@@ -1,0 +1,34 @@
+{
+  "name": "tradefolio-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "data:backfill": "node ../scripts/data/backfill.mjs",
+    "data:seed": "node ../scripts/data/seed.mjs",
+    "db:seed:local": "wrangler d1 execute DB --local --file ../data/cache/a4/seed.sql"
+  },
+  "dependencies": {
+    "hono": "5.0.1"
+  },
+  "devDependencies": {
+    "@cfworker/json-schema": "4.1.8",
+    "@cloudflare/vitest-plugin": "1.11.1",
+    "@cloudflare/workers-types": "5.20261208.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.172.1",
+    "yaml": "2.9.1"
+  },
+  "allowScripts": {
+    "workerd@1.20260815.1": true,
+    "workerd@1.20261207.1": true,
+    "esbuild@0.28.1": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true
+  }
+}

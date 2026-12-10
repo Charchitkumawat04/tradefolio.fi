@@ -1,0 +1,321 @@
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { authenticate, issueChallenge, validAddress, verifySignIn } from "./lib/auth.ts";
+import { type Bar, HORIZON_BARS } from "./lib/challenge.ts";
+import { ApiError } from "./lib/errors.ts";
+import { getQuote } from "./lib/quote.ts";
+import { freshness, getMarket, type MarketConfig, MARKETS, sourceFor } from "./lib/markets.ts";
+
+export interface AppDeps {
+  now?: () => number; // UNIX seconds
+  fetch?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+type Env = { Bindings: Cloudflare.Env; Variables: { now: number } };
+
+const INDEX_MARKET = MARKETS[0]!;
+
+async function readObject(c: { req: { json(): Promise<unknown> } }): Promise<Record<string, unknown>> {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    throw new ApiError(400, "INVALID_JSON", "Request body must be JSON.");
+  }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new ApiError(400, "INVALID_JSON", "Request body must be a JSON object.");
+  }
+  return body as Record<string, unknown>;
+}
+
+const str = (x: unknown, max: number): string | null => (typeof x === "string" && x.length > 0 && x.length <= max ? x : null);
+
+interface MarketAgg { n: number; first_open: number | null; last_open: number | null; last_close: number | null; flat: number }
+
+async function aggregate(db: D1Database, m: MarketConfig, now: number): Promise<MarketAgg> {
+  const row = await db.prepare(
+    "SELECT COUNT(*) AS n, MIN(open_ts) AS first_open, MAX(open_ts) AS last_open, MAX(close_ts) AS last_close, COALESCE(SUM(is_flat),0) AS flat FROM candles WHERE market_id = ?1 AND close_ts <= ?2",
+  ).bind(m.id, now).first<MarketAgg>();
+  return row ?? { n: 0, first_open: null, last_open: null, last_close: null, flat: 0 };
+}
+
+export function createApp(deps: AppDeps = {}) {
+  const app = new Hono<Env>();
+  const clock = deps.now ?? (() => Math.floor(Date.now() / 1000));
+  const netFetch: typeof fetch = deps.fetch ?? ((i, init) => fetch(i, init));
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+
+  app.use("*", async (c, next) => {
+    c.set("now", clock());
+    const origin = c.req.header("origin");
+    const allowed = (c.env.CORS_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    const ok = origin !== undefined && allowed.includes(origin);
+    if (c.req.method === "OPTIONS") {
+      if (!ok) return c.body(null, 403);
+      return c.body(null, 204, {
+        "access-control-allow-origin": origin!,
+        "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
+        "access-control-allow-headers": "content-type,authorization,idempotency-key",
+        "access-control-max-age": "600",
+        vary: "Origin",
+      });
+    }
+    await next();
+    if (ok) {
+      c.res.headers.set("access-control-allow-origin", origin!);
+      c.res.headers.append("vary", "Origin");
+    }
+    c.res.headers.set("x-content-type-options", "nosniff");
+  });
+
+  app.use(
+    "/v1/*",
+    bodyLimit({
+      maxSize: 16 * 1024,
+      onError: (c) => c.json({ code: "PAYLOAD_TOO_LARGE", message: "Request body is too large." }, 413),
+    }),
+  );
+
+  app.onError((e, c) => {
+    if (e instanceof ApiError) return c.json({ code: e.code, message: e.message }, e.status as 400);
+    // No stack traces, no internals, no secrets in responses.
+    return c.json({ code: "INTERNAL", message: "Internal error." }, 500);
+  });
+  app.notFound((c) => c.json({ code: "NOT_FOUND", message: "No such route." }, 404));
+
+  // ---- health -------------------------------------------------------------------------------
+  app.get("/health", async (c) => {
+    const now = c.get("now");
+    let db: "ok" | "error" = "ok";
+    let revisions = 0;
+    let worst = freshness(null, now, INDEX_MARKET.intervalSeconds);
+    let degraded = false;
+    const ingest: Record<string, { status: string; finished_ts: number; http_status: number | null }> = {};
+    try {
+      let first = true;
+      for (const m of MARKETS) {
+        const a = await aggregate(c.env.DB, m, now);
+        const f = freshness(a.last_close, now, m.intervalSeconds);
+        if (first || f.age_seconds > worst.age_seconds) worst = f;
+        first = false;
+        if (f.stale) degraded = true;
+        const run = await c.env.DB.prepare(
+          "SELECT status, finished_ts, http_status FROM ingest_runs WHERE market_id = ?1 ORDER BY id DESC LIMIT 1",
+        ).bind(m.id).first<{ status: string; finished_ts: number; http_status: number | null }>();
+        if (run) {
+          ingest[m.id] = run;
+          if (run.status !== "ok") degraded = true;
+        }
+      }
+      const rv = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM candle_revisions").first<{ n: number }>();
+      revisions = rv?.n ?? 0;
+    } catch {
+      db = "error";
+      degraded = true;
+    }
+    return c.json({
+      status: degraded ? "degraded" : "ok",
+      version: c.env.APP_VERSION,
+      time: now,
+      data: worst,
+      db,
+      candle_revisions: revisions,
+      ingest,
+    });
+  });
+
+  // ---- markets ------------------------------------------------------------------------------
+  app.get("/v1/markets", async (c) => {
+    const now = c.get("now");
+    const markets = [];
+    for (const m of MARKETS) {
+      const a = await aggregate(c.env.DB, m, now);
+      const expected = a.n === 0 ? 0 : (a.last_open! - a.first_open!) / m.intervalSeconds + 1;
+      markets.push({
+        id: m.id,
+        base: m.base,
+        quote: m.quote,
+        interval_seconds: m.intervalSeconds,
+        price_kind: m.priceKind,
+        venue: m.venue,
+        pool_address: m.poolAddress,
+        coverage: {
+          first_ts: a.first_open ?? 0,
+          last_ts: a.last_close ?? 0,
+          bars: a.n,
+          missing_bars: Math.max(0, expected - a.n),
+          flat_bars: a.flat, // extra, not in contract v0.1: bars with o=h=l=c are invalid for signals
+        },
+        freshness: freshness(a.last_close, now, m.intervalSeconds),
+        source: sourceFor(m),
+      });
+    }
+    return c.json({ markets });
+  });
+
+  app.get("/v1/markets/:marketId/candles", async (c) => {
+    const m = getMarket(c.req.param("marketId"));
+    if (!m) throw new ApiError(404, "MARKET_NOT_FOUND", "Unknown market.");
+    const raw = c.req.query("limit");
+    let limit = 120;
+    if (raw !== undefined) {
+      if (!/^\d{1,3}$/.test(raw) || Number(raw) < 1 || Number(raw) > 500) {
+        throw new ApiError(400, "INVALID_LIMIT", "limit must be an integer from 1 to 500.");
+      }
+      limit = Number(raw);
+    }
+    const now = c.get("now");
+    const rows = await c.env.DB.prepare(
+      "SELECT open_ts, close_ts, o, h, l, c, v FROM candles WHERE market_id = ?1 AND close_ts <= ?2 ORDER BY open_ts DESC LIMIT ?3",
+    ).bind(m.id, now - m.settleMarginSeconds, limit).all<{ open_ts: number; close_ts: number; o: number; h: number; l: number; c: number; v: number | null }>();
+    const candles = rows.results.reverse();
+    return c.json({
+      market_id: m.id,
+      data_cutoff_ts: candles.length ? candles[candles.length - 1]!.close_ts : 0,
+      candles,
+      source: sourceFor(m),
+    });
+  });
+
+  app.get("/v1/markets/:marketId/quote", async (c) => {
+    const m = getMarket(c.req.param("marketId"));
+    if (!m) throw new ApiError(404, "MARKET_NOT_FOUND", "Unknown market.");
+    const q = await getQuote(c.env, { now: () => c.get("now"), fetch: netFetch, sleep }, m.id, m.coinId);
+    return c.json({
+      ...q,
+      source: { provider: "coingecko" as const, dataset: "simple/price", attribution: m.attribution, attribution_url: m.attributionUrl },
+    });
+  });
+
+  // ---- signals ------------------------------------------------------------------------------
+  app.get("/v1/signals", async (c) => {
+    const raw = c.req.query("limit");
+    let limit = 50;
+    if (raw !== undefined) {
+      if (!/^\d{1,3}$/.test(raw) || Number(raw) < 1 || Number(raw) > 200) {
+        throw new ApiError(400, "INVALID_LIMIT", "limit must be an integer from 1 to 200.");
+      }
+      limit = Number(raw);
+    }
+    const rows = await c.env.DB.prepare("SELECT * FROM signals ORDER BY published_ts DESC, id DESC LIMIT ?1").bind(limit)
+      .all<Record<string, unknown>>();
+    const signals = rows.results.map((r) => {
+      const { commitment_cluster, commitment_tx, ...rest } = r;
+      return { ...rest, commitment: commitment_tx ? { cluster: commitment_cluster, tx_signature: commitment_tx } : null };
+    });
+    return c.json({ signals });
+  });
+
+  // ---- auth ---------------------------------------------------------------------------------
+  app.post("/v1/auth/challenge", async (c) => {
+    const body = await readObject(c);
+    if (!validAddress(body.address)) throw new ApiError(400, "INVALID_ADDRESS", "address must be a base58 ed25519 public key.");
+    return c.json(await issueChallenge(c.env, body.address, c.get("now")));
+  });
+
+  app.post("/v1/auth/verify", async (c) => {
+    const body = await readObject(c);
+    const nonce = str(body.nonce, 64);
+    const signedMessage = str(body.signed_message, 4096);
+    const signature = str(body.signature, 256);
+    if (!validAddress(body.address) || !nonce || !signedMessage || !signature) {
+      throw new ApiError(400, "BAD_REQUEST", "address, nonce, signed_message and signature are required.");
+    }
+    return c.json(await verifySignIn(c.env, { address: body.address, nonce, signedMessage, signature }, c.get("now")));
+  });
+
+  app.delete("/v1/auth/session", async (c) => {
+    const now = c.get("now");
+    const { tokenHash } = await authenticate(c.env, c.req.header("authorization"), now);
+    await c.env.DB.prepare("UPDATE sessions SET revoked_ts = ?1 WHERE token_hash = ?2 AND revoked_ts IS NULL").bind(now, tokenHash).run();
+    return c.body(null, 204);
+  });
+
+  // ---- challenges ---------------------------------------------------------------------------
+  interface ChallengeRow {
+    id: string; market_id: string; cutoff_ts: number; horizon_bars: number; visible_json: string; future_json: string;
+    actual: string; change_pct: number; explanation_json: string;
+  }
+
+  app.get("/v1/challenges/next", async (c) => {
+    const excludeRaw = c.req.query("exclude") ?? "";
+    const exclude = excludeRaw ? excludeRaw.split(",") : [];
+    if (exclude.length > 200 || exclude.some((id) => !/^[A-Za-z0-9_-]{1,32}$/.test(id))) {
+      throw new ApiError(400, "INVALID_EXCLUDE", "exclude must be comma-separated challenge ids.");
+    }
+    const marks = exclude.map((_, i) => `?${i + 1}`).join(",");
+    const row = await c.env.DB.prepare(
+      `SELECT id, market_id, cutoff_ts, horizon_bars, visible_json FROM challenges ${exclude.length ? `WHERE id NOT IN (${marks})` : ""} ORDER BY position LIMIT 1`,
+    ).bind(...exclude).first<ChallengeRow>();
+    if (!row) throw new ApiError(404, "NO_CHALLENGE_LEFT", "No unseen challenge is available.");
+    const visible = JSON.parse(row.visible_json) as Bar[];
+    const m = getMarket(row.market_id) ?? INDEX_MARKET;
+    // Relative offsets only: 0 = cutoff close, so nothing here reveals a calendar date, and no bar after the cutoff exists.
+    const candles = visible.map((b) => ({
+      open_ts: b[0] - row.cutoff_ts, close_ts: b[1] - row.cutoff_ts, o: b[2], h: b[3], l: b[4], c: b[5], v: null,
+    }));
+    return c.json({
+      id: row.id,
+      market_id: row.market_id,
+      cutoff_ts: 0,
+      horizon_bars: row.horizon_bars,
+      question: "Will SOL be higher or lower 24 hours after this point?",
+      candles,
+      context: [
+        { label: "Market", value: `${m.base}/${m.quote} hourly (${m.priceKind === "aggregated_index" ? "aggregated index" : "DEX pool"})` },
+        { label: "Time axis", value: "Seconds relative to the last visible close (0)" },
+      ],
+      source: sourceFor(m),
+    });
+  });
+
+  app.post("/v1/challenges/:challengeId/reveal", async (c) => {
+    const body = await readObject(c);
+    const choice = body.choice;
+    const attemptId = body.attempt_id;
+    if (choice !== "UP" && choice !== "DOWN" && choice !== "SKIP") throw new ApiError(400, "INVALID_CHOICE", "choice must be UP, DOWN or SKIP.");
+    if (typeof attemptId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(attemptId)) {
+      throw new ApiError(400, "INVALID_ATTEMPT_ID", "attempt_id must be 8 to 64 characters of letters, digits, _ or -.");
+    }
+    const id = c.req.param("challengeId");
+    const ch = await c.env.DB.prepare("SELECT * FROM challenges WHERE id = ?1").bind(id).first<ChallengeRow>();
+    if (!ch) throw new ApiError(404, "CHALLENGE_NOT_FOUND", "Unknown challenge.");
+
+    const stored = async () =>
+      c.env.DB.prepare("SELECT challenge_id, choice FROM challenge_attempts WHERE attempt_id = ?1").bind(attemptId)
+        .first<{ challenge_id: string; choice: string }>();
+    let attempt = await stored();
+    if (!attempt) {
+      await c.env.DB.prepare("INSERT OR IGNORE INTO challenge_attempts (attempt_id, challenge_id, choice, result, created_ts) VALUES (?1,?2,?3,?4,?5)")
+        .bind(attemptId, id, choice, scoreOf(choice, ch.actual), c.get("now")).run();
+      attempt = await stored(); // re-read: if a concurrent request won, its record is the truth
+    }
+    if (!attempt || attempt.challenge_id !== id || attempt.choice !== choice) {
+      throw new ApiError(409, "ATTEMPT_CONFLICT", "This attempt_id was already used with a different challenge or choice.");
+    }
+    const future = JSON.parse(ch.future_json) as Bar[];
+    if (future.length !== HORIZON_BARS) throw new ApiError(500, "INTERNAL", "Internal error.");
+    const m = getMarket(ch.market_id) ?? INDEX_MARKET;
+    return c.json({
+      challenge_id: id,
+      choice,
+      actual: ch.actual,
+      change_pct: ch.change_pct,
+      result: scoreOf(choice, ch.actual),
+      cutoff_ts: ch.cutoff_ts,
+      future_candles: future.map((b) => ({ open_ts: b[0], close_ts: b[1], o: b[2], h: b[3], l: b[4], c: b[5], v: null })),
+      explanation: JSON.parse((ch as ChallengeRow).explanation_json) as string[],
+      source: sourceFor(m),
+    });
+  });
+
+  return app;
+}
+
+export function scoreOf(choice: string, actual: string): string {
+  if (choice === "SKIP") return "SKIPPED";
+  if (actual === "FLAT") return "FLAT_NO_SCORE";
+  return choice === actual ? "CORRECT" : "INCORRECT";
+}
+
