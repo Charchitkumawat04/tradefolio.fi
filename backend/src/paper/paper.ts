@@ -1,0 +1,265 @@
+// Paper ledger (virtual money only). Every transition goes through packages/engine; balances are integer micro-USD / nano-units.
+// Wallet-session scoped: the owner is the authenticated address, never a client-supplied id.
+import { ApiError } from "../lib/errors.ts";
+import { randomBytes, toHex } from "../lib/encoding.ts";
+import { getMarket } from "../lib/markets.ts";
+import { applyLedgerEvents, createLedger, equityMicroUsd, placeOrder, requestManualClose, step } from "../signals/engine.ts";
+import type { Bar, Ledger, LedgerEvent, PaperOrder } from "../signals/engine.ts";
+import { COSTS, HOUR } from "../signals/rules.ts";
+import { parseSetupId, SETUP_MARKETS } from "../research/setups.ts";
+
+export const STARTING_CASH_MICRO_USD = 10_000_000_000; // 10,000 virtual USD
+export const MAX_AGE_S = 2 * HOUR;
+const MAX_BARS_PER_SYNC = 900;
+const MAX_ORDERS_LISTED = 100;
+
+interface Meta { id: string; market_id: string; setup_id: string | null; created_ts: number; key: string; closeRequested: boolean }
+interface Active { order: PaperOrder; meta: Meta }
+interface Account { address: string; epoch: number; starting: number; ledger: Ledger; active: Active | null; version: number }
+interface BarRow { open_ts: number; close_ts: number; o: number; h: number; l: number; c: number; v: number | null; is_flat: number }
+const toBar = (r: BarRow): Bar => ({ openTs: r.open_ts, closeTs: r.close_ts, o: r.o, h: r.h, l: r.l, c: r.c, v: r.v, valid: r.is_flat === 0 });
+const COLS = "open_ts, close_ts, o, h, l, c, v, is_flat";
+
+export interface OrderView {
+  id: string; status: string; market_id: string; setup_id: string | null; direction: string; notional_micro_usd: number; qty_nano: number | null;
+  sl_price: number; tp_price: number; horizon_bars: number; created_ts: number; entry_ts: number | null; entry_price: number | null;
+  exit_ts: number | null; exit_price: number | null; exit_reason: string | null; cancel_reason: string | null; fees_micro_usd: number;
+  pnl_micro_usd: number | null; close_requested: boolean;
+}
+
+const CANCEL: Record<string, string | null> = {
+  MISSING_ENTRY_BAR: "ENTRY_BAR_MISSING", INVALID_ENTRY_BAR: "ENTRY_BAR_INVALID",
+  // not in the contract enum (v0.4.1): reported as null until A0 adds BARRIERS_AT_FILL and SIZE_TOO_SMALL
+  BARRIERS_AT_FILL: null, SIZE_TOO_SMALL: null,
+};
+
+/** The contract Order, derived only from engine state. */
+export function viewOf(a: Active, userCancelled = false): OrderView {
+  const o = a.order as any;
+  const req = o.context.request;
+  const entry = o.status === "OPEN" || o.status === "CLOSED" ? o.entry : null;
+  const closed = o.status === "CLOSED";
+  return {
+    id: a.meta.id, status: userCancelled ? "CANCELLED" : o.status, market_id: a.meta.market_id, setup_id: a.meta.setup_id, direction: req.direction,
+    notional_micro_usd: req.notionalMicroUsd, qty_nano: entry ? entry.qtyNano : null, sl_price: entry ? entry.slPrice : req.slPrice, tp_price: entry ? entry.tpPrice : req.tpPrice,
+    horizon_bars: req.horizonBars, created_ts: a.meta.created_ts, entry_ts: entry ? entry.entryTs : null, entry_price: entry ? entry.entryPrice : null,
+    exit_ts: closed ? o.exit.ts : null, exit_price: closed ? o.exitPrice : null, exit_reason: closed ? o.exit.reason : null,
+    cancel_reason: userCancelled ? "USER_CANCELLED" : o.status === "CANCELLED" ? CANCEL[o.reason] ?? null : null,
+    fees_micro_usd: closed ? o.settlement.fees : entry ? entry.entryFeeMicroUsd : 0, pnl_micro_usd: closed ? o.settlement.netPnl : null,
+    close_requested: a.meta.closeRequested,
+  };
+}
+
+async function load(db: D1Database, address: string, now: number): Promise<Account> {
+  await db.prepare("INSERT OR IGNORE INTO paper_accounts (address, epoch, starting_cash_micro_usd, ledger_json, version, updated_ts) VALUES (?1, 0, ?2, ?3, 0, ?4)")
+    .bind(address, STARTING_CASH_MICRO_USD, JSON.stringify(createLedger(STARTING_CASH_MICRO_USD)), now).run();
+  const r = await db.prepare("SELECT epoch, starting_cash_micro_usd, ledger_json, active_json, version FROM paper_accounts WHERE address = ?1").bind(address)
+    .first<{ epoch: number; starting_cash_micro_usd: number; ledger_json: string; active_json: string | null; version: number }>();
+  if (!r) throw new ApiError(500, "INTERNAL", "Internal error.");
+  return { address, epoch: r.epoch, starting: r.starting_cash_micro_usd, ledger: JSON.parse(r.ledger_json), active: r.active_json ? JSON.parse(r.active_json) : null, version: r.version };
+}
+
+interface Write { stmts: D1PreparedStatement[]; token: string }
+
+function guard(db: D1Database, address: string, token: string) {
+  return { sql: "EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?98 AND last_write = ?99)", bind: [address, token], db };
+}
+
+function upsertOrder(db: D1Database, acc: Account, v: OrderView, key: string, token: string) {
+  return db.prepare(
+    `INSERT INTO orders (id, address, idempotency_key, status, market_id, setup_id, direction, notional_micro_usd, qty_nano, sl_price, tp_price, horizon_bars,
+       created_ts, entry_ts, entry_price, exit_ts, exit_price, exit_reason, fees_micro_usd, pnl_micro_usd, close_requested, epoch, cancel_reason)
+     SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23
+     WHERE EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?2 AND last_write = ?24)
+     ON CONFLICT(id) DO UPDATE SET status=excluded.status, qty_nano=excluded.qty_nano, sl_price=excluded.sl_price, tp_price=excluded.tp_price, entry_ts=excluded.entry_ts,
+       entry_price=excluded.entry_price, exit_ts=excluded.exit_ts, exit_price=excluded.exit_price, exit_reason=excluded.exit_reason, fees_micro_usd=excluded.fees_micro_usd,
+       pnl_micro_usd=excluded.pnl_micro_usd, close_requested=excluded.close_requested, cancel_reason=excluded.cancel_reason`,
+  ).bind(v.id, acc.address, key, v.status, v.market_id, v.setup_id, v.direction, v.notional_micro_usd, v.qty_nano, v.sl_price, v.tp_price, v.horizon_bars, v.created_ts,
+    v.entry_ts, v.entry_price, v.exit_ts, v.exit_price, v.exit_reason, v.fees_micro_usd, v.pnl_micro_usd, v.close_requested ? 1 : 0, acc.epoch, v.cancel_reason, token);
+}
+
+function eventStmt(db: D1Database, address: string, kind: string, orderId: string | null, ts: number, payload: unknown, token: string) {
+  return db.prepare(
+    "INSERT INTO ledger_events (address, kind, order_id, ts, payload_json) SELECT ?1,?2,?3,?4,?5 WHERE EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?6)",
+  ).bind(address, kind, orderId, ts, JSON.stringify(payload), token);
+}
+
+/** One guarded transition: the account UPDATE succeeds only for the version we read; every other statement needs our write token. Returns false on a lost race. */
+async function save(db: D1Database, acc: Account, now: number, token: string, extra: D1PreparedStatement[]): Promise<boolean> {
+  const results = await db.batch([
+    db.prepare("UPDATE paper_accounts SET epoch = ?2, ledger_json = ?3, active_json = ?4, version = version + 1, last_write = ?5, updated_ts = ?6 WHERE address = ?1 AND version = ?7")
+      .bind(acc.address, acc.epoch, JSON.stringify(acc.ledger), acc.active ? JSON.stringify(acc.active) : null, token, now, acc.version),
+    ...extra,
+  ]);
+  return (results[0]!.meta.changes ?? 0) === 1;
+}
+
+/** Feed stored bars to the active order (lazy: no timer needed). Returns the bookkeeping to persist. */
+async function advance(db: D1Database, acc: Account, now: number, token: string) {
+  const stmts: D1PreparedStatement[] = [];
+  let dirty = false;
+  const a = acc.active;
+  if (!a) return { stmts, dirty };
+  let order = a.order;
+  for (;;) {
+    if (order.status !== "PENDING" && order.status !== "OPEN") break;
+    const rows = await db.prepare(`SELECT ${COLS} FROM candles WHERE market_id = ?1 AND close_ts > ?2 AND close_ts <= ?3 ORDER BY close_ts LIMIT ?4`)
+      .bind(a.meta.market_id, order.lastBar.closeTs, now, MAX_BARS_PER_SYNC).all<BarRow>();
+    if (rows.results.length === 0) break;
+    for (const bar of rows.results.map(toBar)) {
+      const r = step(order, bar, COSTS);
+      order = r.order;
+      dirty = true;
+      if (r.events.length) {
+        acc.ledger = applyLedgerEvents(acc.ledger, r.events);
+        for (const e of r.events as LedgerEvent[]) stmts.push(eventStmt(db, acc.address, e.type, a.meta.id, bar.closeTs, e, token));
+      }
+      if (order.status === "CLOSED" || order.status === "CANCELLED") break;
+    }
+    if (rows.results.length < MAX_BARS_PER_SYNC || order.status === "CLOSED" || order.status === "CANCELLED") break;
+  }
+  if (dirty) {
+    a.order = order;
+    stmts.push(upsertOrder(db, acc, viewOf(a), a.meta.key, token));
+    if (order.status === "CLOSED" || order.status === "CANCELLED") acc.active = null;
+  }
+  return { stmts, dirty };
+}
+
+/** Load, advance, run `fn`, save; retried on a lost race. `fn` returns the response and any extra statements (built with the given token). */
+async function transact<T>(db: D1Database, address: string, now: number, fn: (acc: Account, token: string) => Promise<{ result: T; stmts: D1PreparedStatement[]; dirty: boolean }>): Promise<T> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const acc = await load(db, address, now);
+    const token = toHex(randomBytes(8));
+    const adv = await advance(db, acc, now, token);
+    const out = await fn(acc, token);
+    if (!adv.dirty && !out.dirty) return out.result;
+    if (await save(db, acc, now, token, [...adv.stmts, ...out.stmts])) return out.result;
+  }
+  throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
+}
+
+async function listOrders(db: D1Database, acc: Account): Promise<OrderView[]> {
+  const r = await db.prepare(
+    "SELECT * FROM orders WHERE address = ?1 AND epoch = ?2 ORDER BY created_ts DESC, id DESC LIMIT ?3",
+  ).bind(acc.address, acc.epoch, MAX_ORDERS_LISTED).all<any>();
+  return r.results.map(rowView);
+}
+const rowView = (r: any): OrderView => ({
+  id: r.id, status: r.status, market_id: r.market_id, setup_id: r.setup_id, direction: r.direction, notional_micro_usd: r.notional_micro_usd, qty_nano: r.qty_nano,
+  sl_price: r.sl_price, tp_price: r.tp_price, horizon_bars: r.horizon_bars, created_ts: r.created_ts, entry_ts: r.entry_ts, entry_price: r.entry_price,
+  exit_ts: r.exit_ts, exit_price: r.exit_price, exit_reason: r.exit_reason, cancel_reason: r.cancel_reason, fees_micro_usd: r.fees_micro_usd,
+  pnl_micro_usd: r.pnl_micro_usd, close_requested: r.close_requested === 1,
+});
+
+async function portfolioOf(db: D1Database, acc: Account, now: number) {
+  let mark: number | undefined;
+  if (acc.ledger.reservation?.status === "OPEN" && acc.active) {
+    const m = await db.prepare("SELECT c FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1").bind(acc.active.meta.market_id, now).first<{ c: number }>();
+    mark = m?.c ?? acc.ledger.reservation.position.entryPrice;
+  }
+  return {
+    address: acc.address, starting_cash_micro_usd: acc.starting, cash_micro_usd: acc.ledger.cashMicroUsd, equity_micro_usd: equityMicroUsd(acc.ledger, mark),
+    realized_pnl_micro_usd: acc.ledger.realizedPnlMicroUsd, fees_paid_micro_usd: acc.ledger.feesPaidMicroUsd, orders: await listOrders(db, acc), as_of_ts: now,
+  };
+}
+
+/** Advance and persist first, then render from a fresh read, so the response never shows state older than what was written. */
+export async function getPortfolio(db: D1Database, address: string, now: number) {
+  await transact(db, address, now, async () => ({ result: null, stmts: [], dirty: false }));
+  return portfolioOf(db, await load(db, address, now), now);
+}
+
+const int = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x);
+
+export async function createOrder(db: D1Database, address: string, now: number, key: string, body: Record<string, unknown>): Promise<{ status: 200 | 201; order: OrderView }> {
+  const existing = await db.prepare("SELECT * FROM orders WHERE address = ?1 AND idempotency_key = ?2").bind(address, key).first<any>();
+  if (existing) {
+    await getPortfolio(db, address, now); // bring it up to date before returning
+    const again = await db.prepare("SELECT * FROM orders WHERE id = ?1 AND address = ?2").bind(existing.id, address).first<any>();
+    return { status: 200, order: rowView(again) };
+  }
+  const market = typeof body.market_id === "string" ? getMarket(body.market_id) : undefined;
+  if (!market || !SETUP_MARKETS.some((m) => m.id === market.id)) throw new ApiError(400, "INVALID_MARKET", "market_id must be SOL-USD-1H, BTC-USD-1H or ETH-USD-1H.");
+  if (body.direction !== "LONG" && body.direction !== "SHORT") throw new ApiError(400, "BAD_REQUEST", "direction must be LONG or SHORT.");
+  const leverage = body.leverage === undefined ? 1 : body.leverage;
+  if (leverage !== 1) throw new ApiError(422, "UNSUPPORTED_LEVERAGE", "Only 1x is supported.");
+  if (!int(body.notional_micro_usd) || body.notional_micro_usd < 1_000_000) throw new ApiError(422, "INVALID_AMOUNT", "notional_micro_usd must be an integer of at least 1,000,000.");
+  if (!int(body.sl_price) || !int(body.tp_price) || body.sl_price < 1 || body.tp_price < 1) throw new ApiError(422, "INVALID_SL_TP", "sl_price and tp_price must be positive integers.");
+  if (!int(body.horizon_bars) || body.horizon_bars < 1 || body.horizon_bars > 720) throw new ApiError(400, "BAD_REQUEST", "horizon_bars must be an integer from 1 to 720.");
+  let setupId: string | null = null;
+  if (body.setup_id !== undefined && body.setup_id !== null) {
+    if (typeof body.setup_id !== "string" || !parseSetupId(body.setup_id)) throw new ApiError(400, "INVALID_SETUP_ID", "setup_id is not a known setup.");
+    setupId = body.setup_id;
+  }
+  const direction = body.direction;
+  const request = { notional: body.notional_micro_usd, sl: body.sl_price, tp: body.tp_price, horizon: body.horizon_bars };
+
+  return transact<{ status: 200 | 201; order: OrderView }>(db, address, now, async (acc, token) => {
+    // idempotency again inside the transaction: a concurrent request with the same key may have won
+    const dup = await db.prepare("SELECT * FROM orders WHERE address = ?1 AND idempotency_key = ?2").bind(address, key).first<any>();
+    if (dup) return { result: { status: 200 as const, order: rowView(dup) }, stmts: [], dirty: false };
+    if (acc.ledger.reservation !== null) throw new ApiError(409, "POSITION_ALREADY_OPEN", "A virtual order is already pending or open. Only one at a time.");
+    const bar = await db.prepare(`SELECT ${COLS} FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1`).bind(market.id, now).first<BarRow>();
+    if (!bar || now - bar.close_ts > MAX_AGE_S) throw new ApiError(409, "DATA_STALE", "Market data is too old to place a virtual order.");
+    if (request.notional > acc.ledger.cashMicroUsd) throw new ApiError(422, "INSUFFICIENT_CASH", "Not enough virtual cash.");
+    const id = `ord_${toHex(randomBytes(10))}`;
+    let placed;
+    try {
+      placed = placeOrder(acc.ledger, {
+        id, direction, horizonBars: request.horizon, notionalMicroUsd: request.notional, leverage: 1, slPrice: request.sl, tpPrice: request.tp, intervalSeconds: HOUR, entryDelayBars: 1,
+      } as any, toBar(bar), COSTS);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (/barrier/i.test(msg)) throw new ApiError(422, "INVALID_SL_TP", "Stop and target must be on either side of the latest close.");
+      if (/cash/i.test(msg)) throw new ApiError(422, "INSUFFICIENT_CASH", "Not enough virtual cash.");
+      throw new ApiError(400, "BAD_REQUEST", "The order is not valid.");
+    }
+    acc.ledger = applyLedgerEvents(acc.ledger, placed.events);
+    const active: Active = { order: placed.order, meta: { id, market_id: market.id, setup_id: setupId, created_ts: now, key, closeRequested: false } };
+    acc.active = active;
+    const view = viewOf(active);
+    return {
+      result: { status: 201 as const, order: view },
+      stmts: [upsertOrder(db, acc, view, key, token), eventStmt(db, address, "RESERVE", id, now, placed.events[0], token)],
+      dirty: true,
+    };
+  });
+}
+
+export async function closeOrder(db: D1Database, address: string, now: number, orderId: string): Promise<OrderView> {
+  // Owner check by construction: the row is looked up by (id, authenticated address); anything else is a plain 404.
+  return transact(db, address, now, async (acc, token) => {
+    const row = await db.prepare("SELECT * FROM orders WHERE id = ?1 AND address = ?2").bind(orderId, address).first<any>();
+    if (!row) throw new ApiError(404, "ORDER_NOT_FOUND", "No such order.");
+    const a = acc.active;
+    if (row.status === "CLOSED" || row.status === "CANCELLED" || !a || a.meta.id !== orderId) throw new ApiError(409, "ORDER_NOT_ACTIVE", "This order is already closed or cancelled.");
+    if (a.order.status === "PENDING") {
+      const rel: LedgerEvent = { type: "RELEASE", orderId };
+      acc.ledger = applyLedgerEvents(acc.ledger, [rel]);
+      const view = viewOf(a, true);
+      acc.active = null;
+      return { result: view, stmts: [upsertOrder(db, acc, view, a.meta.key, token), eventStmt(db, address, "RELEASE", orderId, now, rel, token)], dirty: true };
+    }
+    if (a.meta.closeRequested) return { result: viewOf(a), stmts: [], dirty: false };
+    a.order = requestManualClose(a.order, Math.max(now, a.order.lastBar.closeTs));
+    a.meta.closeRequested = true;
+    const view = viewOf(a);
+    return { result: view, stmts: [upsertOrder(db, acc, view, a.meta.key, token), eventStmt(db, address, "CLOSE_REQUESTED", orderId, now, { requested_ts: now }, token)], dirty: true };
+  });
+}
+
+export async function resetPortfolio(db: D1Database, address: string, now: number) {
+  await transact(db, address, now, async (acc, token) => {
+    const stmts: D1PreparedStatement[] = [
+      eventStmt(db, address, "RESET", null, now, { epoch_from: acc.epoch, epoch_to: acc.epoch + 1, starting_cash_micro_usd: acc.starting }, token),
+      db.prepare("UPDATE orders SET status = 'CANCELLED', cancel_reason = 'USER_CANCELLED' WHERE address = ?1 AND epoch = ?2 AND status IN ('PENDING','OPEN') AND EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?3)")
+        .bind(address, acc.epoch, token),
+    ];
+    acc.epoch += 1;
+    acc.ledger = createLedger(acc.starting);
+    acc.active = null;
+    return { result: null, stmts, dirty: true };
+  });
+  return portfolioOf(db, await load(db, address, now), now);
+}

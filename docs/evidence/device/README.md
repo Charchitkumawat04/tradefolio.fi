@@ -23,3 +23,4 @@ Screenshots showing the wallet address or Phantom's own UI are kept local and no
 | Main button in that state | **Bug:** stays "Getting amount…" (disabled) instead of a "Balance too low" label |
 | Phantom approval sheet / decline path | **Not reached**: needs ≥ ~0.012 SOL on mainnet. Not tested. No transaction was requested from the wallet |
 | Deep link while on the Profile tab | Opened the Profile stack, not the swap screen (minor routing issue) |
+| 10:35 retest, balance 0.025985 SOL, tap 25% (twice) then "Get a new quote" | **Fails closed every time:** "This transaction did not pass the safety checks, so nothing was signed." (`10-swap-safety-fail-closed.png`). No wallet sheet, nothing signed. Release build has no JS logs, so the failing check is unknown; A5's handoff predicted PDA derivation (`crypto.subtle.digest`) may be missing on Hermes. Decline path still **not tested** |
