@@ -13,6 +13,8 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrations,
             // never the real key in tests; the provider is mocked
             COINGECKO_API_KEY: "test-key-not-real",
+            // production wrangler.toml allows no browser origin; the CORS tests need one configured origin
+            CORS_ORIGINS: "http://localhost:8081,http://localhost:3000",
           },
         },
       }),
