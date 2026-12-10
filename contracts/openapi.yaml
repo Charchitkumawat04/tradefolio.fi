@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: tradefolio.fi API
-  version: 0.4.1
+  version: 0.5.0
   description: |
-    Contract v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
+    Contract v0.5.0 (setups/evidence settled after T-A3-03: research grade names, PRE_FINAL state, optional stats when no locked test exists, past-trigger paging; paper cancel reasons and 400s). v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
     FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
     PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
 
@@ -70,9 +70,13 @@ paths:
     get:
       tags: [research]
       summary: Methodology, statistics, version and historical outcomes for one setup. PROVISIONAL.
-      parameters: [ { name: setupId, in: path, required: true, schema: { type: string } } ]
+      parameters:
+        - { name: setupId, in: path, required: true, schema: { type: string }, description: "`<market_id>:<rule_id>`, e.g. SOL-USD-1H:B72-2 (URL-encode the colon)" }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 500 }, description: past_triggers page size }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Evidence" } } } }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/research/experiments:
     post:
@@ -141,8 +145,9 @@ paths:
       responses:
         "200": { description: Same key replayed; the original order is returned, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
         "201": { description: created, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "400": { description: "`code` is BAD_REQUEST, INVALID_MARKET, INVALID_SETUP_ID or INVALID_IDEMPOTENCY_KEY", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "401": { $ref: "#/components/responses/Error" }
-        "409": { description: "`code` is POSITION_ALREADY_OPEN or DATA_STALE", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`code` is POSITION_ALREADY_OPEN, DATA_STALE or CONFLICT (lost concurrent write; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "422": { description: "`code` is INVALID_AMOUNT, INSUFFICIENT_CASH, UNSUPPORTED_LEVERAGE or INVALID_SL_TP", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/positions/{orderId}/close:
     post:
@@ -162,6 +167,7 @@ paths:
       security: [ { session: [] } ]
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Portfolio" } } } }
+        "401": { $ref: "#/components/responses/Error" }
   /v1/signals:
     get:
       tags: [audit]
@@ -278,7 +284,10 @@ components:
         data_cutoff_ts: { type: integer }
         strategy_version: { type: string }
         horizon_bars: { type: integer }
-        evidence_grade: { enum: [MEETS_THRESHOLD, WEAK, INSUFFICIENT] }
+        evidence_grade: { enum: [EVIDENCE_QUALIFIED, NO_EDGE, INSUFFICIENT_EVIDENCE, PENDING], description: "same names as SignalRecord; EVIDENCE_QUALIFIED only after a passing locked test (none exists)" }
+        evidence_basis: { type: string, description: "e.g. VALIDATION_GATE_FAILED, NOT_SELECTED_TRAIN_VALIDATION_DESCRIPTIVE_ONLY" }
+        rule_id: { type: string }
+        outcome_period: { type: object, required: [from_ts, to_ts], properties: { from_ts: { type: integer }, to_ts: { type: integer } } }
         outcomes: { $ref: "#/components/schemas/OutcomeMix" }
         sparkline: { type: array, items: { type: integer }, description: "recent closes in micro-USD, oldest first" }
     SetupFeed:
@@ -295,8 +304,14 @@ components:
         source: { $ref: "#/components/schemas/Source" }
     Evidence:
       type: object
-      required: [setup_id, label, market_id, direction, params, test_window, outcomes, net_expectancy_r, costs, baseline, methodology, strategy_version, dataset_digest, source]
+      required: [setup_id, label, market_id, direction, params, test_window, outcomes, costs, methodology, strategy_version, dataset_digest, source]
       properties:
+        state: { enum: [PRE_FINAL, LOCKED_FINAL], description: "PRE_FINAL = train/validation descriptive only; net_expectancy_r and baseline may be absent" }
+        evidence_grade: { enum: [EVIDENCE_QUALIFIED, NO_EDGE, INSUFFICIENT_EVIDENCE, PENDING] }
+        grade_basis: { type: string }
+        locked_evidence: { type: [object, "null"], description: "null until a locked final run passes" }
+        past_triggers_total: { type: integer }
+        past_triggers_next_offset: { type: [integer, "null"] }
         forward_band: { oneOf: [ { $ref: "#/components/schemas/ForwardBand" }, { type: "null" } ] }
         past_triggers: { type: array, items: { $ref: "#/components/schemas/PastTrigger" }, description: "train and validation periods only until the locked final run" }
         setup_id: { type: [string, "null"] }
@@ -312,14 +327,14 @@ components:
             horizon_bars: { type: integer }
         test_window: { type: object, required: [segment, from_ts, to_ts], properties: { segment: { enum: [TRAIN, VALIDATION, TEST, ALL_HISTORY] }, from_ts: { type: integer }, to_ts: { type: integer } } }
         outcomes: { $ref: "#/components/schemas/OutcomeMix" }
-        net_expectancy_r: { type: object, required: [point, lo, hi, ci_level, method], properties: { point: { type: number }, lo: { type: number }, hi: { type: number }, ci_level: { type: number }, method: { type: string } } }
+        net_expectancy_r: { type: [object, "null"], required: [point, lo, hi, ci_level, method], properties: { point: { type: number }, lo: { type: number }, hi: { type: number }, ci_level: { type: number }, method: { type: string } } }
         median_r: { type: [number, "null"] }
         worst_r: { type: [number, "null"] }
         profit_factor: { type: [number, "null"] }
         max_drawdown_r: { type: [number, "null"] }
         costs: { type: object, required: [fee_bps_per_side, slippage_bps_per_side], properties: { fee_bps_per_side: { type: number }, slippage_bps_per_side: { type: number }, half_spread_bps: { type: number, description: "ADR 0002 base case 5 bp (full spread 10 bp)" } } }
         same_bar_rule: { type: string, description: "for example STOP_FIRST" }
-        baseline: { type: object, required: [name, net_expectancy_r], properties: { name: { type: string }, net_expectancy_r: { type: number }, difference_r: { type: [number, "null"] } } }
+        baseline: { type: [object, "null"], required: [name, net_expectancy_r], properties: { name: { type: string }, net_expectancy_r: { type: number }, difference_r: { type: [number, "null"] } } }
         methodology: { type: string }
         limitations: { type: array, items: { type: string } }
         strategy_version: { type: string }
@@ -403,7 +418,7 @@ components:
         exit_ts: { type: [integer, "null"] }
         exit_price: { type: [integer, "null"] }
         exit_reason: { enum: [TP, SL, TIMEOUT, MANUAL, GAP, null], description: "GAP = forced exit at the first valid open after a missing or invalid bar (ADR 0002)" }
-        cancel_reason: { enum: [ENTRY_BAR_MISSING, ENTRY_BAR_INVALID, USER_CANCELLED, null], description: "set when status is CANCELLED" }
+        cancel_reason: { enum: [ENTRY_BAR_MISSING, ENTRY_BAR_INVALID, USER_CANCELLED, BARRIERS_AT_FILL, SIZE_TOO_SMALL, null], description: "set when status is CANCELLED" }
         fees_micro_usd: { type: integer }
         pnl_micro_usd: { type: [integer, "null"], description: "net of both-side fees and slippage; null until closed" }
         close_requested: { type: boolean }
