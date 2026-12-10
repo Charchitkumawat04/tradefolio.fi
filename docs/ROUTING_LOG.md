@@ -26,3 +26,4 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 09:40 | T-A6-02 | Codex / gpt-6.2-sol / high, interactive (fresh /new) | running | 1 | Codex warns <50% of 5h limit left | RUNNING |
 | 2026-12-10 09:50 | T-A4-04 → T-A4-03 | Claude / sonnet-5-5 / medium | running | 1 | UNKNOWN | RUNNING |
 | 2026-12-10 09:55 | T-A5-03 | Claude / sonnet-5-5 / high | running | 1 | UNKNOWN | RUNNING (engineering pane 2) |
+| 2026-12-10 09:58 | T-A6-02b re-check | Codex / gpt-6.2-sol / high, interactive (/new) | running | 1 | Codex <50% of 5h left (earlier warning) | RUNNING |
