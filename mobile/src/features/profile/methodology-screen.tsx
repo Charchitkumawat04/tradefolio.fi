@@ -27,7 +27,12 @@ const POINTS: { icon: IconName; title: string; body: string }[] = [
     title: 'No forced signals',
   },
   {
-    body: 'Everything is paper trading. Prices are aggregated indices, not venue prices you could trade at. Nothing here is financial advice.',
+    body: 'A live signal is one of the same eight tested rules firing on a just-completed hourly bar, shown with its evidence grade. Rules that failed the test are labelled "No edge after costs", never shown as signals to act on. Every trigger is recorded and resolved later, losses included.',
+    icon: 'radio',
+    title: 'Live signals',
+  },
+  {
+    body: "No trading happens in tradefolio.fi; paper trades are virtual. Prices are aggregated indices, not venue prices you could trade at. Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps.",
     icon: 'shield',
     title: 'Limits',
   },

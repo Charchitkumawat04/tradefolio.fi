@@ -6,8 +6,8 @@ import { ApiError, type Market } from '@/features/data/api'
 import { ago, utcTime } from '@/features/data/format'
 import { useMarkets, useNow } from '@/features/data/hooks'
 import { MarketCard } from '@/features/discover/market-card'
-import { ResearchFeed } from '@/features/discover/setup-feed'
 import { type AssetId, useLocal } from '@/features/local/local-store'
+import { SignalFeed } from '@/features/signals/signal-feed'
 import { color, radius } from '@/theme/tokens'
 import { Attribution, Button, Chip, LiveDot, Notice, PageHeader, Screen, SectionHead, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
@@ -97,7 +97,10 @@ export function DiscoverScreen() {
         </View>
       </ScrollView>
 
-      <SectionHead accent="markets" title="Live" />
+      <SectionHead accent="signals" title="Live" />
+      <SignalFeed assets={filter === 'ALL' ? local.assets : [filter]} />
+
+      <SectionHead accent="charts" title="Market" />
 
       {markets.isLoading ? (
         <>
@@ -123,14 +126,12 @@ export function DiscoverScreen() {
         <Notice body="Change the filter or your asset preferences in Profile." icon="filter" title="No market matches this filter" />
       ) : null}
 
-      <SectionHead accent="setups" title="Research" />
-      <ResearchFeed />
 
       <View style={{ gap: 4, marginTop: 4 }}>
         <Attribution />
         <T variant="micro">
           Prices are CoinGecko aggregated indices across venues, not prices you could trade at. Hourly bars are shown only once
-          complete. Paper trading only; nothing here is advice.
+          complete. No trading happens in tradefolio.fi. Paper trades are virtual.
         </T>
       </View>
     </Screen>

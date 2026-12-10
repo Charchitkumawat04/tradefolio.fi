@@ -11,11 +11,12 @@ export interface LocalState {
   onboarded: boolean
   assets: AssetId[]
   remindersOptIn: boolean
+  notifyQualifiedOnly: boolean
   seenChallenges: string[]
 }
 
 const KEY = 'local-state-v1'
-const DEFAULTS: LocalState = { assets: [...ASSETS], onboarded: false, remindersOptIn: false, seenChallenges: [] }
+const DEFAULTS: LocalState = { assets: [...ASSETS], notifyQualifiedOnly: true, onboarded: false, remindersOptIn: false, seenChallenges: [] }
 
 function read(): LocalState {
   try {

@@ -61,7 +61,7 @@ export function OnboardingScreen() {
           </View>
           <View style={{ flex: 1, gap: 18, justifyContent: 'center', paddingTop: 12 }}>
             <LivePrices />
-            <Eyebrow dot label="Paper-trading research" onDark />
+            <Eyebrow dot label="Live signals · real history" onDark />
             <T accessibilityRole="header" variant="display" style={{ fontSize: 44, letterSpacing: -44 * 0.045, lineHeight: 46 }} tone="#fff">
               Discover your
               {'\n'}
@@ -70,8 +70,8 @@ export function OnboardingScreen() {
               </T>
             </T>
             <T variant="lead" tone={color.onDark}>
-              Explore crypto setups, see how they actually played out in history, and practise with paper trades before you risk
-              any capital.
+              Live signals for SOL, BTC and ETH, each shown with how the same rule did in history. Practise with paper
+              trades; you decide what to do in your own apps.
             </T>
           </View>
           <View style={{ gap: 12 }}>
@@ -88,7 +88,7 @@ export function OnboardingScreen() {
               }}
             >
               <T variant="micro" style={{ textAlign: 'center' }} tone={color.onDark}>
-                Paper trading only · No real money · Past results don&apos;t guarantee future results
+                No trading happens in tradefolio.fi · Paper trades are virtual · Past results don&apos;t guarantee future results
               </T>
             </View>
           </View>

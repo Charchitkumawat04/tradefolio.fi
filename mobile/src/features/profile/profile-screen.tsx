@@ -94,7 +94,7 @@ export function ProfileScreen() {
       )}
 
       {/* Preferences */}
-      <SectionHead accent="preferences" title="Your" />
+      <SectionHead accent="settings" title="Your" />
       <Card>
         <T variant="bodyStrong">Assets on Discover</T>
         <T variant="small">Hourly markets with verified CoinGecko history. Keep at least one.</T>
@@ -110,18 +110,39 @@ export function ProfileScreen() {
           ))}
         </View>
         <Divider />
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <T variant="bodyStrong">Research reminders</T>
-            <T variant="small">Opt-in. Not active in this build: nothing is scheduled or sent.</T>
-          </View>
-          <Switch
-            accessibilityLabel="Research reminders, opt-in"
-            onValueChange={(v) => setLocal({ remindersOptIn: v })}
-            thumbColor={local.remindersOptIn ? color.brand : '#fff'}
-            trackColor={{ false: color.grey100, true: color.brand300 }}
-            value={local.remindersOptIn}
+        <ToggleRow
+          a11y="Signal notifications, opt-in"
+          detail="Opt-in. Not active in this build: nothing is scheduled or sent yet."
+          label="Signal notifications"
+          onChange={(v) => setLocal({ remindersOptIn: v })}
+          value={local.remindersOptIn}
+        />
+        {local.remindersOptIn ? (
+          <ToggleRow
+            a11y="Only evidence-qualified signals"
+            detail="Off includes every rule trigger, with its grade. No sounds or countdowns by default."
+            label="Only evidence-qualified"
+            onChange={(v) => setLocal({ notifyQualifiedOnly: v })}
+            value={local.notifyQualifiedOnly}
           />
+        ) : null}
+      </Card>
+
+      {/* Trading-app connections: ADR 0003 §6. Disabled, generic categories, no brand names or logos. */}
+      <Card>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
+          <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
+            Connect your trading apps
+          </T>
+          <Tag label="Coming soon" tone="grey" />
+        </View>
+        <T variant="small">Later: a read-only import of your positions, to compare them with signals. Nothing can be connected yet.</T>
+        <View accessibilityState={{ disabled: true }} style={{ gap: 0, opacity: 0.55 }}>
+          <Row detail="Coming soon" icon="trending-up" label="Exchanges" />
+          <Divider />
+          <Row detail="Coming soon" icon="credit-card" label="Wallets" />
+          <Divider />
+          <Row detail="Coming soon" icon="briefcase" label="Brokers" />
         </View>
       </Card>
 
@@ -155,8 +176,38 @@ export function ProfileScreen() {
       </Card>
 
       <T variant="micro" style={{ textAlign: 'center' }}>
-        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · paper trading only · server ${API_URL.replace(/^https?:\/\//, '')}`}
+        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · no trading happens in tradefolio.fi · server ${API_URL.replace(/^https?:\/\//, '')}`}
       </T>
     </Screen>
+  )
+}
+
+function ToggleRow({
+  label,
+  detail,
+  value,
+  onChange,
+  a11y,
+}: {
+  label: string
+  detail: string
+  value: boolean
+  onChange: (v: boolean) => void
+  a11y: string
+}) {
+  return (
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 48 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T variant="bodyStrong">{label}</T>
+        <T variant="small">{detail}</T>
+      </View>
+      <Switch
+        accessibilityLabel={a11y}
+        onValueChange={onChange}
+        thumbColor={value ? color.brand : '#fff'}
+        trackColor={{ false: color.grey100, true: color.brand300 }}
+        value={value}
+      />
+    </View>
   )
 }
