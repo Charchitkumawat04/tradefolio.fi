@@ -36,3 +36,4 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 10:10 | Codex quota | — | — | — | Founder reset Codex limit; /status: 5h 100% left, weekly 100% left | Codex back as the T-A6-03 swap reviewer |
 | 2026-12-10 09:50 | T-A5-03 (result) | Claude / sonnet-5-5 / high | 20m | 1 | UNKNOWN; no limit message seen | DONE; merged `7173455` |
 | 2026-12-10 10:16 | T-A6-03 | Codex / gpt-6.2-sol / high (/new) | running | 1 | 5h 100% after founder reset | RUNNING |
+| 2026-12-10 10:07 | T-A4-05 (result) | Claude / sonnet-5-5 / medium | ~6m | 1 | UNKNOWN; no limit message seen | DONE; merged `9218d93` |
