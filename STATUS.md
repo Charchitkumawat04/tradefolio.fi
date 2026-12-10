@@ -64,11 +64,11 @@ Active: A0 + A4 + A3 = 3 of 3.
 - Full model transcripts also persist in each CLI's own session store (`claude --resume`, `codex resume`).
 - Git: A0 commits at every state change; workers commit on their own branches; Codex writes files and A0 commits them.
 
-## Dispatch queue (next unblocked task per slot)
-1. Founder approves ADR 0002 → T-A3-03 locked evaluation (Codex) after T-A3-02.
-2. First slot to free → T-A7-03 mobile visual system (Claude Opus, design-only).
-3. T-A3-02 lands → A0 commits, then T-A6-01 Python reference (Claude Opus) and Codex review of the backend (T-A6-02) when T-A4-01 lands.
-4. T-A4-01 lands → A0 integration tests, then T-A4-02 and T-A5-02.
+## Dispatch queue (next unblocked task per slot; packets written)
+- Codex (`quant-qa`): T-A3-04 BTC/ETH audit (running) → T-A3-03 locked evaluation train+validation, then A0 runs `final` → T-A6-02 backend security review → T-A6-03 swap security review.
+- Claude slot 1 (`design`): T-A7-03 (running) → T-A7-04 landing copy.
+- Claude slot 2, when one frees: T-A6-01 Python reference (Opus, `agent/qa`, worktree ready) and T-A4-03 live signal job (Sonnet) → T-A5-03 swap logic (Sonnet high, after T-A7-03).
+- A0 merges, runs integration tests, does device checks on the Samsung (foreground check first).
 
 ## Resume commands
 ```sh
