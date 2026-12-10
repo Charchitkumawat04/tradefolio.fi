@@ -1,0 +1,94 @@
+{
+ "recordedAtUtc": "2026-12-10T10:31:06.349Z",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "getMultipleAccounts",
+  "params": [
+   [
+    "GyY4VgEpJQhiKZRAJJmoM4hv5Q2xC4pvX68MGrGidxyG",
+    "qqdJ4z1yu4sTbAitwXZsGNDoGZFgL2HfVKSVwAXWCfq"
+   ],
+   {
+    "encoding": "jsonParsed",
+    "commitment": "finalized"
+   }
+  ]
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "result": {
+   "context": {
+    "apiVersion": "4.5.0-rc.1",
+    "slot": 479766749
+   },
+   "value": [
+    {
+     "data": {
+      "parsed": {
+       "info": {
+        "isNative": true,
+        "mint": "So11111111111111111111111111111111111111112",
+        "owner": "GP8StUXNYSZjPikyRsvkTbvRV1GBxMErb59cpeCJnDf1",
+        "rentExemptReserve": {
+         "amount": "1488440",
+         "decimals": 9,
+         "uiAmount": 0.00148844,
+         "uiAmountString": "0.00148844"
+        },
+        "state": "initialized",
+        "tokenAmount": {
+         "amount": "1992412323",
+         "decimals": 9,
+         "uiAmount": 1.992412323,
+         "uiAmountString": "1.992412323"
+        }
+       },
+       "type": "account"
+      },
+      "program": "spl-token",
+      "space": 165
+     },
+     "executable": false,
+     "lamports": 1993900763,
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "rentEpoch": 18446744073709552000,
+     "space": 165
+    },
+    {
+     "data": {
+      "parsed": {
+       "info": {
+        "isNative": true,
+        "mint": "So11111111111111111111111111111111111111112",
+        "owner": "69yhtoJR4JYPPABZcSNkzuqbaFbwHsCkja1sP1Q2aVT5",
+        "rentExemptReserve": {
+         "amount": "1488440",
+         "decimals": 9,
+         "uiAmount": 0.00148844,
+         "uiAmountString": "0.00148844"
+        },
+        "state": "initialized",
+        "tokenAmount": {
+         "amount": "1868372399",
+         "decimals": 9,
+         "uiAmount": 1.868372399,
+         "uiAmountString": "1.868372399"
+        }
+       },
+       "type": "account"
+      },
+      "program": "spl-token",
+      "space": 165
+     },
+     "executable": false,
+     "lamports": 1869860839,
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "rentEpoch": 18446744073709552000,
+     "space": 165
+    }
+   ]
+  },
+  "id": 1
+ }
+}

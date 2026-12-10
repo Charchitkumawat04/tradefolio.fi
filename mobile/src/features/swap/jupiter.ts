@@ -3,17 +3,24 @@
 //
 // Rules implemented here:
 //  - the mint allow-list is enforced BEFORE any network call;
-//  - timeouts on every call; ONE retry on a network error for /order only; /execute is never retried;
+//  - deadlines on every call that cover reading the body, a body size cap, and no redirects (SW-06); ONE retry on a
+//    network error for /order only; /execute is never retried;
+//  - the order is bound to the request (pair, taker AND the exact-in amount, SW-02);
+//  - an /execute outcome counts as success only when it is `Success`, documented code 0, and names the signature the app
+//    derived itself from the wallet's bytes (SW-04). Everything else is UNCONFIRMED and reconciled on mainnet;
 //  - responses are parsed defensively and unknown shapes are errors (nothing is signed on a parse failure);
 //  - Jupiter's text is data: it is kept as truncated `detail`, never shown as an instruction.
 // Pure logic: no React or React Native imports.
 
 import { SwapError, type SwapErrorCode } from './errors'
+import { readBodyWithin } from './chain'
 import { assertSwapEnabled } from './flags'
 import { assertAllowedPair } from './tokens'
 
 export const JUPITER_BASE_URL = 'https://api.jup.ag/swap/v2'
 export const MAX_MANUAL_SLIPPAGE_BPS = 100 // 1% cap (ADR 0004 §4)
+const MAX_ORDER_BODY_BYTES = 256 * 1024
+const MAX_EXECUTE_BODY_BYTES = 64 * 1024
 
 // Routers whose transactions this app cannot verify before signing are excluded from the request. Only `metis`
 // (the Jupiter v6 program) is verified by verify.ts; see the handoff for the price-competition trade-off.
@@ -43,12 +50,11 @@ export interface JupiterOrder {
   receivedAtMs: number
 }
 
-export interface ExecuteResult {
-  signature: string
-  slot: string | null
-  totalInputAmount: string | null
-  totalOutputAmount: string | null
-}
+// `confirmed`: Jupiter reported Success with code 0 for exactly the locally derived signature.
+// `unconfirmed`: anything else (errors, timeouts, unreadable or mismatched replies). The swap may or may not land; the
+// caller keeps it pending and reconciles it on mainnet. `hint` is Jupiter's code/text, data only.
+export type ExecuteOutcome =
+  { status: 'confirmed'; signature: string } | { status: 'unconfirmed'; hint: string; code: number | null }
 
 export interface OrderParams {
   inputMint: string
@@ -68,7 +74,6 @@ export interface JupiterClientOptions {
 }
 
 const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
-const BASE58_SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/
 const UINT = /^\d{1,30}$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -117,7 +122,7 @@ function orderErrorToCode(errorCode: unknown): SwapErrorCode {
 
 export function parseOrder(
   body: unknown,
-  expected: { inputMint: string; outputMint: string; taker: string },
+  expected: { inputMint: string; outputMint: string; taker: string; amount?: bigint },
   receivedAtMs: number,
 ): JupiterOrder {
   if (!isRecord(body)) bad('order is not an object')
@@ -140,6 +145,7 @@ export function parseOrder(
   const outAmount = reqUint(body, 'outAmount')
   const otherAmountThreshold = reqUint(body, 'otherAmountThreshold')
   if (inAmount <= 0n || outAmount <= 0n) bad('zero amount')
+  if (expected.amount !== undefined && inAmount !== expected.amount) bad('order amount differs from the request')
   if (otherAmountThreshold > outAmount) bad('minimum received above quoted output')
 
   const slippageBps = reqNumber(body, 'slippageBps')
@@ -182,49 +188,29 @@ export function parseOrder(
   }
 }
 
-// Heuristics on Jupiter's free-text `error`, used only to pick a friendlier message when no documented code applies.
-const SLIPPAGE_TEXT = /slippage|0x1771|\b6001\b/i
-const FEES_TEXT = /insufficient lamports|insufficient funds for (fee|rent)|InsufficientFundsForFee/i
-const FUNDS_TEXT = /insufficient funds|insufficient balance|0x1\b/i
-
-// /execute documented codes: -1 missing cached order, -2 invalid signed tx, -3 invalid message bytes,
-// -1000 failed to land, -1001 unknown, -1002 invalid tx, -1003 not fully signed, -1004 invalid block height,
-// -1005 expired before landing, -2000 RFQ failed to land, -2001 RFQ unknown, -2002 RFQ invalid payload,
-// -2003 RFQ quote expired, -2004 RFQ swap rejected.
-export function mapExecuteFailure(code: unknown, text: unknown, signature?: string): SwapError {
-  const detail = `code ${String(code)} ${typeof text === 'string' ? text : ''}`.trim()
-  const msg = typeof text === 'string' ? text : ''
-  if (code === -1 || code === -1005 || code === -2003) return new SwapError('QUOTE_EXPIRED', detail, signature)
-  if (code === -1001 || code === -2001) return new SwapError('EXECUTE_UNKNOWN', detail, signature)
-  if (SLIPPAGE_TEXT.test(msg)) return new SwapError('SLIPPAGE_EXCEEDED', detail, signature)
-  if (FEES_TEXT.test(msg)) return new SwapError('INSUFFICIENT_SOL_FEES', detail, signature)
-  if (FUNDS_TEXT.test(msg)) return new SwapError('INSUFFICIENT_FUNDS', detail, signature)
-  return new SwapError('EXECUTE_FAILED', detail, signature)
-}
-
-export function parseExecute(httpStatus: number, body: unknown): ExecuteResult {
-  if (!isRecord(body)) {
-    // A non-JSON or non-object reply after submitting: the outcome is unknown.
-    throw new SwapError('EXECUTE_UNKNOWN', `http ${httpStatus}, unreadable body`)
+// SW-04: /execute is a submission channel, not a source of truth. Only HTTP 200 + status Success + code 0 + the exact
+// signature computed locally from the signed bytes counts as confirmed. Every other reply (documented failure codes
+// included: Jupiter may report "failed" for a transaction that still lands) is UNCONFIRMED and reconciled on mainnet.
+export function parseExecute(httpStatus: number, body: unknown, expectedSignature: string): ExecuteOutcome {
+  if (!isRecord(body)) return { code: null, hint: `http ${httpStatus}, unreadable body`, status: 'unconfirmed' }
+  const code = typeof body.code === 'number' && Number.isInteger(body.code) ? body.code : null
+  const text = typeof body.error === 'string' ? body.error.slice(0, 80) : ''
+  if (
+    httpStatus === 200 &&
+    body.status === 'Success' &&
+    code === 0 &&
+    typeof body.signature === 'string' &&
+    body.signature === expectedSignature
+  ) {
+    return { signature: expectedSignature, status: 'confirmed' }
   }
-  const signature =
-    typeof body.signature === 'string' && BASE58_SIGNATURE.test(body.signature) ? body.signature : undefined
-  if (httpStatus === 200) {
-    if (body.status === 'Success') {
-      if (!signature) throw new SwapError('EXECUTE_UNKNOWN', 'success without a valid signature')
-      return {
-        signature,
-        slot: optString(body, 'slot'),
-        totalInputAmount: optString(body, 'totalInputAmount'),
-        totalOutputAmount: optString(body, 'totalOutputAmount'),
-      }
-    }
-    if (body.status === 'Failed') throw mapExecuteFailure(body.code, body.error, signature)
-    throw new SwapError('EXECUTE_UNKNOWN', 'unknown status', signature)
+  const mismatch =
+    typeof body.signature === 'string' && body.signature !== expectedSignature ? ' signature mismatch' : ''
+  return {
+    code,
+    hint: `http ${httpStatus} ${String(body.status ?? '')} ${text}${mismatch}`.trim(),
+    status: 'unconfirmed',
   }
-  if (httpStatus === 400) throw mapExecuteFailure(body.code, body.error, signature)
-  // 500 and anything else: Jupiter may or may not have landed it. Never suggest an automatic retry.
-  throw new SwapError('EXECUTE_UNKNOWN', `http ${httpStatus}`, signature)
 }
 
 export function createJupiterClient(options: JupiterClientOptions = {}) {
@@ -235,21 +221,43 @@ export function createJupiterClient(options: JupiterClientOptions = {}) {
   const orderTimeoutMs = options.orderTimeoutMs ?? 10_000
   const executeTimeoutMs = options.executeTimeoutMs ?? 45_000
 
-  async function timedFetch(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  // One deadline for the whole exchange: connect, headers AND body. The body is size-capped; redirects are refused so a
+  // signed body can never be forwarded to another URL. Returns the status and parsed JSON (undefined if unreadable);
+  // throws only when no response arrived in time.
+  async function exchange(
+    url: string,
+    init: RequestInit,
+    timeoutMs: number,
+    maxBytes: number,
+  ): Promise<{ status: number; body: unknown }> {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new Error('timeout'))
+      }, timeoutMs)
+    })
     try {
-      return await doFetch(url, { ...init, signal: controller.signal })
+      const res = await Promise.race([
+        doFetch(url, { ...init, redirect: 'error', signal: controller.signal }),
+        deadline,
+      ])
+      // A body that does not arrive before the deadline is a timeout (thrown); an oversized or non-JSON body is an
+      // unreadable reply (undefined).
+      const text = await readBodyWithin(res, maxBytes, deadline).catch((e: unknown) => {
+        if (e instanceof Error && e.message === 'timeout') throw e
+        return undefined
+      })
+      let body: unknown
+      try {
+        body = text === undefined ? undefined : JSON.parse(text)
+      } catch {
+        body = undefined
+      }
+      return { body, status: res.status }
     } finally {
       clearTimeout(timer)
-    }
-  }
-
-  async function readJson(res: Response): Promise<unknown> {
-    try {
-      return await res.json()
-    } catch {
-      return undefined
     }
   }
 
@@ -279,10 +287,15 @@ export function createJupiterClient(options: JupiterClientOptions = {}) {
     if (params.slippageBps !== undefined) query.set('slippageBps', String(params.slippageBps))
     const url = `${baseUrl}/order?${query.toString()}`
 
-    let res: Response | undefined
+    let res: { status: number; body: unknown } | undefined
     for (let attempt = 0; attempt < 2 && !res; attempt++) {
       try {
-        res = await timedFetch(url, { headers: { accept: 'application/json' }, method: 'GET' }, orderTimeoutMs)
+        res = await exchange(
+          url,
+          { headers: { accept: 'application/json' }, method: 'GET' },
+          orderTimeoutMs,
+          MAX_ORDER_BODY_BYTES,
+        )
       } catch {
         // Network error or timeout: retry once, GET /order moves no funds. HTTP status errors are NOT retried.
         if (attempt === 1) throw new SwapError('NETWORK', 'order request failed twice')
@@ -291,10 +304,14 @@ export function createJupiterClient(options: JupiterClientOptions = {}) {
     }
     if (!res) throw new SwapError('NETWORK', 'no response')
 
-    const body = await readJson(res)
+    const body = res.body
     const receivedAtMs = now()
     if (res.status === 200)
-      return parseOrder(body, { inputMint: input.mint, outputMint: output.mint, taker: params.taker }, receivedAtMs)
+      return parseOrder(
+        body,
+        { amount: params.amount, inputMint: input.mint, outputMint: output.mint, taker: params.taker },
+        receivedAtMs,
+      )
     const text = isRecord(body) && typeof body.error === 'string' ? body.error : ''
     if (res.status === 429) throw new SwapError('NETWORK', 'rate limited by Jupiter')
     if (res.status >= 500) throw new SwapError('NETWORK', `http ${res.status}`)
@@ -303,14 +320,18 @@ export function createJupiterClient(options: JupiterClientOptions = {}) {
     throw new SwapError('QUOTE_FAILED', `http ${res.status} ${text}`)
   }
 
-  // Never retried: a second POST could not be told apart from a duplicate submission.
-  async function execute(params: { signedTransaction: string; requestId: string }): Promise<ExecuteResult> {
+  // Never retried: a second POST could not be told apart from a duplicate submission. Never throws after the POST was
+  // attempted: every failure is an UNCONFIRMED outcome that the caller reconciles on mainnet.
+  async function execute(params: {
+    signedTransaction: string
+    requestId: string
+    expectedSignature: string
+  }): Promise<ExecuteOutcome> {
     assertSwapEnabled('execute') // kill switch: never POST while swap is off
-    if (!params.signedTransaction || !params.requestId)
-      throw new SwapError('BAD_RESPONSE', 'execute needs a signed transaction and requestId')
-    let res: Response
+    if (!params.signedTransaction || !params.requestId || !params.expectedSignature)
+      throw new SwapError('BAD_RESPONSE', 'execute needs a signed transaction, requestId and signature')
     try {
-      res = await timedFetch(
+      const res = await exchange(
         `${baseUrl}/execute`,
         {
           body: JSON.stringify({ requestId: params.requestId, signedTransaction: params.signedTransaction }),
@@ -318,12 +339,12 @@ export function createJupiterClient(options: JupiterClientOptions = {}) {
           method: 'POST',
         },
         executeTimeoutMs,
+        MAX_EXECUTE_BODY_BYTES,
       )
+      return parseExecute(res.status, res.body, params.expectedSignature)
     } catch {
-      // The request may have reached Jupiter before the connection dropped: the outcome is unknown.
-      throw new SwapError('EXECUTE_UNKNOWN', 'execute request failed or timed out')
+      return { code: null, hint: 'execute request failed or timed out', status: 'unconfirmed' }
     }
-    return parseExecute(res.status, await readJson(res))
   }
 
   return { execute, getOrder }

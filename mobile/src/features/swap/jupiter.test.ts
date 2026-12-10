@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { fixtures } from './__fixtures__'
 import { SwapError } from './errors'
-import { createJupiterClient, EXCLUDED_ROUTERS, mapExecuteFailure, parseExecute, parseOrder } from './jupiter'
+import { createJupiterClient, EXCLUDED_ROUTERS, parseExecute, parseOrder } from './jupiter'
 import { SOL_MINT, USDC_MINT } from './tokens'
 import { enableSwapFlagForTests, orderOf, RECORDED_TAKER, WALLET } from './test-utils'
 
@@ -223,101 +223,98 @@ describe('createJupiterClient.getOrder', () => {
   })
 })
 
-describe('execute error mapping', () => {
-  it('maps the recorded /execute rejections', () => {
-    // Recorded 2026-12-10T10:01:44Z: unsigned transaction -> -1003, unknown requestId -> -1.
-    expect(codeOf(() => parseExecute(400, fixtures.execUnsigned))).toBe('EXECUTE_FAILED')
-    expect(codeOf(() => parseExecute(400, fixtures.execBadId))).toBe('QUOTE_EXPIRED')
+describe('SW-06: transport limits on every Jupiter call', () => {
+  const p = { amount: 1_000_000n, inputMint: SOL_MINT, outputMint: USDC_MINT, taker: RECORDED_TAKER }
+
+  it('refuses redirects', async () => {
+    const fetchImpl = vi.fn(async (_u: string, _i?: RequestInit) => json(fixtures.orderSolUsdcMetis))
+    await createJupiterClient({ fetchImpl: fetchImpl as never, sleep: noSleep }).getOrder(p)
+    expect(fetchImpl.mock.calls[0]![1]!.redirect).toBe('error')
   })
 
-  it('maps each documented code', () => {
-    const code = (c: number, text = '') => mapExecuteFailure(c, text).code
-    expect(code(-1)).toBe('QUOTE_EXPIRED')
-    expect(code(-1005)).toBe('QUOTE_EXPIRED')
-    expect(code(-2003)).toBe('QUOTE_EXPIRED')
-    expect(code(-1001)).toBe('EXECUTE_UNKNOWN')
-    expect(code(-2001)).toBe('EXECUTE_UNKNOWN')
-    for (const c of [-2, -3, -1000, -1002, -1003, -1004, -2000, -2002, -2004]) expect(code(c)).toBe('EXECUTE_FAILED')
+  it('times out a body that never finishes (the deadline covers the body, not just the headers)', async () => {
+    const stalled = {
+      headers: new Headers(),
+      status: 200,
+      text: () => new Promise<string>(() => undefined),
+    } as unknown as Response
+    const fetchImpl = vi.fn(async () => stalled)
+    const client = createJupiterClient({ fetchImpl: fetchImpl as never, orderTimeoutMs: 20, sleep: noSleep })
+    await expect(client.getOrder(p)).rejects.toMatchObject({ code: 'NETWORK' })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 
-  it('picks a friendlier message from Jupiter text (heuristic, labelled as such in the code)', () => {
-    expect(mapExecuteFailure(-1000, 'custom program error: 0x1771').code).toBe('SLIPPAGE_EXCEEDED')
-    expect(mapExecuteFailure(-1000, 'Slippage tolerance exceeded').code).toBe('SLIPPAGE_EXCEEDED')
-    expect(
-      mapExecuteFailure(
-        -1000,
-        'Attempt to debit an account but found no record of a prior credit. insufficient lamports 5',
-      ).code,
-    ).toBe('INSUFFICIENT_SOL_FEES')
-    expect(mapExecuteFailure(-1000, 'insufficient funds').code).toBe('INSUFFICIENT_FUNDS')
-    expect(mapExecuteFailure(-1000, 'something else').code).toBe('EXECUTE_FAILED')
+  it('refuses an oversized body', async () => {
+    const big = new Response('x'.repeat(300 * 1024), { status: 200 })
+    const client = createJupiterClient({ fetchImpl: (async () => big) as never, sleep: noSleep })
+    await expect(client.getOrder(p)).rejects.toMatchObject({ code: 'BAD_RESPONSE' })
   })
 
-  // Documented shape (Jupiter docs, "Execute Transaction"), NOT a recording: a real success needs a real swap.
-  const SIG = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW'
-  it('parses a documented success shape (not recorded)', () => {
-    const r = parseExecute(200, {
-      code: 0,
-      inputAmountResult: '1000000',
-      outputAmountResult: '2103',
+  it('SW-02: rejects an order whose inAmount differs from the requested amount', async () => {
+    const fetchImpl = vi.fn(async () => json(fixtures.orderSolUsdcMetis))
+    const client = createJupiterClient({ fetchImpl: fetchImpl as never, sleep: noSleep })
+    await expect(client.getOrder({ ...p, amount: 999_999n })).rejects.toMatchObject({ code: 'BAD_RESPONSE' })
+  })
+})
+
+// Documented shape (Jupiter docs, "Execute Transaction"), NOT a recording: a real success needs a real swap.
+const SIG = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW'
+const OTHER_SIG = '4VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW'
+
+describe('SW-04: parseExecute never trusts a reply it cannot tie to the signed bytes', () => {
+  it('confirms only 200 + Success + code 0 + the locally computed signature', () => {
+    expect(parseExecute(200, { code: 0, signature: SIG, status: 'Success' }, SIG)).toEqual({
       signature: SIG,
-      slot: '1',
-      status: 'Success',
-      totalInputAmount: '1000000',
-      totalOutputAmount: '2101',
+      status: 'confirmed',
     })
-    expect(r.signature).toBe(SIG)
-    expect(r.totalOutputAmount).toBe('2101')
   })
 
-  it('treats a success without a valid signature, an unknown status and a 500 as unknown outcomes', () => {
-    expect(codeOf(() => parseExecute(200, { code: 0, status: 'Success' }))).toBe('EXECUTE_UNKNOWN')
-    expect(codeOf(() => parseExecute(200, { signature: 'short', status: 'Success' }))).toBe('EXECUTE_UNKNOWN')
-    expect(codeOf(() => parseExecute(200, { status: 'Pending' }))).toBe('EXECUTE_UNKNOWN')
-    expect(codeOf(() => parseExecute(500, { error: 'boom', signature: SIG }))).toBe('EXECUTE_UNKNOWN')
-    expect(codeOf(() => parseExecute(200, 'not an object'))).toBe('EXECUTE_UNKNOWN')
+  it.each([
+    ['a different signature', 200, { code: 0, signature: OTHER_SIG, status: 'Success' }],
+    ['no signature', 200, { code: 0, status: 'Success' }],
+    ['a nonzero code', 200, { code: -1000, signature: SIG, status: 'Success' }],
+    ['a Failed status', 200, { code: -1000, error: 'failed to land', signature: SIG, status: 'Failed' }],
+    ['a server error', 500, { error: 'boom', signature: SIG }],
+    ['an unreadable body', 200, 'not an object'],
+  ] as const)('%s → unconfirmed (reconciled on mainnet, never reported as failed)', (_n, status, body) => {
+    expect(parseExecute(status, body, SIG).status).toBe('unconfirmed')
   })
 
-  it('keeps the signature on a failed execute so the user can check it', () => {
-    try {
-      parseExecute(200, { code: -1000, error: 'failed to land', signature: SIG, status: 'Failed' })
-    } catch (e) {
-      expect((e as SwapError).signature).toBe(SIG)
-    }
+  it('treats the recorded /execute rejections as unconfirmed, not as a definite failure', () => {
+    // Recorded 2026-12-10T10:01:44Z: unsigned transaction -> -1003, unknown requestId -> -1.
+    expect(parseExecute(400, fixtures.execUnsigned, SIG)).toMatchObject({ code: -1003, status: 'unconfirmed' })
+    expect(parseExecute(400, fixtures.execBadId, SIG)).toMatchObject({ code: -1, status: 'unconfirmed' })
   })
 })
 
 describe('createJupiterClient.execute', () => {
-  const SIG = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW'
-
-  it('posts the documented body once and returns the signature', async () => {
+  it('posts the documented body once and returns the outcome', async () => {
     const fetchImpl = vi.fn(async () => json({ code: 0, signature: SIG, status: 'Success' }))
     const client = createJupiterClient({ fetchImpl: fetchImpl as never, sleep: noSleep })
-    const r = await client.execute({ requestId: 'req-1', signedTransaction: 'AAAA' })
-    expect(r.signature).toBe(SIG)
+    const r = await client.execute({ expectedSignature: SIG, requestId: 'req-1', signedTransaction: 'AAAA' })
+    expect(r).toEqual({ signature: SIG, status: 'confirmed' })
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('https://api.jup.ag/swap/v2/execute')
     expect(init.method).toBe('POST')
+    expect(init.redirect).toBe('error')
     expect(JSON.parse(String(init.body))).toEqual({ requestId: 'req-1', signedTransaction: 'AAAA' })
   })
 
-  it('NEVER retries: a network error is an unknown outcome after exactly one call', async () => {
+  it('NEVER retries, never throws after the POST: a network error is unconfirmed after exactly one call', async () => {
     const fetchImpl = vi.fn(async () => {
       throw new TypeError('Network request failed')
     })
     const client = createJupiterClient({ fetchImpl: fetchImpl as never, sleep: noSleep })
-    await expect(client.execute({ requestId: 'r', signedTransaction: 'AAAA' })).rejects.toMatchObject({
-      code: 'EXECUTE_UNKNOWN',
-    })
+    const r = await client.execute({ expectedSignature: SIG, requestId: 'r', signedTransaction: 'AAAA' })
+    expect(r.status).toBe('unconfirmed')
     expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 
   it('NEVER retries a server error either', async () => {
     const fetchImpl = vi.fn(async () => json({ error: 'x' }, 500))
     const client = createJupiterClient({ fetchImpl: fetchImpl as never, sleep: noSleep })
-    await expect(client.execute({ requestId: 'r', signedTransaction: 'AAAA' })).rejects.toMatchObject({
-      code: 'EXECUTE_UNKNOWN',
-    })
+    const r = await client.execute({ expectedSignature: SIG, requestId: 'r', signedTransaction: 'AAAA' })
+    expect(r.status).toBe('unconfirmed')
     expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 })

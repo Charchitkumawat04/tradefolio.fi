@@ -11,6 +11,7 @@ import { createSwapController, MAINNET_CLUSTER_ID } from './controller'
 import { SWAP_ERROR_MESSAGE } from './errors'
 import { isSwapEnabled, SWAP_DISABLED_NOTICE } from './flags'
 import { createJupiterClient } from './jupiter'
+import { memoryPendingStore } from './pending'
 import { createSwapRuntime } from './runtime'
 import { SOL_MINT, USDC_MINT } from './tokens'
 import { fakeSign, orderOf, rawSolUsdc, WALLET } from './test-utils'
@@ -63,22 +64,25 @@ describe('with the flag off nothing reaches Jupiter or the wallet', () => {
     await expect(
       client.getOrder({ amount: 1_000_000n, inputMint: SOL_MINT, outputMint: USDC_MINT, taker: WALLET }),
     ).rejects.toMatchObject({ code: 'SWAP_DISABLED' })
-    await expect(client.execute({ requestId: 'r', signedTransaction: 'AAAA' })).rejects.toMatchObject({
-      code: 'SWAP_DISABLED',
-    })
+    await expect(
+      client.execute({ expectedSignature: 'sig', requestId: 'r', signedTransaction: 'AAAA' }),
+    ).rejects.toMatchObject({ code: 'SWAP_DISABLED' })
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
-  it('the controller never calls getOrder, signTransactions or execute', async () => {
+  it('the controller never calls getOrder, signTransactions, execute or a mainnet read', async () => {
     setFlag(undefined)
     const getOrder = vi.fn(async () => orderOf(rawSolUsdc, 0))
     const execute = vi.fn()
     const sign = vi.fn(async (tx: Transaction) => fakeSign(tx))
+    const chain = { getLookupTables: vi.fn(), getSignatureStatus: vi.fn(), isBlockhashValid: vi.fn() }
     const c = createSwapController({
+      chain,
       getContext: () => ({ balances: { SOL: 2_000_000_000n, USDC: 0n }, signal: null, usdPerSol: null }),
       getWallet: () => ({ address: WALLET, clusterId: MAINNET_CLUSTER_ID }),
       jupiter: { execute: execute as never, getOrder: getOrder as never },
       now: () => 0,
+      pendingStore: memoryPendingStore(),
       signTransactions: sign as never,
     })
     await c.requestQuote({ amountBase: 1_000_000n, input: 'SOL', output: 'USDC' })
@@ -89,6 +93,7 @@ describe('with the flag off nothing reaches Jupiter or the wallet', () => {
     expect(getOrder).not.toHaveBeenCalled()
     expect(sign).not.toHaveBeenCalled()
     expect(execute).not.toHaveBeenCalled()
+    for (const f of Object.values(chain)) expect(f).not.toHaveBeenCalled()
   })
 
   it('the runtime wallet bridge rejects without touching the wallet', async () => {
