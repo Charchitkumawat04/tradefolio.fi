@@ -71,3 +71,6 @@ Icons follow the landing page's brand: thin, rounded, outline-style UI icons.
 | T-A5-03 | A5 Sonnet high | Jupiter Swap V2 client, MWA `signTransactions`, mint allow-list, checks, error paths, tests with recorded Jupiter responses |
 | T-A6-03 | A6 Codex | security review of T-A5-03 before release |
 | T-A5-04 (P1) | A5 Sonnet | futures view-only: confirm a working read-only source (Jupiter Portfolio `/positions/{address}` is beta; Drift via an indexer) before building |
+
+## Amendment (2026-12-10 ~11:08 UTC, founder decision)
+After two security reviews (T-A6-03 FAIL, T-A6-03b FAIL: remaining trust-boundary gaps in lookup-table resolution, terminal-state evidence and the Android transport; Jupiter docs now list an API key as required), **the hackathon build ships with the in-app swap switched off** (`EXPO_PUBLIC_SWAP_ENABLED` unset; screen shows "In-app swap is in security review. Coming soon."). No further swap work before the deadline. The code, tests and reviews stay in the repo. B01 (off-state pending reconcile) is reachable only if a pending record exists, which an off build cannot create; it is still to be fixed before any future enablement.
