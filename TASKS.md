@@ -52,7 +52,7 @@ States: READY → RUNNING → REVIEW → DONE, or BLOCKED. A failed test stays R
 | T-A5-06 | P0 | Fix app review A01-A10 | A5 / sonnet-5-5 high | `agent/mobile` | T-A6-04 | DONE: A5 work committed by A0 `24c5acb` after rerun (416/416); A0 follow-ups `4ba3e6b`, `4985ba1`; device SIWS approve/decline evidence 14-16 |
 | T-A6-04b | P0 | Re-review app fixes A01-A10 | A6 / Codex gpt-6.2-sol high | read-only | T-A5-06 | DONE: FAIL; A01 A06 A09 A10 closed; A02 A04 blockers; A03 A05 A07 A08 open; merged `78c89b7` |
 | T-A5-08 | P0 | App re-review fixes A02 A04 (blockers), A03 A07 A08 | A5 / sonnet-5-5 high | `agent/mobile` | T-A6-04b | RUNNING |
-| T-A4-10 | P1 | Integer barrier levels in signal job (A05 end to end) | A4 / sonnet-5-5 / medium | `agent/api` | T-A6-04b | RUNNING |
+| T-A4-10 | P1 | Integer barrier levels in signal job (A05 end to end) | A4 / sonnet-5-5 / medium | `agent/api` | T-A6-04b | DONE `6c78c92`, merged; A0 rerun 205/205, typecheck 0 |
 | T-A0-05 | P0 | Deploy: D1 created + migrations 0001-0006 remote (`0e11a4f`); Worker upload blocked until founder verifies Cloudflare email (10034); auto-retry running | A0 | main | T-A6-02f | BLOCKED on founder |
 | T-A5-07 | P1 | Hide template wallet tools (test transactions) in release | A5 / sonnet-5-5 high | `agent/mobile` | T-A5-06 | DONE `e9a2ebf`/`56de127`; A0 rerun 430/430, tsc 0, lint 0 |
 | T-A0-05 | P0 | Release: deploy, APK, README, screenshots, demo plan | A0 | main | all above | BLOCKED |
