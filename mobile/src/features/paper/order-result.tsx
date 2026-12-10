@@ -1,9 +1,9 @@
 import { router } from 'expo-router'
-import { View } from 'react-native'
+import { Alert, View } from 'react-native'
 
 import { useActiveSession } from '@/features/auth/active-session'
 import { plainApiError } from '@/features/data/error-text'
-import { OrderRefusal, type FlowResult } from '@/features/paper/order-flow'
+import { isReceiptMiss, OrderRefusal, type FlowResult } from '@/features/paper/order-flow'
 import { orderStatusLine } from '@/features/paper/paper-format'
 import {
   retryPendingRead,
@@ -11,6 +11,7 @@ import {
   useCooldownSeconds,
   usePendingOrder,
   usePendingReadFailed,
+  useStopTracking,
 } from '@/features/paper/use-paper'
 import { Button, Notice } from '@/ui/primitives'
 
@@ -92,9 +93,18 @@ export function OrderResultNotice({ result }: { result: FlowResult | undefined }
   }
 }
 
+/** The confirm before "Stop tracking" drops the only key that can reconcile an unconfirmed order. Honest, not reassuring. */
+function confirmStopTracking(onConfirm: () => void) {
+  Alert.alert('Stop tracking this order?', 'If it reached the server it may still appear in your paper portfolio.', [
+    { style: 'cancel', text: 'Keep tracking' },
+    { onPress: onConfirm, style: 'destructive', text: 'Stop tracking' },
+  ])
+}
+
 /**
- * An order whose answer was lost. It stays here, across screens and restarts, until the server has said what happened.
- * "Check order" asks the server about exactly that order; nothing is sent twice.
+ * An order whose answer was lost. It stays here, across screens and restarts, until the server has answered with the
+ * order or the user explicitly stops tracking it. "Check order" only looks the order up by its key; nothing is sent twice,
+ * and a "no order found yet" is not proof that nothing was placed.
  */
 export function PendingOrderNotice() {
   const session = useActiveSession()
@@ -102,6 +112,7 @@ export function PendingOrderNotice() {
   const pending = usePendingOrder(wallet)
   const readFailed = usePendingReadFailed(wallet)
   const check = useCheckOrder()
+  const stop = useStopTracking()
   const waiting = useCooldownSeconds(wallet)
 
   if (readFailed && wallet) {
@@ -121,14 +132,22 @@ export function PendingOrderNotice() {
     <View style={{ gap: 10 }}>
       <Notice
         action={
-          <Button
-            disabled={waiting > 0}
-            icon="refresh-cw"
-            label={waiting > 0 ? `Check order · ${waiting}s` : 'Check order'}
-            loading={check.isPending}
-            onPress={() => check.mutate()}
-            variant="light"
-          />
+          <View style={{ gap: 8 }}>
+            <Button
+              disabled={waiting > 0}
+              icon="refresh-cw"
+              label={waiting > 0 ? `Check order · ${waiting}s` : 'Check order'}
+              loading={check.isPending}
+              onPress={() => check.mutate()}
+              variant="light"
+            />
+            <Button
+              disabled={check.isPending || stop.isPending}
+              label="Stop tracking"
+              onPress={() => confirmStopTracking(() => stop.mutate(pending.key))}
+              variant="ghost"
+            />
+          </View>
         }
         body={`${pending.intent}. We could not confirm whether this order was placed, so it may exist. Check it before placing another; checking only looks it up and never sends it again.`}
         icon="clock"
@@ -137,9 +156,22 @@ export function PendingOrderNotice() {
       />
       {check.data?.kind === 'unknown' ? (
         <Notice
-          body={`${plainApiError(check.data.error)} The order is still not confirmed and is still saved. Checking only looks it up, so nothing was sent again; check again in a moment.`}
+          body={
+            isReceiptMiss(check.data.error)
+              ? // A miss is not proof the order was never placed: it may still be committing. Never say "not placed".
+                'No order found yet. Check again in a moment. The order is still saved, and checking only looks it up, so nothing was sent again.'
+              : `${plainApiError(check.data.error)} The order is still not confirmed and is still saved. Checking only looks it up, so nothing was sent again; check again in a moment.`
+          }
           icon="clock"
-          title="Still not confirmed"
+          title={isReceiptMiss(check.data.error) ? 'No order found yet' : 'Still not confirmed'}
+          tone="warning"
+        />
+      ) : null}
+      {stop.data === 'storage_error' ? (
+        <Notice
+          body="The saved order could not be read from this device, so it was not removed. Try again; if it keeps happening, restart the app."
+          icon="circle-alert"
+          title="Could not stop tracking"
           tone="warning"
         />
       ) : null}

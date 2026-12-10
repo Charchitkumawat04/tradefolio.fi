@@ -7,7 +7,14 @@ import { sessionStore } from '@/features/auth/session-store'
 import { api, ApiError, type Order, type Portfolio } from '@/features/data/api'
 
 import { createCooldown } from './cooldown'
-import { checkPendingOrder, placeFromSignal, type FlowResult, type OrderFlowDeps } from './order-flow'
+import {
+  checkPendingOrder,
+  placeFromSignal,
+  stopTracking,
+  type FlowResult,
+  type OrderFlowDeps,
+  type StopTrackingResult,
+} from './order-flow'
 import { newIdempotencyKey } from './paper-format'
 import { captureSession, isCurrent, paperCall, type PaperSession } from './paper-ops'
 import { createPendingStore, type PendingOrder } from './pending-order'
@@ -117,6 +124,16 @@ export function useCheckOrder() {
   return useMutation<FlowResult, unknown, void>({
     mutationFn: () => checkPendingOrder(flowDeps(captureSession(sessionStore))),
     onSettled: () => void qc.invalidateQueries({ queryKey: PAPER_KEY }),
+  })
+}
+
+/**
+ * "Stop tracking": the user's explicit exit from an unconfirmed order. Local only (no network call): it clears this
+ * wallet's saved record if its key is still `key`. The order may still exist on the server.
+ */
+export function useStopTracking() {
+  return useMutation<StopTrackingResult, unknown, string>({
+    mutationFn: (key) => stopTracking(flowDeps(captureSession(sessionStore)), key),
   })
 }
 

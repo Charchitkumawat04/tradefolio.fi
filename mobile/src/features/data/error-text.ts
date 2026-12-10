@@ -43,6 +43,8 @@ export function plainApiError(error: unknown): string {
   if (error.code === 'STALE_SESSION') {
     return 'Your wallet or sign-in changed, so nothing was sent. Check which wallet is connected and try again.'
   }
+  // A receipt miss from the by-key lookup (T-A5-11). It is not an answer about whether the order was placed.
+  if (error.code === 'ORDER_NOT_FOUND') return 'No order found yet. Check again in a moment.'
   if (error.code === 'NETWORK' || error.status === 0) {
     return 'Could not reach the tradefolio.fi server. Check your connection and try again.'
   }

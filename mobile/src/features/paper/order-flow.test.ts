@@ -1,9 +1,21 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import path from 'node:path'
+
 import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError, type Order, type SignalRecord } from '@/features/data/api'
 import type { SecureKv } from '@/features/auth/session-core'
 
-import { checkPendingOrder, OrderRefusal, placeFromSignal, type OrderFlowDeps } from './order-flow'
+import { plainApiError } from '@/features/data/error-text'
+
+import {
+  checkPendingOrder,
+  isReceiptMiss,
+  OrderRefusal,
+  placeFromSignal,
+  stopTracking,
+  type OrderFlowDeps,
+} from './order-flow'
 import { createPendingStore, PENDING_MAX_AGE_S, type PendingOrder } from './pending-order'
 
 const WALLET = 'A'.repeat(44)
@@ -165,18 +177,58 @@ describe('T-A5-10: a check is a read-only lookup and never POSTs', () => {
     }
   })
 
-  it('404 ORDER_NOT_FOUND: "not placed, nothing was saved on the server", and the record is cleared', async () => {
+  it('404 ORDER_NOT_FOUND is NOT final (T-A5-11): the key is kept, the result is non-final, nothing is POSTed', async () => {
+    // A receipt miss can be true at lookup time and wrong as a final answer: the original POST may still be committing.
     const { deps, kv, lookup, send, store } = setup()
     await store.save(rec())
-    lookup.mockRejectedValueOnce(new ApiError(404, 'ORDER_NOT_FOUND', 'x'))
+    const miss = new ApiError(404, 'ORDER_NOT_FOUND', 'x')
+    lookup.mockRejectedValueOnce(miss)
     const r = await checkPendingOrder(deps)
-    expect(r.kind).toBe('not_placed')
-    expect(r.kind === 'not_placed' && r.error).toBeInstanceOf(OrderRefusal)
-    expect(r.kind === 'not_placed' && (r.error as OrderRefusal).message).toBe(
-      'This order was not placed. Nothing was saved on the server.',
-    )
-    expect(kv.data.size).toBe(0)
+    expect(r).toEqual({ error: miss, kind: 'unknown', pending: rec() })
+    expect(r.kind).not.toBe('not_placed')
+    expect(kv.data.size).toBe(1) // the only reconciliation key survives
+    expect(await store.load(WALLET)).toEqual(rec())
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('a miss does not unblock placing: the record still blocks a new order, and a repeated miss stays non-final', async () => {
+    const { deps, kv, lookup, send, store } = setup()
+    await store.save(rec())
+    lookup.mockRejectedValue(new ApiError(404, 'ORDER_NOT_FOUND', 'x'))
+    for (let i = 0; i < 3; i++) expect((await checkPendingOrder(deps)).kind).toBe('unknown')
+    expect((await placeFromSignal(deps, 'sig1', 500)).kind).toBe('blocked')
+    expect(kv.data.size).toBe(1)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('offline regression: ambiguous first POST, Check misses (404), Check again finds it (200) with the SAME key', async () => {
+    const kv = memoryKv()
+    const mine = setup({}, kv, WALLET)
+    // Another wallet has its own unconfirmed order; it must be untouched by anything below.
+    const other = setup({}, kv, OTHER)
+    await other.store.save(rec({ key: 'ord_other0001', wallet: OTHER }))
+
+    mine.send.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'timed out')) // the POST left; the answer was lost
+    const placed = await placeFromSignal(mine.deps, 'sig1', 500)
+    expect(placed.kind).toBe('unknown')
+    const key = mine.send.mock.calls[0]![1]
+    expect(kv.data.has(`tradefolio-paper-pending-v1-${WALLET}`)).toBe(true)
+
+    // The server has not committed the order yet: a miss. Kept, non-final.
+    mine.lookup.mockRejectedValueOnce(new ApiError(404, 'ORDER_NOT_FOUND', 'x'))
+    const first = await checkPendingOrder(mine.deps)
+    expect(first.kind).toBe('unknown')
+    expect(kv.data.has(`tradefolio-paper-pending-v1-${WALLET}`)).toBe(true)
+
+    // Later the POST commits: the same key now finds the order.
+    mine.lookup.mockResolvedValueOnce(order({ id: 'o9', status: 'PENDING' }))
+    const second = await checkPendingOrder(mine.deps)
+    expect(second).toMatchObject({ kind: 'placed', order: { id: 'o9', status: 'PENDING' } })
+
+    expect(mine.lookup.mock.calls.map((c) => c[0])).toEqual([key, key]) // the same key both times
+    expect(mine.send).toHaveBeenCalledTimes(1) // exactly one POST overall
+    expect(kv.data.has(`tradefolio-paper-pending-v1-${WALLET}`)).toBe(false) // cleared for this wallet and key
+    expect(JSON.parse(kv.data.get(`tradefolio-paper-pending-v1-${OTHER}`)!).key).toBe('ord_other0001') // others untouched
   })
 
   it('a 404 that is not ORDER_NOT_FOUND (a gateway, a missing route) says nothing about the order', async () => {
@@ -255,6 +307,92 @@ describe('T-A5-10: a check is a read-only lookup and never POSTs', () => {
     const b = setup({}, kv, OTHER)
     expect((await checkPendingOrder(b.deps)).kind).toBe('none')
     expect((await placeFromSignal(b.deps, 'sig1', 500)).kind).toBe('placed')
+  })
+})
+
+describe('T-A5-11: "Stop tracking" is the only way to drop an unconfirmed order, and it is local', () => {
+  it("clears only this wallet's record with the matching key, and makes no network call", async () => {
+    const kv = memoryKv()
+    const mine = setup({}, kv, WALLET)
+    const other = setup({}, kv, OTHER)
+    await mine.store.save(rec())
+    await other.store.save(rec({ key: 'ord_other0001', wallet: OTHER }))
+    expect(await stopTracking(mine.deps, 'ord_saved0001')).toBe('stopped')
+    expect(kv.data.has(`tradefolio-paper-pending-v1-${WALLET}`)).toBe(false)
+    expect(kv.data.has(`tradefolio-paper-pending-v1-${OTHER}`)).toBe(true)
+    expect(mine.send).not.toHaveBeenCalled()
+    expect(mine.lookup).not.toHaveBeenCalled()
+    expect(mine.deps.fetchSignals).not.toHaveBeenCalled()
+    // and it unblocks placing
+    expect((await placeFromSignal(mine.deps, 'sig1', 500)).kind).toBe('placed')
+  })
+
+  it('does nothing if the saved key is no longer the one the user confirmed', async () => {
+    const { deps, store, kv } = setup()
+    await store.save(rec({ key: 'ord_newer00002' }))
+    expect(await stopTracking(deps, 'ord_saved0001')).toBe('not_found')
+    expect(kv.data.size).toBe(1)
+  })
+
+  it('does nothing for a wallet or session that is no longer current, and fails closed on unreadable storage', async () => {
+    const stale = setup({ valid: () => false })
+    await stale.store.save(rec())
+    expect(await stopTracking(stale.deps, 'ord_saved0001')).toBe('aborted')
+    expect(stale.kv.data.size).toBe(1)
+
+    const kv = memoryKv()
+    const a = setup({}, kv)
+    await a.store.save(rec())
+    const b = setup({}, kv) // cold store
+    kv.hooks.failGet = true
+    expect(await stopTracking(b.deps, 'ord_saved0001')).toBe('storage_error')
+    expect(kv.data.size).toBe(1)
+  })
+
+  it('waits for a flow in flight on the same wallet instead of racing it', async () => {
+    const { deps, send, store, kv } = setup()
+    let release!: (e: unknown) => void
+    send.mockImplementationOnce(() => new Promise((_res, rej) => (release = rej)))
+    const placing = placeFromSignal(deps, 'sig1', 500)
+    await new Promise((r) => setTimeout(r, 10))
+    const key = send.mock.calls[0]![1]
+    const stopping = stopTracking(deps, key)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(kv.data.size).toBe(1) // not cleared under the in-flight POST
+    release(new ApiError(0, 'NETWORK', 'x'))
+    expect((await placing).kind).toBe('unknown')
+    expect(await stopping).toBe('stopped')
+    expect(await store.load(WALLET)).toBeNull()
+  })
+})
+
+describe('T-A5-11: the receipt miss is worded as "not found yet"', () => {
+  it('plainApiError and isReceiptMiss treat only 404 ORDER_NOT_FOUND as the miss', () => {
+    const miss = new ApiError(404, 'ORDER_NOT_FOUND', 'x')
+    expect(plainApiError(miss)).toBe('No order found yet. Check again in a moment.')
+    expect(isReceiptMiss(miss)).toBe(true)
+    expect(isReceiptMiss(new ApiError(404, 'HTTP_404', 'x'))).toBe(false)
+    expect(isReceiptMiss(new ApiError(500, 'ORDER_NOT_FOUND', 'x'))).toBe(false)
+    expect(isReceiptMiss(new Error('x'))).toBe(false)
+  })
+})
+
+describe('T-A5-11: no source claims "not placed on the server" from a receipt miss', () => {
+  it('the removed claims appear nowhere in app source', () => {
+    const root = path.resolve(__dirname, '../..')
+    const hits: string[] = []
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = path.join(dir, name)
+        if (statSync(p).isDirectory()) walk(p)
+        else if (/\.(ts|tsx)$/.test(name) && !/\.test\.ts$/.test(name)) {
+          const text = readFileSync(p, 'utf8')
+          if (/Nothing was saved on the server|This order was not placed|NOT_PLACED_ON_SERVER/.test(text)) hits.push(p)
+        }
+      }
+    }
+    walk(root)
+    expect(hits).toEqual([])
   })
 })
 
@@ -484,9 +622,10 @@ describe('A07: the wait is rechecked immediately before dispatch', () => {
     expect(send).not.toHaveBeenCalled()
     expect(kv.data.size).toBe(1)
     wait = 0
-    // The order was never POSTed, so the server has no order for the key: the check says so, read-only.
+    // The order was never POSTed. A miss is still not final proof (T-A5-11): the key stays, the user can stop tracking.
     lookup.mockRejectedValueOnce(new ApiError(404, 'ORDER_NOT_FOUND', 'x'))
-    expect((await checkPendingOrder(deps)).kind).toBe('not_placed')
+    expect((await checkPendingOrder(deps)).kind).toBe('unknown')
+    expect(kv.data.size).toBe(1)
     expect(lookup).toHaveBeenCalledTimes(1)
     expect(send).not.toHaveBeenCalled() // a check never sends the order
   })

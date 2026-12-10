@@ -249,8 +249,21 @@ describe('A04: unreadable successes are not treated as answers', () => {
 
 describe('T-A5-10: lookupOrder is the read-only GET by key', () => {
   const KEY = 'ord_abcdefgh-12_34'
+  /** Every field the contract's Order schema requires (contracts/openapi.yaml, components.schemas.Order). */
+  const FULL = {
+    created_ts: 1_800_000_000,
+    direction: 'LONG',
+    fees_micro_usd: 0,
+    horizon_bars: 24,
+    id: 'o1',
+    market_id: 'bitcoin',
+    notional_micro_usd: 500_000_000,
+    sl_price: 99_000_000,
+    status: 'OPEN',
+    tp_price: 102_000_000,
+  }
   it('GETs /v1/paper/orders/by-key/{key} with the given token, no body, no Idempotency-Key', async () => {
-    mockFetch(json({ id: 'o1', status: 'OPEN' }))
+    mockFetch(json(FULL))
     await expect(api.lookupOrder('tok-1', KEY)).resolves.toMatchObject({ id: 'o1', status: 'OPEN' })
     expect(calls).toHaveLength(1)
     expect(calls[0]!.url).toBe(`${API_ORIGIN}/v1/paper/orders/by-key/${KEY}`)
@@ -277,8 +290,48 @@ describe('T-A5-10: lookupOrder is the read-only GET by key', () => {
     expect(e.code).toBe('BAD_RESPONSE')
   })
 
+  it.each(['PENDING', 'OPEN', 'CLOSED', 'CANCELLED'])(
+    'accepts a full contract order with status %s',
+    async (status) => {
+      mockFetch(json({ ...FULL, status }))
+      await expect(api.lookupOrder('tok', KEY)).resolves.toMatchObject({ id: 'o1', status })
+    },
+  )
+
+  it('accepts the optional fields as null (an order not yet filled)', async () => {
+    mockFetch(
+      json({ ...FULL, cancel_reason: null, entry_price: null, entry_ts: null, pnl_micro_usd: null, setup_id: null }),
+    )
+    await expect(api.lookupOrder('tok', KEY)).resolves.toMatchObject({ id: 'o1' })
+  })
+
+  // T-A5-11 (defense in depth): a 200 clears the saved record, so it must be a real Order, not just "id and status".
+  const partial: [string, unknown][] = [
+    ['only id and status', { id: 'o1', status: 'OPEN' }],
+    ...Object.keys(FULL)
+      .filter((k) => k !== 'id' && k !== 'status')
+      .map((k): [string, unknown] => [
+        `missing ${k}`,
+        Object.fromEntries(Object.entries(FULL).filter(([f]) => f !== k)),
+      ]),
+    ['status not in the enum', { ...FULL, status: 'FILLED' }],
+    ['direction not in the enum', { ...FULL, direction: 'UP' }],
+    ['notional as text', { ...FULL, notional_micro_usd: '500000000' }],
+    ['sl_price not an integer', { ...FULL, sl_price: 99.5 }],
+    ['fees as null', { ...FULL, fees_micro_usd: null }],
+    ['empty id', { ...FULL, id: '' }],
+    ['an array', [FULL]],
+    ['null', null],
+  ]
+  it.each(partial)('a 200 that is not a full Order (%s) is BAD_RESPONSE, an unknown outcome', async (_n, body) => {
+    mockFetch(json(body))
+    const e = (await api.lookupOrder('tok', KEY).catch((x: unknown) => x)) as ApiError
+    expect(e).toBeInstanceOf(ApiError)
+    expect(e.code).toBe('BAD_RESPONSE')
+  })
+
   it('refuses an empty token, a key the contract would refuse, and a stale session, all without a request', async () => {
-    mockFetch(json({ id: 'o1', status: 'OPEN' }))
+    mockFetch(json(FULL))
     await expect(api.lookupOrder('', KEY)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     for (const bad of ['', 'short', 'a/b/../c1234', 'has space 1234', 'x'.repeat(65), 'ord_é12345678']) {
       await expect(api.lookupOrder('tok', bad), bad).rejects.toMatchObject({ code: 'INVALID_IDEMPOTENCY_KEY' })

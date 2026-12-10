@@ -8,6 +8,7 @@
 
 import type { AuthChallenge, Session } from '@/features/data/api'
 import { APP_IDENTITY } from '@/features/core/data-access/app-identity'
+import { isWalletDecline, MWA_AUTHORIZATION_FAILED, MWA_NOT_SIGNED } from '@/features/wallet/util/wallet-error-text'
 
 import type { StoredSession } from './session-core'
 
@@ -130,11 +131,22 @@ export interface WalletSignIn {
   signature: Uint8Array
 }
 
+/** MWA -1 (authorization closed), -3 (sign request declined), association cancelled, or decline wording in the message. */
+function isDeclineSignal(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  if (code === MWA_AUTHORIZATION_FAILED || code === MWA_NOT_SIGNED || code === 'ERROR_ASSOCIATION_CANCELLED')
+    return true
+  return isWalletDecline(error)
+}
+
 /**
  * The wallet answered the sign-in request but not with a sign-in result, or said it does not do SIWS: only then is the
  * two-step path used. A decline or closed sheet, a missing wallet or a lost connection is never "unsupported".
  */
 export function isSignInUnsupported(error: unknown): boolean {
+  // A recognized decline or cancel always wins, even if its message also says "unsupported" (T-A5-11): the user closed the
+  // sheet, so a second sheet must never open. These are the same signals `isSignInDecline` reads.
+  if (isDeclineSignal(error)) return false
   const message =
     typeof error === 'string'
       ? error

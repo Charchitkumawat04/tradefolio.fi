@@ -5,7 +5,15 @@ import { APP_IDENTITY } from '@/features/core/data-access/app-identity'
 import { MWA_NOT_SIGNED, plainWalletError, WALLET_DECLINED } from '@/features/wallet/util/wallet-error-text'
 
 import { isSignInDecline, plainSignInError } from './plain-sign-in-error'
-import { SIWS_CHAIN_ID, SIWS_DOMAIN, SIWS_STATEMENT, SignInError, signInWithSolana, type SiwsPayload } from './sign-in'
+import {
+  isSignInUnsupported,
+  SIWS_CHAIN_ID,
+  SIWS_DOMAIN,
+  SIWS_STATEMENT,
+  SignInError,
+  signInWithSolana,
+  type SiwsPayload,
+} from './sign-in'
 
 // One MWA `authorize` carrying a sign_in_payload (MWA 2.0 SIWS): the wallet shows a single Connect + Sign in sheet.
 // Device finding (T-A5-09): two sequential prompts (authorize, then sign_messages) are unreliable with Phantom.
@@ -272,6 +280,39 @@ describe('one sheet: declining never falls back and reads as a decline', () => {
     expect(isSignInDecline(e)).toBe(true)
     expect(d.signMessage).not.toHaveBeenCalled() // no second sheet after a decline
     expect(d.verify).not.toHaveBeenCalled()
+  })
+
+  // T-A5-11: a recognized decline/cancel code wins even when the message also contains "unsupported" / "not supported".
+  const declineWithUnsupportedText: [string, unknown][] = [
+    [
+      'association cancelled code + "unsupported" text',
+      Object.assign(new Error('Unsupported request: association cancelled'), { code: 'ERROR_ASSOCIATION_CANCELLED' }),
+    ],
+    [
+      'authorization closed (-1) + "not supported" text',
+      Object.assign(new Error('sign_in_payload is not supported by this build'), { code: -1 }),
+    ],
+    [
+      'sign request declined (-3) + "unsupported" text',
+      Object.assign(new Error('Unsupported feature: user declined the sign request'), { code: MWA_NOT_SIGNED }),
+    ],
+    ['decline text only + "unsupported"', new Error('unsupported; the user declined')],
+  ]
+  it.each(declineWithUnsupportedText)('%s never falls back', async (_n, err) => {
+    expect(isSignInUnsupported(err)).toBe(false)
+    const d = deps({ signInWithWallet: vi.fn(async () => Promise.reject(err)) })
+    const e = await signInWithSolana(d).catch((x: unknown) => x)
+    expect(e).toBe(err)
+    expect(isSignInDecline(e)).toBe(true)
+    expect(d.signMessage).not.toHaveBeenCalled() // no second sheet
+    expect(d.verify).not.toHaveBeenCalled()
+  })
+
+  it('explicit unsupported cases still fall back', () => {
+    expect(isSignInUnsupported(new Error('Sign in result not retrieved.'))).toBe(true)
+    expect(isSignInUnsupported(Object.assign(new Error('sign_in_payload is not supported'), { code: -2 }))).toBe(true)
+    expect(isSignInUnsupported('Unsupported feature: solana:signInWithSolana')).toBe(true)
+    expect(isSignInUnsupported(new Error('Connection closed'))).toBe(false)
   })
 
   it('the wallet-level text agrees for the association code', () => {
