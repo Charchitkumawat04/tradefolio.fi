@@ -4,7 +4,7 @@ import { ApiError, type AuthChallenge } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
 import { MWA_NOT_SIGNED, plainWalletError, WALLET_DECLINED } from '@/features/wallet/util/wallet-error-text'
 
-import { plainSignInError } from './plain-sign-in-error'
+import { isSignInDecline, plainSignInError } from './plain-sign-in-error'
 import {
   buildSignInMessage,
   checkChallenge,
@@ -198,6 +198,16 @@ describe('signInWithSolana', () => {
     const err = await signInWithSolana(d).catch((e: unknown) => e)
     expect(plainWalletError(err)).toBe(WALLET_DECLINED)
     expect(plainSignInError(err)).toBe('You declined in your wallet.')
+    expect(d.verify).not.toHaveBeenCalled()
+  })
+
+  it('treats a closed authorize prompt (MWA -1, measured with Phantom) as a decline on the sign-in path', async () => {
+    const closed = Object.assign(new Error('authorization request failed'), { code: -1 })
+    const d = deps({ signMessage: vi.fn(async () => Promise.reject(closed)) })
+    const err = await signInWithSolana(d).catch((e: unknown) => e)
+    expect(plainSignInError(err)).toBe('You declined in your wallet.')
+    expect(isSignInDecline(err)).toBe(true)
+    expect(plainWalletError(err)).toBe('Your wallet session ended. Reconnect your wallet and try again.')
     expect(d.verify).not.toHaveBeenCalled()
   })
 

@@ -4,7 +4,7 @@ import { View } from 'react-native'
 
 import { useActiveSession } from '@/features/auth/active-session'
 import {
-  isWalletDecline,
+  isSignInDecline,
   plainSignInError,
   useSignedOutLocallyOnly,
   useSignIn,
@@ -52,7 +52,7 @@ export function SignInPanel({ why }: { why: string }) {
   }
 
   const err = signIn.error
-  const declined = !!err && isWalletDecline(err)
+  const declined = !!err && isSignInDecline(err)
 
   return (
     <Card>

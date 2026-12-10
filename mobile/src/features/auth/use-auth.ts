@@ -3,9 +3,8 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useSyncExternalStore } from 'react'
 
 import { api } from '@/features/data/api'
-import { isWalletDecline } from '@/features/wallet/util/wallet-error-text'
 
-import { plainSignInError } from './plain-sign-in-error'
+import { isSignInDecline, plainSignInError } from './plain-sign-in-error'
 import { signInAndCommit, signOutSession } from './session-actions'
 import { sessionStore } from './session-store'
 import { SignInError } from './sign-in'
@@ -68,4 +67,4 @@ export function useSignOut() {
   })
 }
 
-export { isWalletDecline, plainSignInError }
+export { isSignInDecline, plainSignInError }
