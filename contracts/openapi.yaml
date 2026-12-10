@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: tradefolio.fi API
-  version: 0.4.0
+  version: 0.4.1
   description: |
-    Contract v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
+    Contract v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
     FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
     PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
 
@@ -454,10 +454,11 @@ components:
         tp_price: { type: integer }
         horizon_bars: { type: integer }
         status: { enum: [PUBLISHED, OPEN, RESOLVED] }
-        resolution: { enum: [TP, SL, TIMEOUT, null] }
+        resolution: { enum: [TP, SL, TIMEOUT, GAP, NO_FILL, null], description: "GAP = exited at the worse of the next valid open and the stop after missing/flat bars; NO_FILL = entry bar missing or flat, no trade (net_r null)" }
         net_r: { type: [number, "null"] }
         record_hash: { type: string, description: sha256 of the canonical serialization at publication }
         rule_id: { type: string, description: "ADR 0002 rule id, e.g. B24-1" }
+        rule_family: { type: string, enum: [B24, B72, R72, R168], description: "Condition family; the -1 and -2 variants of one trigger share it and the trigger_close_ts (one card, two plans)" }
         rule_name: { type: string }
         setup_id: { type: [string, "null"], description: "evidence reference for this rule on this market" }
         evidence_grade: { enum: [EVIDENCE_QUALIFIED, NO_EDGE, INSUFFICIENT_EVIDENCE, PENDING], description: "from the locked evaluation; PENDING only until it has run" }
