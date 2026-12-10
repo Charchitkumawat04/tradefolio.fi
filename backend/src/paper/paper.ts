@@ -48,14 +48,21 @@ export function viewOf(a: Active, userCancelled = false): OrderView {
   };
 }
 
-async function load(db: D1Database, address: string, now: number): Promise<Account> {
-  const have = await db.prepare("SELECT 1 AS x FROM paper_accounts WHERE address = ?1").bind(address).first();
-  if (!have) await db.prepare("INSERT OR IGNORE INTO paper_accounts (address, epoch, starting_cash_micro_usd, ledger_json, version, updated_ts) VALUES (?1, 0, ?2, ?3, 0, ?4)")
-    .bind(address, STARTING_CASH_MICRO_USD, JSON.stringify(createLedger(STARTING_CASH_MICRO_USD)), now).run();
+type Clock = () => number;
+
+/** The stored account, or null when the wallet has never placed an order (reads never create one, T3-02). */
+async function readAccount(db: D1Database, address: string): Promise<Account | null> {
   const r = await db.prepare("SELECT epoch, starting_cash_micro_usd, ledger_json, active_json, version FROM paper_accounts WHERE address = ?1").bind(address)
     .first<{ epoch: number; starting_cash_micro_usd: number; ledger_json: string; active_json: string | null; version: number }>();
-  if (!r) throw new ApiError(500, "INTERNAL", "Internal error.");
+  if (!r) return null;
   return { address, epoch: r.epoch, starting: r.starting_cash_micro_usd, ledger: JSON.parse(r.ledger_json), active: r.active_json ? JSON.parse(r.active_json) : null, version: r.version };
+}
+const virtualAccount = (address: string): Account => ({ address, epoch: 0, starting: STARTING_CASH_MICRO_USD, ledger: createLedger(STARTING_CASH_MICRO_USD), active: null, version: -1 });
+
+/** Accounts are created only by an admitted order creation. */
+async function ensureAccount(db: D1Database, address: string, now: number): Promise<void> {
+  await db.prepare("INSERT OR IGNORE INTO paper_accounts (address, epoch, starting_cash_micro_usd, ledger_json, version, updated_ts) VALUES (?1, 0, ?2, ?3, 0, ?4)")
+    .bind(address, STARTING_CASH_MICRO_USD, JSON.stringify(createLedger(STARTING_CASH_MICRO_USD)), now).run();
 }
 
 interface Write { stmts: D1PreparedStatement[]; token: string }
@@ -126,32 +133,44 @@ async function advance(db: D1Database, acc: Account, now: number, token: string)
 }
 
 /**
- * Load, advance with stored bars, run `fn`, save; retried on a lost race. `fn` returns the response and any extra statements
- * (built with the given token). Valid advancement is persisted even when the command is rejected (N04): if `fn` throws, the
- * advanced state is saved first and the error is rethrown.
+ * Load, advance with stored bars, run `fn`, save; retried on a lost race with a fresh clock reading each time. `fn` returns the
+ * response and any extra statements (built with the given token). Valid advancement is persisted even when the command is
+ * rejected (N04, T3-04): if `fn` throws, the advancement alone is saved with a bounded retry, then the error is rethrown.
+ * A wallet with no stored account is a virtual default account; only `create` makes the row.
  */
-async function transact<T>(db: D1Database, address: string, now: number, fn: (acc: Account, token: string) => Promise<{ result: T; stmts: D1PreparedStatement[]; dirty: boolean }>): Promise<T> {
+async function transact<T>(
+  db: D1Database, address: string, clock: Clock, fn: (acc: Account, token: string, now: number) => Promise<{ result: T; stmts: D1PreparedStatement[]; dirty: boolean }>,
+  opts: { create?: boolean } = {},
+): Promise<T> {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const acc = await load(db, address, now);
+    const now = clock();
+    if (opts.create) await ensureAccount(db, address, now);
+    const acc = (await readAccount(db, address)) ?? virtualAccount(address);
     const token = toHex(randomBytes(8));
     const adv = await advance(db, acc, now, token);
     let out;
     try {
-      out = await fn(acc, token);
+      out = await fn(acc, token, now);
     } catch (e) {
-      if (adv.dirty) {
-        // fn may have mutated acc before throwing; persist only the advancement, from a fresh copy of the advanced state
-        const clean = await load(db, address, now);
-        const t2 = toHex(randomBytes(8));
-        const again = await advance(db, clean, now, t2);
-        if (again.dirty) await save(db, clean, now, t2, again.stmts);
-      }
+      if (adv.dirty) await persistAdvancement(db, address, clock);
       throw e;
     }
     if (!adv.dirty && !out.dirty) return out.result;
     if (await save(db, acc, now, token, [...adv.stmts, ...out.stmts])) return out.result;
   }
   throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
+}
+
+/** Save only the lazy advancement from a fresh read; retried a few times, and done as soon as nothing is left to advance. */
+async function persistAdvancement(db: D1Database, address: string, clock: Clock): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const now = clock();
+    const acc = await readAccount(db, address);
+    if (!acc) return;
+    const token = toHex(randomBytes(8));
+    const adv = await advance(db, acc, now, token);
+    if (!adv.dirty || (await save(db, acc, now, token, adv.stmts))) return;
+  }
 }
 
 async function listOrders(db: D1Database, acc: Account): Promise<OrderView[]> {
@@ -167,30 +186,39 @@ const rowView = (r: any): OrderView => ({
   pnl_micro_usd: r.pnl_micro_usd, close_requested: r.close_requested === 1,
 });
 
+const portfolioView = (acc: Account, orders: OrderView[], mark: number | undefined, now: number) => ({
+  address: acc.address, starting_cash_micro_usd: acc.starting, cash_micro_usd: acc.ledger.cashMicroUsd, equity_micro_usd: equityMicroUsd(acc.ledger, mark),
+  realized_pnl_micro_usd: acc.ledger.realizedPnlMicroUsd, fees_paid_micro_usd: acc.ledger.feesPaidMicroUsd, orders, as_of_ts: now,
+});
+
 /** Render from one consistent snapshot: read account, orders and mark, then confirm the account version did not move. */
-async function snapshotPortfolio(db: D1Database, address: string, now: number) {
+async function snapshotPortfolio(db: D1Database, address: string, clock: Clock) {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const acc = await load(db, address, now);
-    const orders = await listOrders(db, acc);
+    const now = clock();
+    const stored = await readAccount(db, address);
+    if (!stored) return portfolioView(virtualAccount(address), [], undefined, now);
+    const orders = await listOrders(db, stored);
     let mark: number | undefined;
-    if (acc.ledger.reservation?.status === "OPEN" && acc.active) {
-      const m = await db.prepare("SELECT c FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1").bind(acc.active.meta.market_id, now).first<{ c: number }>();
-      mark = m?.c ?? acc.ledger.reservation.position.entryPrice;
+    if (stored.ledger.reservation?.status === "OPEN" && stored.active) {
+      const m = await db.prepare("SELECT c FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1").bind(stored.active.meta.market_id, now).first<{ c: number }>();
+      mark = m?.c ?? stored.ledger.reservation.position.entryPrice;
     }
     const v = await db.prepare("SELECT version FROM paper_accounts WHERE address = ?1").bind(address).first<{ version: number }>();
-    if (v?.version !== acc.version) continue;
-    return {
-      address, starting_cash_micro_usd: acc.starting, cash_micro_usd: acc.ledger.cashMicroUsd, equity_micro_usd: equityMicroUsd(acc.ledger, mark),
-      realized_pnl_micro_usd: acc.ledger.realizedPnlMicroUsd, fees_paid_micro_usd: acc.ledger.feesPaidMicroUsd, orders, as_of_ts: now,
-    };
+    if (v?.version !== stored.version) continue;
+    return portfolioView(stored, orders, mark, now);
   }
   throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
 }
 
-/** Advance and persist first, then render from a snapshot, so the response never shows state older than what was written. */
-export async function getPortfolio(db: D1Database, address: string, now: number) {
-  await transact(db, address, now, async () => ({ result: null, stmts: [], dirty: false }));
-  return snapshotPortfolio(db, address, now);
+/**
+ * Advance and persist first (a wallet with no account is shown the default virtual portfolio and nothing is written), then
+ * render from a snapshot. A lost advancement race is not an error for a read: whoever won persisted it.
+ */
+export async function getPortfolio(db: D1Database, address: string, clock: Clock) {
+  await transact(db, address, clock, async () => ({ result: null, stmts: [], dirty: false })).catch((e) => {
+    if (!(e instanceof ApiError && e.code === "CONFLICT")) throw e;
+  });
+  return snapshotPortfolio(db, address, clock);
 }
 
 const int = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x);
@@ -199,13 +227,9 @@ const int = (x: unknown): x is number => typeof x === "number" && Number.isSafeI
  * Idempotency: a reused key returns the CURRENT projection of the order it first created (it may since have filled or closed),
  * scoped to the wallet, and survives resets. The request body is not fingerprinted: a different body under the same key is ignored.
  */
-export async function createOrder(db: D1Database, address: string, now: number, key: string, body: Record<string, unknown>): Promise<{ status: 200 | 201; order: OrderView }> {
-  const existing = await db.prepare("SELECT * FROM orders WHERE address = ?1 AND idempotency_key = ?2").bind(address, key).first<any>();
-  if (existing) {
-    await getPortfolio(db, address, now); // bring it up to date before returning
-    const again = await db.prepare("SELECT * FROM orders WHERE id = ?1 AND address = ?2").bind(existing.id, address).first<any>();
-    return { status: 200, order: rowView(again) };
-  }
+export async function createOrder(db: D1Database, address: string, clock: Clock, key: string, body: Record<string, unknown>): Promise<{ status: 200 | 201; order: OrderView }> {
+  const replayed = await replay(db, address, key, clock);
+  if (replayed) return { status: 200, order: replayed };
   const market = typeof body.market_id === "string" ? getMarket(body.market_id) : undefined;
   if (!market || !SETUP_MARKETS.some((m) => m.id === market.id)) throw new ApiError(400, "INVALID_MARKET", "market_id must be SOL-USD-1H, BTC-USD-1H or ETH-USD-1H.");
   if (body.direction !== "LONG" && body.direction !== "SHORT") throw new ApiError(400, "BAD_REQUEST", "direction must be LONG or SHORT.");
@@ -222,43 +246,77 @@ export async function createOrder(db: D1Database, address: string, now: number, 
   const direction = body.direction;
   const request = { notional: body.notional_micro_usd, sl: body.sl_price, tp: body.tp_price, horizon: body.horizon_bars };
 
-  return transact<{ status: 200 | 201; order: OrderView }>(db, address, now, async (acc, token) => {
-    // idempotency again inside the transaction: a concurrent request with the same key may have won
-    const dup = await db.prepare("SELECT * FROM orders WHERE address = ?1 AND idempotency_key = ?2").bind(address, key).first<any>();
-    if (dup) return { result: { status: 200 as const, order: rowView(dup) }, stmts: [], dirty: false };
-    if (acc.ledger.reservation !== null) throw new ApiError(409, "POSITION_ALREADY_OPEN", "A virtual order is already pending or open. Only one at a time.");
-    const bar = await db.prepare(`SELECT ${COLS} FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1`).bind(market.id, now).first<BarRow>();
-    // N02: the order enters at the open one bar after this close. If that open is already in the past (delayed ingest, or a
-    // missing or invalid bar since), accepting it would fill before it was accepted, so refuse instead.
-    if (!bar || bar.close_ts + HOUR < now) throw new ApiError(409, "DATA_STALE", "Market data is too old to place a virtual order.");
-    if (request.notional > acc.ledger.cashMicroUsd) throw new ApiError(422, "INSUFFICIENT_CASH", "Not enough virtual cash.");
-    const id = `ord_${toHex(randomBytes(10))}`;
-    let placed;
-    try {
-      placed = placeOrder(acc.ledger, {
-        id, direction, horizonBars: request.horizon, notionalMicroUsd: request.notional, leverage: 1, slPrice: request.sl, tpPrice: request.tp, intervalSeconds: HOUR, entryDelayBars: 1,
-      } as any, toBar(bar), COSTS);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "";
-      if (/barrier/i.test(msg)) throw new ApiError(422, "INVALID_SL_TP", "Stop and target must be on either side of the latest close.");
-      if (/cash/i.test(msg)) throw new ApiError(422, "INSUFFICIENT_CASH", "Not enough virtual cash.");
-      throw new ApiError(400, "BAD_REQUEST", "The order is not valid.");
+  try {
+    return await transact<{ status: 200 | 201; order: OrderView }>(db, address, clock, async (acc, token) => {
+      // idempotency again inside the transaction: a concurrent request with the same key may have won
+      const dup = await receiptView(db, address, key);
+      if (dup) return { result: { status: 200 as const, order: dup }, stmts: [], dirty: false };
+      if (acc.ledger.reservation !== null) throw new ApiError(409, "POSITION_ALREADY_OPEN", "A virtual order is already pending or open. Only one at a time.");
+      const bar = await db.prepare(`SELECT ${COLS} FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1`).bind(market.id, clock()).first<BarRow>();
+      // Acceptance (N02, T3-01): sampled with a fresh clock after every read, on each attempt, immediately before the guarded write.
+      // The order enters at the open one bar after this close; if that open is already behind the acceptance time (delayed ingest, or
+      // a missing or invalid bar since) it would fill before it was accepted, so refuse. created_ts is this same acceptance time.
+      const accepted = clock();
+      if (!bar || bar.close_ts + HOUR < accepted) throw new ApiError(409, "DATA_STALE", "Market data is too old to place a virtual order.");
+      if (request.notional > acc.ledger.cashMicroUsd) throw new ApiError(422, "INSUFFICIENT_CASH", "Not enough virtual cash.");
+      const id = `ord_${toHex(randomBytes(10))}`;
+      let placed;
+      try {
+        placed = placeOrder(acc.ledger, {
+          id, direction, horizonBars: request.horizon, notionalMicroUsd: request.notional, leverage: 1, slPrice: request.sl, tpPrice: request.tp, intervalSeconds: HOUR, entryDelayBars: 1,
+        } as any, toBar(bar), COSTS);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "";
+        if (/barrier/i.test(msg)) throw new ApiError(422, "INVALID_SL_TP", "Stop and target must be on either side of the latest close.");
+        if (/cash/i.test(msg)) throw new ApiError(422, "INSUFFICIENT_CASH", "Not enough virtual cash.");
+        throw new ApiError(400, "BAD_REQUEST", "The order is not valid.");
+      }
+      acc.ledger = applyLedgerEvents(acc.ledger, placed.events);
+      const active: Active = { order: placed.order, meta: { id, market_id: market.id, setup_id: setupId, created_ts: accepted, key, closeRequested: false } };
+      acc.active = active;
+      const view = viewOf(active);
+      return {
+        result: { status: 201 as const, order: view },
+        stmts: [
+          upsertOrder(db, acc, view, key, token), eventStmt(db, address, "RESERVE", id, accepted, placed.events[0], token),
+          db.prepare("INSERT INTO idempotency_receipts (address, key, order_id, created_ts) SELECT ?1,?2,?3,?4 WHERE EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?5)")
+            .bind(address, key, id, accepted, token),
+        ],
+        dirty: true,
+      };
+    }, { create: true });
+  } catch (e) {
+    // a same-key request that committed first is the answer, not a conflict (T3-04)
+    if (e instanceof ApiError && e.code === "CONFLICT") {
+      const won = await replay(db, address, key, clock);
+      if (won) return { status: 200, order: won };
     }
-    acc.ledger = applyLedgerEvents(acc.ledger, placed.events);
-    const active: Active = { order: placed.order, meta: { id, market_id: market.id, setup_id: setupId, created_ts: now, key, closeRequested: false } };
-    acc.active = active;
-    const view = viewOf(active);
-    return {
-      result: { status: 201 as const, order: view },
-      stmts: [upsertOrder(db, acc, view, key, token), eventStmt(db, address, "RESERVE", id, now, placed.events[0], token)],
-      dirty: true,
-    };
-  });
+    throw e;
+  }
 }
 
-export async function closeOrder(db: D1Database, address: string, now: number, orderId: string): Promise<OrderView> {
+/** The order a receipt points to: its current row, or the projection frozen into the receipt when the finished order was pruned. */
+async function receiptView(db: D1Database, address: string, key: string): Promise<OrderView | null> {
+  const rc = await db.prepare("SELECT order_id, order_json FROM idempotency_receipts WHERE address = ?1 AND key = ?2").bind(address, key).first<{ order_id: string; order_json: string | null }>();
+  if (!rc) return null;
+  const row = await db.prepare("SELECT * FROM orders WHERE id = ?1 AND address = ?2").bind(rc.order_id, address).first<any>();
+  if (row) return rowView(row);
+  if (rc.order_json) return JSON.parse(rc.order_json) as OrderView;
+  // pruned between the two reads: the copy was written in the same transaction as the delete, so look once more
+  const again = await db.prepare("SELECT order_json FROM idempotency_receipts WHERE address = ?1 AND key = ?2").bind(address, key).first<{ order_json: string | null }>();
+  if (again?.order_json) return JSON.parse(again.order_json) as OrderView;
+  throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
+}
+
+async function replay(db: D1Database, address: string, key: string, clock: Clock): Promise<OrderView | null> {
+  if (!(await db.prepare("SELECT 1 AS x FROM idempotency_receipts WHERE address = ?1 AND key = ?2").bind(address, key).first())) return null;
+  await getPortfolio(db, address, clock); // bring it up to date before returning
+  return receiptView(db, address, key);
+}
+
+export async function closeOrder(db: D1Database, address: string, clock: Clock, orderId: string): Promise<OrderView> {
   // Owner check by construction: the row is looked up by (id, authenticated address); anything else is a plain 404.
-  return transact(db, address, now, async (acc, token) => {
+  return transact(db, address, clock, async (acc, token, now) => {
     const row = await db.prepare("SELECT * FROM orders WHERE id = ?1 AND address = ?2").bind(orderId, address).first<any>();
     if (!row) throw new ApiError(404, "ORDER_NOT_FOUND", "No such order.");
     const a = acc.active;
@@ -278,13 +336,13 @@ export async function closeOrder(db: D1Database, address: string, now: number, o
   });
 }
 
-export async function resetPortfolio(db: D1Database, address: string, now: number) {
-  await transact(db, address, now, async (acc, token) => {
-    // N01: a reset of an untouched account writes nothing
-    const untouched = acc.active === null && acc.ledger.reservation === null && acc.ledger.cashMicroUsd === acc.starting
+export async function resetPortfolio(db: D1Database, address: string, clock: Clock) {
+  return transact(db, address, clock, async (acc, token, now) => {
+    // a reset of an untouched or never-created account writes nothing (N01, T3-02)
+    const untouched = acc.version < 0 || (acc.active === null && acc.ledger.reservation === null && acc.ledger.cashMicroUsd === acc.starting
       && acc.ledger.realizedPnlMicroUsd === 0 && acc.ledger.feesPaidMicroUsd === 0
-      && (await db.prepare("SELECT COUNT(*) AS n FROM orders WHERE address = ?1 AND epoch = ?2").bind(address, acc.epoch).first<{ n: number }>())!.n === 0;
-    if (untouched) return { result: null, stmts: [], dirty: false };
+      && (await db.prepare("SELECT COUNT(*) AS n FROM orders WHERE address = ?1 AND epoch = ?2").bind(address, acc.epoch).first<{ n: number }>())!.n === 0);
+    if (untouched) return { result: portfolioView(acc, [], undefined, now), stmts: [], dirty: false };
     const stmts: D1PreparedStatement[] = [
       eventStmt(db, address, "RESET", null, now, { epoch_from: acc.epoch, epoch_to: acc.epoch + 1, starting_cash_micro_usd: acc.starting }, token),
       db.prepare("UPDATE orders SET status = 'CANCELLED', cancel_reason = 'USER_CANCELLED' WHERE address = ?1 AND epoch = ?2 AND status IN ('PENDING','OPEN') AND EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?3)")
@@ -293,7 +351,7 @@ export async function resetPortfolio(db: D1Database, address: string, now: numbe
     acc.epoch += 1;
     acc.ledger = createLedger(acc.starting);
     acc.active = null;
-    return { result: null, stmts, dirty: true };
+    // The response is built from what this write committed, never from a second read that could conflict (T3-04).
+    return { result: portfolioView(acc, [], undefined, now), stmts, dirty: true };
   });
-  return snapshotPortfolio(db, address, now);
 }

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { runHousekeeping, LIMITS, PAPER_RETENTION_S } from "../src/lib/limits.ts";
+import { LIMITS, PAPER_ORDER_RETENTION_S, runPaperCleanup } from "../src/lib/limits.ts";
 import evidenceFile from "../src/signals/evidence.generated.json";
 import { assertPreFinal } from "../src/research/setups.ts";
 import { assertContract, b64, call, clock, H, HOUR, newWallet, post, resetDb } from "./helpers.ts";
@@ -98,18 +98,22 @@ describe("N01: paper writes are bounded", () => {
     expect(await count("SELECT version AS n FROM paper_accounts")).toBe(v);
     expect(await count("SELECT COUNT(*) AS n FROM ledger_events WHERE kind = 'RESET'")).toBe(1);
   });
-  it("retention: housekeeping prunes ledger events and finished orders older than 180 days only", async () => {
+  it("retention: cleanup prunes events and finished orders after 90 days, never open ones, and a receipt keeps the key replayable", async () => {
     const u = await session();
-    const old = clock.t - PAPER_RETENTION_S - 10;
+    const old = clock.t - PAPER_ORDER_RETENTION_S - 10;
     for (const ts of [old, clock.t]) await env.DB.prepare("INSERT INTO ledger_events (address, kind, order_id, ts, payload_json) VALUES (?1,'RESET',NULL,?2,'{}')").bind(u.address, ts).run();
     for (const [id, ts, st] of [["o_old", old, "CLOSED"], ["o_old_open", old, "OPEN"], ["o_new", clock.t, "CLOSED"]] as const) {
       await env.DB.prepare("INSERT INTO orders (id, address, idempotency_key, status, market_id, direction, notional_micro_usd, sl_price, tp_price, horizon_bars, created_ts) VALUES (?1,?2,?1,?3,?4,'LONG',1,1,2,24,?5)")
         .bind(id, u.address, st, MKT, ts).run();
+      await env.DB.prepare("INSERT INTO idempotency_receipts (address, key, order_id, created_ts) VALUES (?1,?2,?2,?3)").bind(u.address, id, ts).run();
     }
-    await runHousekeeping(env.DB, clock.t);
+    const r = await runPaperCleanup(env.DB, clock.t);
+    expect(r).toMatchObject({ ledger_events: 1, orders: 1, backlog: false });
     expect(await count("SELECT COUNT(*) AS n FROM ledger_events")).toBe(1);
-    const ids = (await env.DB.prepare("SELECT id FROM orders ORDER BY id").all<{ id: string }>()).results.map((r) => r.id);
+    const ids = (await env.DB.prepare("SELECT id FROM orders ORDER BY id").all<{ id: string }>()).results.map((x) => x.id);
     expect(ids).toEqual(["o_new", "o_old_open"]);
+    const rc = await env.DB.prepare("SELECT order_json FROM idempotency_receipts WHERE key = 'o_old'").first<{ order_json: string }>();
+    expect(JSON.parse(rc!.order_json)).toMatchObject({ id: "o_old", status: "CLOSED", close_requested: false });
   });
 });
 

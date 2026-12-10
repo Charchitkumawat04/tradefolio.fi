@@ -202,7 +202,7 @@ export function createApp(deps: AppDeps = {}) {
   app.get("/v1/markets/:marketId/quote", async (c) => {
     const m = getMarket(c.req.param("marketId"));
     if (!m) throw new ApiError(404, "MARKET_NOT_FOUND", "Unknown market.");
-    const q = await getQuote(c.env, { now: clock, fetch: netFetch, sleep }, m.id, m.coinId);
+    const q = await getQuote(c.env, clock, m.id, m.coinId);
     return c.json({
       ...q,
       source: { provider: "coingecko" as const, dataset: "simple/price", attribution: m.attribution, attribution_url: m.attributionUrl },
@@ -277,7 +277,7 @@ export function createApp(deps: AppDeps = {}) {
   app.get("/v1/paper/portfolio", async (c) => {
     const now = c.get("now");
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
-    return c.json(await getPortfolio(c.env.DB, address, now));
+    return c.json(await getPortfolio(c.env.DB, address, clock));
   });
 
   app.post("/v1/paper/orders", async (c) => {
@@ -289,7 +289,7 @@ export function createApp(deps: AppDeps = {}) {
       throw new ApiError(400, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key must be 8 to 64 characters of letters, digits, _ or -.");
     }
     const body = await readObject(c);
-    const r = await createOrder(c.env.DB, address, now, key, body);
+    const r = await createOrder(c.env.DB, address, clock, key, body);
     return c.json(r.order, r.status);
   });
 
@@ -297,14 +297,14 @@ export function createApp(deps: AppDeps = {}) {
     const now = c.get("now");
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
     await paperThrottle(c.env.DB, address, now);
-    return c.json(await closeOrder(c.env.DB, address, now, c.req.param("orderId")));
+    return c.json(await closeOrder(c.env.DB, address, clock, c.req.param("orderId")));
   });
 
   app.post("/v1/paper/reset", async (c) => {
     const now = c.get("now");
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
     await paperThrottle(c.env.DB, address, now);
-    return c.json(await resetPortfolio(c.env.DB, address, now));
+    return c.json(await resetPortfolio(c.env.DB, address, clock));
   });
 
   // ---- auth ---------------------------------------------------------------------------------

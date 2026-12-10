@@ -1,24 +1,38 @@
 import { createApp } from "./app.ts";
-import { runHousekeeping } from "./lib/limits.ts";
+import { recordJob, runHousekeeping, runPaperCleanup } from "./lib/limits.ts";
 import { runIngest } from "./lib/ingest.ts";
+import { refreshQuotes } from "./lib/quote.ts";
 import { runSignalJob } from "./signals/job.ts";
 
 const app = createApp();
+export const QUOTE_CRON = "*/2 * * * *";
+
+const nowS = () => Math.floor(Date.now() / 1000);
+const deps = (scheduledTime: number) => ({
+  now: nowS,
+  scheduledTs: Math.floor(scheduledTime / 1000),
+  fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init),
+  sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+});
 
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
-    ctx.waitUntil(runHousekeeping(env.DB, Math.floor(Date.now() / 1000)).catch(() => undefined));
+    if (event.cron === QUOTE_CRON) {
+      // Every 2 minutes: one /simple/price call for the quote cache, then paper cleanup. Failures are recorded, not swallowed.
+      ctx.waitUntil((async () => {
+        await refreshQuotes(env, deps(event.scheduledTime)).then(() => recordJob(env.DB, "quote_refresh", nowS(), null), (e) => recordJob(env.DB, "quote_refresh", nowS(), e));
+        await runPaperCleanup(env.DB, nowS()).then((r) => recordJob(env.DB, "paper_cleanup", nowS(), null, r), (e) => recordJob(env.DB, "paper_cleanup", nowS(), e));
+      })());
+      return;
+    }
+    // Hourly: auth housekeeping, ingest, then the signal job.
+    ctx.waitUntil(runHousekeeping(env.DB, nowS()).then(() => recordJob(env.DB, "housekeeping", nowS(), null), (e) => recordJob(env.DB, "housekeeping", nowS(), e)));
     ctx.waitUntil(
-      runIngest(env, {
-        now: () => Math.floor(Date.now() / 1000),
-        scheduledTs: Math.floor(event.scheduledTime / 1000),
-        fetch: (input, init) => fetch(input, init),
-        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-      })
+      runIngest(env, deps(event.scheduledTime))
         // After the hourly ingest: forward-resolve open signals and publish new triggers. Event-driven, not scheduled output.
-        .then(() => runSignalJob(env, Math.floor(Date.now() / 1000)))
-        .then(() => undefined),
+        .then(() => runSignalJob(env, nowS()))
+        .then(() => recordJob(env.DB, "ingest_signals", nowS(), null), (e) => recordJob(env.DB, "ingest_signals", nowS(), e)),
     );
   },
 } satisfies ExportedHandler<Cloudflare.Env>;
