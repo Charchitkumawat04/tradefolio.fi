@@ -50,3 +50,12 @@ The likely outcome is **"No edge"** or **"Insufficient evidence"**. A 50 bp roun
 
 - CoinGecko terms (founder read them): A0 keeps conservative defaults: no bulk raw data in the public repo, digests and scripts only, "Data by CoinGecko" attribution, GeckoTerminal attribution wherever pool evidence is shown.
 - Fee history and possible migration of the Orca pool inside the 223-day window are unverified; this affects only the P1 diagnostic.
+
+## 7. Extension to BTC and ETH (founder decision, 2026-12-10 ~08:35 UTC)
+
+The founder chose "same test, all 3" over "charts only for BTC/ETH". Changes to §2, nothing else:
+- **Assets:** SOL-USD-1H, BTC-USD-1H, ETH-USD-1H, all CoinGecko aggregated hourly OHLC. The Orca pool diagnostic stays SOL-only and P1.
+- **Identical protocol per asset:** same eight rules, costs, entry delay, exits, controls, bootstrap and publication rule. Same split dates for all three, with train starting 2020-04-10 05:00 UTC even where older data exists, so no asset gets an extra choice. Selection and validation happen separately per asset; each asset's final test is sealed and run once.
+- **Multiple testing:** three assets × three final claims = nine. Bonferroni one-sided bounds at 0.05/9 instead of 0.05/3. The 95% interval on net expectancy stays as stated.
+- **Data first:** BTC and ETH do not enter evaluation until Codex audits them like SOL (gaps, flat bars, repeat reads, clock) in T-A3-04. If an asset's data fails the audit, it shows charts and replay only, labelled "Insufficient evidence".
+- **Wording:** the app shows historical outcome counts and intervals per asset. It never calls them predictions, forecasts or accuracy.
