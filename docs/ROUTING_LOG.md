@@ -38,3 +38,5 @@ Actual model, effort, duration and result per dispatch. Quota is recorded only w
 | 2026-12-10 10:16 | T-A6-03 | Codex / gpt-6.2-sol / high (/new) | running | 1 | 5h 100% after founder reset | RUNNING |
 | 2026-12-10 10:07 | T-A4-05 (result) | Claude / sonnet-5-5 / medium | ~6m | 1 | UNKNOWN; no limit message seen | DONE; merged `9218d93` |
 | 2026-12-10 10:20 | T-A4-02 | Claude / sonnet-5-5 / medium (same A4 session) | running | 1 | UNKNOWN | RUNNING |
+| 2026-12-10 10:14 | T-A6-03 (result) | Codex / gpt-6.2-sol / high | 7m | 1 | 5h limit fresh | DONE; FAIL for release; merged `26f219c` |
+| 2026-12-10 10:25 | T-A5-05 | Claude / opus-5-5 / high (security-critical; Sonnet A5 session closed) | running | 1 | UNKNOWN | RUNNING |
