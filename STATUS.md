@@ -1,6 +1,6 @@
 # STATUS — single writer: A0
 
-**Checkpoint:** 2026-12-10 08:05 UTC · **Gate:** 1 APPROVED (ADR 0001 07:43, ADR 0002 08:25, BTC/ETH 08:35); product direction live signals (ADR 0003) ~09:00
+**Checkpoint:** 2026-12-10 08:05 UTC · **Gate:** 1 APPROVED (ADR 0001 07:43, ADR 0002 08:25, BTC/ETH 08:35); product direction live signals (ADR 0003) ~08:40, in-app swap (ADR 0004) ~08:45
 **Deadline:** 2026-12-15 23:59 UTC (2026-12-16 05:29 IST) · **Freeze:** 2026-12-15 11:59 UTC · **72h target:** 2026-12-13 06:48 UTC
 
 ## Critical path
@@ -14,8 +14,8 @@
 | Gate 1 founder approval | 10 Dec 16:48 | architecture 07:43; quant presented ~08:15 | WAITING ON FOUNDER (quant) |
 | Backend foundation (T-A4-01) | 11 Dec 06:48 | 08:20, merged `564d63e`, running at localhost:8787 | DONE |
 | Engine core (T-A3-02) | 11 Dec 06:48 | running since 08:04, forecast ~10:35 | RUNNING |
-| Mobile visual system + 3-tab shell + signal UI (T-A7-03) | 11 Dec 06:48 | running since ~08:40, first checkpoint `10be3e0` | RUNNING |
-| Locked evaluation (T-A3-03), SOL/BTC/ETH | 11 Dec 22:48 | ADR 0002 approved 08:25; needs T-A3-02 and BTC/ETH audit T-A3-04 | READY after deps |
+| Mobile visual system + 3-tab shell + signal UI (T-A7-03) | 11 Dec 06:48 | running since ~08:24, first checkpoint `10be3e0` | RUNNING |
+| Locked evaluation (T-A3-03), SOL/BTC/ETH | 11 Dec 22:48 | ADR 0002 approved ~08:10; needs T-A3-02 and BTC/ETH audit T-A3-04 | READY after deps |
 | Live signal job + feed (T-A4-03, ADR 0003) | 12 Dec 06:48 | needs T-A3-02 engine | BLOCKED on T-A3-02 |
 | Integration, wallet auth, notification, deploy | 12 Dec 12:48 | — | not started |
 | P0 release: APK, QA, demo | 13 Dec 06:48 | — | not started |
@@ -64,11 +64,11 @@ Active: A0 + A4 + A3 = 3 of 3.
 - Full model transcripts also persist in each CLI's own session store (`claude --resume`, `codex resume`).
 - Git: A0 commits at every state change; workers commit on their own branches; Codex writes files and A0 commits them.
 
-## Dispatch queue (next unblocked task per slot)
-1. Founder approves ADR 0002 → T-A3-03 locked evaluation (Codex) after T-A3-02.
-2. First slot to free → T-A7-03 mobile visual system (Claude Opus, design-only).
-3. T-A3-02 lands → A0 commits, then T-A6-01 Python reference (Claude Opus) and Codex review of the backend (T-A6-02) when T-A4-01 lands.
-4. T-A4-01 lands → A0 integration tests, then T-A4-02 and T-A5-02.
+## Dispatch queue (next unblocked task per slot; packets written)
+- Codex (`quant-qa`): T-A3-04 BTC/ETH audit (running) → T-A3-03 locked evaluation train+validation, then A0 runs `final` → T-A6-02 backend security review → T-A6-03 swap security review.
+- Claude slot 1 (`design`): T-A7-03 (running) → T-A7-04 landing copy.
+- Claude slot 2, when one frees: T-A6-01 Python reference (Opus, `agent/qa`, worktree ready) and T-A4-03 live signal job (Sonnet) → T-A5-03 swap logic (Sonnet high, after T-A7-03).
+- A0 merges, runs integration tests, does device checks on the Samsung (foreground check first).
 
 ## Resume commands
 ```sh

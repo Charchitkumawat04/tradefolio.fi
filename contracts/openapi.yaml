@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: tradefolio.fi API
-  version: 0.3.0
+  version: 0.4.0
   description: |
-    Contract v0.3 (additive over v0.2: live signal fields and feed filters, ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
+    Contract v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
     FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
     PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
 
@@ -297,6 +297,8 @@ components:
       type: object
       required: [setup_id, label, market_id, direction, params, test_window, outcomes, net_expectancy_r, costs, baseline, methodology, strategy_version, dataset_digest, source]
       properties:
+        forward_band: { oneOf: [ { $ref: "#/components/schemas/ForwardBand" }, { type: "null" } ] }
+        past_triggers: { type: array, items: { $ref: "#/components/schemas/PastTrigger" }, description: "train and validation periods only until the locked final run" }
         setup_id: { type: [string, "null"] }
         label: { enum: [PRESET_EVALUATED, EXPLORATORY], description: "EXPLORATORY results were not evaluated on the reserved test segment" }
         market_id: { type: string }
@@ -315,7 +317,7 @@ components:
         worst_r: { type: [number, "null"] }
         profit_factor: { type: [number, "null"] }
         max_drawdown_r: { type: [number, "null"] }
-        costs: { type: object, required: [fee_bps_per_side, slippage_bps_per_side], properties: { fee_bps_per_side: { type: number }, slippage_bps_per_side: { type: number } } }
+        costs: { type: object, required: [fee_bps_per_side, slippage_bps_per_side], properties: { fee_bps_per_side: { type: number }, slippage_bps_per_side: { type: number }, half_spread_bps: { type: number, description: "ADR 0002 base case 5 bp (full spread 10 bp)" } } }
         same_bar_rule: { type: string, description: "for example STOP_FIRST" }
         baseline: { type: object, required: [name, net_expectancy_r], properties: { name: { type: string }, net_expectancy_r: { type: number }, difference_r: { type: [number, "null"] } } }
         methodology: { type: string }
@@ -400,7 +402,8 @@ components:
         entry_price: { type: [integer, "null"] }
         exit_ts: { type: [integer, "null"] }
         exit_price: { type: [integer, "null"] }
-        exit_reason: { enum: [TP, SL, TIMEOUT, MANUAL, null] }
+        exit_reason: { enum: [TP, SL, TIMEOUT, MANUAL, GAP, null], description: "GAP = forced exit at the first valid open after a missing or invalid bar (ADR 0002)" }
+        cancel_reason: { enum: [ENTRY_BAR_MISSING, ENTRY_BAR_INVALID, USER_CANCELLED, null], description: "set when status is CANCELLED" }
         fees_micro_usd: { type: integer }
         pnl_micro_usd: { type: [integer, "null"], description: "net of both-side fees and slippage; null until closed" }
         close_requested: { type: boolean }
@@ -416,6 +419,24 @@ components:
         fees_paid_micro_usd: { type: integer }
         orders: { type: array, items: { $ref: "#/components/schemas/Order" } }
         as_of_ts: { type: integer }
+    ForwardBand:
+      type: object
+      description: "How price moved after past triggers of a rule on a market, as fractions of the reference entry price, per hour offset. Computed from train and validation periods only (ADR 0005 §3). Not a forecast."
+      required: [n, period_from_ts, period_to_ts, offsets_h, p10, p50, p90]
+      properties:
+        n: { type: integer, description: past triggers used }
+        period_from_ts: { type: integer }
+        period_to_ts: { type: integer }
+        offsets_h: { type: array, items: { type: integer }, description: "0..24" }
+        p10: { type: array, items: { type: number }, description: "price / entry - 1 at each offset" }
+        p50: { type: array, items: { type: number } }
+        p90: { type: array, items: { type: number } }
+    PastTrigger:
+      type: object
+      required: [trigger_close_ts, outcome]
+      properties:
+        trigger_close_ts: { type: integer }
+        outcome: { enum: [TP, SL, TIMEOUT, GAP, UNRESOLVED, NO_FILL] }
     SignalRecord:
       type: object
       required: [id, published_ts, observed_ts, strategy_version, config_digest, data_cutoff_ts, market_id, direction, entry_policy, sl_price, tp_price, horizon_bars, status, record_hash]
@@ -457,5 +478,6 @@ components:
             dist_mean_168h_pct: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
             realized_vol_24h: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
         resolved_ts: { type: [integer, "null"] }
+        forward_band: { oneOf: [ { $ref: "#/components/schemas/ForwardBand" }, { type: "null" } ] }
         disclaimer: { type: string, description: "Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps." }
         commitment: { type: [object, "null"], properties: { cluster: { type: string }, tx_signature: { type: string } } }

@@ -1,6 +1,6 @@
 # ADR 0002 — Research data and quantitative methodology
 
-**Status: APPROVED by the founder, 2026-12-10 ~08:25 UTC** ("yes, approve ADR 0002"). Presented ~08:15 UTC. Scope: SOL/USD as written below. The founder asked in the same message for BTC and ETH charts and "trade predictions"; how that extends this ADR is a separate decision recorded in TASKS.md (F9).
+**Status: APPROVED by the founder, 2026-12-10 ~08:10 UTC** ("yes, approve ADR 0002"). Presented ~08:15 UTC. Scope: SOL/USD as written below. The founder asked in the same message for BTC and ETH charts and "trade predictions"; how that extends this ADR is a separate decision recorded in TASKS.md (F9).
 
 **Sources.** Codex independent audit [`docs/research/DATA_AUDIT.md`](../research/DATA_AUDIT.md) and proposal [`docs/research/QUANT_PROTOCOL.md`](../research/QUANT_PROTOCOL.md) (T-A3-01, `gpt-6.2-sol` high, 597 CoinGecko calls, all HTTP 200), A1 evidence [`docs/research/API_MATRIX.md`](../research/API_MATRIX.md), A0 spot check. No strategy outcome has been computed by anyone. The final test period is unopened.
 
@@ -51,7 +51,7 @@ The likely outcome is **"No edge"** or **"Insufficient evidence"**. A 50 bp roun
 - CoinGecko terms (founder read them): A0 keeps conservative defaults: no bulk raw data in the public repo, digests and scripts only, "Data by CoinGecko" attribution, GeckoTerminal attribution wherever pool evidence is shown.
 - Fee history and possible migration of the Orca pool inside the 223-day window are unverified; this affects only the P1 diagnostic.
 
-## 7. Extension to BTC and ETH (founder decision, 2026-12-10 ~08:35 UTC)
+## 7. Extension to BTC and ETH (founder decision, 2026-12-10 ~08:14 UTC)
 
 The founder chose "same test, all 3" over "charts only for BTC/ETH". Changes to §2, nothing else:
 - **Assets:** SOL-USD-1H, BTC-USD-1H, ETH-USD-1H, all CoinGecko aggregated hourly OHLC. The Orca pool diagnostic stays SOL-only and P1.
@@ -60,6 +60,6 @@ The founder chose "same test, all 3" over "charts only for BTC/ETH". Changes to 
 - **Data first:** BTC and ETH do not enter evaluation until Codex audits them like SOL (gaps, flat bars, repeat reads, clock) in T-A3-04. If an asset's data fails the audit, it shows charts and replay only, labelled "Insufficient evidence".
 - **Wording:** the app shows historical outcome counts and intervals per asset. It never calls them predictions, forecasts or accuracy.
 
-## 8. Use of these rules for live signals (ADR 0003, 2026-12-10 ~09:00 UTC)
+## 8. Use of these rules for live signals (ADR 0003, 2026-12-10 ~08:40 UTC)
 
 The founder set the product direction that users see live triggers of these rules and may trade elsewhere. Nothing in §2–§7 changes: same eight rules, same locked test, same publication bar. The test's outcome now sets each live signal's evidence grade (`EVIDENCE_QUALIFIED`, `NO_EDGE`, `INSUFFICIENT_EVIDENCE`, `PENDING`). Live triggers are also recorded append-only and resolved forward, giving a track record separate from the historical test. See [ADR 0003](0003-live-signals.md).

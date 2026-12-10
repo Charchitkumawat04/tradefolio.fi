@@ -1,0 +1,234 @@
+{
+  "synthetic": true,
+  "schemaVersion": 1,
+  "input": {
+    "bars": [
+      {
+        "openTs": 0,
+        "closeTs": 3600,
+        "o": 10,
+        "h": 12,
+        "l": 8,
+        "c": 10,
+        "v": 3,
+        "valid": true
+      },
+      {
+        "openTs": 3600,
+        "closeTs": 7200,
+        "o": 11,
+        "h": 14,
+        "l": 9,
+        "c": 12,
+        "v": 2,
+        "valid": true
+      },
+      {
+        "openTs": 7200,
+        "closeTs": 10800,
+        "o": 12,
+        "h": 14,
+        "l": 9,
+        "c": 11,
+        "v": 2,
+        "valid": true
+      },
+      {
+        "openTs": 10800,
+        "closeTs": 14400,
+        "o": 11,
+        "h": 17,
+        "l": 10,
+        "c": 15,
+        "v": null,
+        "valid": true
+      },
+      {
+        "openTs": 18000,
+        "closeTs": 21600,
+        "o": 15,
+        "h": 16,
+        "l": 14,
+        "c": 15,
+        "v": 2,
+        "valid": true
+      },
+      {
+        "openTs": 21600,
+        "closeTs": 25200,
+        "o": 15,
+        "h": 15,
+        "l": 15,
+        "c": 15,
+        "v": null,
+        "valid": true
+      },
+      {
+        "openTs": 25200,
+        "closeTs": 28800,
+        "o": 20,
+        "h": 25,
+        "l": 18,
+        "c": 24,
+        "v": null,
+        "valid": true
+      },
+      {
+        "openTs": 28800,
+        "closeTs": 32400,
+        "o": 20,
+        "h": 25,
+        "l": 18,
+        "c": 22,
+        "v": null,
+        "valid": true
+      },
+      {
+        "openTs": 32400,
+        "closeTs": 36000,
+        "o": 0,
+        "h": 0,
+        "l": 0,
+        "c": 0,
+        "v": null,
+        "valid": false
+      },
+      {
+        "openTs": 36000,
+        "closeTs": 39600,
+        "o": 20,
+        "h": 22,
+        "l": 18,
+        "c": 21,
+        "v": null,
+        "valid": true
+      }
+    ],
+    "intervalSeconds": 3600,
+    "priceWindow": 2,
+    "volatilityWindow": 3,
+    "rankWindow": 3
+  },
+  "output": {
+    "sma": [
+      null,
+      11,
+      11.5,
+      13,
+      null,
+      null,
+      null,
+      23,
+      null,
+      null
+    ],
+    "ema": [
+      null,
+      11,
+      11,
+      13.666666666666666,
+      null,
+      null,
+      null,
+      23,
+      null,
+      null
+    ],
+    "rsi": [
+      null,
+      null,
+      66.66666666666667,
+      90.9090909090909,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "trueRange": [
+      4,
+      5,
+      5,
+      7,
+      2,
+      null,
+      7,
+      7,
+      null,
+      4
+    ],
+    "atr": [
+      null,
+      4.5,
+      4.75,
+      5.875,
+      null,
+      null,
+      null,
+      7,
+      null,
+      null
+    ],
+    "highestHigh": [
+      null,
+      14,
+      14,
+      17,
+      null,
+      null,
+      null,
+      25,
+      null,
+      null
+    ],
+    "lowestLow": [
+      null,
+      8,
+      9,
+      9,
+      null,
+      null,
+      null,
+      18,
+      null,
+      null
+    ],
+    "realizedVolatility": [
+      null,
+      null,
+      0.1904471438752399,
+      0.2808389877318187,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "percentRankClose": [
+      null,
+      null,
+      0.5,
+      1,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "percentRankVolume": [
+      null,
+      null,
+      0.25,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  }
+}
