@@ -49,6 +49,16 @@ export function useSignIn() {
         {
           address: account.address.toString(),
           challenge: api.authChallenge,
+          // One combined Connect + Sign in sheet (MWA sign_in_payload); the two-step signMessages path below is only
+          // used if the wallet cannot do that. Device finding: two sequential prompts are unreliable with Phantom.
+          signInWithWallet: async (payload) => {
+            const out = await wallet.signIn(payload)
+            return {
+              address: out.account.address.toString(),
+              signature: out.signature,
+              signedMessage: out.signedMessage,
+            }
+          },
           signMessage: (bytes) => wallet.signMessages(bytes),
           verify: api.authVerify,
           waitForForeground,

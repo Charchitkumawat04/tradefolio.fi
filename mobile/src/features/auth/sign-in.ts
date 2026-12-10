@@ -23,6 +23,7 @@ export class SignInError extends Error {
 
 // Pinned to the backend's deployed values: backend/wrangler.toml SIWS_DOMAIN / SIWS_URI / SIWS_CHAIN_ID and the
 // statement in backend/src/lib/auth.ts `buildMessage`. A change there must change these in the same release.
+export const SIWS_DOMAIN = 'tradefolio.fi'
 export const SIWS_CHAIN_ID = 'mainnet'
 export const SIWS_STATEMENT =
   'Sign in to tradefolio.fi. This is a paper-trading app: signing does not move funds or approve a transaction.'
@@ -81,6 +82,11 @@ function stamp(lines: string[], label: string): number {
  * lived, or issued in the future.
  */
 export function checkChallenge(challenge: AuthChallenge, address: string, nowSec: number): Uint8Array {
+  return checkChallengeParts(challenge, address, nowSec).bytes
+}
+
+/** As `checkChallenge`, also returning the nonce and the two validated timestamps (unix seconds). */
+function checkChallengeParts(challenge: AuthChallenge, address: string, nowSec: number) {
   if (typeof address !== 'string' || !ADDRESS.test(address)) bad()
   const { message, nonce, expires_ts: expiresTs } = challenge
   if (typeof message !== 'string' || typeof nonce !== 'string' || !NONCE.test(nonce)) bad()
@@ -98,7 +104,61 @@ export function checkChallenge(challenge: AuthChallenge, address: string, nowSec
 
   const canonical = buildSignInMessage({ address, expires, issued, nonce })
   if (message !== canonical) bad()
-  return new TextEncoder().encode(canonical)
+  return { bytes: new TextEncoder().encode(canonical), expires, issued, nonce }
+}
+
+/**
+ * The MWA 2.0 sign-in payload for one combined Connect + Sign in sheet. Every field is the app's pinned identity or a
+ * value taken from the challenge after `checkChallenge` accepted it; no server text is passed through.
+ */
+export interface SiwsPayload {
+  readonly domain: string
+  readonly address: string
+  readonly statement: string
+  readonly uri: string
+  readonly version: '1'
+  readonly chainId: string
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expirationTime: string
+}
+
+/** What the one-sheet call hands back (the wallet's answer, decoded to bytes; the address is the account it signed for). */
+export interface WalletSignIn {
+  address: string
+  signedMessage: Uint8Array
+  signature: Uint8Array
+}
+
+/**
+ * The wallet answered the sign-in request but not with a sign-in result, or said it does not do SIWS: only then is the
+ * two-step path used. A decline or closed sheet, a missing wallet or a lost connection is never "unsupported".
+ */
+export function isSignInUnsupported(error: unknown): boolean {
+  const message =
+    typeof error === 'string'
+      ? error
+      : typeof error === 'object' && error !== null && typeof (error as { message?: unknown }).message === 'string'
+        ? (error as { message: string }).message
+        : ''
+  return /sign in result not retrieved|not\s+supported|unsupported/i.test(message)
+}
+
+/** The wallet's answer must be exactly the canonical message, for the connected address, with a 64-byte signature. */
+function checkWalletSignIn(out: unknown, address: string, bytes: Uint8Array): Uint8Array {
+  const refuse = (): never => {
+    throw new SignInError(
+      'BAD_SIGNATURE',
+      'The wallet returned a sign-in that does not match the request, so it was refused.',
+    )
+  }
+  if (typeof out !== 'object' || out === null) return refuse()
+  const r = out as Partial<WalletSignIn>
+  if (typeof r.address !== 'string' || r.address !== address) return refuse()
+  if (!(r.signedMessage instanceof Uint8Array) || r.signedMessage.length !== bytes.length) return refuse()
+  for (let i = 0; i < bytes.length; i++) if (r.signedMessage[i] !== bytes[i]) return refuse()
+  if (!(r.signature instanceof Uint8Array) || r.signature.length !== 64) return refuse()
+  return r.signature
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -125,7 +185,13 @@ export function extractSignature(message: Uint8Array, signed: Uint8Array): Uint8
 
 export interface SignInDeps {
   address: string
+  /** Two-step path: sign the message bytes with Mobile Wallet Adapter `signMessages` (a second wallet prompt). */
   signMessage: (message: Uint8Array) => Promise<Uint8Array>
+  /**
+   * One-sheet path: a single MWA `authorize` with `sign_in_payload`. Preferred when given; the two-step path is used
+   * only if the wallet does not support it (`isSignInUnsupported`).
+   */
+  signInWithWallet?: (payload: SiwsPayload) => Promise<WalletSignIn>
   challenge: (address: string) => Promise<AuthChallenge>
   verify: (input: { address: string; nonce: string; signed_message: string; signature: string }) => Promise<Session>
   /** Unix seconds; injectable for tests. */
@@ -147,9 +213,33 @@ export async function signInWithSolana(deps: SignInDeps): Promise<StoredSession>
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000))
   const challenge = await deps.challenge(deps.address)
   // Read the clock after the network round trip: a slow answer must not leave the wallet a nearly-dead challenge.
-  const bytes = checkChallenge(challenge, deps.address, now())
-  const signed = await deps.signMessage(bytes)
-  const signature = extractSignature(bytes, signed)
+  const parts = checkChallengeParts(challenge, deps.address, now())
+  const bytes = parts.bytes
+  let signature: Uint8Array | undefined
+  if (deps.signInWithWallet) {
+    const payload: SiwsPayload = {
+      address: deps.address,
+      chainId: SIWS_CHAIN_ID,
+      domain: SIWS_DOMAIN,
+      expirationTime: iso(parts.expires),
+      issuedAt: iso(parts.issued),
+      nonce: parts.nonce,
+      statement: SIWS_STATEMENT,
+      uri: APP_IDENTITY.uri,
+      version: '1',
+    }
+    try {
+      signature = checkWalletSignIn(await deps.signInWithWallet(payload), deps.address, bytes)
+    } catch (e) {
+      // Only "this wallet cannot do it" falls back. A wrong answer, a decline or any other failure ends the sign-in.
+      if (e instanceof SignInError || !isSignInUnsupported(e)) throw e
+    }
+  }
+  if (!signature) {
+    // Two-step path. The first attempt may have taken a while: the challenge must still be live before the next prompt.
+    const again = checkChallenge(challenge, deps.address, now())
+    signature = extractSignature(again, await deps.signMessage(again))
+  }
   if (deps.waitForForeground) await deps.waitForForeground()
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const body = {
