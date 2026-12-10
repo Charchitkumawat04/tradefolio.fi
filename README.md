@@ -79,8 +79,9 @@ Independent reviews by Codex are in `docs/security/`:
 
 - **Backend** (`BACKEND_REVIEW.md`): an initial review and five re-checks; the first five verdicts were FAIL on specific findings that were then fixed, and **Re-check 5 passed for a public
   hackathon deploy on the scoped code gate** (it does not clear the production deployment checklist).
-- **App** (`APP_REVIEW.md`): the latest review, Re-review 4, is **PASS WITH FIXES for the paper-only release with swap off**. One narrow
-  follow-up remains: a receipt miss after an ambiguous send must not be treated as proof that nothing was placed.
+- **App** (`APP_REVIEW.md`): the latest review, Re-review 4, is **PASS WITH FIXES for the paper-only release with swap off**. Its one
+  follow-up (a receipt miss after an ambiguous send must not be treated as proof that nothing was placed) is fixed in T-A5-11:
+  the app keeps the order on watch and offers an explicit "Stop tracking" with an honest warning.
 - **Swap** (`SWAP_REVIEW.md`): **FAIL for release**, which is why swap is off.
 
 Secrets: the CoinGecko key is a Worker secret only; sessions are bearer tokens revoked server-side on sign-out; wallet addresses appear
