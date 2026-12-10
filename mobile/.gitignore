@@ -41,3 +41,6 @@ app-example
 # generated native folders
 /ios
 /android
+
+# General Sans (ITF FFL §02: never commit the font files; fetched by scripts/fetch-general-sans.sh)
+assets/fonts/licensed/

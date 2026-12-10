@@ -10,7 +10,7 @@ import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 type ToolIcon = ComponentProps<typeof Ionicons>['name']
 type ToolItem = {
   description: string
-  href: `/tools/${string}`
+  href: `/profile/${string}`
   icon: ToolIcon
   id: string
   summary: string
@@ -20,7 +20,7 @@ type ToolItem = {
 const toolItems = [
   {
     description: 'Run the example wallet requests for signing in, signing messages, and sending transactions.',
-    href: '/tools/wallet-actions',
+    href: '/profile/wallet-actions',
     icon: 'wallet-outline',
     id: 'wallet-actions',
     summary: 'Wallet examples for signing in, signing messages, and sending transactions.',

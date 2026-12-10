@@ -40,9 +40,16 @@ function isWalletConnectionCanceled(error: unknown) {
 
 export function WalletUiConnectButton({
   children = 'Connect Wallet',
+  className,
   connect,
   size,
-}: PropsWithChildren<{ connect: () => Promise<unknown>; size?: ButtonRootProps['size'] }>) {
+  variant,
+}: PropsWithChildren<{
+  className?: string
+  connect: () => Promise<unknown>
+  size?: ButtonRootProps['size']
+  variant?: ButtonRootProps['variant']
+}>) {
   const { toast } = useToast()
 
   async function handleConnect() {
@@ -71,7 +78,7 @@ export function WalletUiConnectButton({
   }
 
   return (
-    <Button size={size} onPress={() => void handleConnect()}>
+    <Button className={className} size={size} variant={variant} onPress={() => void handleConnect()}>
       {children}
     </Button>
   )
