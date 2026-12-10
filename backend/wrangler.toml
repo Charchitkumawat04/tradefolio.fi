@@ -1,0 +1,25 @@
+name = "tradefolio-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[triggers]
+# hourly, five minutes past: index bars are stamped at close, pool bars settle 120 s after close
+crons = ["5 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tradefolio"
+# Local dev uses a miniflare D1. Replace with the real id after `wrangler d1 create tradefolio` (founder action).
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+COINGECKO_BASE_URL = "https://pro-api.coingecko.com/api/v3"
+# SIWS binding. Change DOMAIN/URI to the deployed origin before launch.
+SIWS_DOMAIN = "tradefolio.fi"
+SIWS_URI = "https://tradefolio.fi"
+SIWS_CHAIN_ID = "mainnet"
+# Comma-separated list of allowed browser origins. Empty = no CORS headers.
+CORS_ORIGINS = "http://localhost:8081,http://localhost:3000"
+APP_VERSION = "0.1.0"
