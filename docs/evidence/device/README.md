@@ -25,3 +25,9 @@ Screenshots showing the wallet address or Phantom's own UI are kept local and no
 | Deep link while on the Profile tab | Opened the Profile stack, not the swap screen (minor routing issue) |
 | 10:35 retest, balance 0.025985 SOL, tap 25% (twice) then "Get a new quote" | **Fails closed every time:** "This transaction did not pass the safety checks, so nothing was signed." (`10-swap-safety-fail-closed.png`). No wallet sheet, nothing signed. Release build has no JS logs, so the failing check is unknown; A5's handoff predicted PDA derivation (`crypto.subtle.digest`) may be missing on Hermes. Decline path still **not tested** |
 | ~11:05, kill-switch build (APK sha256 30560aaa…, T-A5-05, swap flag unset) installed over the previous build | Swap screen shows "In-app swap is in security review. Coming soon." (`11-swap-kill-switch.png`); no quote requested. The founder's phone no longer carries the swap-enabled build |
+
+## 2026-12-10 ~21:30 UTC — build `c0b1f42` (T-A5-02, APK sha256 319090e7…92607f3), local backend `552ff54` via adb reverse
+- `12-discover-live-backend.png`: Discover reads `/v1/setups` live: state NO_RELIABLE_SETUP with the server's reason, empty state "No setups right now. We only show one when a tested condition appears." Server reason still mentions "cards below" while none show (copy fix in T-A4-09).
+- Play → Challenges and Paper portfolio render; paper asks for Sign in with Solana; sign-in not exercised (waits for T-A5-06 A01 fix and the founder at the wallet).
+- `13-deeplink-from-profile-swap-off.png`: `tradefolio://discover/swap?market=SOL-USD-1H` sent with the Profile tab in front lands on Swap, showing "In-app swap is in security review. Coming soon." Back once returns to Discover (no duplicate swap screen). Fixes the 10:20 finding.
+- Observation: Profile still lists the template's "Wallet actions — Sign a message, sign in with Solana, test transactions" page. To hide in the hackathon build (queued for A5 after T-A5-06).
