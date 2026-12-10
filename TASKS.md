@@ -35,7 +35,8 @@ States: READY → RUNNING → REVIEW → DONE, or BLOCKED. A failed test stays R
 | T-A6-03 | P0 | Codex security review of the swap code; release blocked until it passes | A6 / Codex | `agent/quant` (read-only on mobile) | T-A5-03 | BLOCKED |
 | T-A5-04 | P1 | Futures view-only: verify a read-only positions source first (Jupiter Portfolio beta, Drift indexers), then build | A5 / sonnet | `agent/mobile` | T-A5-03 | BLOCKED |
 | T-A6-01 | P0 | Independent Python reference of simulator + statistics; compare on fixtures | A6 / Claude opus-5-5 high | `agent/qa` | T-A3-02 | RUNNING from ~09:37 (A6 Opus high, engineering): blind SOL train/validation reproduction |
-| T-A6-02 | P0 | Codex security review of wallet auth and ingest | A6 / Codex | `agent/quant` | T-A4-01 | READY (Codex) |
+| T-A6-02 | P0 | Codex security review of wallet auth and ingest | A6 / Codex | `agent/quant` | T-A4-01 | DONE 09:45 (Codex, 7m): **FAIL for public deploy**, 1 high + 6 medium + 4 low; A0 confirmed B01 in code; merged `03197de`. Fixes in T-A4-04 |
+| T-A4-04 | P0 | Backend security fixes B01–B11 (T-A6-02), then T-A4-03 in the same session | A4 / sonnet-5-5 / medium; Codex re-review | `agent/api` | T-A6-02 | RUNNING from ~09:50 |
 | T-A5-02 | P0 | App: tabs, challenge-first onboarding, discover, evidence, paper flow, wallet sign-in, notification. Device findings: set MWA identity to tradefolio.fi (Phantom shows "mobile"); plain-language messages for declined requests (template shows "-3/sign request declined") and for wallet not in Testnet mode. **ADR 0003:** signal feed and detail with evidence grade, indicator context and forward record; opt-in signal notifications (evidence-qualified only by default); Settings "Connect your trading apps — Coming soon" (no brand names) | A5 nonvisual sonnet + A7 visual opus | `agent/mobile` | T-A4-01, T-A7-03 | BLOCKED |
 | T-A0-05 | P0 | Release: deploy, APK, README, screenshots, demo plan | A0 | main | all above | BLOCKED |
 
