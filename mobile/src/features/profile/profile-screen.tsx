@@ -200,7 +200,7 @@ export function ProfileScreen() {
       </Card>
 
       <T variant="micro" style={{ textAlign: 'center' }}>
-        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · paper trading by default · server ${API_URL.replace(/^https?:\/\//, '')}`}
+        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · paper trading by default · server ${API_URL ? API_URL.replace(/^https?:\/\//, '') : 'not configured'}`}
       </T>
     </Screen>
   )

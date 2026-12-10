@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, type Market } from '@/features/data/api'
+import { plainApiError } from '@/features/data/error-text'
 import { ago, utcTime } from '@/features/data/format'
 import { useMarkets, useNow } from '@/features/data/hooks'
 import { MarketCard } from '@/features/discover/market-card'
@@ -113,7 +114,7 @@ export function DiscoverScreen() {
           body={
             markets.error instanceof ApiError && markets.error.code === 'NETWORK'
               ? 'You may be offline, or the tradefolio.fi server is not running. Nothing shown here is cached as current.'
-              : (markets.error as Error).message
+              : plainApiError(markets.error)
           }
           icon="wifi-off"
           title="Market data unavailable"

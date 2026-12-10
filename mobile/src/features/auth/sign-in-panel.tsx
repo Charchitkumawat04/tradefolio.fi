@@ -2,20 +2,28 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useState } from 'react'
 import { View } from 'react-native'
 
-import { useSession } from '@/features/auth/session-store'
-import { isWalletDecline, plainSignInError, useSignIn, useSignOut } from '@/features/auth/use-auth'
+import { useActiveSession } from '@/features/auth/active-session'
+import {
+  isWalletDecline,
+  plainSignInError,
+  useSignedOutLocallyOnly,
+  useSignIn,
+  useSignOut,
+} from '@/features/auth/use-auth'
 import { plainWalletError } from '@/features/wallet/util/wallet-error-text'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { color } from '@/theme/tokens'
 import { Button, Card, Icon, Notice } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-/** True when a session exists for the wallet that is connected (or no wallet is connected: the session is the identity). */
+/**
+ * `session` is the session of the wallet that is connected now (or the saved one when no wallet is connected). A session
+ * that belongs to another wallet is never reported, not even for one render (see active-session.ts).
+ */
 export function useSignedIn() {
   const wallet = useMobileWallet()
-  const session = useSession()
-  const address = wallet.account?.address.toString()
-  return { session, signedIn: !!session && (!address || session.address === address), wallet }
+  const session = useActiveSession()
+  return { session, signedIn: !!session, wallet }
 }
 
 /**
@@ -27,6 +35,7 @@ export function SignInPanel({ why }: { why: string }) {
   const signIn = useSignIn()
   const [connectError, setConnectError] = useState<string | null>(null)
   const [connecting, setConnecting] = useState(false)
+  const localOnly = useSignedOutLocallyOnly()
 
   if (signedIn) return null
 
@@ -75,6 +84,13 @@ export function SignInPanel({ why }: { why: string }) {
           variant="primary"
         />
       )}
+      {localOnly ? (
+        <Notice
+          body="You are signed out on this device. The server could not confirm it ended the session, so it will stop working by itself within 24 hours."
+          icon="info"
+          title="Signed out on this device only"
+        />
+      ) : null}
       {connectError ? (
         <Notice body={connectError} icon="circle-alert" title="Wallet not connected" tone="warning" />
       ) : null}

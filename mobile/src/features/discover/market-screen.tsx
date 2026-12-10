@@ -6,6 +6,7 @@ import { computeRuleLine, RULE_LINES, type RuleLineKey } from '@/features/charts
 import { toChartCandles } from '@/features/charts/tv/overlays'
 import { type ChartPayload, TvChart } from '@/features/charts/tv/tv-chart'
 import { chartSummary, seriesStats } from '@/features/charts/summary'
+import { plainApiError } from '@/features/data/error-text'
 import { ago, assetName, pct, usd, utcDate, utcShort } from '@/features/data/format'
 import { useCandles, useMarkets, useNow, useQuote } from '@/features/data/hooks'
 import { ChangeBadge } from '@/features/discover/market-card'
@@ -151,7 +152,7 @@ export function MarketScreen() {
         ) : candles.isError ? (
           <Notice
             action={<Button icon="refresh-cw" label="Retry" onPress={() => void candles.refetch()} variant="light" />}
-            body={(candles.error as Error).message}
+            body={plainApiError(candles.error)}
             icon="wifi-off"
             title="Candles unavailable"
             tone="danger"

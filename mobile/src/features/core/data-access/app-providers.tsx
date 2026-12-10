@@ -10,6 +10,7 @@ import type { PropsWithChildren, ReactNode } from 'react'
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 // Side effect on purpose: registers the session-token supplier for the API client and loads any saved session.
 import '@/features/auth/session-store'
+import { SessionBoundary } from '@/features/auth/session-boundary'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
 import { APP_IDENTITY } from '@/features/core/data-access/app-identity'
 import { DeepLinkRouter } from '@/features/core/data-access/deep-link-router'
@@ -43,6 +44,7 @@ function AppWalletProviders({ children }: PropsWithChildren) {
     <MobileWalletProvider cluster={cluster} identity={identity}>
       <View className="flex-1 bg-white">
         {children}
+        <SessionBoundary />
         <DeepLinkRouter />
         <ShellUiThemeStatusBar />
       </View>

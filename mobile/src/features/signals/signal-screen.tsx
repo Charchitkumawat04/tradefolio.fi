@@ -238,7 +238,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
 
       <ForwardRecord group={group} signals={signals} />
 
-      <PaperOrderCard candles={candles.data?.candles} nowSec={nowSec} signal={plan} />
+      <PaperOrderCard nowSec={nowSec} signal={plan} />
 
       <Notice
         body={`${SIGNAL_NOTICE} tradefolio.fi never places, routes or signs a trade on your behalf.`}

@@ -1,33 +1,30 @@
-import { router } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 
 import { SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
-import type { Candle, SignalRecord } from '@/features/data/api'
-import { plainApiError } from '@/features/data/error-text'
-import { canPaperTrade, orderLevels } from '@/features/paper/order-plan'
+import type { SignalRecord } from '@/features/data/api'
+import { canPaperTrade } from '@/features/paper/order-plan'
+import { OrderResultNotice, PendingOrderNotice } from '@/features/paper/order-result'
 import { hasActiveOrder, microUsd, ORDER_SIZES_USD, usdToMicro } from '@/features/paper/paper-format'
-import { usePlaceOrder, usePortfolio } from '@/features/paper/use-paper'
+import { useCooldownSeconds, usePendingOrder, usePlaceOrder, usePortfolio } from '@/features/paper/use-paper'
 import { color } from '@/theme/tokens'
 import { Button, Card, Chip, Icon, Notice } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-/** "Paper trade this plan": virtual only, 1×, long. Needs a signed-in wallet; says what will happen before it happens. */
-export function PaperOrderCard({
-  signal,
-  candles,
-  nowSec,
-}: {
-  signal: SignalRecord
-  candles: Candle[] | undefined
-  nowSec: number
-}) {
-  const { signedIn } = useSignedIn()
+/**
+ * "Paper trade this plan": virtual only, 1×, long. Needs a signed-in wallet; says what will happen before it happens.
+ * `nowSec` only decides whether the button is shown. Eligibility is judged again at the tap with a fresh clock and a
+ * freshly fetched signal and price (order-flow.ts), so a stale screen cannot place an order the plan no longer allows.
+ */
+export function PaperOrderCard({ signal, nowSec }: { signal: SignalRecord; nowSec: number }) {
+  const { session, signedIn } = useSignedIn()
+  const wallet = session?.address ?? null
   const portfolio = usePortfolio()
   const place = usePlaceOrder()
+  const pending = usePendingOrder(wallet)
+  const waiting = useCooldownSeconds(wallet)
   const [sizeUsd, setSizeUsd] = useState<number>(500)
   const check = canPaperTrade(signal, nowSec)
-  const last = candles?.at(-1)
 
   if (!check.ok) {
     return (
@@ -45,22 +42,8 @@ export function PaperOrderCard({
   }
 
   const busy = portfolio.data ? hasActiveOrder(portfolio.data.orders) : false
-  const placed = place.data
-
-  function submit() {
-    if (!last || !signal.sl_pct || !signal.tp_pct) return
-    const lv = orderLevels(last.c, signal.sl_pct, signal.tp_pct)
-    place.mutate({
-      direction: 'LONG',
-      horizon_bars: signal.horizon_bars,
-      leverage: 1,
-      market_id: signal.market_id,
-      notional_micro_usd: usdToMicro(sizeUsd),
-      setup_id: signal.setup_id ?? null,
-      sl_price: lv.sl_price,
-      tp_price: lv.tp_price,
-    })
-  }
+  const blocked = busy || !!pending || pending === undefined || waiting > 0
+  const result = place.data
 
   return (
     <Card>
@@ -73,7 +56,7 @@ export function PaperOrderCard({
       <T variant="small">
         Virtual money only. The order stays pending until the next hourly bar opens, then fills at that open plus
         modelled slippage, with fees on both sides. Stop and target are this plan&apos;s percentages applied to the
-        latest close. 1×, long.
+        latest close at the moment you tap. 1×, long.
       </T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {ORDER_SIZES_USD.map((v) => (
@@ -86,6 +69,7 @@ export function PaperOrderCard({
           />
         ))}
       </View>
+      <PendingOrderNotice />
       {busy ? (
         <Notice
           body="Close or cancel it in Play first. One paper position at a time."
@@ -94,31 +78,28 @@ export function PaperOrderCard({
         />
       ) : null}
       {place.isError ? (
-        <Notice body={plainApiError(place.error)} icon="circle-alert" title="Order not placed" tone="warning" />
-      ) : null}
-      {placed ? (
         <Notice
-          action={
-            <Button
-              label="See it in Play"
-              onPress={() => router.push({ params: { view: 'portfolio' }, pathname: '/play' })}
-              variant="light"
-            />
-          }
-          body="It is pending until the next hourly open. You can cancel it in Play before then."
-          icon="circle-check"
-          title="Paper order placed"
+          body="Something went wrong before the order was sent. Try again."
+          icon="circle-alert"
+          tone="warning"
+          title="Order not placed"
         />
       ) : null}
+      <OrderResultNotice result={result} />
       <Button
-        disabled={busy || !last}
+        disabled={blocked}
         icon="receipt"
-        label={`Place paper order · ${microUsd(usdToMicro(sizeUsd), 0)}`}
+        label={
+          waiting > 0
+            ? `Wait ${waiting}s`
+            : pending
+              ? 'Check the waiting order first'
+              : `Place paper order · ${microUsd(usdToMicro(sizeUsd), 0)}`
+        }
         loading={place.isPending}
-        onPress={submit}
+        onPress={() => place.mutate({ signalId: signal.id, sizeUsd })}
         variant="primary"
       />
-      {!last ? <T variant="micro">Waiting for the latest candle before an order can be priced.</T> : null}
     </Card>
   )
 }

@@ -1,15 +1,19 @@
 // Sign in with Solana against the tradefolio.fi backend (/v1/auth/challenge + /v1/auth/verify).
-// The server issues the exact message text; the wallet signs those bytes through Mobile Wallet Adapter `signMessages`
-// and the server verifies the signature (ed25519) against the wallet address. Signing moves no funds and approves no
-// transaction. Dependencies are injected so the flow is testable with a mocked API and a mocked wallet.
+// The app NEVER hands server-supplied text to the wallet. It builds the canonical sign-in message itself from pinned
+// identity (domain and URI from app-identity.ts, the chain and statement below), the connected address, and only the
+// nonce and two timestamps taken from the challenge after strict validation. The server's message must equal that text
+// byte for byte, otherwise nothing is signed (review A01). The wallet signs those bytes through Mobile Wallet Adapter
+// `signMessages`; the server verifies the ed25519 signature. Signing moves no funds and approves no transaction.
+// Dependencies are injected so the flow is testable with a mocked API and a mocked wallet.
 
 import type { AuthChallenge, Session } from '@/features/data/api'
+import { APP_IDENTITY } from '@/features/core/data-access/app-identity'
 
 import type { StoredSession } from './session-core'
 
 export class SignInError extends Error {
   constructor(
-    public readonly code: 'BAD_CHALLENGE' | 'BAD_SIGNATURE',
+    public readonly code: 'BAD_CHALLENGE' | 'BAD_SIGNATURE' | 'SUPERSEDED',
     message: string,
   ) {
     super(message)
@@ -17,19 +21,84 @@ export class SignInError extends Error {
   }
 }
 
-const HEADER = /^[^\n]{1,200} wants you to sign in with your Solana account:$/
+// Pinned to the backend's deployed values: backend/wrangler.toml SIWS_DOMAIN / SIWS_URI / SIWS_CHAIN_ID and the
+// statement in backend/src/lib/auth.ts `buildMessage`. A change there must change these in the same release.
+export const SIWS_CHAIN_ID = 'mainnet'
+export const SIWS_STATEMENT =
+  'Sign in to tradefolio.fi. This is a paper-trading app: signing does not move funds or approve a transaction.'
 
-/** The app refuses to ask the wallet to sign anything that is not a sign-in message for this address and nonce. */
-export function assertSignInMessage(challenge: AuthChallenge, address: string) {
-  const lines = challenge.message.split('\n')
-  const ok =
-    challenge.message.length <= 1200 &&
-    lines.length >= 4 &&
-    HEADER.test(lines[0]!) &&
-    lines[1] === address &&
-    lines.some((l) => l === `Nonce: ${challenge.nonce}`)
-  if (!ok)
-    throw new SignInError('BAD_CHALLENGE', 'The sign-in request from the server looked wrong, so nothing was signed.')
+/** The server's nonce is 128 random bits, hex. */
+const NONCE = /^[0-9a-f]{32}$/
+const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
+const MAX_MESSAGE_BYTES = 1200
+/** The server issues challenges for 5 minutes (NONCE_TTL_S). Anything longer is not ours. */
+const MAX_VALIDITY_S = 300
+/** How far ahead of this phone's clock a challenge may be issued. */
+const CLOCK_SKEW_S = 60
+
+function iso(ts: number): string {
+  return new Date(ts * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+}
+
+/** Same template as backend/src/lib/auth.ts `buildMessage`, with the app's pinned identity. */
+export function buildSignInMessage(p: { address: string; nonce: string; issued: number; expires: number }): string {
+  return [
+    `${APP_IDENTITY.name} wants you to sign in with your Solana account:`,
+    p.address,
+    '',
+    SIWS_STATEMENT,
+    '',
+    `URI: ${APP_IDENTITY.uri}`,
+    'Version: 1',
+    `Chain ID: ${SIWS_CHAIN_ID}`,
+    `Nonce: ${p.nonce}`,
+    `Issued At: ${iso(p.issued)}`,
+    `Expiration Time: ${iso(p.expires)}`,
+  ].join('\n')
+}
+
+function bad(): never {
+  throw new SignInError('BAD_CHALLENGE', 'The sign-in request from the server looked wrong, so nothing was signed.')
+}
+
+/** The single timestamp on the line starting with `label`, as unix seconds; fails if absent, repeated or not canonical. */
+function stamp(lines: string[], label: string): number {
+  const hits = lines.filter((l) => l.startsWith(label))
+  if (hits.length !== 1) bad()
+  const text = hits[0]!.slice(label.length)
+  if (!ISO.test(text)) bad()
+  const ms = Date.parse(text)
+  if (!Number.isFinite(ms)) bad()
+  const ts = ms / 1000
+  if (iso(ts) !== text) bad() // rejects impossible dates such as Feb 31
+  return ts
+}
+
+/**
+ * Validates the challenge and returns the bytes to sign, built by the app. Throws (so the wallet is never asked) if
+ * anything about the challenge differs from the canonical message for this address, or if it is expired, too long
+ * lived, or issued in the future.
+ */
+export function checkChallenge(challenge: AuthChallenge, address: string, nowSec: number): Uint8Array {
+  if (typeof address !== 'string' || !ADDRESS.test(address)) bad()
+  const { message, nonce, expires_ts: expiresTs } = challenge
+  if (typeof message !== 'string' || typeof nonce !== 'string' || !NONCE.test(nonce)) bad()
+  if (typeof expiresTs !== 'number' || !Number.isInteger(expiresTs)) bad()
+  const bytes = new TextEncoder().encode(message)
+  if (bytes.length > MAX_MESSAGE_BYTES) bad()
+
+  const lines = message.split('\n')
+  const issued = stamp(lines, 'Issued At: ')
+  const expires = stamp(lines, 'Expiration Time: ')
+  if (expires !== expiresTs) bad()
+  if (expires <= issued || expires - issued > MAX_VALIDITY_S) bad()
+  if (issued > nowSec + CLOCK_SKEW_S) bad()
+  if (nowSec >= expires) bad()
+
+  const canonical = buildSignInMessage({ address, expires, issued, nonce })
+  if (message !== canonical) bad()
+  return new TextEncoder().encode(canonical)
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -59,12 +128,15 @@ export interface SignInDeps {
   signMessage: (message: Uint8Array) => Promise<Uint8Array>
   challenge: (address: string) => Promise<AuthChallenge>
   verify: (input: { address: string; nonce: string; signed_message: string; signature: string }) => Promise<Session>
+  /** Unix seconds; injectable for tests. */
+  now?: () => number
 }
 
 export async function signInWithSolana(deps: SignInDeps): Promise<StoredSession> {
+  const now = deps.now ?? (() => Math.floor(Date.now() / 1000))
   const challenge = await deps.challenge(deps.address)
-  assertSignInMessage(challenge, deps.address)
-  const bytes = new TextEncoder().encode(challenge.message)
+  // Read the clock after the network round trip: a slow answer must not leave the wallet a nearly-dead challenge.
+  const bytes = checkChallenge(challenge, deps.address, now())
   const signed = await deps.signMessage(bytes)
   const signature = extractSignature(bytes, signed)
   const session = await deps.verify({

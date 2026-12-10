@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { ApiError, type Order, type SignalRecord } from '@/features/data/api'
+import { ApiError, type Order } from '@/features/data/api'
 
-import { createKeyKeeper, outcomeUnknown } from './idempotency'
-import { canPaperTrade, orderLevels } from './order-plan'
+import { outcomeUnknown } from './idempotency'
 import {
   hasActiveOrder,
   microUsd,
@@ -99,71 +98,23 @@ describe('order sizing and keys', () => {
   })
 })
 
-describe('idempotency key keeper', () => {
-  let n = 0
-  const gen = () => `ord_key${++n}0000`
-  it('gives a new key per tap after success', () => {
-    const k = createKeyKeeper(gen)
-    const first = k.keyFor('A')
-    k.onSuccess()
-    expect(k.keyFor('A')).not.toBe(first)
+describe('which failures leave the outcome unknown (A04)', () => {
+  it('network, 5xx, CONFLICT and an unreadable 2xx may have placed the order', () => {
+    expect(outcomeUnknown(new ApiError(0, 'NETWORK', 'x'))).toBe(true)
+    expect(outcomeUnknown(new ApiError(500, 'HTTP_500', 'x'))).toBe(true)
+    expect(outcomeUnknown(new ApiError(503, 'UNAVAILABLE', 'x'))).toBe(true)
+    expect(outcomeUnknown(new ApiError(409, 'CONFLICT', 'x'))).toBe(true)
+    expect(outcomeUnknown(new ApiError(200, 'BAD_RESPONSE', 'x'))).toBe(true)
+    expect(outcomeUnknown(new ApiError(201, 'BAD_RESPONSE', 'x'))).toBe(true)
   })
 
-  it('replays the same key for an identical request after an unknown outcome', () => {
-    const k = createKeyKeeper(gen)
-    const first = k.keyFor('A')
-    k.onError(new ApiError(0, 'NETWORK', 'x'))
-    expect(k.keyFor('A')).toBe(first)
-    k.onError(new ApiError(503, 'UNAVAILABLE', 'x'))
-    expect(k.keyFor('A')).toBe(first)
-    k.onError(new ApiError(409, 'CONFLICT', 'x'))
-    expect(k.keyFor('A')).toBe(first)
-  })
-
-  it('never reuses a key for a different request body', () => {
-    const k = createKeyKeeper(gen)
-    const first = k.keyFor('amount 500')
-    k.onError(new ApiError(0, 'NETWORK', 'x'))
-    expect(k.keyFor('amount 1000')).not.toBe(first)
-  })
-
-  it('drops the key after a definite refusal', () => {
-    const k = createKeyKeeper(gen)
-    const first = k.keyFor('A')
-    k.onError(new ApiError(422, 'INSUFFICIENT_CASH', 'x'))
-    expect(k.keyFor('A')).not.toBe(first)
+  it('definite refusals, and anything the app stopped before sending, did not', () => {
+    expect(outcomeUnknown(new ApiError(422, 'INSUFFICIENT_CASH', 'x'))).toBe(false)
     expect(outcomeUnknown(new ApiError(409, 'DATA_STALE', 'x'))).toBe(false)
     expect(outcomeUnknown(new ApiError(409, 'POSITION_ALREADY_OPEN', 'x'))).toBe(false)
-  })
-})
-
-describe('paper order from a signal', () => {
-  const sig = {
-    data_cutoff_ts: 1_800_000_000,
-    direction: 'LONG',
-    horizon_bars: 24,
-    sl_pct: 0.01,
-    status: 'OPEN',
-    tp_pct: 0.015,
-    trigger_close_ts: 1_800_000_000,
-  } as unknown as SignalRecord
-
-  it('is offered for a current, unresolved signal', () => {
-    expect(canPaperTrade(sig, 1_800_000_000 + 3600).ok).toBe(true)
-  })
-
-  it('is refused for a resolved signal, an expired one, a short plan or a missing plan', () => {
-    expect(canPaperTrade({ ...sig, status: 'RESOLVED' }, 1_800_000_000 + 3600).ok).toBe(false)
-    expect(canPaperTrade(sig, 1_800_000_000 + 24 * 3600).ok).toBe(false)
-    expect(canPaperTrade({ ...sig, direction: 'SHORT' }, 1_800_000_000 + 3600).ok).toBe(false)
-    expect(canPaperTrade({ ...sig, sl_pct: undefined }, 1_800_000_000 + 3600).ok).toBe(false)
-  })
-
-  it('sizes stop and target as integer micro-USD from the latest close', () => {
-    const lv = orderLevels(100_000_000, 0.01, 0.015)
-    expect(lv).toEqual({ sl_price: 99_000_000, tp_price: 101_500_000 })
-    expect(Number.isInteger(orderLevels(123_456_789, 0.02, 0.03).sl_price)).toBe(true)
-    expect(lv.sl_price).toBeLessThan(100_000_000)
-    expect(lv.tp_price).toBeGreaterThan(100_000_000)
+    expect(outcomeUnknown(new ApiError(429, 'RATE_LIMITED', 'x', 30))).toBe(false)
+    expect(outcomeUnknown(new ApiError(401, 'UNAUTHORIZED', 'x'))).toBe(false)
+    expect(outcomeUnknown(new ApiError(0, 'CONFIG', 'x'))).toBe(false)
+    expect(outcomeUnknown(new Error('boom'))).toBe(false)
   })
 })

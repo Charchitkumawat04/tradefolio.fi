@@ -1,9 +1,18 @@
 // Typed client for contracts/openapi.yaml v0.5.0 (markets, candles, quote, challenges, signals, setups, evidence,
-// experiments, auth, paper). The base URL comes from EXPO_PUBLIC_API_URL; the default is the founder's local Worker,
-// reached on devices through `adb reverse tcp:8787 tcp:8787`. No provider credentials are ever held in the app; the
-// only secret the app holds is the user's own short-lived session token (see features/auth/session-store.ts).
+// experiments, auth, paper). The base URL comes from EXPO_PUBLIC_API_URL. A release build needs an https origin there;
+// only a development build may default to the founder's local Worker (reached on devices through
+// `adb reverse tcp:8787 tcp:8787`). With no acceptable origin the client makes no request at all (review A08). No
+// provider credentials are ever held in the app; the only secret the app holds is the user's own short-lived session
+// token (see features/auth/session-store.ts), sent only to the configured origin.
 
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '')
+import { isOnOrigin, resolveApiOrigin } from './api-origin'
+
+const IS_DEV = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production'
+
+/** The trusted API origin, or null when the build has none (the app then shows "server not configured"). */
+export const API_ORIGIN: string | null = resolveApiOrigin(process.env.EXPO_PUBLIC_API_URL, IS_DEV)
+/** Display text for the configured server. */
+export const API_URL: string = API_ORIGIN ?? ''
 
 export interface Source {
   provider: 'coingecko'
@@ -319,14 +328,17 @@ export class ApiError extends Error {
 // Session token supplier. features/auth/session-store.ts registers the real one at start-up; tests register their own.
 // Kept as a plain function slot so this module has no native dependency.
 let tokenSupplier: () => string | null = () => null
-let unauthorizedHandler: () => void = () => undefined
+let unauthorizedHandler: (token: string) => void = () => undefined
 
 export function setAuthTokenSupplier(fn: () => string | null) {
   tokenSupplier = fn
 }
 
-/** Called when a request that sent a session token comes back 401, so the app can drop the dead session. */
-export function setUnauthorizedHandler(fn: () => void) {
+/**
+ * Called when a request that sent a session token comes back 401, with THAT token, so the app drops only the session
+ * that was actually refused (a late 401 for an old token must not end a newer session).
+ */
+export function setUnauthorizedHandler(fn: (token: string) => void) {
   unauthorizedHandler = fn
 }
 
@@ -335,6 +347,10 @@ interface RequestOptions {
   body?: unknown
   /** Send the session token as a bearer header. */
   auth?: boolean
+  /** Use this token instead of the current session's (revoking a session that is no longer the current one). */
+  token?: string
+  /** `body` is already serialized JSON and is sent as is. */
+  rawBody?: boolean
   headers?: Record<string, string>
   timeoutMs?: number
 }
@@ -348,16 +364,27 @@ export function parseRetryAfter(value: string | null | undefined): number | null
   return null
 }
 
+/** Error codes the app recognises are short upper-case identifiers; anything else from the server is not kept. */
+const CODE_SHAPE = /^[A-Z][A-Z0-9_]{0,63}$/
+
 async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  if (API_ORIGIN === null) {
+    throw new ApiError(0, 'CONFIG', 'The app has no trusted server address configured.')
+  }
+  const token = opts.auth ? (opts.token ?? tokenSupplier()) : null
+  if (opts.auth && !token) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in with your wallet first.')
+  const url = `${API_ORIGIN}${path}`
+  // The bearer only ever goes to the configured origin (paths here are fixed app strings that start with "/v1/").
+  if (!path.startsWith('/') || !isOnOrigin(url, API_ORIGIN)) {
+    throw new ApiError(0, 'CONFIG', 'The request address was not on the trusted server.')
+  }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 12_000)
-  const token = opts.auth ? tokenSupplier() : null
-  if (opts.auth && !token) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in with your wallet first.')
   const hasBody = opts.body !== undefined
   let res: Response
   try {
-    res = await fetch(`${API_URL}${path}`, {
-      body: hasBody ? JSON.stringify(opts.body) : undefined,
+    res = await fetch(url, {
+      body: hasBody ? (opts.rawBody ? (opts.body as string) : JSON.stringify(opts.body)) : undefined,
       headers: {
         accept: 'application/json',
         ...(hasBody ? { 'content-type': 'application/json' } : {}),
@@ -365,6 +392,8 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
         ...opts.headers,
       },
       method: opts.method ?? 'GET',
+      // Authenticated calls must not be redirected anywhere (the bearer would travel with them on some stacks).
+      ...(token ? { redirect: 'error' as const } : {}),
       signal: controller.signal,
     })
   } catch {
@@ -372,21 +401,42 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   } finally {
     clearTimeout(timer)
   }
+  if (token && typeof res.url === 'string' && res.url !== '' && !isOnOrigin(res.url, API_ORIGIN)) {
+    throw new ApiError(0, 'NETWORK', 'The answer did not come from the tradefolio.fi server.')
+  }
   if (!res.ok) {
+    // The server's own `message` is never kept: UI text comes from features/data/error-text.ts only (review A09).
     let code = `HTTP_${res.status}`
-    let message = `The server answered ${res.status}.`
     try {
-      const body = (await res.json()) as { code?: unknown; message?: unknown }
-      if (typeof body.code === 'string') code = body.code
-      if (typeof body.message === 'string') message = body.message
+      const body = (await res.json()) as { code?: unknown }
+      if (typeof body.code === 'string' && CODE_SHAPE.test(body.code)) code = body.code
     } catch {
-      // keep defaults
+      // keep the default
     }
-    if (res.status === 401 && token) unauthorizedHandler()
-    throw new ApiError(res.status, code, message, parseRetryAfter(res.headers?.get?.('retry-after')))
+    if (res.status === 401 && token) unauthorizedHandler(token)
+    throw new ApiError(
+      res.status,
+      code,
+      `The server answered ${res.status} (${code}).`,
+      parseRetryAfter(res.headers?.get?.('retry-after')),
+    )
   }
   if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  try {
+    return (await res.json()) as T
+  } catch {
+    // A 2xx whose body cannot be read: the server may well have acted. Callers that write treat this as "unknown".
+    throw new ApiError(res.status, 'BAD_RESPONSE', 'The server answered, but the answer could not be read.')
+  }
+}
+
+const ORDER_STATUSES = new Set(['PENDING', 'OPEN', 'CLOSED', 'CANCELLED'])
+
+/** Minimal shape check for an order answer; the display code reads the rest defensively. */
+export function isOrder(x: unknown): x is Order {
+  if (typeof x !== 'object' || x === null) return false
+  const o = x as Record<string, unknown>
+  return typeof o.id === 'string' && o.id !== '' && typeof o.status === 'string' && ORDER_STATUSES.has(o.status)
 }
 
 export interface SignalQuery {
@@ -413,13 +463,23 @@ export const api = {
     request<CandleSeries>(`/v1/markets/${encodeURIComponent(id)}/candles?limit=${limit}`),
   closePosition: (orderId: string) =>
     request<Order>(`/v1/paper/positions/${encodeURIComponent(orderId)}/close`, { auth: true, method: 'POST' }),
-  createOrder: (order: OrderRequest, idempotencyKey: string) =>
-    request<Order>('/v1/paper/orders', {
+  /**
+   * `bodyJson` is the serialized OrderRequest and is sent exactly as given: a replay of a saved order must be
+   * byte-identical to the first attempt. A 2xx that is not an order is reported as BAD_RESPONSE, an unknown outcome:
+   * the order may exist on the server.
+   */
+  createOrder: async (bodyJson: string, idempotencyKey: string) => {
+    const created = await request<Order>('/v1/paper/orders', {
       auth: true,
-      body: order,
+      body: bodyJson,
+      rawBody: true,
       headers: { 'idempotency-key': idempotencyKey },
       method: 'POST',
-    }),
+    })
+    if (!isOrder(created))
+      throw new ApiError(200, 'BAD_RESPONSE', 'The server answered, but the answer was not an order.')
+    return created
+  },
   // The setup id is `<market_id>:<rule_id>`; the colon must be URL-encoded (contract).
   evidence: (setupId: string, page: { limit?: number; offset?: number } = {}) =>
     request<Evidence>(
@@ -439,7 +499,8 @@ export const api = {
       method: 'POST',
     }),
   resetPaper: () => request<Portfolio>('/v1/paper/reset', { auth: true, method: 'POST' }),
-  revokeSession: () => request<void>('/v1/auth/session', { auth: true, method: 'DELETE' }),
+  /** Revokes `token` if given (a session already dropped locally), otherwise the current session. */
+  revokeSession: (token?: string) => request<void>('/v1/auth/session', { auth: true, method: 'DELETE', token }),
   setups: () => request<SetupFeed>('/v1/setups'),
   signals: (q: SignalQuery = {}) =>
     request<{ signals: SignalRecord[] }>(

@@ -13,7 +13,8 @@ import {
   signedMicroUsd,
   sortOrders,
 } from '@/features/paper/paper-format'
-import { useClosePosition, usePortfolio, useResetPaper } from '@/features/paper/use-paper'
+import { PendingOrderNotice } from '@/features/paper/order-result'
+import { useClosePosition, useCooldownSeconds, usePortfolio, useResetPaper } from '@/features/paper/use-paper'
 import { color, radius } from '@/theme/tokens'
 import { Gradient } from '@/ui/gradient'
 import { Button, Card, Divider, Eyebrow, Icon, Notice, Skeleton } from '@/ui/primitives'
@@ -22,8 +23,9 @@ import { T } from '@/ui/text'
 // Paper portfolio (Play tab). Virtual money only. Equity, cash and P&L are the server's integers, formatted exactly;
 // the server marks equity at the last usable (non-flat) hourly close, so a gap in the data never prices it at zero.
 export function PaperPortfolio() {
-  const { signedIn } = useSignedIn()
+  const { session, signedIn } = useSignedIn()
   const portfolio = usePortfolio()
+  const waiting = useCooldownSeconds(session?.address)
 
   if (!signedIn) {
     return (
@@ -48,7 +50,15 @@ export function PaperPortfolio() {
     return (
       <View style={{ gap: 14 }}>
         <Notice
-          action={<Button icon="refresh-cw" label="Retry" onPress={() => void portfolio.refetch()} variant="light" />}
+          action={
+            <Button
+              disabled={waiting > 0}
+              icon="refresh-cw"
+              label={waiting > 0 ? `Retry in ${waiting}s` : 'Retry'}
+              onPress={() => void portfolio.refetch()}
+              variant="light"
+            />
+          }
           body={plainApiError(portfolio.error)}
           icon="wifi-off"
           title="Paper portfolio unavailable"
@@ -59,7 +69,12 @@ export function PaperPortfolio() {
     )
   }
 
-  return <PortfolioView portfolio={portfolio.data} />
+  return (
+    <View style={{ gap: 14 }}>
+      <PendingOrderNotice />
+      <PortfolioView portfolio={portfolio.data} waiting={waiting} />
+    </View>
+  )
 }
 
 function PaperIntro() {
@@ -119,7 +134,7 @@ function Step({ icon, title, text }: { icon: 'clock' | 'activity' | 'flag'; titl
   )
 }
 
-function PortfolioView({ portfolio }: { portfolio: Portfolio }) {
+function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: number }) {
   const reset = useResetPaper()
   const orders = sortOrders(portfolio.orders)
   const pnl = portfolio.equity_micro_usd - portfolio.starting_cash_micro_usd
@@ -161,7 +176,7 @@ function PortfolioView({ portfolio }: { portfolio: Portfolio }) {
       ) : null}
 
       {orders.length ? (
-        orders.map((o) => <OrderRow key={o.id} order={o} />)
+        orders.map((o) => <OrderRow key={o.id} order={o} waiting={waiting} />)
       ) : (
         <Card>
           <T variant="cardTitle">No paper trades yet.</T>
@@ -179,8 +194,9 @@ function PortfolioView({ portfolio }: { portfolio: Portfolio }) {
         <SessionRow />
         <Divider />
         <Button
+          disabled={waiting > 0}
           icon="rotate-ccw"
-          label="Reset portfolio"
+          label={waiting > 0 ? `Reset portfolio · wait ${waiting}s` : 'Reset portfolio'}
           loading={reset.isPending}
           onPress={confirmReset}
           variant="light"
@@ -207,7 +223,7 @@ function Stat({ label, value, dark }: { label: string; value: string; dark?: boo
   )
 }
 
-function OrderRow({ order: o }: { order: Order }) {
+function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
   const close = useClosePosition()
   const base = o.market_id.split('-')[0] ?? ''
   const active = o.status === 'OPEN' || o.status === 'PENDING'
@@ -278,8 +294,9 @@ function OrderRow({ order: o }: { order: Order }) {
       ) : null}
       {active && !closing ? (
         <Button
+          disabled={waiting > 0}
           icon="flag"
-          label={o.status === 'PENDING' ? 'Cancel order' : 'Close at next open'}
+          label={waiting > 0 ? `Wait ${waiting}s` : o.status === 'PENDING' ? 'Cancel order' : 'Close at next open'}
           loading={close.isPending}
           onPress={confirmClose}
           variant="light"

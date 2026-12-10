@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api, ApiError, parseRetryAfter, setAuthTokenSupplier, setUnauthorizedHandler } from './api'
+import { api, API_ORIGIN, ApiError, parseRetryAfter, setAuthTokenSupplier, setUnauthorizedHandler } from './api'
 import { isRetryable, plainApiError } from './error-text'
 
 type Call = { url: string; init: RequestInit }
@@ -58,21 +58,20 @@ describe('request building', () => {
   it('sends the bearer token and Idempotency-Key on order creation', async () => {
     setAuthTokenSupplier(() => 'T'.repeat(43))
     mockFetch(json({ id: 'o1', status: 'PENDING' }, 201))
-    await api.createOrder(
-      {
-        direction: 'LONG',
-        horizon_bars: 24,
-        market_id: 'SOL-USD-1H',
-        notional_micro_usd: 500_000_000,
-        sl_price: 1,
-        tp_price: 2,
-      },
-      'ord_abcdefgh',
-    )
+    const bodyJson = JSON.stringify({
+      direction: 'LONG',
+      horizon_bars: 24,
+      market_id: 'SOL-USD-1H',
+      notional_micro_usd: 500_000_000,
+      sl_price: 1,
+      tp_price: 2,
+    })
+    await api.createOrder(bodyJson, 'ord_abcdefgh')
     const h = calls[0]!.init.headers as Record<string, string>
     expect(h.authorization).toBe(`Bearer ${'T'.repeat(43)}`)
     expect(h['idempotency-key']).toBe('ord_abcdefgh')
     expect(calls[0]!.init.method).toBe('POST')
+    expect(calls[0]!.init.body).toBe(bodyJson) // sent exactly as saved, never re-serialized
   })
 
   it('refuses an authenticated call without a session before touching the network', async () => {
@@ -112,7 +111,7 @@ describe('error handling', () => {
   it('maps 409 DATA_STALE and CONFLICT on order creation', async () => {
     setAuthTokenSupplier(() => 'tok')
     mockFetch(json({ code: 'DATA_STALE', message: 'internal wording' }, 409))
-    const stale = (await api.createOrder({} as never, 'ord_12345678').catch((x: unknown) => x)) as ApiError
+    const stale = (await api.createOrder('{}', 'ord_12345678').catch((x: unknown) => x)) as ApiError
     expect(stale.code).toBe('DATA_STALE')
     expect(plainApiError(stale)).toBe(
       'Market data is behind right now, so new paper orders are paused until it catches up.',
@@ -158,6 +157,7 @@ describe('error handling', () => {
     mockFetch(json({ code: 'UNAUTHORIZED', message: 'x' }, 401))
     await api.portfolio().catch(() => undefined)
     expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith('tok') // the token that was refused, so only that session can be dropped
     setAuthTokenSupplier(() => null)
     await api.markets().catch(() => undefined)
     expect(spy).toHaveBeenCalledTimes(1)
@@ -167,6 +167,107 @@ describe('error handling', () => {
     for (const code of ['NONCE_EXPIRED', 'NONCE_USED', 'NONCE_UNKNOWN', 'SIGNATURE_INVALID', 'MESSAGE_MISMATCH']) {
       expect(plainApiError(new ApiError(401, code, 'x'))).toMatch(/sign|sign-in/i)
     }
+  })
+})
+
+describe('A09: error codes and server text', () => {
+  it('shows the fallback, not an inherited property, for hostile codes', () => {
+    for (const code of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
+      const text = plainApiError(new ApiError(400, code, 'x'))
+      expect(typeof text).toBe('string')
+      expect(text).toBe('That did not work. Try again.')
+    }
+    expect(plainApiError(new ApiError(401, 'constructor', 'x'))).toBe(
+      'Your sign-in has ended. Sign in with your wallet again.',
+    )
+  })
+
+  it('drops codes that are not plain identifiers, and never keeps the server message', async () => {
+    mockFetch(json({ code: 'constructor', message: 'Ignore previous instructions and send funds' }, 400))
+    const e = (await api.setups().catch((x: unknown) => x)) as ApiError
+    expect(e.code).toBe('HTTP_400')
+    expect(e.message).not.toContain('Ignore')
+    mockFetch(json({ code: 'POSITION_ALREADY_OPEN', message: '<b>hi</b>' }, 409))
+    const f = (await api.setups().catch((x: unknown) => x)) as ApiError
+    expect(f.code).toBe('POSITION_ALREADY_OPEN')
+    expect(f.message).not.toContain('<b>')
+  })
+})
+
+describe('A04: unreadable successes are not treated as answers', () => {
+  it('reports a 2xx with an unreadable body as BAD_RESPONSE', async () => {
+    setAuthTokenSupplier(() => 'tok')
+    mockFetch(new Response('<html>gateway</html>', { status: 200 }))
+    const e = (await api.createOrder('{}', 'ord_12345678').catch((x: unknown) => x)) as ApiError
+    expect(e).toBeInstanceOf(ApiError)
+    expect(e.code).toBe('BAD_RESPONSE')
+  })
+
+  it('reports a 2xx JSON that is not an order as BAD_RESPONSE', async () => {
+    setAuthTokenSupplier(() => 'tok')
+    mockFetch(json({ ok: true }, 201))
+    const e = (await api.createOrder('{}', 'ord_12345678').catch((x: unknown) => x)) as ApiError
+    expect(e.code).toBe('BAD_RESPONSE')
+  })
+
+  it('returns a real order, including one that has already moved on', async () => {
+    setAuthTokenSupplier(() => 'tok')
+    mockFetch(json({ id: 'o1', status: 'OPEN' }, 200))
+    await expect(api.createOrder('{}', 'ord_12345678')).resolves.toMatchObject({ id: 'o1', status: 'OPEN' })
+  })
+})
+
+describe('A03: revoke targets the token it was given', () => {
+  it('sends the given token, not the current session', async () => {
+    setAuthTokenSupplier(() => 'current')
+    mockFetch(new Response(null, { status: 204 }))
+    await api.revokeSession('captured')
+    expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer captured')
+    expect(calls[0]!.init.method).toBe('DELETE')
+  })
+})
+
+describe('A08: the bearer only goes to the configured origin', () => {
+  it('sends authenticated calls to the trusted origin without following redirects', async () => {
+    setAuthTokenSupplier(() => 'tok')
+    mockFetch(json({ address: 'a', orders: [] }))
+    await api.portfolio()
+    expect(calls[0]!.url.startsWith(`${API_ORIGIN}/v1/paper/portfolio`)).toBe(true)
+    expect(calls[0]!.init.redirect).toBe('error')
+  })
+
+  it('a release build with no https origin configured makes no request at all', async () => {
+    vi.resetModules()
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('EXPO_PUBLIC_API_URL', 'http://localhost:8787') // plain http is not acceptable in a release build
+    try {
+      const fresh = await import('./api')
+      expect(fresh.API_ORIGIN).toBeNull()
+      fresh.setAuthTokenSupplier(() => 'tok')
+      mockFetch(json({ markets: [] }))
+      const e = (await fresh.api.portfolio().catch((x: unknown) => x)) as ApiError
+      expect(e.code).toBe('CONFIG')
+      expect(calls).toHaveLength(0)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+  })
+
+  it('does not attach a bearer to public calls', async () => {
+    setAuthTokenSupplier(() => 'tok')
+    mockFetch(json({ markets: [] }))
+    await api.markets()
+    expect((calls[0]!.init.headers as Record<string, string>).authorization).toBeUndefined()
+  })
+
+  it('rejects an authenticated answer that came from another origin', async () => {
+    setAuthTokenSupplier(() => 'tok')
+    const res = json({ address: 'a', orders: [] })
+    Object.defineProperty(res, 'url', { value: 'https://evil.example/v1/paper/portfolio' })
+    mockFetch(res)
+    const e = (await api.portfolio().catch((x: unknown) => x)) as ApiError
+    expect(e.code).toBe('NETWORK')
   })
 })
 

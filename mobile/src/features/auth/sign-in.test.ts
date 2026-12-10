@@ -1,16 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import type { AuthChallenge } from '@/features/data/api'
-import { ApiError } from '@/features/data/api'
+import { ApiError, type AuthChallenge } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
 import { MWA_NOT_SIGNED, plainWalletError, WALLET_DECLINED } from '@/features/wallet/util/wallet-error-text'
 
-import { assertSignInMessage, extractSignature, SignInError, signInWithSolana } from './sign-in'
 import { plainSignInError } from './plain-sign-in-error'
+import {
+  buildSignInMessage,
+  checkChallenge,
+  extractSignature,
+  SIWS_CHAIN_ID,
+  SIWS_STATEMENT,
+  SignInError,
+  signInWithSolana,
+} from './sign-in'
 
 const ADDRESS = '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin'
 const NONCE = 'a1b2c3d4e5f60718293a4b5c6d7e8f90'
-const MESSAGE = [
+const ISSUED = 1_800_000_000 // 2027-01-15T08:00:00Z
+const EXPIRES = ISSUED + 300
+const NOW = ISSUED + 5
+
+// Written out by hand from backend/src/lib/auth.ts `buildMessage` with the deployed SIWS_* values in wrangler.toml, so a
+// drift in the app's builder fails here instead of at the wallet.
+const SERVER_TEMPLATE = [
   'tradefolio.fi wants you to sign in with your Solana account:',
   ADDRESS,
   '',
@@ -18,12 +31,18 @@ const MESSAGE = [
   '',
   'URI: https://tradefolio.fi',
   'Version: 1',
-  'Chain ID: solana:mainnet',
+  'Chain ID: mainnet',
   `Nonce: ${NONCE}`,
-  'Issued At: 2026-12-10T12:00:00Z',
-  'Expiration Time: 2026-12-10T12:05:00Z',
+  'Issued At: 2027-01-15T08:00:00Z',
+  'Expiration Time: 2027-01-15T08:05:00Z',
 ].join('\n')
-const challenge: AuthChallenge = { expires_ts: 1_800_000_300, message: MESSAGE, nonce: NONCE }
+
+const challenge = (over: Partial<AuthChallenge> = {}): AuthChallenge => ({
+  expires_ts: EXPIRES,
+  message: SERVER_TEMPLATE,
+  nonce: NONCE,
+  ...over,
+})
 
 const sigBytes = new Uint8Array(64).map((_, i) => i + 1)
 const b64 = (u: Uint8Array) => Buffer.from(u).toString('base64')
@@ -35,21 +54,38 @@ function deps(over: Partial<Parameters<typeof signInWithSolana>[0]> = {}) {
     token: 'T'.repeat(43),
   }))
   const signMessage = vi.fn(async (m: Uint8Array) => Uint8Array.from([...m, ...sigBytes]))
-  return { address: ADDRESS, challenge: vi.fn(async () => challenge), signMessage, verify, ...over }
+  return {
+    address: ADDRESS,
+    challenge: vi.fn(async () => challenge()),
+    now: () => NOW,
+    signMessage,
+    verify,
+    ...over,
+  }
 }
 
+describe('the app-built message', () => {
+  it('is byte-for-byte what the backend issues for the deployed identity', () => {
+    expect(SIWS_CHAIN_ID).toBe('mainnet')
+    expect(SIWS_STATEMENT).toContain('does not move funds')
+    expect(buildSignInMessage({ address: ADDRESS, expires: EXPIRES, issued: ISSUED, nonce: NONCE })).toBe(
+      SERVER_TEMPLATE,
+    )
+  })
+})
+
 describe('signInWithSolana', () => {
-  it('signs the exact challenge bytes and sends them with the extracted signature', async () => {
+  it('signs the app-built bytes and sends them with the extracted signature', async () => {
     const sign = vi.fn(async (m: Uint8Array) => Uint8Array.from([...m, ...sigBytes]))
     const d = deps({ signMessage: sign })
     const s = await signInWithSolana(d)
     expect(s).toEqual({ address: ADDRESS, expires_ts: 1_800_086_400, token: 'T'.repeat(43) })
-    expect(Buffer.from(sign.mock.calls[0]![0]).toString('utf8')).toBe(MESSAGE)
+    expect(Buffer.from(sign.mock.calls[0]![0]).toString('utf8')).toBe(SERVER_TEMPLATE)
     expect(d.verify).toHaveBeenCalledWith({
       address: ADDRESS,
       nonce: NONCE,
       signature: b64(sigBytes),
-      signed_message: b64(new TextEncoder().encode(MESSAGE)),
+      signed_message: b64(new TextEncoder().encode(SERVER_TEMPLATE)),
     })
   })
 
@@ -58,19 +94,87 @@ describe('signInWithSolana', () => {
     await expect(signInWithSolana(d)).resolves.toMatchObject({ address: ADDRESS })
   })
 
-  it('stops, without signing, when the server message is not a sign-in for this address and nonce', async () => {
-    const bad = [
-      { ...challenge, message: 'Send 100 SOL to evil' },
-      { ...challenge, message: MESSAGE.replace(ADDRESS, '11111111111111111111111111111111') },
-      { ...challenge, message: MESSAGE.replace(`Nonce: ${NONCE}`, 'Nonce: other') },
-      { ...challenge, message: MESSAGE + 'x'.repeat(2000) },
-    ]
-    for (const c of bad) {
-      const d = deps({ challenge: vi.fn(async () => c) })
+  // A01: every one of these must stop BEFORE the wallet is asked to sign anything.
+  const lines = SERVER_TEMPLATE.split('\n')
+  const swap = (i: number, text: string) => lines.map((l, j) => (j === i ? text : l)).join('\n')
+  const bad: [string, Partial<AuthChallenge>][] = [
+    ['foreign domain', { message: swap(0, 'evil.example wants you to sign in with your Solana account:') }],
+    [
+      'domain with a lookalike suffix',
+      { message: swap(0, 'tradefolio.fi.evil.example wants you to sign in with your Solana account:') },
+    ],
+    ['different address', { message: swap(1, '11111111111111111111111111111111') }],
+    ['different statement', { message: swap(3, 'Approve a transfer of all funds.') }],
+    ['statement with an extra sentence', { message: swap(3, `${lines[3]} Also approve this transaction.`) }],
+    ['foreign URI', { message: swap(5, 'URI: https://evil.example') }],
+    ['http URI', { message: swap(5, 'URI: http://tradefolio.fi') }],
+    ['other version', { message: swap(6, 'Version: 2') }],
+    ['other chain', { message: swap(7, 'Chain ID: devnet') }],
+    ['wrong chain format', { message: swap(7, 'Chain ID: solana:mainnet') }],
+    ['nonce line differs from the response nonce', { message: swap(8, 'Nonce: ffffffffffffffffffffffffffffffff') }],
+    ['response nonce is not 32 hex chars', { message: SERVER_TEMPLATE.replace(NONCE, 'short'), nonce: 'short' }],
+    ['an extra line at the end', { message: `${SERVER_TEMPLATE}\nResources:\n- https://evil.example` }],
+    ['a duplicated nonce line', { message: swap(8, `Nonce: ${NONCE}\nNonce: ${NONCE}`) }],
+    ['a duplicated URI line', { message: swap(5, 'URI: https://tradefolio.fi\nURI: https://evil.example') }],
+    ['an extra line at the start', { message: `Please also read this.\n${SERVER_TEMPLATE}` }],
+    ['CRLF line endings', { message: SERVER_TEMPLATE.replace(/\n/g, '\r\n') }],
+    ['trailing whitespace', { message: `${SERVER_TEMPLATE} ` }],
+    ['a trailing newline', { message: `${SERVER_TEMPLATE}\n` }],
+    [
+      'an invisible character in the domain',
+      { message: swap(0, 'tradefolio.fi​ wants you to sign in with your Solana account:') },
+    ],
+    [
+      'an already-expired challenge',
+      { expires_ts: NOW - 1, message: swap(10, 'Expiration Time: 2027-01-15T08:00:04Z') },
+    ],
+    ['expires_ts that disagrees with the message', { expires_ts: EXPIRES + 60 }],
+    [
+      'a too-long validity period',
+      { expires_ts: ISSUED + 86_400, message: swap(10, 'Expiration Time: 2027-01-16T08:00:00Z') },
+    ],
+    [
+      'an expiry before the issue time',
+      { expires_ts: ISSUED - 10, message: swap(10, 'Expiration Time: 2027-01-15T07:59:50Z') },
+    ],
+    [
+      'a well-formed challenge issued 50 minutes in the future',
+      {
+        expires_ts: NOW + 3300,
+        message: buildSignInMessage({ address: ADDRESS, expires: NOW + 3300, issued: NOW + 3000, nonce: NONCE }),
+      },
+    ],
+    ['a malformed timestamp', { message: swap(9, 'Issued At: tomorrow') }],
+    ['a timestamp with milliseconds', { message: swap(9, 'Issued At: 2027-01-15T08:00:00.000Z') }],
+    ['an oversized message', { message: `${SERVER_TEMPLATE}\n${'x'.repeat(5000)}` }],
+    ['a non-string message', { message: undefined as unknown as string }],
+  ]
+  it.each(bad)('never calls the wallet: %s', async (_name, over) => {
+    const d = deps({ challenge: vi.fn(async () => challenge(over)) })
+    await expect(signInWithSolana(d)).rejects.toBeInstanceOf(SignInError)
+    expect(d.signMessage).not.toHaveBeenCalled()
+    expect(d.verify).not.toHaveBeenCalled()
+  })
+
+  it('never calls the wallet when the connected address is not a plausible address', async () => {
+    for (const address of ['', 'short', `${ADDRESS}\nURI: https://evil.example`, `${ADDRESS} `]) {
+      const d = deps({ address, challenge: vi.fn(async () => challenge()) })
       await expect(signInWithSolana(d)).rejects.toBeInstanceOf(SignInError)
       expect(d.signMessage).not.toHaveBeenCalled()
-      expect(d.verify).not.toHaveBeenCalled()
     }
+  })
+
+  it('does not sign if the challenge expired while it was being fetched', async () => {
+    let t = NOW
+    const d = deps({
+      challenge: vi.fn(async () => {
+        t = EXPIRES // the server answered slowly
+        return challenge()
+      }),
+      now: () => t,
+    })
+    await expect(signInWithSolana(d)).rejects.toBeInstanceOf(SignInError)
+    expect(d.signMessage).not.toHaveBeenCalled()
   })
 
   it('rejects a wallet that signed different text or returned an odd shape', async () => {
@@ -105,8 +209,9 @@ describe('signInWithSolana', () => {
 })
 
 describe('helpers', () => {
-  it('assertSignInMessage passes the real shape', () => {
-    expect(() => assertSignInMessage(challenge, ADDRESS)).not.toThrow()
+  it('checkChallenge passes the real shape and returns the bytes to sign', () => {
+    const bytes = checkChallenge(challenge(), ADDRESS, NOW)
+    expect(Buffer.from(bytes).toString('utf8')).toBe(SERVER_TEMPLATE)
   })
   it('extractSignature returns the trailing 64 bytes', () => {
     const msg = new TextEncoder().encode('hi')
