@@ -93,6 +93,7 @@ function flowDeps(s: PaperSession): OrderFlowDeps {
     cooldownSeconds: () => cooldown.remainingSeconds(s.wallet),
     fetchLastClose: async (marketId) => (await api.candles(marketId, 5)).candles.at(-1)?.c ?? null,
     fetchSignals: async () => (await api.signals({ limit: 200 })).signals,
+    lookup: (key) => paperCall(env, s, (token, guard) => api.lookupOrder(token, key, guard)),
     newKey: newIdempotencyKey,
     nowSec: () => Math.floor(Date.now() / 1000),
     send: (bodyJson, key) => paperCall(env, s, (token, guard) => api.createOrder(token, bodyJson, key, guard)),
@@ -110,7 +111,7 @@ export function usePlaceOrder() {
   })
 }
 
-/** "Check order": replays the saved request unchanged and reports what the server says. */
+/** "Check order": a read-only lookup of the saved order's key; reports what the server says and never re-sends it. */
 export function useCheckOrder() {
   const qc = useQueryClient()
   return useMutation<FlowResult, unknown, void>({

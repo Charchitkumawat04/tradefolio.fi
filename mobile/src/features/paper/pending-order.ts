@@ -1,6 +1,6 @@
 // The one paper order per wallet whose outcome is not known yet, kept in secure storage so it survives leaving the screen
-// and restarting the app (review A04). The server returns the ORIGINAL order for a reused Idempotency-Key, so the only
-// safe way to find out is to replay the SAME serialized body with the SAME key. This record is that pair.
+// and restarting the app (review A04). The record holds the order's Idempotency-Key (and the exact body that was sent).
+// Since T-A5-10 the follow-up is a read-only GET /v1/paper/orders/by-key/{key}; the body is never POSTed a second time.
 //
 // Rules (A04):
 // - A storage read that FAILS is not "no record": load() throws, nothing is cached, and the flow refuses to send anything
@@ -24,6 +24,11 @@ export interface PendingOrder {
 
 /** The server keeps idempotency receipts for at least 180 days; a saved intent older than that can no longer be checked. */
 export const PENDING_MAX_AGE_S = 180 * 86_400
+
+/** True once a saved order is past the server's receipt retention. Checked on every read, warm cache included. */
+export function isExpired(order: PendingOrder, nowSec: number): boolean {
+  return nowSec - order.created_ts > PENDING_MAX_AGE_S
+}
 
 const PREFIX = 'tradefolio-paper-pending-v1-'
 // SecureStore keys may contain only letters, digits, ".", "-" and "_": a base58 address is safe, anything else is not.
@@ -77,7 +82,15 @@ export function createPendingStore(kv: SecureKv, nowSec: () => number = () => Ma
 
   /** Reads (or recalls) this wallet's record. Runs inside the queue. Throws PendingStorageError on a failed read. */
   async function read(wallet: string): Promise<PendingOrder | null> {
-    if (cache.has(wallet)) return cache.get(wallet) ?? null
+    if (cache.has(wallet)) {
+      const warm = cache.get(wallet) ?? null
+      if (!warm || !isExpired(warm, nowSec())) return warm
+      // Expired while warm (T-A5-10): drop it exactly as a cold read would, so it can neither be looked up nor block.
+      cache.set(wallet, null)
+      await kv.remove(keyOf(wallet)).catch(() => undefined)
+      emit()
+      return null
+    }
     let raw: string | null
     try {
       raw = await kv.get(keyOf(wallet))
@@ -93,7 +106,7 @@ export function createPendingStore(kv: SecureKv, nowSec: () => number = () => Ma
     if (raw) {
       try {
         const parsed: unknown = JSON.parse(raw)
-        if (valid(parsed, wallet) && nowSec() - parsed.created_ts <= PENDING_MAX_AGE_S) found = parsed
+        if (valid(parsed, wallet) && !isExpired(parsed, nowSec())) found = parsed
         else drop = true // corrupt, someone else's, or too old to be checked on the server any more
       } catch {
         drop = true
@@ -122,8 +135,11 @@ export function createPendingStore(kv: SecureKv, nowSec: () => number = () => Ma
     load(wallet: string): Promise<PendingOrder | null> {
       return enqueue(() => read(wallet))
     },
-    /** `undefined` until loaded. */
-    peek: (wallet: string): PendingOrder | null | undefined => cache.get(wallet),
+    /** `undefined` until loaded. An expired record reads as null here too (the next load removes it from storage). */
+    peek: (wallet: string): PendingOrder | null | undefined => {
+      const held = cache.get(wallet)
+      return held && isExpired(held, nowSec()) ? null : held
+    },
     /** True after a read failed and until one succeeds. New orders are paused meanwhile. */
     readFailed: (wallet: string): boolean => failedReads.has(wallet),
     /** Persists BEFORE the request is sent. Throws PendingStorageError if it could not be saved: nothing may be sent. */

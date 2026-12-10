@@ -247,6 +247,47 @@ describe('A04: unreadable successes are not treated as answers', () => {
   })
 })
 
+describe('T-A5-10: lookupOrder is the read-only GET by key', () => {
+  const KEY = 'ord_abcdefgh-12_34'
+  it('GETs /v1/paper/orders/by-key/{key} with the given token, no body, no Idempotency-Key', async () => {
+    mockFetch(json({ id: 'o1', status: 'OPEN' }))
+    await expect(api.lookupOrder('tok-1', KEY)).resolves.toMatchObject({ id: 'o1', status: 'OPEN' })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.url).toBe(`${API_ORIGIN}/v1/paper/orders/by-key/${KEY}`)
+    expect(calls[0]!.init.method ?? 'GET').toBe('GET')
+    expect(calls[0]!.init.body).toBeUndefined()
+    const h = calls[0]!.init.headers as Record<string, string>
+    expect(h.authorization).toBe('Bearer tok-1')
+    expect(h['idempotency-key']).toBeUndefined()
+    expect(calls[0]!.init.redirect).toBe('error')
+  })
+
+  it('keeps ORDER_NOT_FOUND as the code of a 404, and never turns a lookup into a write', async () => {
+    mockFetch(json({ code: 'ORDER_NOT_FOUND', message: 'x' }, 404))
+    const e = (await api.lookupOrder('tok', KEY).catch((x: unknown) => x)) as ApiError
+    expect(e).toBeInstanceOf(ApiError)
+    expect(e.status).toBe(404)
+    expect(e.code).toBe('ORDER_NOT_FOUND')
+    expect(calls.every((c) => (c.init.method ?? 'GET') === 'GET')).toBe(true)
+  })
+
+  it('reports a 200 that is not an order as BAD_RESPONSE (outcome still unknown)', async () => {
+    mockFetch(json({ ok: true }))
+    const e = (await api.lookupOrder('tok', KEY).catch((x: unknown) => x)) as ApiError
+    expect(e.code).toBe('BAD_RESPONSE')
+  })
+
+  it('refuses an empty token, a key the contract would refuse, and a stale session, all without a request', async () => {
+    mockFetch(json({ id: 'o1', status: 'OPEN' }))
+    await expect(api.lookupOrder('', KEY)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    for (const bad of ['', 'short', 'a/b/../c1234', 'has space 1234', 'x'.repeat(65), 'ord_é12345678']) {
+      await expect(api.lookupOrder('tok', bad), bad).rejects.toMatchObject({ code: 'INVALID_IDEMPOTENCY_KEY' })
+    }
+    await expect(api.lookupOrder('tok', KEY, () => false)).rejects.toMatchObject({ code: 'STALE_SESSION' })
+    expect(calls).toHaveLength(0)
+  })
+})
+
 describe('A03: revoke targets the token it was given', () => {
   it('sends the given token', async () => {
     mockFetch(new Response(null, { status: 204 }))

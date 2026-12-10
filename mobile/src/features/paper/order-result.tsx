@@ -130,14 +130,14 @@ export function PendingOrderNotice() {
             variant="light"
           />
         }
-        body={`${pending.intent}. We could not confirm whether this order was placed, so it may exist. Check it before placing another; checking never sends it twice.`}
+        body={`${pending.intent}. We could not confirm whether this order was placed, so it may exist. Check it before placing another; checking only looks it up and never sends it again.`}
         icon="clock"
         title="An order is waiting to be confirmed"
         tone="warning"
       />
       {check.data?.kind === 'unknown' ? (
         <Notice
-          body={`${plainApiError(check.data.error)} The order is still not confirmed and is still saved. Nothing was sent twice; check again in a moment.`}
+          body={`${plainApiError(check.data.error)} The order is still not confirmed and is still saved. Checking only looks it up, so nothing was sent again; check again in a moment.`}
           icon="clock"
           title="Still not confirmed"
           tone="warning"

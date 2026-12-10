@@ -6,17 +6,19 @@
 // 1. One flow per wallet at a time (an in-memory lock around read, save and send). Two taps, or a tap and a check, cannot
 //    both see "no saved order" (A04).
 // 2. A wallet has at most one saved, unconfirmed order. While one exists no new order is built or sent; the user checks it
-//    first, which replays the SAME body with the SAME key (A04). A saved order older than 180 days is dropped.
+//    first (A04). A saved order older than 180 days is dropped on every read, warm cache included (T-A5-10).
 // 3. If saved orders cannot be read, nothing is sent: unreadable storage is not "no order" (A04).
 // 4. At the tap the signal is fetched again and eligibility is judged with a fresh clock; the levels come from the latest
 //    completed close fetched now (A06).
 // 5. The (body, key) pair is saved BEFORE it is sent. If it cannot be saved, nothing is sent.
 // 6. Immediately before the send, the flow asks whether the wallet and session it started under are still in force (A02)
 //    and whether a write wait began meanwhile (A07). If not, nothing is sent and the saved order stays with its wallet.
-// 7. The first attempt and a check are judged differently (A04). A first attempt that was refused at the door (401, 429,
-//    other 4xx) did not place anything. A CHECK that gets 401, 429, 503, a network failure, or anything else that is not
-//    an answer about this order says nothing about it, so the saved pair is kept. Only an order, or a 400/422/409 answer
-//    about this key and body (which come after sign-in and throttling passed), ends the saved record.
+// 7. Only the FIRST attempt POSTs (T-A5-10). If its answer is lost the record is kept, and the only follow-up is "Check
+//    order", which is the read-only GET /v1/paper/orders/by-key/{key}. A check never re-POSTs. 200 returns the order
+//    (shown as returned, record cleared by key); 404 ORDER_NOT_FOUND means the server never accepted that key (record
+//    cleared); 401, 403, 429, 503, 5xx, network, an unreadable answer or any other 404 say nothing about the order, so the
+//    record is kept and the outcome is reported as still unknown. A first attempt that was refused at the door (401, 429,
+//    other 4xx) did not place anything.
 
 import { ApiError, type Order, type OrderRequest, type SignalRecord } from '@/features/data/api'
 
@@ -24,10 +26,10 @@ import { outcomeUnknown } from './idempotency'
 import { canPaperTrade, orderLevels } from './order-plan'
 import { usdToMicro } from './paper-format'
 import { isStaleSession } from './paper-ops'
-import { PendingStorageError, type PendingOrder, type PendingStore } from './pending-order'
+import { isExpired, PendingStorageError, type PendingOrder, type PendingStore } from './pending-order'
 
 export type FlowResult =
-  /** The server returned an order. Its `status` is what it is now (a replay may be OPEN, CLOSED or CANCELLED). */
+  /** The server returned an order. Its `status` is what it is now (a lookup may find it OPEN, CLOSED or CANCELLED). */
   | { kind: 'placed'; order: Order }
   /** Definitely not placed: the app stopped before sending, or the server refused. `error` is an ApiError or OrderRefusal. */
   | { kind: 'not_placed'; error: unknown }
@@ -66,8 +68,10 @@ export interface OrderFlowDeps {
   fetchSignals: () => Promise<SignalRecord[]>
   /** Close of the latest completed hourly bar, integer micro-USD, or null if there is none. */
   fetchLastClose: (marketId: string) => Promise<number | null>
-  /** POST the saved body with the saved key, with the token captured when the flow began. */
+  /** POST the new order's body with its key, with the token captured when the flow began. First attempt only. */
   send: (bodyJson: string, key: string) => Promise<Order>
+  /** GET /v1/paper/orders/by-key/{key}: read-only. The only call "Check order" makes. */
+  lookup: (key: string) => Promise<Order>
 }
 
 // ---- one flow per wallet -------------------------------------------------------------------------------------------
@@ -89,23 +93,12 @@ function withWalletLock<T>(wallet: string, fn: () => Promise<T>): Promise<T> {
   return run
 }
 
-// ---- classifying an answer to a CHECK --------------------------------------------------------------------------------
+// ---- the first attempt: the only POST ------------------------------------------------------------------------------
 
-/**
- * True when the server's refusal is about THIS key and body: validation (400, 422), or a 409 that names a business rule
- * (not the generic CONFLICT of a lost concurrent write). These are produced after sign-in and throttling passed and after
- * the receipt lookup, so they end the saved record. Everything else (401, 403, 429, 503, 5xx, network, unreadable) says
- * nothing about the order.
- */
-export function isDefiniteRefusal(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false
-  if (error.status === 400 || error.status === 422) return true
-  return error.status === 409 && error.code !== 'CONFLICT'
-}
+/** What the user is told when the server has no order for the saved key. App copy, never server text. */
+export const NOT_PLACED_ON_SERVER = 'This order was not placed. Nothing was saved on the server.'
 
-// ---- the send ------------------------------------------------------------------------------------------------------
-
-async function dispatch(deps: OrderFlowDeps, rec: PendingOrder, firstAttempt: boolean): Promise<FlowResult> {
+async function post(deps: OrderFlowDeps, rec: PendingOrder): Promise<FlowResult> {
   // Immediately before the request: still the same wallet and session, and no wait began while we were reading/saving.
   if (!deps.valid()) return { kind: 'aborted' }
   const seconds = deps.cooldownSeconds()
@@ -116,10 +109,31 @@ async function dispatch(deps: OrderFlowDeps, rec: PendingOrder, firstAttempt: bo
     return { kind: 'placed', order }
   } catch (error) {
     if (isStaleSession(error)) return { kind: 'aborted' } // the API refused to send; the saved order is kept
-    const ended = firstAttempt ? !outcomeUnknown(error) : isDefiniteRefusal(error)
-    if (!ended) return { error, kind: 'unknown', pending: rec }
+    if (outcomeUnknown(error)) return { error, kind: 'unknown', pending: rec } // keep it; the follow-up is a lookup
     await deps.store.clearIf(rec.wallet, rec.key).catch(() => undefined)
     return { error, kind: 'not_placed' }
+  }
+}
+
+// ---- "Check order": a read-only lookup, never a POST ---------------------------------------------------------------
+
+async function lookupSaved(deps: OrderFlowDeps, rec: PendingOrder): Promise<FlowResult> {
+  if (!deps.valid()) return { kind: 'aborted' }
+  const seconds = deps.cooldownSeconds()
+  if (seconds > 0) return { kind: 'cooling', seconds }
+  try {
+    const order = await deps.lookup(rec.key)
+    await deps.store.clearIf(rec.wallet, rec.key).catch(() => undefined)
+    return { kind: 'placed', order }
+  } catch (error) {
+    if (isStaleSession(error)) return { kind: 'aborted' }
+    if (error instanceof ApiError && error.status === 404 && error.code === 'ORDER_NOT_FOUND') {
+      // The server never accepted an order for this key. Only this exact answer ends the record as "not placed".
+      await deps.store.clearIf(rec.wallet, rec.key).catch(() => undefined)
+      return { error: new OrderRefusal(NOT_PLACED_ON_SERVER), kind: 'not_placed' }
+    }
+    // 401, 403, 429, 503, 5xx, network, an unreadable answer, any other 404: nothing is known, so nothing is cleared.
+    return { error, kind: 'unknown', pending: rec }
   }
 }
 
@@ -133,7 +147,7 @@ async function readSaved(deps: OrderFlowDeps): Promise<{ failed: false; rec: Pen
   }
 }
 
-/** "Check order": replays the saved request unchanged. */
+/** "Check order": asks the server, read-only, what became of the saved order's key. Never sends the order. */
 export function checkPendingOrder(deps: OrderFlowDeps): Promise<FlowResult> {
   return withWalletLock(deps.wallet, async () => {
     if (!deps.valid()) return { kind: 'aborted' }
@@ -143,7 +157,12 @@ export function checkPendingOrder(deps: OrderFlowDeps): Promise<FlowResult> {
     if (saved.failed) return { during: 'check', kind: 'storage_error' }
     if (!deps.valid()) return { kind: 'aborted' }
     if (!saved.rec) return { kind: 'none' }
-    return dispatch(deps, saved.rec, false)
+    if (isExpired(saved.rec, deps.nowSec())) {
+      // Past the server's receipt retention: it can no longer be looked up, and it must not linger as "waiting".
+      await deps.store.clearIf(saved.rec.wallet, saved.rec.key).catch(() => undefined)
+      return { kind: 'none' }
+    }
+    return lookupSaved(deps, saved.rec)
   })
 }
 
@@ -214,5 +233,5 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Pr
     throw e
   }
   // The record now exists for this wallet. From here a change of session or a wait keeps it and sends nothing.
-  return dispatch(deps, rec, true)
+  return post(deps, rec)
 }

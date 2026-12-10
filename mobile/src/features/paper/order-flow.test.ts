@@ -56,10 +56,13 @@ function setup(over: Partial<OrderFlowDeps> = {}, kv = memoryKv(), wallet = WALL
   const store = createPendingStore(kv, nowSec)
   let n = 0
   const send = vi.fn(async (_body: string, _key: string) => order())
+  // GET /v1/paper/orders/by-key/{key}: read-only. "Check order" uses this and never `send` (POST).
+  const lookup = vi.fn(async (_key: string) => order())
   const deps: OrderFlowDeps = {
     cooldownSeconds: () => 0,
     fetchLastClose: vi.fn(async () => 100_000_100),
     fetchSignals: vi.fn(async () => [signal()]),
+    lookup,
     newKey: () => `ord_key${++n}abcdefgh`,
     nowSec,
     send,
@@ -68,7 +71,7 @@ function setup(over: Partial<OrderFlowDeps> = {}, kv = memoryKv(), wallet = WALL
     wallet,
     ...over,
   }
-  return { deps, kv, send, store }
+  return { deps, kv, lookup, send, store }
 }
 
 const rec = (over: Partial<PendingOrder> = {}): PendingOrder => ({
@@ -110,22 +113,78 @@ describe('placing an order', () => {
   })
 })
 
-describe('A04: the first attempt and a check are judged differently', () => {
+describe('T-A5-10: a check is a read-only lookup and never POSTs', () => {
   const ambiguous: [string, () => unknown][] = [
     ['a network failure', () => new ApiError(0, 'NETWORK', 'x')],
     ['a 5xx', () => new ApiError(503, 'UNAVAILABLE', 'x')],
     ['CONFLICT', () => new ApiError(409, 'CONFLICT', 'x')],
     ['an unreadable 2xx', () => new ApiError(200, 'BAD_RESPONSE', 'x')],
   ]
-  it.each(ambiguous)('first attempt, %s: unknown, pair kept, and a check replays it unchanged', async (_n, err) => {
-    const { deps, kv, send } = setup()
-    send.mockRejectedValueOnce(err())
-    expect((await placeFromSignal(deps, 'sig1', 500)).kind).toBe('unknown')
-    expect(kv.data.size).toBe(1)
-    send.mockResolvedValueOnce(order({ id: 'o1', status: 'OPEN' }))
-    expect(await checkPendingOrder(deps)).toMatchObject({ kind: 'placed', order: { status: 'OPEN' } })
-    expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
+  it.each(ambiguous)(
+    'first attempt, %s: unknown, record kept; the follow-up is the lookup by key, and the POST is not repeated',
+    async (_n, err) => {
+      const { deps, kv, send, lookup } = setup()
+      send.mockRejectedValueOnce(err())
+      expect((await placeFromSignal(deps, 'sig1', 500)).kind).toBe('unknown')
+      expect(kv.data.size).toBe(1)
+      lookup.mockResolvedValueOnce(order({ id: 'o1', status: 'OPEN' }))
+      expect(await checkPendingOrder(deps)).toMatchObject({ kind: 'placed', order: { status: 'OPEN' } })
+      expect(lookup).toHaveBeenCalledTimes(1)
+      expect(lookup.mock.calls[0]![0]).toBe(send.mock.calls[0]![1]) // the same key the first attempt used
+      expect(send).toHaveBeenCalledTimes(1) // the check did NOT POST
+      expect(kv.data.size).toBe(0)
+    },
+  )
+
+  it('a check never POSTs, whatever the outcome', async () => {
+    const outcomes: (() => Promise<Order>)[] = [
+      async () => order({ status: 'CLOSED' }),
+      async () => Promise.reject(new ApiError(404, 'ORDER_NOT_FOUND', 'x')),
+      async () => Promise.reject(new ApiError(0, 'NETWORK', 'x')),
+      async () => Promise.reject(new ApiError(401, 'UNAUTHORIZED', 'x')),
+      async () => Promise.reject(new ApiError(429, 'RATE_LIMITED', 'x', 30)),
+      async () => Promise.reject(new ApiError(503, 'UNAVAILABLE', 'x')),
+    ]
+    for (const outcome of outcomes) {
+      const { deps, send, lookup, store } = setup()
+      await store.save(rec())
+      lookup.mockImplementationOnce(outcome)
+      await checkPendingOrder(deps)
+      expect(send).not.toHaveBeenCalled()
+    }
+  })
+
+  it('200: shows the status the server returns and clears the record', async () => {
+    for (const status of ['PENDING', 'OPEN', 'CLOSED', 'CANCELLED'] as const) {
+      const { deps, kv, lookup, store } = setup()
+      await store.save(rec())
+      lookup.mockResolvedValueOnce(order({ status }))
+      expect(await checkPendingOrder(deps)).toMatchObject({ kind: 'placed', order: { status } })
+      expect(lookup).toHaveBeenCalledWith('ord_saved0001')
+      expect(kv.data.size).toBe(0)
+    }
+  })
+
+  it('404 ORDER_NOT_FOUND: "not placed, nothing was saved on the server", and the record is cleared', async () => {
+    const { deps, kv, lookup, send, store } = setup()
+    await store.save(rec())
+    lookup.mockRejectedValueOnce(new ApiError(404, 'ORDER_NOT_FOUND', 'x'))
+    const r = await checkPendingOrder(deps)
+    expect(r.kind).toBe('not_placed')
+    expect(r.kind === 'not_placed' && r.error).toBeInstanceOf(OrderRefusal)
+    expect(r.kind === 'not_placed' && (r.error as OrderRefusal).message).toBe(
+      'This order was not placed. Nothing was saved on the server.',
+    )
     expect(kv.data.size).toBe(0)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('a 404 that is not ORDER_NOT_FOUND (a gateway, a missing route) says nothing about the order', async () => {
+    const { deps, kv, lookup, store } = setup()
+    await store.save(rec())
+    lookup.mockRejectedValueOnce(new ApiError(404, 'HTTP_404', 'x'))
+    expect((await checkPendingOrder(deps)).kind).toBe('unknown')
+    expect(kv.data.size).toBe(1)
   })
 
   it('first attempt refused at the door (401, 429) was not placed: record ends', async () => {
@@ -147,53 +206,36 @@ describe('A04: the first attempt and a check are judged differently', () => {
     ['CONFLICT', () => new ApiError(409, 'CONFLICT', 'x')],
     ['403', () => new ApiError(403, 'FORBIDDEN', 'x')],
   ]
+  // Anything that is not a 200 or a 404 ORDER_NOT_FOUND says nothing about the order, including answers that were
+  // definite for a POST (400, 422, 409): a lookup never returns those for an accepted order.
+  inconclusive.push(
+    ['400', () => new ApiError(400, 'INVALID_IDEMPOTENCY_KEY', 'x')],
+    ['422', () => new ApiError(422, 'INVALID_AMOUNT', 'x')],
+    ['409 DATA_STALE', () => new ApiError(409, 'DATA_STALE', 'x')],
+  )
   it.each(inconclusive)(
     'a CHECK that gets %s keeps the saved pair and says the outcome is still unknown',
     async (_n, err) => {
-      const { deps, kv, send, store } = setup()
+      const { deps, kv, send, lookup, store } = setup()
       await store.save(rec())
-      send.mockRejectedValueOnce(err())
+      lookup.mockRejectedValueOnce(err())
       const r = await checkPendingOrder(deps)
       expect(r.kind).toBe('unknown')
       expect(kv.data.size).toBe(1)
-      expect(send).toHaveBeenCalledWith('{"x":1}', 'ord_saved0001')
+      expect(lookup).toHaveBeenCalledWith('ord_saved0001')
+      expect(send).not.toHaveBeenCalled()
     },
   )
 
-  const definite: [string, () => unknown][] = [
-    ['400', () => new ApiError(400, 'BAD_REQUEST', 'x')],
-    ['422 validation', () => new ApiError(422, 'INVALID_SL_TP', 'x')],
-    ['422 cash', () => new ApiError(422, 'INSUFFICIENT_CASH', 'x')],
-    ['409 DATA_STALE', () => new ApiError(409, 'DATA_STALE', 'x')],
-    ['409 POSITION_ALREADY_OPEN', () => new ApiError(409, 'POSITION_ALREADY_OPEN', 'x')],
-  ]
-  it.each(definite)(
-    'a CHECK that gets %s (about this key/body, after auth and throttle) ends the record',
-    async (_n, err) => {
-      const { deps, kv, send, store } = setup()
-      await store.save(rec())
-      send.mockRejectedValueOnce(err())
-      expect((await checkPendingOrder(deps)).kind).toBe('not_placed')
-      expect(kv.data.size).toBe(0)
-    },
-  )
-
-  it('a check that returns an order ends the record', async () => {
-    const { deps, kv, send, store } = setup()
-    await store.save(rec())
-    send.mockResolvedValueOnce(order({ status: 'CLOSED' }))
-    expect(await checkPendingOrder(deps)).toMatchObject({ kind: 'placed', order: { status: 'CLOSED' } })
-    expect(kv.data.size).toBe(0)
-  })
-
-  it('survives restart: a new store on the same storage finds it', async () => {
+  it('survives restart: a new store on the same storage finds it, and the lookup uses the saved key', async () => {
     const kv = memoryKv()
     const a = setup({}, kv)
     a.send.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'))
     await placeFromSignal(a.deps, 'sig1', 500)
     const b = setup({}, kv)
     expect((await checkPendingOrder(b.deps)).kind).toBe('placed')
-    expect(b.send.mock.calls[0]).toEqual(a.send.mock.calls[0])
+    expect(b.lookup).toHaveBeenCalledWith(a.send.mock.calls[0]![1])
+    expect(b.send).not.toHaveBeenCalled()
   })
 
   it('does not build a new order while one is unconfirmed', async () => {
@@ -254,20 +296,81 @@ describe('A04: storage that cannot be read fails closed', () => {
 })
 
 describe('A04: saved intents expire after 180 days', () => {
-  it('ignores and clears an older one, and still replays a younger one', async () => {
+  it('ignores and clears an older one on a cold read, and still looks up a younger one', async () => {
     expect(PENDING_MAX_AGE_S).toBe(180 * 86_400)
     const kv = memoryKv()
     const old = setup({}, kv)
     await old.store.save(rec({ created_ts: NOW - PENDING_MAX_AGE_S - 1 }))
     const fresh = setup({}, kv)
     expect((await checkPendingOrder(fresh.deps)).kind).toBe('none')
-    expect(fresh.send).not.toHaveBeenCalled()
+    expect(fresh.lookup).not.toHaveBeenCalled()
     expect(kv.data.size).toBe(0)
 
     const kv2 = memoryKv()
     const young = setup({}, kv2)
     await young.store.save(rec({ created_ts: NOW - PENDING_MAX_AGE_S + 60 }))
-    expect((await checkPendingOrder(setup({}, kv2).deps)).kind).toBe('placed')
+    const b = setup({}, kv2)
+    expect((await checkPendingOrder(b.deps)).kind).toBe('placed')
+    expect(b.lookup).toHaveBeenCalledTimes(1)
+  })
+
+  it('is enforced on every read, WARM CACHE included (fake clock; no new store between reads)', async () => {
+    let clock = NOW
+    const kv = memoryKv()
+    const { deps, store, lookup, send } = setup({}, kv, WALLET, () => clock)
+    await store.save(rec({ created_ts: NOW }))
+    expect((await store.load(WALLET))?.key).toBe('ord_saved0001') // warm now
+    expect(store.peek(WALLET)?.key).toBe('ord_saved0001')
+    clock = NOW + PENDING_MAX_AGE_S // exactly 180 days: still valid
+    expect((await store.load(WALLET))?.key).toBe('ord_saved0001')
+    clock = NOW + PENDING_MAX_AGE_S + 1 // one second past
+    expect(store.peek(WALLET)).toBeNull() // the synchronous read the screen uses
+    expect(await store.load(WALLET)).toBeNull()
+    expect(kv.data.size).toBe(0) // and it is gone from secure storage
+    expect((await checkPendingOrder(deps)).kind).toBe('none')
+    expect(lookup).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('a flow on a warm expired record does not look it up, and does not block a new order', async () => {
+    let clock = NOW
+    // Only the store's clock moves; the flow's own clock stays inside the signal's trading window.
+    const { deps, store, lookup, send } = setup({ nowSec: () => NOW }, memoryKv(), WALLET, () => clock)
+    await store.save(rec({ created_ts: NOW }))
+    await store.load(WALLET) // warm
+    clock = NOW + PENDING_MAX_AGE_S + 1
+    expect((await placeFromSignal(deps, 'sig1', 500)).kind).toBe('placed') // not "blocked"
+    expect(lookup).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('a record that expires between the read and the lookup is dropped, not looked up', async () => {
+    let clock = NOW
+    const kv = memoryKv()
+    const { deps, store, lookup } = setup({ valid: () => true }, kv, WALLET, () => clock)
+    await store.save(rec({ created_ts: NOW }))
+    const realLoad = store.load.bind(store)
+    store.load = async (w: string) => {
+      const r = await realLoad(w)
+      clock = NOW + PENDING_MAX_AGE_S + 1
+      return r
+    }
+    expect((await checkPendingOrder(deps)).kind).toBe('none')
+    expect(lookup).not.toHaveBeenCalled()
+    expect(kv.data.size).toBe(0)
+  })
+
+  it('a record that belongs to another wallet is ignored and removed, never looked up', async () => {
+    const kv = memoryKv()
+    const a = setup({}, kv, WALLET)
+    await a.store.save(rec()) // WALLET's record...
+    kv.data.set(`tradefolio-paper-pending-v1-${OTHER}`, kv.data.get(`tradefolio-paper-pending-v1-${WALLET}`)!) // ...under OTHER's key
+    const b = setup({}, kv, OTHER)
+    expect((await checkPendingOrder(b.deps)).kind).toBe('none')
+    expect(b.lookup).not.toHaveBeenCalled()
+    expect(b.send).not.toHaveBeenCalled()
+    expect(kv.data.has(`tradefolio-paper-pending-v1-${OTHER}`)).toBe(false)
+    expect(kv.data.has(`tradefolio-paper-pending-v1-${WALLET}`)).toBe(true) // WALLET's own record is untouched
   })
 
   it('an expired record no longer blocks a new order', async () => {
@@ -372,17 +475,20 @@ describe('A07: the wait is rechecked immediately before dispatch', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('a wait that starts while the record is being saved keeps the saved intent and sends nothing; a later check sends it', async () => {
+  it('a wait that starts while the record is being saved keeps the saved intent and sends nothing; a later check only looks it up', async () => {
     let wait = 0
     const kv = memoryKv()
     kv.hooks.onSet = () => void (wait = 30)
-    const { deps, send } = setup({ cooldownSeconds: () => wait }, kv)
+    const { deps, send, lookup } = setup({ cooldownSeconds: () => wait }, kv)
     expect(await placeFromSignal(deps, 'sig1', 500)).toEqual({ kind: 'cooling', seconds: 30 })
     expect(send).not.toHaveBeenCalled()
     expect(kv.data.size).toBe(1)
     wait = 0
-    expect((await checkPendingOrder(deps)).kind).toBe('placed')
-    expect(send).toHaveBeenCalledTimes(1)
+    // The order was never POSTed, so the server has no order for the key: the check says so, read-only.
+    lookup.mockRejectedValueOnce(new ApiError(404, 'ORDER_NOT_FOUND', 'x'))
+    expect((await checkPendingOrder(deps)).kind).toBe('not_placed')
+    expect(lookup).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled() // a check never sends the order
   })
 
   it('a check during a wait sends nothing and keeps the record', async () => {
@@ -443,6 +549,15 @@ describe('A02: a flow stops, unsent, when the wallet or session changed at any a
     const b = setup({ valid: () => !changed }, kv)
     expect((await checkPendingOrder(b.deps)).kind).toBe('aborted')
     expect(b.send).not.toHaveBeenCalled()
+    expect(b.lookup).not.toHaveBeenCalled()
+    expect(kv.data.size).toBe(1)
+  })
+
+  it('a lookup that the API refuses because the session went stale is "aborted", and the record is kept', async () => {
+    const { deps, lookup, kv, store } = setup()
+    await store.save(rec())
+    lookup.mockRejectedValueOnce(new ApiError(0, 'STALE_SESSION', 'x'))
+    expect((await checkPendingOrder(deps)).kind).toBe('aborted')
     expect(kv.data.size).toBe(1)
   })
 

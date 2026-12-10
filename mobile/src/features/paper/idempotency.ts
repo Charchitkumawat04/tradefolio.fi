@@ -1,6 +1,5 @@
-// Classifies a failed paper-order request: did the server definitely NOT place it, or might it have? The server returns
-// the ORIGINAL order for a reused Idempotency-Key and does not compare bodies, so a saved (body, key) pair is only ever
-// replayed unchanged, and only while the outcome is unknown (see pending-order.ts).
+// Classifies a failed FIRST-attempt paper-order POST: did the server definitely NOT place it, or might it have? While the
+// outcome is unknown the saved record is kept and only looked up by its key (read-only; see order-flow.ts), never re-POSTed.
 
 import { ApiError } from '@/features/data/api'
 
