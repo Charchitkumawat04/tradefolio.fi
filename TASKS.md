@@ -16,15 +16,27 @@ States: READY → RUNNING → REVIEW → DONE, or BLOCKED. A failed test stays R
 | T-A0-03 | P0 | Gate 1 recommendation (architecture + quant plan + one alternative) for founder approval; beep founder | A0 (fable-5-2) | main | T-A1-01 ✓, T-A3-01 | RUNNING: architecture draft; quant part BLOCKED on T-A3-01 | — | 1 | — |
 | T-A7-03 | P0 | Mobile visual system: landing tokens → HeroUI Native theme, Discover / Play / Profile shell screens | A7 / Claude only | `.worktrees/design` | T-A7-02, T-A5-01 build | READY when a Claude slot frees | — | 0 | — |
 
-## After Gate 1 (not started; scope frozen only on founder approval)
-T-A2 dataset and causal features · T-A3 locked evaluation · T-A4 backend, simulator, ledger, wallet nonce auth · T-A5 three-tab app, challenge, paper flow, notification · T-A7-02 mobile visual system from landing tokens · T-A6 cross-provider QA and security · T-A0 release (APK, deploy, README, demo).
+## Implementation (architecture approved 07:43 UTC)
+
+| ID | Pri | Task | Owner / model / effort | Worktree · branch | Depends | Status |
+|---|---|---|---|---|---|---|
+| T-A0-04 | P0 | Contract v0.1 (`contracts/openapi.yaml`): health, markets, candles, auth, paper, challenges, signals FROZEN; setups, evidence, experiments PROVISIONAL | A0 | main | ADR 0001 | DONE 07:50 |
+| T-A4-01 | P0 | Backend foundation: Worker, D1, ingest, markets, candles, wallet auth, challenges, audit log | A4 / sonnet-5-5 / medium | `.worktrees/api` · `agent/api` | T-A0-04 | READY: dispatch when a session slot frees |
+| T-A3-02 | P0 | Engine core: indicators, simulator, integer ledger, statistics (no strategy rules) | A3 / Codex gpt-6.2-sol / high, interactive | `.worktrees/quant` · `agent/quant` | T-A3-01 done, T-A0-04 | READY after T-A3-01 |
+| T-A7-03 | P0 | Mobile visual system and three-tab shell screens | A7 / Claude opus-5-5 | `.worktrees/design` then `agent/mobile` | T-A7-02, APK build proof | READY after T-A7-02 |
+| T-A4-02 | P0 | Paper ledger endpoints on the engine; setups/evidence/experiments endpoints serving research artifacts | A4 / sonnet-5-5 | `agent/api` | T-A4-01, T-A3-02, quant approval | BLOCKED |
+| T-A3-03 | P0 | Locked evaluation per approved protocol; evidence artifacts | A3 / Codex | `agent/quant` | quant approval, T-A3-02 | BLOCKED on founder approval of ADR 0002 |
+| T-A6-01 | P0 | Independent Python reference of simulator + statistics; compare on fixtures | A6 / Claude opus-5-5 high | `agent/qa` | T-A3-02 | BLOCKED |
+| T-A6-02 | P0 | Codex security review of wallet auth and ingest | A6 / Codex | `agent/quant` | T-A4-01 | BLOCKED |
+| T-A5-02 | P0 | App: tabs, challenge-first onboarding, discover, evidence, paper flow, wallet sign-in, notification | A5 nonvisual sonnet + A7 visual opus | `agent/mobile` | T-A4-01, T-A7-03 | BLOCKED |
+| T-A0-05 | P0 | Release: deploy, APK, README, screenshots, demo plan | A0 | main | all above | BLOCKED |
 
 ## Founder actions and open questions
 | # | Item | Blocking? |
 |---|---|---|
 | F1 | ~~Which Codex path?~~ **Decided by founder, 2026-12-10 07:41 UTC: Codex via the Codex CLI on the ChatGPT login, not via Ollama.** Interactive launch needs a per-launch override of the Ollama base URL; A0 tests it when a slot frees and does not edit `~/.codex/config.toml` without asking. | Resolved |
 | F2 | Claude login reports expiry 2026-12-12 17:01 UTC. Sign in again before then if prompted. | Later |
-| F3 | Gate 1 approval, once presented. | Yes, for strategy and architecture |
+| F3 | **Gate 1, architecture: APPROVED 2026-12-10 07:43 UTC** (ADR 0001). **Gate 1, quant methodology: NOT YET PRESENTED**, so not approved; A0 presents ADR 0002 after T-A3-01 and beeps. | Quant part blocks setup rules and evaluation only |
 | F4 | Is a physical Seeker or Android phone available for testing? Otherwise emulator + Fake Wallet only. | No |
 | F7 | Read CoinGecko API terms in a browser (https://www.coingecko.com/en/api_terms); scripts get a 403 challenge. Needed before the repo goes public. A0 can do it through a browser session if asked. | Before publication |
 | F5 | Backend hosting target (must be free tier or already paid) and public GitHub repo creation. | By hour 40 |

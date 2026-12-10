@@ -1,6 +1,6 @@
 # ADR 0001 — Architecture
 
-**Status: PROPOSED for Gate 1. Not approved. Nothing irreversible has been built on it.**
+**Status: APPROVED by the founder, 2026-12-10 07:43 UTC** ("Gate 1 approved for the specific architecture and quantitative methodology presented"). Scope of that approval as recorded by A0: this ADR, which was presented. The quantitative methodology (ADR 0002) had not been presented at that time and is not covered; it goes to the founder when the Codex audit and protocol land.
 Author: A0 (`claude-fable-5-2`), 2026-12-10. Evidence: `docs/research/API_MATRIX.md`, `docs/MODEL_REGISTRY.md`, `docs/HACKATHON.md`, the scaffold on `agent/mobile`.
 
 ## Constraints that drive the choice

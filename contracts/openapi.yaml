@@ -1,0 +1,412 @@
+openapi: 3.1.0
+info:
+  title: tradefolio.fi API
+  version: 0.1.0
+  description: |
+    Contract v0.1. Single writer: A0.
+    FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
+    PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
+
+    Conventions
+    - All timestamps are integer UNIX seconds, UTC.
+    - Money is integer micro-USD (1 USD = 1_000_000). Prices are integer micro-USD per 1 SOL.
+    - Quantities are integer nano-SOL (1 SOL = 1_000_000_000).
+    - Ratios and statistics are JSON numbers and are never used in ledger arithmetic.
+    - Every data-bearing response carries `source` and `attribution`.
+    - No endpoint returns future bars relative to its stated `data_cutoff_ts`.
+    - Paper trading only. No endpoint moves real funds.
+servers:
+  - url: http://localhost:8787
+    description: wrangler dev
+tags:
+  - name: system
+  - name: market
+  - name: research
+  - name: play
+  - name: auth
+  - name: paper
+  - name: audit
+paths:
+  /health:
+    get:
+      tags: [system]
+      summary: Liveness and dependency status. Never returns secrets.
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Health" } } } }
+  /v1/markets:
+    get:
+      tags: [market]
+      summary: Verified markets with coverage and freshness.
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { type: object, required: [markets], properties: { markets: { type: array, items: { $ref: "#/components/schemas/Market" } } } } } } }
+  /v1/markets/{marketId}/candles:
+    get:
+      tags: [market]
+      summary: Most recent completed candles, oldest first. The forming bar is never included.
+      parameters:
+        - { name: marketId, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 120 } }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/CandleSeries" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/setups:
+    get:
+      tags: [research]
+      summary: Published research setups, or an explicit no-setup / insufficient-evidence / stale state. PROVISIONAL.
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/SetupFeed" } } } }
+  /v1/setups/{setupId}/evidence:
+    get:
+      tags: [research]
+      summary: Methodology, statistics, version and historical outcomes for one setup. PROVISIONAL.
+      parameters: [ { name: setupId, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Evidence" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/research/experiments:
+    post:
+      tags: [research]
+      summary: Look up precomputed historical outcomes for a custom SL/TP/horizon. Never inherits the preset's statistics. PROVISIONAL.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ExperimentRequest" } } } }
+      responses:
+        "200": { description: Exploratory evidence for this parameter set, content: { application/json: { schema: { $ref: "#/components/schemas/Evidence" } } } }
+        "422": { description: Parameter set not in the evaluated grid; `code` is `EXPERIMENT_UNAVAILABLE`, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/challenges/next:
+    get:
+      tags: [play]
+      summary: Next historical prediction challenge. Contains bars up to the cutoff only.
+      parameters:
+        - { name: exclude, in: query, description: Comma-separated challenge ids already seen, schema: { type: string } }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Challenge" } } } }
+        "404": { description: No challenge left, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/challenges/{challengeId}/reveal:
+    post:
+      tags: [play]
+      summary: Submit UP, DOWN or SKIP and receive the actual outcome. Idempotent per `attempt_id`.
+      parameters: [ { name: challengeId, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [choice, attempt_id], properties: { choice: { enum: [UP, DOWN, SKIP] }, attempt_id: { type: string, minLength: 8, maxLength: 64 } } } } } }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/ChallengeReveal" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/auth/challenge:
+    post:
+      tags: [auth]
+      summary: Issue a single-use, expiring Sign-In-With-Solana message for a wallet address.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [address], properties: { address: { type: string, description: base58 ed25519 public key } } } } } }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/AuthChallenge" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /v1/auth/verify:
+    post:
+      tags: [auth]
+      summary: Verify the signed message server-side and return a short-lived session token. A nonce works once.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [address, nonce, signed_message, signature], properties: { address: { type: string }, nonce: { type: string }, signed_message: { type: string, description: base64 of the exact bytes the wallet signed }, signature: { type: string, description: base64 ed25519 signature } } } } } }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Session" } } } }
+        "401": { description: "`code` is one of NONCE_UNKNOWN, NONCE_EXPIRED, NONCE_USED, SIGNATURE_INVALID, MESSAGE_MISMATCH", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/auth/session:
+    delete:
+      tags: [auth]
+      summary: Disconnect; invalidates the session token.
+      security: [ { session: [] } ]
+      responses:
+        "204": { description: signed out }
+  /v1/paper/portfolio:
+    get:
+      tags: [paper]
+      security: [ { session: [] } ]
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Portfolio" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/paper/orders:
+    post:
+      tags: [paper]
+      summary: Create a virtual order. It stays PENDING until the next completed bar opens, then fills at that open plus modelled slippage.
+      security: [ { session: [] } ]
+      parameters: [ { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 64 } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OrderRequest" } } } }
+      responses:
+        "200": { description: Same key replayed; the original order is returned, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "201": { description: created, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { description: "`code` is POSITION_ALREADY_OPEN or DATA_STALE", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "`code` is INVALID_AMOUNT, INSUFFICIENT_CASH, UNSUPPORTED_LEVERAGE or INVALID_SL_TP", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/paper/positions/{orderId}/close:
+    post:
+      tags: [paper]
+      summary: Request a manual close. Executes at the next completed bar open; a PENDING order is cancelled instead.
+      security: [ { session: [] } ]
+      parameters: [ { name: orderId, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { description: Already closed or cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/paper/reset:
+    post:
+      tags: [paper]
+      summary: Reset the virtual portfolio to its starting balance. History is kept in the ledger as a RESET event.
+      security: [ { session: [] } ]
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Portfolio" } } } }
+  /v1/signals:
+    get:
+      tags: [audit]
+      summary: Append-only public record of every published setup, including losses. No user data.
+      parameters: [ { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } } ]
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { type: object, required: [signals], properties: { signals: { type: array, items: { $ref: "#/components/schemas/SignalRecord" } } } } } } }
+components:
+  securitySchemes:
+    session: { type: http, scheme: bearer }
+  responses:
+    Error: { description: error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties: { code: { type: string }, message: { type: string } }
+    Source:
+      type: object
+      required: [provider, attribution, attribution_url]
+      properties:
+        provider: { const: coingecko }
+        dataset: { type: string, description: "for example coins/solana/ohlc/range hourly" }
+        attribution: { type: string, description: "Exact text to display, per the CoinGecko attribution guide" }
+        attribution_url: { type: string }
+    Freshness:
+      type: object
+      required: [last_bar_close_ts, age_seconds, stale]
+      properties:
+        last_bar_close_ts: { type: integer }
+        age_seconds: { type: integer }
+        stale: { type: boolean, description: "true when the newest completed bar is older than the staleness threshold" }
+    Health:
+      type: object
+      required: [status, version, time, data]
+      properties:
+        status: { enum: [ok, degraded] }
+        version: { type: string }
+        time: { type: integer }
+        data: { $ref: "#/components/schemas/Freshness" }
+        db: { enum: [ok, error] }
+    Market:
+      type: object
+      required: [id, base, quote, interval_seconds, price_kind, coverage, freshness, source]
+      properties:
+        id: { type: string, examples: ["SOL-USD-1H"] }
+        base: { type: string }
+        quote: { type: string }
+        interval_seconds: { type: integer }
+        price_kind: { enum: [aggregated_index, dex_pool], description: "aggregated_index is not venue-executable; the app must say so" }
+        venue: { type: [string, "null"] }
+        pool_address: { type: [string, "null"] }
+        coverage:
+          type: object
+          required: [first_ts, last_ts, bars, missing_bars]
+          properties: { first_ts: { type: integer }, last_ts: { type: integer }, bars: { type: integer }, missing_bars: { type: integer } }
+        freshness: { $ref: "#/components/schemas/Freshness" }
+        source: { $ref: "#/components/schemas/Source" }
+    Candle:
+      type: object
+      required: [open_ts, close_ts, o, h, l, c]
+      properties:
+        open_ts: { type: integer }
+        close_ts: { type: integer }
+        o: { type: integer, description: micro-USD }
+        h: { type: integer }
+        l: { type: integer }
+        c: { type: integer }
+        v: { type: [integer, "null"], description: "micro-USD traded in the bar, null where the source has no per-bar volume" }
+    CandleSeries:
+      type: object
+      required: [market_id, data_cutoff_ts, candles, source]
+      properties:
+        market_id: { type: string }
+        data_cutoff_ts: { type: integer }
+        candles: { type: array, items: { $ref: "#/components/schemas/Candle" } }
+        source: { $ref: "#/components/schemas/Source" }
+    OutcomeMix:
+      type: object
+      description: Historical observed fractions. Not a calibrated probability of a future outcome.
+      required: [n, tp_first, sl_first, timeout]
+      properties:
+        n: { type: integer, description: number of historical occurrences }
+        n_effective: { type: [integer, "null"], description: non-overlapping count }
+        tp_first: { type: number }
+        sl_first: { type: number }
+        timeout: { type: number }
+    SetupCard:
+      type: object
+      required: [id, market_id, family, name, direction, published_ts, data_cutoff_ts, strategy_version, horizon_bars, evidence_grade, outcomes, sparkline]
+      properties:
+        id: { type: string }
+        market_id: { type: string }
+        family: { type: string }
+        name: { type: string }
+        direction: { enum: [LONG, SHORT], description: "A research hypothesis. SHORT on spot data is a hypothetical linear price experiment." }
+        published_ts: { type: integer }
+        data_cutoff_ts: { type: integer }
+        strategy_version: { type: string }
+        horizon_bars: { type: integer }
+        evidence_grade: { enum: [MEETS_THRESHOLD, WEAK, INSUFFICIENT] }
+        outcomes: { $ref: "#/components/schemas/OutcomeMix" }
+        sparkline: { type: array, items: { type: integer }, description: recent closes in micro-USD, oldest first }
+    SetupFeed:
+      type: object
+      required: [state, as_of_ts, data_cutoff_ts, strategy_version, setups, freshness, source]
+      properties:
+        state: { enum: [SETUPS, NO_RELIABLE_SETUP, INSUFFICIENT_EVIDENCE, DATA_STALE] }
+        reason: { type: [string, "null"], description: plain-language explanation for a non-SETUPS state }
+        as_of_ts: { type: integer }
+        data_cutoff_ts: { type: integer }
+        strategy_version: { type: string }
+        setups: { type: array, items: { $ref: "#/components/schemas/SetupCard" } }
+        freshness: { $ref: "#/components/schemas/Freshness" }
+        source: { $ref: "#/components/schemas/Source" }
+    Evidence:
+      type: object
+      required: [setup_id, label, market_id, direction, params, test_window, outcomes, net_expectancy_r, costs, baseline, methodology, strategy_version, dataset_digest, source]
+      properties:
+        setup_id: { type: [string, "null"] }
+        label: { enum: [PRESET_EVALUATED, EXPLORATORY], description: "EXPLORATORY results were not evaluated on the reserved test segment" }
+        market_id: { type: string }
+        direction: { enum: [LONG, SHORT] }
+        params:
+          type: object
+          required: [sl, tp, horizon_bars]
+          properties:
+            sl: { type: object, required: [kind, value], properties: { kind: { enum: [ATR_MULTIPLE, PERCENT] }, value: { type: number } } }
+            tp: { type: object, required: [kind, value], properties: { kind: { enum: [ATR_MULTIPLE, PERCENT] }, value: { type: number } } }
+            horizon_bars: { type: integer }
+        test_window: { type: object, required: [segment, from_ts, to_ts], properties: { segment: { enum: [TRAIN, VALIDATION, TEST, ALL_HISTORY] }, from_ts: { type: integer }, to_ts: { type: integer } } }
+        outcomes: { $ref: "#/components/schemas/OutcomeMix" }
+        net_expectancy_r: { type: object, required: [point, lo, hi, ci_level, method], properties: { point: { type: number }, lo: { type: number }, hi: { type: number }, ci_level: { type: number }, method: { type: string } } }
+        median_r: { type: [number, "null"] }
+        worst_r: { type: [number, "null"] }
+        profit_factor: { type: [number, "null"] }
+        max_drawdown_r: { type: [number, "null"] }
+        costs: { type: object, required: [fee_bps_per_side, slippage_bps_per_side], properties: { fee_bps_per_side: { type: number }, slippage_bps_per_side: { type: number } } }
+        same_bar_rule: { type: string, description: "for example STOP_FIRST" }
+        baseline: { type: object, required: [name, net_expectancy_r], properties: { name: { type: string }, net_expectancy_r: { type: number }, difference_r: { type: [number, "null"] } } }
+        methodology: { type: string }
+        limitations: { type: array, items: { type: string } }
+        strategy_version: { type: string }
+        dataset_digest: { type: string }
+        source: { $ref: "#/components/schemas/Source" }
+    ExperimentRequest:
+      type: object
+      required: [market_id, family, direction, sl, tp, horizon_bars]
+      properties:
+        market_id: { type: string }
+        family: { type: string }
+        direction: { enum: [LONG, SHORT] }
+        sl: { type: object, required: [kind, value], properties: { kind: { enum: [ATR_MULTIPLE, PERCENT] }, value: { type: number } } }
+        tp: { type: object, required: [kind, value], properties: { kind: { enum: [ATR_MULTIPLE, PERCENT] }, value: { type: number } } }
+        horizon_bars: { type: integer, minimum: 1 }
+    Challenge:
+      type: object
+      required: [id, market_id, cutoff_ts, horizon_bars, question, candles, source]
+      properties:
+        id: { type: string }
+        market_id: { type: string }
+        cutoff_ts: { type: integer, description: "Close time of the last visible bar. The response holds nothing after it. The calendar date is withheld until reveal." }
+        horizon_bars: { type: integer }
+        question: { type: string }
+        candles: { type: array, items: { $ref: "#/components/schemas/Candle" }, description: "Timestamps are relative offsets (0 = cutoff) so the date cannot be looked up before answering" }
+        context: { type: array, items: { type: object, required: [label, value], properties: { label: { type: string }, value: { type: string } } } }
+        source: { $ref: "#/components/schemas/Source" }
+    ChallengeReveal:
+      type: object
+      required: [challenge_id, choice, actual, change_pct, result, cutoff_ts, future_candles, explanation, source]
+      properties:
+        challenge_id: { type: string }
+        choice: { enum: [UP, DOWN, SKIP] }
+        actual: { enum: [UP, DOWN, FLAT] }
+        change_pct: { type: number }
+        result: { enum: [CORRECT, INCORRECT, SKIPPED, FLAT_NO_SCORE] }
+        cutoff_ts: { type: integer, description: real UNIX time of the cutoff, revealed now }
+        future_candles: { type: array, items: { $ref: "#/components/schemas/Candle" } }
+        explanation: { type: array, items: { type: string }, description: deterministic statements derived from the data }
+        source: { $ref: "#/components/schemas/Source" }
+    AuthChallenge:
+      type: object
+      required: [nonce, message, expires_ts]
+      properties:
+        nonce: { type: string }
+        message: { type: string, description: "The exact Sign-In-With-Solana text to sign: domain, address, statement, URI, chain id, nonce, issued-at, expiration" }
+        expires_ts: { type: integer }
+    Session:
+      type: object
+      required: [token, address, expires_ts]
+      properties: { token: { type: string }, address: { type: string }, expires_ts: { type: integer } }
+    OrderRequest:
+      type: object
+      required: [market_id, direction, notional_micro_usd, sl_price, tp_price, horizon_bars]
+      properties:
+        market_id: { type: string }
+        setup_id: { type: [string, "null"] }
+        direction: { enum: [LONG, SHORT] }
+        notional_micro_usd: { type: integer, minimum: 1000000 }
+        leverage: { type: integer, enum: [1], default: 1, description: "1x only in the MVP" }
+        sl_price: { type: integer, description: micro-USD }
+        tp_price: { type: integer, description: micro-USD }
+        horizon_bars: { type: integer, minimum: 1, maximum: 720 }
+    Order:
+      type: object
+      required: [id, status, market_id, direction, notional_micro_usd, sl_price, tp_price, horizon_bars, created_ts, fees_micro_usd]
+      properties:
+        id: { type: string }
+        status: { enum: [PENDING, OPEN, CLOSED, CANCELLED] }
+        market_id: { type: string }
+        setup_id: { type: [string, "null"] }
+        direction: { enum: [LONG, SHORT] }
+        notional_micro_usd: { type: integer }
+        qty_nano: { type: [integer, "null"] }
+        sl_price: { type: integer }
+        tp_price: { type: integer }
+        horizon_bars: { type: integer }
+        created_ts: { type: integer }
+        entry_ts: { type: [integer, "null"] }
+        entry_price: { type: [integer, "null"] }
+        exit_ts: { type: [integer, "null"] }
+        exit_price: { type: [integer, "null"] }
+        exit_reason: { enum: [TP, SL, TIMEOUT, MANUAL, null] }
+        fees_micro_usd: { type: integer }
+        pnl_micro_usd: { type: [integer, "null"], description: "net of both-side fees and slippage; null until closed" }
+        close_requested: { type: boolean }
+    Portfolio:
+      type: object
+      required: [address, starting_cash_micro_usd, cash_micro_usd, equity_micro_usd, realized_pnl_micro_usd, fees_paid_micro_usd, orders, as_of_ts]
+      properties:
+        address: { type: string }
+        starting_cash_micro_usd: { type: integer }
+        cash_micro_usd: { type: integer, minimum: 0 }
+        equity_micro_usd: { type: integer }
+        realized_pnl_micro_usd: { type: integer }
+        fees_paid_micro_usd: { type: integer }
+        orders: { type: array, items: { $ref: "#/components/schemas/Order" } }
+        as_of_ts: { type: integer }
+    SignalRecord:
+      type: object
+      required: [id, published_ts, observed_ts, strategy_version, config_digest, data_cutoff_ts, market_id, direction, entry_policy, sl_price, tp_price, horizon_bars, status, record_hash]
+      properties:
+        id: { type: string }
+        published_ts: { type: integer }
+        observed_ts: { type: integer }
+        strategy_version: { type: string }
+        config_digest: { type: string }
+        data_cutoff_ts: { type: integer }
+        market_id: { type: string }
+        direction: { enum: [LONG, SHORT] }
+        entry_policy: { type: string }
+        sl_price: { type: integer }
+        tp_price: { type: integer }
+        horizon_bars: { type: integer }
+        status: { enum: [PUBLISHED, OPEN, RESOLVED] }
+        resolution: { enum: [TP, SL, TIMEOUT, null] }
+        net_r: { type: [number, "null"] }
+        record_hash: { type: string, description: sha256 of the canonical serialization at publication }
+        commitment: { type: [object, "null"], properties: { cluster: { type: string }, tx_signature: { type: string } } }
