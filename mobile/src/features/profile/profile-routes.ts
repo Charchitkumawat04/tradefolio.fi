@@ -4,7 +4,7 @@
 // Profile in release (see dev-only.tsx).
 
 export type ProfileRouteName =
-  'index' | 'methodology' | 'futures' | 'licences' | 'activity' | 'wallet-actions' | 'cluster'
+  'index' | 'methodology' | 'futures' | 'licences' | 'roadmap' | 'activity' | 'wallet-actions' | 'cluster'
 
 export interface ProfileRoute {
   name: ProfileRouteName
@@ -24,6 +24,7 @@ export const PROFILE_ROUTES: readonly ProfileRoute[] = [
   { kind: 'content', name: 'methodology', releaseVisible: true, signs: false },
   { kind: 'content', name: 'futures', releaseVisible: true, signs: false },
   { kind: 'content', name: 'licences', releaseVisible: true, signs: false },
+  { kind: 'content', name: 'roadmap', releaseVisible: true, signs: false },
   // Read-only: lists recent signatures for the connected address and links to the explorer. Nothing is signed or sent.
   { kind: 'wallet-read', name: 'activity', releaseVisible: true, signs: false },
   // Template tools: sign a message, sign in with a free-form payload, sign / send a test transaction.

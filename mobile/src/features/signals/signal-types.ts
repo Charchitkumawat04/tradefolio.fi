@@ -82,6 +82,25 @@ export const GRADE_BASIS_TEXT: Record<string, string> = {
     'This rule did not pass the validation gate, so the sealed final test was not run. The numbers above are descriptive only.',
 }
 
+/** One vocabulary for how a past trade ended (T-A5-12 item 11): Target first / Stop first / Timeout. */
+export function outcomeLegend(o: { tp: number; sl: number; timeout: number }) {
+  const p = (v: number) => `${Math.round(v * 100)}%`
+  return [
+    { key: 'tp' as const, label: `Target first ${p(o.tp)}` },
+    { key: 'sl' as const, label: `Stop first ${p(o.sl)}` },
+    { key: 'timeout' as const, label: `Timeout ${p(o.timeout)}` },
+  ]
+}
+
+/** The population behind the outcome bar: every simulated trade of the rule, a different count from the chart band. */
+export const PAST_TRADES_LABEL = 'Past simulated trades'
+
+export function pastTradesCaption(o: { n: number; n_effective?: number | null }, period: string | null): string {
+  return `${PAST_TRADES_LABEL} (${period ?? 'train and validation'}${period ? ', train and validation' : ''}): ${o.n}${o.n_effective ? `, ${o.n_effective} non-overlapping` : ''} · observed fractions, not a probability`
+}
+
+export const NET_RESULT_NOT_MEASURED = 'Not measured — the rule was not selected, so its final test was never run.'
+
 export function statusText(s: Pick<SignalRecord, 'status' | 'resolution'>): string {
   if (s.status === 'RESOLVED') return s.resolution ? RESOLUTION_TEXT[s.resolution].short : 'Resolved'
   if (s.status === 'OPEN') return 'Open'

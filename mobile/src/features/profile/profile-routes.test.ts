@@ -31,7 +31,14 @@ describe('release build: no signing or settings tool is offered', () => {
   })
 
   it('release keeps the read-only and content screens', () => {
-    expect(release.map((r) => r.name).sort()).toEqual(['activity', 'futures', 'index', 'licences', 'methodology'])
+    expect(release.map((r) => r.name).sort()).toEqual([
+      'activity',
+      'futures',
+      'index',
+      'licences',
+      'methodology',
+      'roadmap',
+    ])
   })
 
   it('development still has the tools (the code is kept for development)', () => {

@@ -90,6 +90,12 @@ describe('bandOverlay', () => {
     expect(t).toContain('Jun 2025')
     expect(t.endsWith('Not a forecast.')).toBe(true)
   })
+
+  it('says which population the count is (T-A4-13 finding 2): triggers with a full 24 hours of data', () => {
+    expect(bandLabel(band)).toBe(
+      'How price moved after 412 past triggers with a full 24 hours of data (Apr 2020 – Jun 2025). Not a forecast.',
+    )
+  })
 })
 
 describe('markersFromTriggers', () => {
