@@ -56,3 +56,6 @@ Production builds, pinned to `https://tradefolio-api.tradefolio-backend.workers.
 ## 2026-12-11 00:06–00:08 UTC — SIWS decline on the one-sheet production build (founder closed Phantom's sheet)
 Build `02afef6` (APK sha256 `b0a2a388…`). 00:06:52 `authorize` with `sign_in_payload`; Phantom in front ~82 s; no `sign_messages`; MWA session ended 00:08:22. App: "Could not sign in — Your wallet could not complete that. Nothing was signed." (`22-prod-siws-declined.png`). Production D1: still 1 session total, last created 23:34:26 (the earlier approved sign-in, revoked); no verify call. Safe and truthful; Phantom's close surfaces as a generic wallet failure, not the "You declined" wording.
 - Check order / Stop tracking not run on device: production has 0 signals since launch, and paper orders are placed only on a real signal. Not faked.
+
+## 2026-12-11 00:25 UTC — release-signed APK (founder key) on the Samsung
+Build `c2f58f0` = main `b72caed` mobile; signed with the founder-held release key (cert SHA-256 `fbad4bb13ed6b3bf3366b9f527d5474b771fb8650dad306050e91f3555ad60ca`), APK sha256 `559524db4173d0a6…`, 0 key hits. Debug build uninstalled first (signature change). First launch shows the welcome screen with live production prices (`23-signed-release-welcome.png`); Skip lands on Discover.
