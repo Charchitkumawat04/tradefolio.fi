@@ -14,15 +14,15 @@
 | Deploy (T-A0-05) | 12 Dec 12:48 | **LIVE** `https://tradefolio-api.tradefolio-backend.workers.dev` (Workers free plan, D1 APAC, migrations 0001–0006, 1,000 bars/market seeded, key as Worker secret, crons `5 * * * *` and `*/2 * * * *`); version `9cb19dd0` (T-A4-11) | DONE |
 | App wiring + review fixes (T-A5-02, 06, 07, 08, 09, 10) | 12 Dec 12:48 | `agent/mobile` `305ee14`; A0 rerun tsc 0, 545/545, lint 0 | DONE, review pending |
 | App security review | 12 Dec 12:48 | 04d PASS WITH FIXES → T-A5-11; 04e PASS WITH FIXES → A0 `36c6bdd`; **04f PASS** (`d2db0bf`) | DONE |
-| Release APK | 13 Dec 06:48 | main `59e2b13`, founder release key, GitHub Release `v0.1.0-hackathon` (`tradefolio-fi.apk`, sha256 `5b4224ce…ac4c`, downloaded back and matched), 0 key hits | DONE (rebuild after T-A5-12) |
+| Release APK | 13 Dec 06:48 | build `2e4956c` (main `9dbb1ea`), founder release key, GitHub Release `v0.1.1-hackathon` = latest (`tradefolio-fi.apk`, sha256 `d110b457…cff2`, downloaded back and matched), 0 key hits; v0.1.0 kept | DONE |
 | Landing on tradefolio.fi | — | Workers static assets + `worker.js` (read-only `/api/latest-signal`), DNS on Cloudflare; `f28b485` live: download CTA, real screenshots, live trigger line, no illustrative figures | DONE |
-| UX pass (T-A5-12 → 17) | 13 Dec 06:48 | all done and A0-verified, merged `9dbb1ea`; signed APK `2e4956c` (sha256 `d110b457…cff2`) installed and device-checked; screenshots re-shot; release v0.1.1 next | DONE |
+| UX pass (T-A5-12 → 17) | 13 Dec 06:48 | all done and A0-verified, merged `9dbb1ea`; signed APK `2e4956c` (sha256 `d110b457…cff2`) installed and device-checked; screenshots re-shot; released as v0.1.1-hackathon | DONE |
 | README for judges | — | `README.md` on main (A4 draft, A0 fact-checked) | DONE (draft) |
 | Production SIWS on the Samsung | — | 23:34 UTC signed in; restart kept; paper read; sign-out revoked server-side (evidence 18–21) | DONE |
 | Swap | — | kill switch OFF, "Coming soon" | PARKED (founder decision) |
-| P0 release: merge, APK + checksum, README, screenshots, demo plan | 13 Dec 06:48 | README with screenshots + install; `docs/submission/DEMO_PLAN.md`; 13 release screenshots | DONE (re-shoot after T-A5-12) |
+| P0 release: merge, APK + checksum, README, screenshots, demo plan | 13 Dec 06:48 | README with screenshots + install; `docs/submission/DEMO_PLAN.md`; 12 release screenshots | DONE (re-shot from `2e4956c`) |
 | Public repo | — | github.com/Charchitkumawat04/tradefolio.fi, filtered history (raw API responses, serial, paths removed; scan counts all 0) | DONE |
-| Demo video | 15 Dec 11:59 | needs founder at the phone (one Phantom approval) | after T-A5-12 |
+| Demo video | 15 Dec 11:59 | needs founder at the phone (one Phantom approval; app is signed out after the fresh install) | NEXT |
 | Freeze / submission | 15 Dec 11:59 / 23:59 | — | margin intact |
 
 ## Test results (latest)
