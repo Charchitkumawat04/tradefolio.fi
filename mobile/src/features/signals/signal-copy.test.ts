@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
+import fs from 'node:fs'
+import path from 'node:path'
+
 import {
+  CARD_NOTICE,
+  datedOutcomes,
   GRADE,
   GRADE_EXPLAINER,
   gradeBadgeText,
@@ -13,7 +18,10 @@ import {
   pastTradesCaption,
   shortSampleLine,
   SIGNAL_NOTICE,
+  signalCardLabel,
 } from './signal-types'
+
+const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '../../..', rel), 'utf8')
 
 describe('one vocabulary for outcomes (T-A5-12 item 11)', () => {
   it('says Target first / Stop first / Timeout, never TP / SL', () => {
@@ -52,10 +60,15 @@ describe('short sample line on the Discover card (T-A5-18 item 2)', () => {
     expect(t).not.toContain('\n')
   })
 
-  it('one year reads as that year; an unknown period says what the numbers are from', () => {
+  it('one year reads as that year', () => {
     const y = Date.UTC(2023, 5, 1) / 1000
     expect(shortSampleLine({ n: 40 }, { from_ts: y, to_ts: y })).toBe('40 past cases · 2023 · not a probability')
-    expect(shortSampleLine({ n: 50 }, undefined)).toBe('50 past cases · train and validation · not a probability')
+  })
+
+  it('a two-plan card says the figures are Plan 1 (T-A5-20 TXT05)', () => {
+    const period = { from_ts: Date.UTC(2020, 3, 1) / 1000, to_ts: Date.UTC(2025, 6, 1) / 1000 }
+    expect(shortSampleLine({ n: 627 }, period, 1)).toBe('Plan 1 · 627 past cases · 2020–2025 · not a probability')
+    expect(shortSampleLine({ n: 627 }, period)).toBe('627 past cases · 2020–2025 · not a probability')
   })
 })
 
@@ -63,7 +76,98 @@ describe('the detail summary next to the percentages (T-A5-18 item 4.6)', () => 
   it('names the first outcome, the sample and the period', () => {
     const period = { from_ts: Date.UTC(2020, 3, 1) / 1000, to_ts: Date.UTC(2025, 6, 1) / 1000 }
     expect(pastSummary({ n: 627, tp_first: 0.31 }, period)).toBe('Target first 31% · 627 cases · 2020–2025')
-    expect(pastSummary({ n: 627, tp_first: 0.31 }, undefined)).toBe('Target first 31% · 627 cases')
+  })
+})
+
+describe('percentages are never shown without a dated period (T-A5-20 TXT02)', () => {
+  const o = { n: 627, sl_first: 0.62, timeout: 0.06, tp_first: 0.31 }
+  const period = { from_ts: Date.UTC(2020, 3, 1) / 1000, to_ts: Date.UTC(2025, 6, 1) / 1000 }
+
+  it('shows the outcomes once both they and their dates are known', () => {
+    expect(datedOutcomes(o, period)).toEqual({ o, period })
+  })
+
+  it('withholds them while the dates are loading', () => {
+    // setups query still loading: no period yet
+    expect(datedOutcomes(o, undefined)).toBeNull()
+    expect(shortSampleLine(o, undefined)).toBeNull()
+    expect(pastSummary(o, undefined)).toBeNull()
+  })
+
+  it('withholds them when the dates failed to load or the metadata is missing', () => {
+    expect(datedOutcomes(o, null)).toBeNull()
+    expect(datedOutcomes(null, period)).toBeNull()
+    expect(datedOutcomes(undefined, undefined)).toBeNull()
+  })
+
+  it('the card, the closed summary and the expanded body all go through the rule', () => {
+    const card = read('src/features/signals/signal-card.tsx')
+    expect(card).toContain('shortSampleLine(')
+    expect(card).toMatch(/caption \?/)
+    const screen = read('src/features/signals/signal-screen.tsx')
+    expect(screen).toMatch(/pastSummary\(/)
+    expect(screen).toMatch(/datedOutcomes\(/)
+    expect(screen).not.toMatch(/'train and validation'\)/)
+  })
+})
+
+describe('the per-card notice is back, in short form (T-A5-20 TXT03)', () => {
+  it('is one short line and the full text still lives in SIGNAL_NOTICE', () => {
+    expect(CARD_NOTICE).toBe('Historical research, not financial advice.')
+    expect(SIGNAL_NOTICE.startsWith(CARD_NOTICE.slice(0, -1))).toBe(true)
+  })
+
+  it('the card shows it and speaks it, with the plan-1 figures and their period', () => {
+    const label = signalCardLabel({
+      asset: 'Ethereum',
+      caption: 'Plan 1 · 627 past cases · 2020–2025 · not a probability',
+      direction: 'long',
+      grade: 'NO_EDGE',
+      plans: 2,
+      rule: 'Price moved back above its 72h average',
+      trigger: 'at the 01:00 UTC close on 11 Dec',
+    })
+    expect(label).toContain('Rule triggered, no edge after costs, long.')
+    expect(label).toContain('Plan 1 · 627 past cases · 2020–2025 · not a probability')
+    expect(label.endsWith(CARD_NOTICE)).toBe(true)
+    const card = read('src/features/signals/signal-card.tsx')
+    expect(card.match(/CARD_NOTICE/g)?.length ?? 0).toBeGreaterThanOrEqual(2) // shown and imported
+    expect(card).not.toMatch(/\bSIGNAL_NOTICE\b/)
+  })
+
+  it('without figures the spoken label still carries the notice and does not invent a caption', () => {
+    const label = signalCardLabel({
+      asset: 'Bitcoin',
+      caption: null,
+      direction: 'long',
+      grade: 'PENDING',
+      plans: 1,
+      rule: 'Price broke above its 24h high',
+      trigger: 'at the 02:00 UTC close on 11 Dec',
+    })
+    expect(label).not.toMatch(/past cases/)
+    expect(label.endsWith(CARD_NOTICE)).toBe(true)
+  })
+})
+
+describe('the chart band keeps its sample and dates visible (T-A5-20 TXT01)', () => {
+  const screen = read('src/features/signals/signal-screen.tsx')
+
+  it('shows bandLabel(band) under the chart, outside the closed Chart key', () => {
+    const visible = screen.indexOf('{bandLabel(band)}')
+    expect(visible).toBeGreaterThan(-1)
+    expect(visible).toBeLessThan(screen.indexOf('<Disclosure flat'))
+    expect(screen.match(/bandLabel\(band\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2) // the line and the chart's label
+  })
+
+  it('exposes the same text to assistive tech on the chart', () => {
+    const chart = screen.slice(screen.indexOf('hourly chart with the plan levels'))
+    expect(chart.slice(0, chart.indexOf('height={320}'))).toContain('${bandLabel(band)}')
+  })
+
+  it('the key no longer repeats it', () => {
+    const key = screen.slice(screen.indexOf('<Disclosure flat'))
+    expect(key).not.toContain('bandLabel(')
   })
 })
 

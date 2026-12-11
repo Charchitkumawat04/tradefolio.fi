@@ -128,16 +128,55 @@ function yearRange(p: { from_ts: number; to_ts: number }): string {
  * which must stay next to the percentages. The full caption (with non-overlapping count and the exact months) is on
  * the detail screen.
  */
-export function shortSampleLine(o: { n: number }, period: { from_ts: number; to_ts: number } | undefined): string {
-  return `${o.n} past cases · ${period ? yearRange(period) : 'train and validation'} · not a probability`
+export function shortSampleLine(o: { n: number }, period: Period | null | undefined, plan?: number): string | null {
+  // Never a figure without its dates (T-A5-20 TXT02); `plan` names the plan the figures belong to (TXT05).
+  if (!period) return null
+  return `${plan ? `Plan ${plan} · ` : ''}${o.n} past cases · ${yearRange(period)} · not a probability`
 }
 
 /** The summary shown on the closed "How this plan did before" row: the headline outcome with its sample and period. */
-export function pastSummary(
-  o: { n: number; tp_first: number },
-  period: { from_ts: number; to_ts: number } | undefined,
-): string {
-  return `Target first ${Math.round(o.tp_first * 100)}% · ${o.n} cases${period ? ` · ${yearRange(period)}` : ''}`
+export function pastSummary(o: { n: number; tp_first: number }, period: Period | null | undefined): string | null {
+  if (!period) return null
+  return `Target first ${Math.round(o.tp_first * 100)}% · ${o.n} cases · ${yearRange(period)}`
+}
+
+type Period = { from_ts: number; to_ts: number }
+
+/**
+ * Outcome percentages are shown only together with a dated period (T-A5-20 TXT02). While the dates are loading, failed
+ * or missing, this returns null and the screen withholds the percentages.
+ */
+export function datedOutcomes<O>(
+  o: O | null | undefined,
+  period: Period | null | undefined,
+): { o: O; period: Period } | null {
+  return o && period ? { o, period } : null
+}
+
+/** The per-card notice, short form (T-A5-20 TXT03, ADR 0003 §2). The full text is SIGNAL_NOTICE, once at the feed's end. */
+export const CARD_NOTICE = 'Historical research, not financial advice.'
+
+/** What a screen reader hears for a feed card: the facts the card shows, the figures with plan and period, the notice. */
+export function signalCardLabel(c: {
+  asset: string
+  rule: string
+  grade: EvidenceGrade
+  direction: 'long' | 'short'
+  trigger: string
+  plans: number
+  /** The short sample line as shown, or null while the figures are withheld. */
+  caption: string | null
+}): string {
+  return [
+    `${c.asset}, ${c.rule}.`,
+    `Evidence grade: ${gradeSpoken(c.grade, c.direction)}`,
+    `Triggered ${c.trigger}.`,
+    `${c.plans} tested plan${c.plans > 1 ? 's' : ''}.`,
+    c.caption ? `${c.caption}.` : '',
+    CARD_NOTICE,
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 /** One sentence under the detail heading, per grade (T-A5-18 item 4.2). Nothing but the grade's meaning. */

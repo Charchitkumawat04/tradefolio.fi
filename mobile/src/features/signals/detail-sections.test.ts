@@ -77,10 +77,10 @@ describe('only the selected plan is shown (T-A5-18 item 4.5)', () => {
 })
 
 describe('live record summary', () => {
-  it('counts what resolved', () => {
-    expect(liveRecordSummary(0)).toBe('none resolved yet')
-    expect(liveRecordSummary(1)).toBe('1 resolved')
-    expect(liveRecordSummary(7)).toBe('7 resolved')
+  it('states the unit and the window, including the zero state (T-A5-20 TXT04)', () => {
+    expect(liveRecordSummary(0)).toBe('none in the latest 200')
+    expect(liveRecordSummary(1)).toBe('1 plan result · latest 200')
+    expect(liveRecordSummary(7)).toBe('7 plan results · latest 200')
   })
 })
 
@@ -91,9 +91,10 @@ describe('one disclaimer per screen (T-A5-18)', () => {
     expect(src).not.toContain('Before you act')
   })
 
-  it('the feed card has no notice of its own (the feed has one line at the bottom)', () => {
+  it('the feed card carries the short notice (T-A5-20 TXT03); the feed keeps the full text once at the bottom', () => {
     const card = read('src/features/signals/signal-card.tsx')
-    expect(card).not.toMatch(/SIGNAL_NOTICE/)
+    expect(card).not.toMatch(/\bSIGNAL_NOTICE\b/)
+    expect(card).toMatch(/CARD_NOTICE/)
     const feed = read('src/features/signals/signal-feed.tsx')
     expect(feed.match(/SIGNAL_NOTICE/g)).toHaveLength(2) // the import and the one line
   })

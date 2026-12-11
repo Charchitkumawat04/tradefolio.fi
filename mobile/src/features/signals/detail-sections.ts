@@ -55,5 +55,8 @@ export function resolvedRows(
 }
 
 export function liveRecordSummary(resolvedCount: number): string {
-  return resolvedCount > 0 ? `${resolvedCount} resolved` : 'none resolved yet'
+  // The unit (plan results, both variants) and the window (the latest 200 signals the app loads), also when it is zero.
+  return resolvedCount > 0
+    ? `${resolvedCount} plan result${resolvedCount === 1 ? '' : 's'} · latest 200`
+    : 'none in the latest 200'
 }

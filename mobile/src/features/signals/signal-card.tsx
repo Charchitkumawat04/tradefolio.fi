@@ -9,12 +9,14 @@ import { monthYear } from '@/features/charts/tv/overlays'
 import type { SignalGroup } from '@/features/signals/group'
 import { plainRuleName } from '@/features/signals/plain-names'
 import {
+  CARD_NOTICE,
+  datedOutcomes,
   GRADE,
   gradeBadgeText,
-  gradeSpoken,
   type EvidenceGrade,
   netRText,
   shortSampleLine,
+  signalCardLabel,
   statusText,
 } from '@/features/signals/signal-types'
 import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
@@ -99,16 +101,20 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
   const period = findSetup(setups, first)?.outcome_period
   const direction = first.direction === 'SHORT' ? 'Short' : 'Long'
 
-  // The plan levels and the notice are not repeated per card (T-A5-18 item 2): the levels are on the detail screen and
-  // the feed carries one notice line at the bottom.
-  const a11y = [
-    `${assetName(base)}, ${plainRuleName(first)}.`,
-    `Evidence grade: ${gradeSpoken(grade, direction === 'Short' ? 'short' : 'long')}`,
-    `Triggered at the ${utcTime(trig)} close on ${utcShort(trig).split(' ').slice(0, 2).join(' ')}.`,
-    `${plans} tested plan${plans > 1 ? 's' : ''}.`,
-  ]
-    .filter(Boolean)
-    .join(' ')
+  // The plan levels are not repeated per card (T-A5-18 item 2); the short notice is (T-A5-20 TXT03), the full text sits
+  // once at the end of the feed. The figures show only with a dated period (TXT02) and name their plan when there are two
+  // (TXT05); the spoken label carries the same caption.
+  const shown = datedOutcomes(o, period)
+  const caption = shown ? shortSampleLine(shown.o, shown.period, plans > 1 ? 1 : undefined) : null
+  const a11y = signalCardLabel({
+    asset: assetName(base),
+    caption,
+    direction: direction === 'Short' ? 'short' : 'long',
+    grade,
+    plans,
+    rule: plainRuleName(first),
+    trigger: `at the ${utcTime(trig)} close on ${utcShort(trig).split(' ').slice(0, 2).join(' ')}`,
+  })
 
   return (
     <PressableCard
@@ -140,11 +146,14 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
 
       {first.status !== 'PUBLISHED' ? <StatusLine signal={first} /> : null}
 
-      {o ? (
+      {shown && caption ? (
         <View style={{ gap: 6 }}>
-          <OutcomeBar sl={o.sl_first} timeout={o.timeout} tp={o.tp_first} />
-          <T variant="micro">{shortSampleLine(o, period)}</T>
+          <OutcomeBar sl={shown.o.sl_first} timeout={shown.o.timeout} tp={shown.o.tp_first} />
+          <T variant="micro">{caption}</T>
         </View>
+      ) : o ? (
+        // The mix exists but its dates are not loaded: no percentages until both are known.
+        <T variant="micro">Past outcomes: — (test period not loaded)</T>
       ) : (
         <T variant="micro">No past simulated trades mix is available for this rule.</T>
       )}
@@ -159,6 +168,9 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
             <Icon name="arrow-right" size={14} tone={color.brand} />
           </View>
         </View>
+        <T style={{ fontSize: 11 }} variant="micro">
+          {CARD_NOTICE}
+        </T>
       </View>
     </PressableCard>
   )

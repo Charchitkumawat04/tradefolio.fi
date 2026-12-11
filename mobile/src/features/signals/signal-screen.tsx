@@ -41,6 +41,7 @@ import { INDICATORS, indicatorRowText } from '@/features/signals/indicator-forma
 import { plainRuleName, ruleSubtitle } from '@/features/signals/plain-names'
 import { liveRecordSummary, plansToRender, resolvedRows } from '@/features/signals/detail-sections'
 import {
+  datedOutcomes,
   GRADE,
   GRADE_BASIS_TEXT,
   GRADE_EXPLAINER,
@@ -128,7 +129,9 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
   const planOutcomes = planEvidence.data?.outcomes ?? plan.outcomes ?? null
   const planPeriod =
     planEvidence.data?.test_window ?? setups.data?.setups.find((s) => s.id === planEvidenceId)?.outcome_period
-  const pastDisclosureSummary = planOutcomes ? pastSummary(planOutcomes, planPeriod) : undefined
+  // Percentages only with their dates (T-A5-20 TXT02): until both are known the closed row shows no figure.
+  const datedPlan = datedOutcomes(planOutcomes, planPeriod)
+  const pastDisclosureSummary = datedPlan ? (pastSummary(datedPlan.o, datedPlan.period) ?? undefined) : undefined
   const liveRows = resolvedRows(group, signals)
 
   // Sticky paper-trade bar (T-A5-12 item 13): the bar starts the sign-in flow or takes you to the order panel below.
@@ -527,22 +530,27 @@ function PastResults({ signal, setups }: { signal: SignalRecord; setups: SetupCa
   const ev = useEvidence(id)
   const e = ev.data
   const o = e?.outcomes ?? signal.outcomes ?? null
-  const setupPeriod = periodText(setups?.find((s) => s.id === id))
+  const setup = setups?.find((s) => s.id === id)
+  // Percentages only with a dated period (T-A5-20 TXT02): the evidence's test window, else the setup's outcome period.
+  const dated = datedOutcomes(o, e?.test_window ?? setup?.outcome_period)
 
   // The body of the "How this plan did before" disclosure; its "not a probability" line is the screen's one notice line.
   return (
     <>
       {ev.isLoading ? <Skeleton height={90} /> : null}
-      {o ? (
+      {dated ? (
         <>
-          <OutcomeBar sl={o.sl_first} timeout={o.timeout} tp={o.tp_first} />
-          <Fact k={PAST_TRADES_LABEL} v={`${o.n}${o.n_effective ? ` (${o.n_effective} non-overlapping)` : ''}`} />
+          <OutcomeBar sl={dated.o.sl_first} timeout={dated.o.timeout} tp={dated.o.tp_first} />
+          <Fact
+            k={PAST_TRADES_LABEL}
+            v={`${dated.o.n}${dated.o.n_effective ? ` (${dated.o.n_effective} non-overlapping)` : ''}`}
+          />
           <Fact
             k="Period"
             v={
               e
                 ? `${monthYear(e.test_window.from_ts)} – ${monthYear(e.test_window.to_ts)} · ${e.state === 'LOCKED_FINAL' ? SEGMENT_TEXT[e.test_window.segment] : 'train and validation, descriptive only'}`
-                : (setupPeriod ?? 'train and validation')
+                : (periodText(setup) ?? '')
             }
           />
           {e ? (
@@ -566,9 +574,11 @@ function PastResults({ signal, setups }: { signal: SignalRecord; setups: SetupCa
             </>
           ) : null}
         </>
-      ) : !ev.isLoading ? (
+      ) : ev.isLoading ? null : o ? (
+        <T variant="small">Past outcomes are withheld until their test period is available.</T>
+      ) : (
         <T variant="small">No past-case record is available for this rule on this asset.</T>
-      ) : null}
+      )}
       {ev.isError ? (
         <T
           tone={color.amberInk}
@@ -688,7 +698,7 @@ function SignalChart({
       </View>
       {payload ? (
         <TvChart
-          accessibilityLabel={`${marketId} hourly chart with the plan levels${rule ? `, the ${RULE_LINES[rule].short} line` : ''}${overlays?.bandPts ? ' and a band of how price moved after past triggers. Not a forecast' : ''}.`}
+          accessibilityLabel={`${marketId} hourly chart with the plan levels${rule ? `, the ${RULE_LINES[rule].short} line` : ''}${band && overlays?.bandPts ? `. ${bandLabel(band)}` : '.'}`}
           height={320}
           payload={payload}
         />
@@ -703,10 +713,9 @@ function SignalChart({
         <View style={{ backgroundColor: color.grey50, borderRadius: 12, height: 320 }} />
       )}
       <View style={{ gap: 6, paddingHorizontal: 4 }}>
-        {/* The legend is one tap away (T-A5-18 item 4.4). The band's "Not a forecast" stays visible with the chart. */}
-        {band && overlays?.bandPts ? (
-          <T variant="micro">Shaded band: how price moved after past triggers. Not a forecast.</T>
-        ) : null}
+        {/* The legend is one tap away (T-A5-18 item 4.4). The band's own label, with its sample, dates and "Not a forecast",
+            stays visible with the chart (T-A5-20 TXT01); the chart's accessibility label carries the same text. */}
+        {band && overlays?.bandPts ? <T variant="micro">{bandLabel(band)}</T> : null}
         {anchor?.provisional ? (
           <T tone={color.amberInk} variant="micro">
             {provisionalChartNote(signal.reference_entry_ts, nowSec)}
@@ -728,7 +737,7 @@ function SignalChart({
             <Key swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, computed from CoinGecko history`} />
           ) : null}
           {band && overlays?.bandPts ? (
-            <Key swatch={color.amber} text={bandLabel(band)} />
+            <Key swatch={color.amber} text="Shaded band: price after past triggers (label under the chart)" />
           ) : ev.isLoading ? (
             <T variant="micro">Loading the past-trigger band…</T>
           ) : (
