@@ -1,6 +1,6 @@
 # STATUS — single writer: A0
 
-**Checkpoint:** 2026-12-10 23:40 UTC · **Gate:** 1 APPROVED. Product decisions: ADR 0002 (SOL/BTC/ETH, Bonferroni), ADR 0003 + §2a (live signals, event-driven only), ADR 0004 (in-app swap; **amended: hackathon build ships with swap OFF, "Coming soon"**), ADR 0005 (Lightweight Charts on CoinGecko data)
+**Checkpoint:** 2026-12-11 00:08 UTC · **Gate:** 1 APPROVED. Product decisions: ADR 0002 (SOL/BTC/ETH, Bonferroni), ADR 0003 + §2a (live signals, event-driven only), ADR 0004 (in-app swap; **amended: hackathon build ships with swap OFF, "Coming soon"**), ADR 0005 (Lightweight Charts on CoinGecko data)
 **Deadline:** 2026-12-15 23:59 UTC (2026-12-16 05:29 IST) · **Freeze:** 2026-12-15 11:59 UTC · **72h target:** 2026-12-13 06:48 UTC
 
 ## Critical path
@@ -13,7 +13,9 @@
 | Backend security review | 12 Dec 12:48 | Codex re-check 5 (T-A6-02f) **PASS** for public hackathon deploy, merged `416561f` | DONE |
 | Deploy (T-A0-05) | 12 Dec 12:48 | **LIVE** `https://tradefolio-api.tradefolio-backend.workers.dev` (Workers free plan, D1 APAC, migrations 0001–0006, 1,000 bars/market seeded, key as Worker secret, crons `5 * * * *` and `*/2 * * * *`); version `9cb19dd0` (T-A4-11) | DONE |
 | App wiring + review fixes (T-A5-02, 06, 07, 08, 09, 10) | 12 Dec 12:48 | `agent/mobile` `305ee14`; A0 rerun tsc 0, 545/545, lint 0 | DONE, review pending |
-| App security review | 12 Dec 12:48 | 04c FAIL on A04 only; fix T-A5-10 + by-key endpoint; **T-A6-04d RUNNING** | IN PROGRESS |
+| App security review | 12 Dec 12:48 | 04d PASS WITH FIXES → T-A5-11; 04e PASS WITH FIXES → A0 `36c6bdd`; **04f PASS** (`d2db0bf`) | DONE |
+| Release APK | 13 Dec 06:48 | main `02afef6`, production pin, `dist/tradefolio-fi-02afef6.apk` sha256 `b0a2a388982d211b…`, 0 key hits, **debug-signed** | BUILT (signing open) |
+| README for judges | — | `README.md` on main (A4 draft, A0 fact-checked) | DONE (draft) |
 | Production SIWS on the Samsung | — | 23:34 UTC signed in; restart kept; paper read; sign-out revoked server-side (evidence 18–21) | DONE |
 | Swap | — | kill switch OFF, "Coming soon" | PARKED (founder decision) |
 | P0 release: merge, APK + checksum, README, screenshots, demo plan | 13 Dec 06:48 | after T-A6-04d | next |
@@ -26,7 +28,7 @@
 | 06:53–07:34 | CoinGecko probes (A1 681, A0 5, Codex 597 calls) | zero 429s; independent audits agree |
 | ~10:00 | A6 Python reference for the engine | 35/35 fixtures; 54,000 random cases, 0 mismatches |
 | 23:0x | Backend tests (A0 rerun, T-A4-11) | 213/213; live: by-key 401 without auth |
-| 23:4x | Mobile (A0 rerun at `305ee14`) | tsc 0, 545/545, lint 0 |
+| 00:0x | Mobile (A0 rerun at `36c6bdd`; Codex reran at `02afef6`) | tsc 0, 581/581, lint 0 |
 | 22:30 | Production quote cron | `job_status` quote_refresh ok; SOL quote 200 |
 | 23:34–23:35 | Samsung, production build `305ee14` (APK sha256 `533ab0d5e76c522a…`) | SIWS signed in (D1 session row), restart persisted, paper portfolio 200, sign-out `revoked_ts` set |
 | every commit / APK | Secret scan `CG-[A-Za-z0-9]{16,}` | repo empty; APK bundle 0 hits |
@@ -55,9 +57,9 @@ Active: A0 + Codex = 2 of 3.
 - Git: A0 commits at every state change; workers commit on their own branches; Codex writes files and A0 commits them.
 
 ## Dispatch queue
-1. T-A6-04d verdict → fixes if any → merge `agent/mobile` to main.
-2. Final release APK (production pin) + sha256; device smoke: Discover, Play, SIWS, Check order.
-3. README, screenshots, 3-minute demo plan; public repo on founder approval.
+1. Founder decisions: release signing key (founder-held) and public repo.
+2. Device: Check order / Stop tracking on an interrupted paper order; SIWS decline on the one-sheet build.
+3. Submission screenshots and 3-minute demo plan.
 
 ## Resume commands
 ```sh
