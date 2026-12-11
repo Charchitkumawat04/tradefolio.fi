@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { barHidden, guardedBarPress, panelOnScreen, stickyBarVisible } from './bar-visibility'
+import { barHidden, guardedBarPress, panelOnScreen, showStickyBar, stickyBarVisible } from './bar-visibility'
 
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '../../..', rel), 'utf8')
 
@@ -56,6 +56,27 @@ describe('render-time hiding (T-A5-16 BAR01)', () => {
     expect(src).toMatch(/barHidden\(cta\.kind,/)
     expect(src).not.toMatch(/kindRef/)
     expect(src).not.toMatch(/hidden=\{!barVisible\}/)
+  })
+})
+
+describe('no bar at all when it cannot do anything (T-A5-19)', () => {
+  it('unavailable (the signal is over): no bar', () => {
+    expect(showStickyBar('unavailable')).toBe(false)
+  })
+
+  it('signed out, ready and pending keep the bar', () => {
+    for (const kind of ['signed_out', 'ready', 'pending'] as const) expect(showStickyBar(kind), kind).toBe(true)
+  })
+
+  it('the screen passes no footer when the bar is not shown', () => {
+    const src = read('src/features/signals/signal-screen.tsx')
+    expect(src).toMatch(/footer=\{\s*showStickyBar\(cta\.kind\)\s*\?/)
+    expect(src).toMatch(/:\s*undefined\s*\}/)
+  })
+
+  it('Screen gives the footer padding only while there is a footer', () => {
+    const src = read('src/ui/primitives.tsx')
+    expect(src).toMatch(/paddingBottom: 32 \+ \(footer \? footerH : 0\)/)
   })
 })
 

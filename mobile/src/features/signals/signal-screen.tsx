@@ -30,7 +30,7 @@ import { type SignInFlow, useSignedIn, useSignInFlow } from '@/features/auth/sig
 import { BackButton } from '@/features/discover/market-screen'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { PaperOrderCard } from '@/features/paper/paper-order-card'
-import { barHidden, guardedBarPress, panelOnScreen } from '@/features/paper/bar-visibility'
+import { barHidden, guardedBarPress, panelOnScreen, showStickyBar } from '@/features/paper/bar-visibility'
 import { type PaperCtaState, paperCta } from '@/features/paper/paper-cta'
 import { factStacked } from '@/features/signals/fact-layout'
 import { canPaperTrade } from '@/features/paper/order-plan'
@@ -168,17 +168,20 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
 
   return (
     <Screen
+      // No bar at all once the signal is over (T-A5-19): it would only be a disabled button; the order panel says why.
       footer={
-        <PaperBar
-          cta={cta}
-          flow={signInFlow}
-          hidden={barHidden(cta.kind, panelIsOnScreen)}
-          onOpenOrder={openOrder}
-          onSignIn={() => {
-            afterSignIn.current = true
-            signInFlow.start()
-          }}
-        />
+        showStickyBar(cta.kind) ? (
+          <PaperBar
+            cta={cta}
+            flow={signInFlow}
+            hidden={barHidden(cta.kind, panelIsOnScreen)}
+            onOpenOrder={openOrder}
+            onSignIn={() => {
+              afterSignIn.current = true
+              signInFlow.start()
+            }}
+          />
+        ) : undefined
       }
       onMetrics={(m) => {
         metrics.current = m

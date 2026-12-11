@@ -39,6 +39,15 @@ export function stickyBarVisible(
   return !barHidden(input.kind, panelOnScreen(input))
 }
 
+/**
+ * Is there a bar at all? Not when it could do nothing (T-A5-19): "unavailable" is a finished signal, a disabled button
+ * with no action, and the order panel already says so in place. Signed out, ready (subject to `barHidden`) and pending
+ * keep it.
+ */
+export function showStickyBar(kind: PaperCtaState['kind']): boolean {
+  return kind !== 'unavailable'
+}
+
 /** The bar's press handler: does nothing while the bar is hidden, even for a press that began while it was visible. */
 export function guardedBarPress(hidden: boolean, action: () => void): void {
   if (hidden) return

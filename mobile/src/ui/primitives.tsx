@@ -421,7 +421,8 @@ export function Screen({
       <ScrollView
         contentContainerStyle={{
           gap: 18,
-          paddingBottom: 32 + footerH,
+          // The footer's height counts only while there is a footer, so removing it gives the normal padding back.
+          paddingBottom: 32 + (footer ? footerH : 0),
           paddingHorizontal: space.gutter,
           paddingTop: insets.top + 12,
         }}
