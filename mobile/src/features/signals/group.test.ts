@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { EvidenceGrade, SignalRecord } from '@/features/data/api'
 
 import { familyOf, findGroup, groupSignals, groupTitle } from './group'
-import { GRADE, netRText, statusText } from './signal-types'
+import { GRADE, netRText, provisionalChartNote, statusText } from './signal-types'
 
 const HOUR = 3600
 function sig(over: Partial<SignalRecord> & { id: string }): SignalRecord {
@@ -128,6 +128,27 @@ describe('grade and status copy', () => {
     expect(statusText(published, entry + 3599)).toBe(`Entry hour started ${hhmm} UTC · confirmed after it closes`)
     // never says "waiting" once the open has passed
     expect(statusText(published, entry + 600)).not.toMatch(/waiting/)
+  })
+
+  it('the provisional chart note follows the clock too (T-A5-17)', () => {
+    const entry = 1_800_003_600
+    const hhmm = new Date(entry * 1000).toISOString().slice(11, 16)
+    const before = `The ${hhmm} UTC entry hour has not opened yet, so the plan is drawn from the trigger close. It moves to the real entry after that hour closes.`
+    const during = `The entry hour started ${hhmm} UTC. Until it closes, the plan is drawn from the trigger close; then it moves to the real entry.`
+    expect(provisionalChartNote(entry, entry - 1)).toBe(before)
+    expect(provisionalChartNote(entry, entry)).toBe(during)
+    expect(provisionalChartNote(entry, entry + 3599)).toBe(during)
+    // never "has not opened" at or after the entry, and never "once that hour opens"
+    for (const now of [entry, entry + 1, entry + 3599]) {
+      expect(provisionalChartNote(entry, now)).not.toMatch(/has not opened/)
+    }
+    expect(before).not.toMatch(/once that hour opens/)
+  })
+
+  it('the provisional chart note without an entry time says only what is known', () => {
+    expect(provisionalChartNote(undefined, 1_800_000_000)).toBe(
+      'The entry price is not known yet, so the plan is drawn from the trigger close.',
+    )
   })
 
   it('PUBLISHED without a reference entry time keeps the generic wording rather than guessing', () => {

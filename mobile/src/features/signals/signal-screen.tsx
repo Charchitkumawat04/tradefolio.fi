@@ -47,6 +47,7 @@ import {
   notMeasuredText,
   netRText,
   PAST_TRADES_LABEL,
+  provisionalChartNote,
   RESOLUTION_TEXT,
   SIGNAL_NOTICE,
 } from '@/features/signals/signal-types'
@@ -221,7 +222,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
         />
       ) : null}
 
-      <SignalChart candlesQuery={candles} signal={plan} />
+      <SignalChart candlesQuery={candles} nowSec={nowSec} signal={plan} />
 
       <Card>
         <T accessibilityRole="header" variant="bodyStrong">
@@ -639,7 +640,15 @@ function ForwardRow({ signal }: { signal: SignalRecord }) {
 
 // Signal chart (ADR 0005 §3): candles, live quote, the plan lines from the signal, the rule's own level line (engine),
 // and, from the evidence endpoint, the past-trigger forward band and markers with their sample size and period.
-function SignalChart({ signal, candlesQuery }: { signal: SignalRecord; candlesQuery: ReturnType<typeof useCandles> }) {
+function SignalChart({
+  signal,
+  candlesQuery,
+  nowSec,
+}: {
+  signal: SignalRecord
+  candlesQuery: ReturnType<typeof useCandles>
+  nowSec: number
+}) {
   const marketId = signal.market_id
   const quote = useQuote(marketId)
   const ev = useEvidence(evidenceIdFor(signal))
@@ -722,8 +731,7 @@ function SignalChart({ signal, candlesQuery }: { signal: SignalRecord; candlesQu
         ) : null}
         {anchor?.provisional ? (
           <T tone={color.amberInk} variant="micro">
-            The entry bar has not opened yet, so the plan is drawn from the trigger close. It moves to the real entry
-            once that hour opens.
+            {provisionalChartNote(signal.reference_entry_ts, nowSec)}
           </T>
         ) : null}
         {ev.isError ? (
