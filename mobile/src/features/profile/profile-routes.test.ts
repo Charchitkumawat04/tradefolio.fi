@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { PROFILE_ROUTES, profileRoutes, walletRows } from './profile-routes'
+import { PROFILE_ROUTES, profileRedirect, profileRoutes, walletRows } from './profile-routes'
+import { NOT_IN_BUILD, PROFILE_FEATURES, ROADMAP } from './roadmap'
 
 const ROOT = path.resolve(__dirname, '../../..')
 const PROFILE_DIR = path.join(ROOT, 'src/app/(tabs)/profile')
@@ -30,15 +31,16 @@ describe('release build: no signing or settings tool is offered', () => {
     expect(release.filter((r) => r.kind === 'wallet-tool' || r.kind === 'settings')).toEqual([])
   })
 
-  it('release keeps the read-only and content screens', () => {
-    expect(release.map((r) => r.name).sort()).toEqual([
-      'activity',
-      'futures',
-      'index',
-      'licences',
-      'methodology',
-      'roadmap',
-    ])
+  it('release keeps the read-only and content screens (Futures is off while its flag is off)', () => {
+    expect(release.map((r) => r.name).sort()).toEqual(['activity', 'index', 'licences', 'methodology', 'roadmap'])
+  })
+
+  it('Futures is not release-visible and not reachable in development either while its flag is off', () => {
+    expect(PROFILE_FEATURES.futuresRow).toBe(false)
+    const futures = PROFILE_ROUTES.find((r) => r.name === 'futures')!
+    expect(futures.releaseVisible).toBe(false)
+    expect(profileRoutes(true).map((r) => r.name)).not.toContain('futures')
+    expect(profileRoutes(false).map((r) => r.name)).not.toContain('futures')
   })
 
   it('development still has the tools (the code is kept for development)', () => {
@@ -59,6 +61,29 @@ describe('release build: no signing or settings tool is offered', () => {
   })
 })
 
+describe('direct navigation to Futures (T-A5-14 UX06)', () => {
+  it('redirects to the Roadmap while the Futures flag is off', () => {
+    expect(profileRedirect('futures')).toBe('/profile/roadmap')
+  })
+
+  it('does not redirect when the flag is on, nor for routes without a flag', () => {
+    expect(profileRedirect('futures', { ...PROFILE_FEATURES, futuresRow: true })).toBeNull()
+    for (const name of ['index', 'methodology', 'licences', 'roadmap', 'activity'] as const)
+      expect(profileRedirect(name), name).toBeNull()
+  })
+
+  it('the route file uses the redirect before it renders the screen', () => {
+    const src = read(path.join(PROFILE_DIR, 'futures.tsx'))
+    expect(src).toContain("profileRedirect('futures')")
+    expect(src).toMatch(/<Redirect href=\{target\}/)
+    expect(src.indexOf('<Redirect')).toBeLessThan(src.indexOf('<FuturesScreen'))
+  })
+
+  it('the Roadmap still lists Futures as not in this build', () => {
+    expect(ROADMAP.find((i) => i.id === 'futures')?.status).toBe(NOT_IN_BUILD)
+  })
+})
+
 describe('the files on disk match the policy (a new template tool route fails here until classified)', () => {
   const routeFiles = fs
     .readdirSync(PROFILE_DIR)
@@ -69,11 +94,17 @@ describe('the files on disk match the policy (a new template tool route fails he
     expect(routeFiles.sort()).toEqual(PROFILE_ROUTES.map((r) => r.name).sort())
   })
 
-  it('every route that is not shown in release redirects away in release (wrapped in <DevOnly>)', () => {
+  it('every route that is not shown in release redirects away (<DevOnly>, or the feature-flag redirect)', () => {
     for (const r of PROFILE_ROUTES.filter((x) => !x.releaseVisible)) {
       const src = read(path.join(PROFILE_DIR, `${r.name}.tsx`))
-      expect(src, r.name).toContain('<DevOnly>')
+      if (r.flag) expect(src, r.name).toContain(`profileRedirect('${r.name}')`)
+      else expect(src, r.name).toContain('<DevOnly>')
     }
+  })
+
+  it('a route behind a flag is only release-visible when its flag is on', () => {
+    for (const r of PROFILE_ROUTES.filter((x) => x.flag))
+      expect(r.releaseVisible, r.name).toBe(PROFILE_FEATURES[r.flag!])
   })
 
   it('DevOnly sends non-development builds to Profile', () => {

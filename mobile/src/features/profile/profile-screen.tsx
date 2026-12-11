@@ -5,7 +5,7 @@ import { Fragment } from 'react'
 import { Alert, Linking, Switch, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { SessionRow, SignInPanel } from '@/features/auth/sign-in-panel'
+import { SessionRow, SignInPanel, SignOutNotices } from '@/features/auth/sign-in-panel'
 import { useSession } from '@/features/auth/session-store'
 import { useSignOut } from '@/features/auth/use-auth'
 import { API_URL } from '@/features/data/api'
@@ -87,7 +87,10 @@ export function ProfileScreen() {
               </Fragment>
             ))}
           </Card>
-          <SignInPanel why="Sign in with your wallet to save paper trades to your address. It is optional; browsing works without it." />
+          <SignInPanel
+            hideSignOutNotice
+            why="Sign in with your wallet to save paper trades to your address. It is optional; browsing works without it."
+          />
         </View>
       ) : (
         <View style={{ borderRadius: radius.card, gap: 12, overflow: 'hidden', padding: 20 }}>
@@ -125,6 +128,10 @@ export function ProfileScreen() {
           <SessionRow />
         </Card>
       ) : null}
+
+      {/* What happened to the session after the last sign-out (failed revoke, failed secure delete). Outside the wallet
+          branch on purpose: signing out with no wallet connected leaves nothing else on screen to say it (T-A5-14 UX04). */}
+      <SignOutNotices />
 
       {/* Preferences */}
       <SectionHead accent="settings" title="Your" />

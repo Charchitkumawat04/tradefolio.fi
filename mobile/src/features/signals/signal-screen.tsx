@@ -44,7 +44,7 @@ import {
   GRADE,
   GRADE_BASIS_TEXT,
   type IndicatorValue,
-  NET_RESULT_NOT_MEASURED,
+  notMeasuredText,
   netRText,
   PAST_TRADES_LABEL,
   RESOLUTION_TEXT,
@@ -544,7 +544,7 @@ function PastResults({
                 v={
                   e.net_expectancy_r
                     ? `${e.net_expectancy_r.point.toFixed(2)}R (${Math.round(e.net_expectancy_r.ci_level * 100)}% interval ${e.net_expectancy_r.lo.toFixed(2)} to ${e.net_expectancy_r.hi.toFixed(2)})`
-                    : NET_RESULT_NOT_MEASURED
+                    : notMeasuredText(e)
                 }
               />
               <Fact

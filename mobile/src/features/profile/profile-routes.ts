@@ -3,6 +3,8 @@
 // RPC settings: those template tools stay in the code for development (`__DEV__`) and every route to them redirects to
 // Profile in release (see dev-only.tsx).
 
+import { PROFILE_FEATURES } from '@/features/profile/roadmap'
+
 export type ProfileRouteName =
   'index' | 'methodology' | 'futures' | 'licences' | 'roadmap' | 'activity' | 'wallet-actions' | 'cluster'
 
@@ -17,12 +19,17 @@ export interface ProfileRoute {
   signs: boolean
   /** Reachable in a release build. Everything else is development only. */
   releaseVisible: boolean
+  /**
+   * The feature flag that switches the route on (roadmap.ts). While it is off the route itself redirects to the Roadmap,
+   * in every build, so hiding the Profile link is not the only thing keeping it unreachable (T-A5-14 UX06).
+   */
+  flag?: keyof typeof PROFILE_FEATURES
 }
 
 export const PROFILE_ROUTES: readonly ProfileRoute[] = [
   { kind: 'content', name: 'index', releaseVisible: true, signs: false },
   { kind: 'content', name: 'methodology', releaseVisible: true, signs: false },
-  { kind: 'content', name: 'futures', releaseVisible: true, signs: false },
+  { flag: 'futuresRow', kind: 'content', name: 'futures', releaseVisible: PROFILE_FEATURES.futuresRow, signs: false },
   { kind: 'content', name: 'licences', releaseVisible: true, signs: false },
   { kind: 'content', name: 'roadmap', releaseVisible: true, signs: false },
   // Read-only: lists recent signatures for the connected address and links to the explorer. Nothing is signed or sent.
@@ -33,8 +40,19 @@ export const PROFILE_ROUTES: readonly ProfileRoute[] = [
   { kind: 'settings', name: 'cluster', releaseVisible: false, signs: false },
 ]
 
+const flagOn = (r: ProfileRoute, features: Record<string, boolean>) => !r.flag || features[r.flag] === true
+
 export function profileRoutes(dev: boolean): ProfileRoute[] {
-  return PROFILE_ROUTES.filter((r) => dev || r.releaseVisible)
+  return PROFILE_ROUTES.filter((r) => flagOn(r, PROFILE_FEATURES) && (dev || r.releaseVisible))
+}
+
+/** Where a route sends the user instead of rendering, or null when it renders. A route behind a flag that is off goes to the Roadmap. */
+export function profileRedirect(
+  name: ProfileRouteName,
+  features: Record<string, boolean> = PROFILE_FEATURES,
+): '/profile/roadmap' | null {
+  const route = PROFILE_ROUTES.find((r) => r.name === name)
+  return route && !flagOn(route, features) ? '/profile/roadmap' : null
 }
 
 export type WalletRowId = 'wallet-actions' | 'activity' | 'cluster'

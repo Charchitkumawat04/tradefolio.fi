@@ -10,6 +10,8 @@ import type { SignalGroup } from '@/features/signals/group'
 import { plainRuleName } from '@/features/signals/plain-names'
 import {
   GRADE,
+  gradeBadgeText,
+  gradeSpoken,
   type EvidenceGrade,
   netRText,
   pastTradesCaption,
@@ -22,13 +24,22 @@ import { AssetMark } from '@/ui/coin'
 import { Button, Icon, PressableCard } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-// The grade, once. The card's noun ("Rule triggered") is in the headline on the detail screen, so the badge carries the
-// grade alone: "No edge after costs", not "Rule triggered · No edge after costs" next to "Rule triggered · long".
-export function GradeBadge({ grade, size = 'small' }: { grade: EvidenceGrade; size?: 'small' | 'large' }) {
+// The grade, once. On the feed card (`withKind`) an unqualified grade carries the noun, "Rule triggered · No edge after
+// costs" (ADR 0003, T-A5-14 UX03). The detail screen has the noun in its headline, so its badge is the grade alone.
+export function GradeBadge({
+  grade,
+  size = 'small',
+  withKind = false,
+}: {
+  grade: EvidenceGrade
+  size?: 'small' | 'large'
+  withKind?: boolean
+}) {
   const g = GRADE[grade]
+  const text = gradeBadgeText(grade, withKind)
   return (
     <View
-      accessibilityLabel={`Evidence grade: ${g.text}`}
+      accessibilityLabel={`Evidence grade: ${text}`}
       accessible
       style={{
         alignItems: 'center',
@@ -45,7 +56,7 @@ export function GradeBadge({ grade, size = 'small' }: { grade: EvidenceGrade; si
     >
       <Icon name={g.icon} size={size === 'large' ? 15 : 13} tone={g.fg} />
       <T style={size === 'large' ? { fontSize: 14 } : { fontSize: 12 }} tone={g.fg} variant="small">
-        {g.label}
+        {text}
       </T>
     </View>
   )
@@ -78,7 +89,6 @@ export function StatusLine({ signal }: { signal: SignalRecord }) {
 // the details. The per-plan grids, both plans' bars and the market context live on the detail screen only.
 export function SignalCard({ group, setups }: { group: SignalGroup; setups?: SetupCard[] }) {
   const grade = group.grade
-  const g = GRADE[grade]
   const base = group.market_id.split('-')[0] ?? ''
   const qualified = grade === 'EVIDENCE_QUALIFIED'
   const trig = group.trigger_close_ts
@@ -94,7 +104,7 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
 
   const a11y = [
     `${assetName(base)}, ${plainRuleName(first)}.`,
-    `${g.kind}, ${direction.toLowerCase()}, evidence grade ${g.text}.`,
+    `Evidence grade: ${gradeSpoken(grade, direction === 'Short' ? 'short' : 'long')}`,
     `Triggered at the ${utcTime(trig)} close on ${utcShort(trig).split(' ').slice(0, 2).join(' ')}.`,
     planLine ? `${planLine}.` : '',
     `${plans} tested plan${plans > 1 ? 's' : ''}.`,
@@ -119,7 +129,7 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
       </View>
 
       <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        <GradeBadge grade={grade} />
+        <GradeBadge grade={grade} withKind />
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
           <Icon name="arrow-up-right" size={13} tone={qualified ? color.brand : color.inkMuted} />
           <T tone={color.ink} variant="small">
