@@ -150,6 +150,21 @@ export function statusText(
     : `Entry hour started ${utcTime(entry)} · confirmed after it closes`
 }
 
+/**
+ * The chart's note while the plan is drawn from the trigger close because the real entry price is not known yet. The
+ * real entry is set by the server after the entry hour closes (not when it opens), so the note follows the clock like
+ * statusText does: before the reference entry the hour has not opened, from then on it is under way.
+ */
+export function provisionalChartNote(referenceEntryTs: number | undefined, nowSec: number): string {
+  if (referenceEntryTs === undefined) {
+    return 'The entry price is not known yet, so the plan is drawn from the trigger close.'
+  }
+  const at = utcTime(referenceEntryTs)
+  return nowSec < referenceEntryTs
+    ? `The ${at} entry hour has not opened yet, so the plan is drawn from the trigger close. It moves to the real entry after that hour closes.`
+    : `The entry hour started ${at}. Until it closes, the plan is drawn from the trigger close; then it moves to the real entry.`
+}
+
 export function netRText(netR: number | null | undefined): string | null {
   if (netR === null || netR === undefined || !Number.isFinite(netR)) return null
   return `${netR > 0 ? '+' : netR < 0 ? '−' : ''}${Math.abs(netR).toFixed(2)}R after costs`
