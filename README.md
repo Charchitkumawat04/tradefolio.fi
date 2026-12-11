@@ -139,3 +139,10 @@ From `STATUS.md` ("Not verified / open") and the reviews:
 - APK release signing and size, and the public repository, are not finalised. The wallet test coverage is one phone (Samsung Galaxy S23 FE) and one wallet (Phantom).
 - The signals and quotes depend on CoinGecko availability; when the newest bar is older than two hours the app shows a data-stale state instead of a current signal.
 - The README itself is a draft for the submission.
+
+## Notes on this public repository
+
+- Raw CoinGecko API responses captured during the day-1 probes (`docs/research/evidence/*.json`) are not published, out of respect for
+  CoinGecko's data terms; the summaries and tables derived from them (`docs/research/API_MATRIX.md`, `DATA_AUDIT.md`) are.
+- History was rewritten once before publication to remove those files. Commit hashes quoted inside the docs refer to the
+  pre-publication history and will not resolve here.
