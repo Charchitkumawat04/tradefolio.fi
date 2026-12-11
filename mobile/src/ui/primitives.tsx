@@ -1,4 +1,4 @@
-import type { ComponentProps, ComponentRef, ReactNode, RefObject } from 'react'
+import { type ComponentProps, type ComponentRef, type ReactNode, type RefObject, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, View, type ViewStyle } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -345,6 +345,7 @@ export function Screen({
   refreshControl,
   scrollRef,
   footer,
+  onMetrics,
   tint = true,
 }: {
   children: ReactNode
@@ -352,28 +353,60 @@ export function Screen({
   refreshControl?: ComponentProps<typeof ScrollView>['refreshControl']
   /** Lets a screen scroll itself (for example to an order panel). */
   scrollRef?: RefObject<ScrollHandle | null>
-  /** A bar pinned under the content, above the tab bar (for example a primary action). */
+  /**
+   * A bar pinned over the bottom of the screen, above the tab bar (for example a primary action). It overlays the
+   * scroll view, which gets matching bottom padding, so hiding the bar (opacity) never changes the layout.
+   */
   footer?: ReactNode
+  /** Scroll offset, scroll viewport height and the footer's height, whenever any of them changes. */
+  onMetrics?: (m: { scrollY: number; viewportH: number; footerH: number }) => void
   tint?: boolean
 }) {
   const insets = useSafeAreaInsets()
+  const [footerH, setFooterH] = useState(0)
+  const m = useRef({ footerH: 0, scrollY: 0, viewportH: 0 })
+  const report = (patch: Partial<typeof m.current>) => {
+    m.current = { ...m.current, ...patch }
+    onMetrics?.(m.current)
+  }
   return (
     <View style={{ backgroundColor: color.white, flex: 1 }}>
       {tint ? <Gradient name="page" style={{ bottom: undefined, height: 360 }} /> : null}
       <ScrollView
         contentContainerStyle={{
           gap: 18,
-          paddingBottom: 32,
+          paddingBottom: 32 + footerH,
           paddingHorizontal: space.gutter,
           paddingTop: insets.top + 12,
         }}
+        onLayout={onMetrics ? (e) => report({ viewportH: e.nativeEvent.layout.height }) : undefined}
+        onScroll={
+          onMetrics
+            ? (e) =>
+                report({
+                  scrollY: e.nativeEvent.contentOffset.y,
+                  viewportH: e.nativeEvent.layoutMeasurement.height,
+                })
+            : undefined
+        }
         ref={scrollRef}
         refreshControl={refreshControl}
+        scrollEventThrottle={32}
       >
         {header}
         {children}
       </ScrollView>
-      {footer}
+      {footer ? (
+        <View
+          onLayout={(e) => {
+            setFooterH(e.nativeEvent.layout.height)
+            report({ footerH: e.nativeEvent.layout.height })
+          }}
+          style={{ bottom: 0, left: 0, position: 'absolute', right: 0 }}
+        >
+          {footer}
+        </View>
+      ) : null}
       {/* status-bar scrim so scrolled content never sits under the system icons */}
       <View
         pointerEvents="none"

@@ -30,14 +30,15 @@ import { type SignInFlow, useSignedIn, useSignInFlow } from '@/features/auth/sig
 import { BackButton } from '@/features/discover/market-screen'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { PaperOrderCard } from '@/features/paper/paper-order-card'
-import { paperCta } from '@/features/paper/paper-cta'
+import { stickyBarVisible } from '@/features/paper/bar-visibility'
+import { type PaperCtaState, paperCta } from '@/features/paper/paper-cta'
+import { factStacked } from '@/features/signals/fact-layout'
 import { canPaperTrade } from '@/features/paper/order-plan'
 import { usePendingOrder } from '@/features/paper/use-paper'
 import { GradeBadge, pctLevel, periodText, StatusLine } from '@/features/signals/signal-card'
 import type { SignalGroup } from '@/features/signals/group'
-import { groupTitle } from '@/features/signals/group'
 import { INDICATORS, indicatorRowText } from '@/features/signals/indicator-format'
-import { plainRuleName } from '@/features/signals/plain-names'
+import { plainRuleName, ruleSubtitle } from '@/features/signals/plain-names'
 import {
   type EvidenceGrade,
   GRADE,
@@ -134,6 +135,31 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
   const scrollRef = useRef<ScrollHandle | null>(null)
   const orderY = useRef(0)
   const afterSignIn = useRef(false)
+  const planNo = Math.min(planIdx, group.variants.length - 1) + 1
+  const cta = usePaperCta({ nowSec, plan: planNo, planCount: group.variants.length, signal: plan })
+
+  // The bar is hidden while the order panel (which has its own Place order button) is on screen (T-A5-13 item 1).
+  // Scroll events only change state when the answer flips, so scrolling does not re-render the screen.
+  const metrics = useRef({ footerH: 0, scrollY: 0, viewportH: 0 })
+  const panel = useRef<{ top: number; bottom: number } | null>(null)
+  const kindRef = useRef(cta.kind)
+  const [barVisible, setBarVisible] = useState(true)
+  const evaluateBar = () =>
+    setBarVisible(
+      stickyBarVisible({
+        coveredBottom: metrics.current.footerH,
+        kind: kindRef.current,
+        panelBottom: panel.current?.bottom ?? null,
+        panelTop: panel.current?.top ?? null,
+        scrollY: metrics.current.scrollY,
+        viewportH: metrics.current.viewportH,
+      }),
+    )
+  useEffect(() => {
+    kindRef.current = cta.kind
+    evaluateBar()
+    // evaluateBar only reads refs; it is re-run here when the bar's state changes.
+  }, [cta.kind])
   const openOrder = () => scrollRef.current?.scrollTo({ animated: true, y: Math.max(0, orderY.current - 12) })
   useEffect(() => {
     // Signed in from the bar: carry on to the order panel.
@@ -147,18 +173,20 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
     <Screen
       footer={
         <PaperBar
+          cta={cta}
           flow={signInFlow}
-          nowSec={nowSec}
+          hidden={!barVisible}
           onOpenOrder={openOrder}
           onSignIn={() => {
             afterSignIn.current = true
             signInFlow.start()
           }}
-          plan={Math.min(planIdx, group.variants.length - 1) + 1}
-          planCount={group.variants.length}
-          signal={plan}
         />
       }
+      onMetrics={(m) => {
+        metrics.current = m
+        evaluateBar()
+      }}
       header={
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
           <BackButton label="Back to Discover" />
@@ -168,7 +196,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
             <T accessibilityRole="header" variant="cardTitle">
               {plainRuleName(group.variants[0]!)}
             </T>
-            <T variant="micro">{groupTitle(group)}</T>
+            <RuleSubtitle signal={group.variants[0]!} />
           </View>
         </View>
       }
@@ -249,10 +277,13 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
           where the value sits within this asset&apos;s own history.
         </T>
         {group.variants[0]!.indicators ? (
-          INDICATORS.map((ind) => {
-            const v = group.variants[0]!.indicators?.[ind.key]
-            return v ? <IndicatorRow fmt={ind.fmt} key={ind.key} label={ind.label} value={v} /> : null
-          })
+          // A compact table: no gap between rows, each row 22 dp (about 58 px on the Samsung, above the 44 px floor).
+          <View>
+            {INDICATORS.map((ind) => {
+              const v = group.variants[0]!.indicators?.[ind.key]
+              return v ? <IndicatorRow fmt={ind.fmt} key={ind.key} label={ind.label} value={v} /> : null
+            })}
+          </View>
         ) : (
           <T variant="small">Context values are not available for this trigger.</T>
         )}
@@ -260,7 +291,14 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
 
       <ForwardRecord group={group} signals={signals} />
 
-      <View onLayout={(e) => (orderY.current = e.nativeEvent.layout.y)}>
+      <View
+        onLayout={(e) => {
+          const { y, height } = e.nativeEvent.layout
+          orderY.current = y
+          panel.current = { bottom: y + height, top: y }
+          evaluateBar()
+        }}
+      >
         <PaperOrderCard nowSec={nowSec} signInFlow={signInFlow} signal={plan} />
       </View>
 
@@ -285,32 +323,32 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
 
 // Sticky action bar above the tab bar. Which state it is in comes from paperCta (tested). It never places an order: the
 // order panel keeps the size choice, the explanation and every guard (pending order, cooldown, one open position).
+function usePaperCta(input: { signal: SignalRecord; plan: number; planCount: number; nowSec: number }) {
+  const { session, signedIn } = useSignedIn()
+  const pending = usePendingOrder(session?.address ?? null)
+  return paperCta({
+    eligible: canPaperTrade(input.signal, input.nowSec),
+    pending,
+    plan: input.plan,
+    planCount: input.planCount,
+    signedIn,
+  })
+}
+
 function PaperBar({
-  signal,
-  plan,
-  planCount,
-  nowSec,
+  cta,
+  hidden,
   flow,
   onSignIn,
   onOpenOrder,
 }: {
-  signal: SignalRecord
-  plan: number
-  planCount: number
-  nowSec: number
+  cta: PaperCtaState
+  /** Out of sight while the order panel is on screen. Still laid out, so showing it again moves nothing. */
+  hidden: boolean
   flow: SignInFlow
   onSignIn: () => void
   onOpenOrder: () => void
 }) {
-  const { session, signedIn } = useSignedIn()
-  const pending = usePendingOrder(session?.address ?? null)
-  const cta = paperCta({
-    eligible: canPaperTrade(signal, nowSec),
-    pending,
-    plan,
-    planCount,
-    signedIn,
-  })
   const note =
     cta.kind === 'signed_out'
       ? 'Sign in with your wallet to save a paper trade. Virtual money only.'
@@ -319,11 +357,15 @@ function PaperBar({
         : (cta.note ?? null)
   return (
     <View
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+      pointerEvents={hidden ? 'none' : 'auto'}
       style={{
         backgroundColor: color.white,
         borderTopColor: color.hairline,
         borderTopWidth: 1,
         gap: 6,
+        opacity: hidden ? 0 : 1,
         paddingBottom: 10,
         paddingHorizontal: space.gutter,
         paddingTop: 10,
@@ -345,6 +387,18 @@ function PaperBar({
         }
         variant={cta.kind === 'pending' ? 'light' : 'primary'}
       />
+    </View>
+  )
+}
+
+// The rule under the heading, without any plan's levels, plus its family code in small mono (T-A5-13 item 2).
+function RuleSubtitle({ signal }: { signal: SignalRecord }) {
+  const { title, code } = ruleSubtitle(signal)
+  if (!title && !code) return null
+  return (
+    <View style={{ alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {title ? <T variant="micro">{title}</T> : null}
+      {code ? <T variant="mono">{code}</T> : null}
     </View>
   )
 }
@@ -406,7 +460,7 @@ function IndicatorRow({ label, value, fmt }: { label: string; value: IndicatorVa
     <View
       accessibilityLabel={`${label}: ${fmt(value.value)}, higher than ${Math.round(value.pct_rank)} percent of this asset's history.`}
       accessible
-      style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', minHeight: 30 }}
+      style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', minHeight: 22 }}
     >
       <T style={{ flexShrink: 1 }} tone={color.ink} variant="small">
         {label}
@@ -419,6 +473,17 @@ function IndicatorRow({ label, value, fmt }: { label: string; value: IndicatorVa
 }
 
 function Fact({ k, v }: { k: string; v: string }) {
+  // A long value goes under its label, left-aligned, instead of a right-aligned block beside it (T-A5-13 item 3).
+  if (factStacked(v)) {
+    return (
+      <View style={{ gap: 2 }}>
+        <T variant="small">{k}</T>
+        <T tone={color.ink} variant="small">
+          {v}
+        </T>
+      </View>
+    )
+  }
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
       <T variant="small">{k}</T>

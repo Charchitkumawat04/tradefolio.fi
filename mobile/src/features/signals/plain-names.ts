@@ -36,6 +36,18 @@ export function shortRuleName(s: RuleIds): string {
   return r.kind === 'reclaim' ? `${r.hours}h average reclaim` : `${r.hours}h high breakout`
 }
 
+/**
+ * The small line under the detail heading (T-A5-13 item 2): the rule only, plus its family code. The server's
+ * `rule_name` ends in one plan's levels ("…, stop 1.0% / target 1.5%"), which would read as wrong under Plan 2, so only
+ * the part before the first comma is kept; the levels stay in the plan sections.
+ */
+export function ruleSubtitle(s: RuleIds): { title: string | null; code: string | null } {
+  const code = s.rule_family ?? /^([A-Z]+\d+)/.exec(s.rule_id ?? '')?.[1] ?? null
+  const fromName = s.rule_name?.split(',')[0]?.trim()
+  const title = fromName || (parseRule(s) ? shortRuleName(s) : null)
+  return { code, title }
+}
+
 /** "R72-2" -> 2. The -1 and -2 variants of a rule are plan 1 and plan 2. */
 export function planNumberOf(ruleId: string | undefined | null): number | null {
   const m = /-(\d+)$/.exec(ruleId ?? '')

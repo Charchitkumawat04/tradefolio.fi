@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { orderOrigin, planNumberOf, plainRuleName, shortRuleName } from './plain-names'
+import { orderOrigin, planNumberOf, plainRuleName, ruleSubtitle, shortRuleName } from './plain-names'
 
 describe('plainRuleName (T-A5-12 item 10)', () => {
   it('says a mean reclaim as price moving back above its average', () => {
@@ -26,6 +26,26 @@ describe('plainRuleName (T-A5-12 item 10)', () => {
   it('has a short noun form for lists and origins', () => {
     expect(shortRuleName({ rule_family: 'R72', rule_id: 'M72-1' })).toBe('72h average reclaim')
     expect(shortRuleName({ rule_family: 'B24' })).toBe('24h high breakout')
+  })
+})
+
+describe("ruleSubtitle (T-A5-13 item 2): the rule, never a plan's levels", () => {
+  it('keeps only the part before the first comma, with the rule family code', () => {
+    expect(
+      ruleSubtitle({ rule_family: 'R72', rule_id: 'M72-2', rule_name: '72h mean reclaim, stop 1.0% / target 1.5%' }),
+    ).toEqual({ code: 'R72', title: '72h mean reclaim' })
+  })
+
+  it('leaves a name without a comma alone, and takes the code from the rule id when the family is missing', () => {
+    expect(ruleSubtitle({ rule_id: 'B24-1', rule_name: '24h-high breakout' })).toEqual({
+      code: 'B24',
+      title: '24h-high breakout',
+    })
+  })
+
+  it('falls back to the short noun name when the server sent no name, and to nothing when it knows nothing', () => {
+    expect(ruleSubtitle({ rule_family: 'B72' })).toEqual({ code: 'B72', title: '72h high breakout' })
+    expect(ruleSubtitle({})).toEqual({ code: null, title: null })
   })
 })
 
