@@ -153,9 +153,18 @@ type Period = { from_ts: number; to_ts: number }
 export function validPeriod(p: Partial<Period> | null | undefined): Period | null {
   if (!p) return null
   const { from_ts, to_ts } = p
-  if (typeof from_ts !== 'number' || typeof to_ts !== 'number') return null
-  if (!Number.isFinite(from_ts) || !Number.isFinite(to_ts) || from_ts > to_ts) return null
+  if (!usableTimestamp(from_ts) || !usableTimestamp(to_ts) || from_ts > to_ts) return null
   return { from_ts, to_ts }
+}
+
+/** Seconds: 2009-01-01 and 2100-01-01 UTC. Market data for this app starts in 2020; anything outside is not a date. */
+const MIN_TS = 1230768000
+const MAX_TS = 4102444800
+
+/** A bound is usable only if it is a finite number inside the sane range AND `Date` can turn it into a real date. */
+function usableTimestamp(ts: unknown): ts is number {
+  if (typeof ts !== 'number' || !Number.isFinite(ts) || ts < MIN_TS || ts > MAX_TS) return false
+  return Number.isFinite(new Date(ts * 1000).getTime())
 }
 
 /** The first usable window of several sources, in order (the evidence's test window, then the setup's period). */

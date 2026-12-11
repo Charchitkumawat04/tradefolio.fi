@@ -115,6 +115,12 @@ describe('percentages are never shown without a dated period (T-A5-20 TXT02)', (
     ['from after to', { from_ts: T1, to_ts: T0 }],
     ['strings', { from_ts: '2020', to_ts: '2025' }],
     ['an empty object', {}],
+    // T-A5-22: finite, ordered, but not a date JavaScript can format
+    ['to_ts 1e13 (past the Date range)', { from_ts: T0, to_ts: 1e13 }],
+    ['from_ts -1e13', { from_ts: -1e13, to_ts: T1 }],
+    ['both far out of range', { from_ts: -1e13, to_ts: 1e13 }],
+    ['from just before 2009-01-01', { from_ts: 1230768000 - 1, to_ts: T1 }],
+    ['to just after 2100-01-01', { from_ts: T0, to_ts: 4102444800 + 1 }],
   ]
 
   it.each(badWindows)('rejects %s and withholds the percentages, with no NaN anywhere', (_name, w) => {
@@ -123,6 +129,37 @@ describe('percentages are never shown without a dated period (T-A5-20 TXT02)', (
     expect(datedOutcomes(o, p)).toBeNull()
     expect(shortSampleLine(o, p, 1)).toBeNull()
     expect(pastSummary(o, p)).toBeNull()
+  })
+
+  it('the sane range is 2009-01-01 to 2100-01-01, both ends inclusive (T-A5-22)', () => {
+    const lo = 1230768000
+    const hi = 4102444800
+    expect(validPeriod({ from_ts: lo, to_ts: hi })).toEqual({ from_ts: lo, to_ts: hi })
+    expect(validPeriod({ from_ts: lo - 1, to_ts: hi })).toBeNull()
+    expect(validPeriod({ from_ts: lo, to_ts: hi + 1 })).toBeNull()
+  })
+
+  it('no formatted output for an out-of-range window contains NaN or undefined (T-A5-22)', () => {
+    const windows = [
+      { from_ts: T0, to_ts: 1e13 },
+      { from_ts: -1e13, to_ts: T1 },
+      { from_ts: T0, to_ts: 8.64e12 + 1 }, // just past the largest instant a Date holds, in seconds
+    ]
+    for (const w of windows) {
+      const dated = datedOutcomes(o, w)
+      expect(dated).toBeNull()
+      const texts = [
+        shortSampleLine(o, w),
+        shortSampleLine(o, w, 1),
+        pastSummary(o, w),
+        // the expanded label is only built from a validated window, so a rejected one never gets here
+        dated ? pastPeriodLabel(dated.period, null) : null,
+        // and a rejected evidence window falls through to a valid setup window
+        pastPeriodLabel(firstValidPeriod(w, { from_ts: T0, to_ts: T1 })!, null),
+      ]
+      expect(firstValidPeriod(w)).toBeNull()
+      for (const t of texts) if (t !== null) expect(t).not.toMatch(/NaN|undefined/)
+    }
   })
 
   it('accepts a valid window, including a single instant', () => {
