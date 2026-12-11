@@ -5,6 +5,26 @@ Built for the CoinGecko API × Superteam hackathon, track "Seeker Mobile Apps wi
 
 > **Status: hackathon build, not financial advice.** Paper trading only. The in-app swap is **off** and shows "Coming soon".
 
+**Website:** https://tradefolio.fi · **Android APK:** see [Install](#install) · **Demo plan:** `docs/submission/DEMO_PLAN.md`
+
+<p>
+  <img src="docs/submission/readme/01-welcome.png" width="200" alt="First launch: live SOL, BTC and ETH prices from CoinGecko" />
+  <img src="docs/submission/readme/06-discover-signal-card.png" width="200" alt="A live ETH rule trigger with its two tested plans and historical outcome mix" />
+  <img src="docs/submission/readme/07-signal-detail.png" width="200" alt="Signal detail chart: plan levels and the band of past outcomes, marked not a forecast" />
+  <img src="docs/submission/readme/04-signed-in.png" width="200" alt="Signed in with Solana through Mobile Wallet Adapter" />
+</p>
+
+Screenshots from the release-signed build on a Samsung Galaxy S23 FE against the production API, 11 Dec 2026 (the ETH trigger is a real
+01:00 UTC trigger, graded "No edge after costs").
+
+## Install
+
+1. Download `tradefolio-fi.apk` from the latest [GitHub release](https://github.com/Charchitkumawat04/tradefolio.fi/releases/latest) and check its SHA-256 against the release notes.
+2. On Android, allow installs from your browser or file manager, then open the APK.
+3. Have a Mobile Wallet Adapter wallet installed (tested with Phantom) to sign in. Browsing, challenges and charts work without a wallet.
+
+The app talks to the production API at `https://tradefolio-api.tradefolio-backend.workers.dev`; no keys or setup are needed on the phone.
+
 ## 1. What it is, and what it is not
 
 tradefolio.fi is a mobile app that checks eight fixed, pre-declared trading rules on hourly CoinGecko candles for SOL, BTC and ETH
@@ -27,7 +47,7 @@ rule is "evidence-qualified". A second analyst reproduced the result blind (`STA
 tested condition recurs, and today every card is graded "No edge after costs" or "Insufficient evidence" (ADR 0003 §2a). The app says so;
 when nothing reliable exists it shows the state `NO_RELIABLE_SETUP` with the reason, not a manufactured pick.
 
-## 2. How CoinGecko data is used
+## 2. How CoinGecko API is used
 
 All CoinGecko traffic goes through the backend (`backend/src/lib/ingest.ts`, `backend/src/lib/quote.ts`, `backend/src/lib/markets.ts`):
 
@@ -55,6 +75,18 @@ All CoinGecko traffic goes through the backend (`backend/src/lib/ingest.ts`, `ba
   the production API: signed in, session survived an app restart, paper portfolio read, sign-out revoked the session server-side
   (`docs/evidence/device/`, screenshots 18 to 21).
 - **Swap:** off, "Coming soon".
+
+### How Solana Mobile is used
+
+- **Built from the official Solana Mobile template** (`solana-mobile@0.6.0`, expo-kit-wallet scaffold; Expo / React Native, native
+  Android, not a web wrapper). The research engine, signals, challenges, paper simulator and design are our own.
+- **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`, MWA protocol): connect, then **Sign In With Solana** as one `authorize` request
+  carrying a `sign_in_payload`. The app checks that the signed bytes are exactly the server's canonical message for the connected
+  address before sending them; the Worker verifies the Ed25519 signature, consumes the single-use nonce and issues a session
+  (`mobile/src/features/auth/sign-in.ts`, `backend/src/lib/auth.ts`).
+- Signing proves wallet ownership only: no transaction, no funds. The session keys the server-side paper portfolio to the wallet address.
+- The session token is kept in Android secure storage and revoked server-side on sign-out.
+- Release APK is signed with the project's own release key (for Solana dApp Store readiness).
 
 ## 4. Architecture
 
