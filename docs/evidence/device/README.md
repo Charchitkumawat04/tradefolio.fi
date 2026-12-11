@@ -59,3 +59,12 @@ Build `02afef6` (APK sha256 `b0a2a388…`). 00:06:52 `authorize` with `sign_in_p
 
 ## 2026-12-11 00:25 UTC — release-signed APK (founder key) on the Samsung
 Build `c2f58f0` = main `b72caed` mobile; signed with the founder-held release key (cert SHA-256 `fbad4bb13ed6b3bf3366b9f527d5474b771fb8650dad306050e91f3555ad60ca`), APK sha256 `559524db4173d0a6…`, 0 key hits. Debug build uninstalled first (signature change). First launch shows the welcome screen with live production prices (`23-signed-release-welcome.png`); Skip lands on Discover.
+
+## 2026-12-11 01:15–01:18 UTC — paper order on a real trigger, lost response, Check order (founder approved Connect + Sign in in Phantom)
+Build `59e2b13` release-signed. Real trigger: ETH-USD-1H R72 (72h mean reclaim) at the 01:00 UTC close.
+- Connect (authorize) 01:15:20; Sign in 01:15:45: `reauthorize` → `authorize` (sign_in_payload) → protocol fallback `sign_messages` → session ended 01:15:49; app shows "Paper trade this plan".
+- 01:16:12 A0 tapped "Place paper order · $500" and in the same adb command disabled Wi-Fi and mobile data. The POST reached the server (production D1: 1 order, 1 idempotency receipt) but the phone lost the answer. App: "An order is waiting to be confirmed… checking only looks it up and never sends it again"; placing another is blocked (`24-paper-order-offline.png`).
+- Check order offline: "Still not confirmed", record kept (`25-check-offline.png`).
+- Network restored 01:16:54; Check order: "Paper order placed · pending until the next hourly open" (`26-check-found.png`). Production D1 still **1** order: no duplicate POST.
+- Paper portfolio: cash $9,500, pending long ETH $500, fills at the next hourly open (`27-paper-portfolio-pending.png`). Wi-Fi and mobile data restored on.
+- Not exercised on device: the 404 "No order found yet" branch (unit-tested) and Stop tracking (unit-tested; Codex T-A6-04f PASS).
