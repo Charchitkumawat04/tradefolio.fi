@@ -14,6 +14,7 @@ import {
   gradeBadgeText,
   type EvidenceGrade,
   netRText,
+  PERIOD_WITHHELD_TEXT,
   shortSampleLine,
   signalCardLabel,
   statusText,
@@ -146,7 +147,7 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
         </View>
       ) : o ? (
         // The mix exists but its dates are not loaded: no percentages until both are known.
-        <T variant="micro">Past outcomes: — (test period not loaded)</T>
+        <T variant="micro">{PERIOD_WITHHELD_TEXT}</T>
       ) : (
         <T variant="micro">No past simulated trades mix is available for this rule.</T>
       )}

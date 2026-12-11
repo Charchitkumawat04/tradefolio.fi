@@ -17,7 +17,10 @@ import {
   PAST_TRADES_LABEL,
   pastPeriodLabel,
   pastSummary,
+  noDotsText,
+  PERIOD_WITHHELD_TEXT,
   pastTradesCaption,
+  setupCardView,
   shortSampleLine,
   SIGNAL_NOTICE,
   signalCardLabel,
@@ -352,5 +355,68 @@ describe('"Rule triggered" stays visible on unqualified cards (T-A5-14 UX03)', (
     const s = gradeSpoken('NO_EDGE', 'long')
     expect(s).toBe('Rule triggered, no edge after costs, long.')
     expect(s.match(/rule triggered/gi)).toHaveLength(1)
+  })
+})
+
+// T-A5-23: the tested-setups list and the Chart key use the same date gate as the card and the detail screen.
+describe('the setups list and the Chart key validate their dates (T-A5-23)', () => {
+  const Ta = Date.UTC(2020, 3, 1) / 1000
+  const Tb = Date.UTC(2025, 6, 1) / 1000
+  const mix = { n: 627, n_effective: 331, sl_first: 0.62, timeout: 0.07, tp_first: 0.31 }
+  // Codex's fixtures, plus the other bad windows
+  const bad: [string, unknown][] = [
+    ['to_ts 1e13', { from_ts: 1585699200, to_ts: 1e13 }],
+    ['from_ts only', { from_ts: 1585699200 }],
+    ['NaN', { from_ts: NaN, to_ts: Tb }],
+    ['backwards', { from_ts: Tb, to_ts: Ta }],
+    ['missing', undefined],
+  ]
+
+  it.each(bad)('a setup card with %s shows no percentages and no NaN', (_n, w) => {
+    const v = setupCardView({ outcome_period: w as never, outcomes: mix })
+    expect(v).toEqual({ kind: 'withheld', text: PERIOD_WITHHELD_TEXT })
+    expect(PERIOD_WITHHELD_TEXT).toBe('Past outcomes: — (test period not loaded)')
+    expect(JSON.stringify(v)).not.toMatch(/NaN|undefined|31%|627/)
+  })
+
+  it('a setup card with a valid window shows the bar and a dated caption', () => {
+    const v = setupCardView({ outcome_period: { from_ts: Ta, to_ts: Tb }, outcomes: mix })
+    expect(v.kind).toBe('shown')
+    if (v.kind !== 'shown') return
+    expect(v.o).toBe(mix)
+    expect(v.caption).toContain('Apr 2020 – Jul 2025')
+    expect(v.caption).toContain('627')
+    expect(v.caption).not.toMatch(/NaN|undefined/)
+  })
+
+  it('the setups list and the card share one withheld text, and the list formats no dates itself', () => {
+    const list = read('src/features/discover/setup-feed.tsx')
+    expect(list).toMatch(/setupCardView\(/)
+    expect(list).not.toMatch(/monthYear\(/)
+    expect(list).not.toMatch(/s\.outcome_period/)
+    // the bar is rendered only inside the "shown" branch
+    expect(list.indexOf('<OutcomeBar')).toBeGreaterThan(list.indexOf("kind === 'shown'"))
+    expect(read('src/features/signals/signal-card.tsx')).toContain('PERIOD_WITHHELD_TEXT')
+  })
+
+  it.each(bad)('the Chart key sentence with %s has no NaN and no dates', (_n, w) => {
+    const t = noDotsText(12, firstValidPeriod(w as never))
+    expect(t).not.toMatch(/NaN|undefined/)
+    expect(t).toBe(
+      'The 12 past triggers behind the evidence are earlier than the candles on this chart, so no dots are drawn.',
+    )
+  })
+
+  it('the Chart key sentence keeps its dates for a valid window', () => {
+    expect(noDotsText(12, { from_ts: Ta, to_ts: Tb })).toBe(
+      'The 12 past triggers behind the evidence (Apr 2020 – Jul 2025) are earlier than the candles on this chart, so no dots are drawn.',
+    )
+  })
+
+  it('the detail screen builds that sentence from the validated window only', () => {
+    const screen = read('src/features/signals/signal-screen.tsx')
+    expect(screen).toMatch(/noDotsText\(total,/)
+    expect(screen).not.toMatch(/monthYear\(/)
+    expect(screen).not.toMatch(/ev\.data\.test_window/)
   })
 })

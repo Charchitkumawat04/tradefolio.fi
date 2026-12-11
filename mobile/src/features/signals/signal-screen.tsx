@@ -8,7 +8,6 @@ import {
   bandOverlay,
   HOUR,
   markersFromTriggers,
-  monthYear,
   planAnchor,
   planOverlay,
   toChartCandles,
@@ -49,6 +48,7 @@ import {
   type IndicatorValue,
   notMeasuredText,
   netRText,
+  noDotsText,
   PAST_TRADES_LABEL,
   pastPeriodLabel,
   pastSummary,
@@ -758,9 +758,7 @@ function SignalChart({
               text={`Dots: ${markerCount} past triggers on these candles by outcome (target first, stop first, timeout).`}
             />
           ) : total ? (
-            <T variant="micro">
-              {`The ${total} past triggers behind the evidence (${ev.data ? `${monthYear(ev.data.test_window.from_ts)} – ${monthYear(ev.data.test_window.to_ts)}` : 'development history'}) are earlier than the candles on this chart, so no dots are drawn.`}
-            </T>
+            <T variant="micro">{noDotsText(total, firstValidPeriod(ev.data?.test_window))}</T>
           ) : null}
         </View>
       </Disclosure>

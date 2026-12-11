@@ -194,6 +194,30 @@ export function datedOutcomes<O>(
   return o && p ? { o, period: p } : null
 }
 
+/** The line that stands in for the percentages while their period is not usable (card and setups list). */
+export const PERIOD_WITHHELD_TEXT = 'Past outcomes: — (test period not loaded)'
+
+type SetupMix = { n: number; n_effective?: number | null; sl_first: number; timeout: number; tp_first: number }
+
+/**
+ * What a tested-setup card shows (T-A5-23): the outcome bar and its caption only when the setup's own period is a usable
+ * window, otherwise the same withheld line as the signal card. No date is formatted outside this gate.
+ */
+export function setupCardView<O extends SetupMix>(s: {
+  outcomes: O
+  outcome_period?: Partial<Period> | null
+}): { kind: 'shown'; o: O; caption: string } | { kind: 'withheld'; text: string } {
+  const d = datedOutcomes(s.outcomes, s.outcome_period)
+  if (!d) return { kind: 'withheld', text: PERIOD_WITHHELD_TEXT }
+  return { caption: pastTradesCaption(d.o, pastPeriodLabel(d.period, null)), kind: 'shown', o: d.o }
+}
+
+/** The Chart key's "no dots drawn" sentence; the dates appear only when the evidence window is valid (T-A5-23). */
+export function noDotsText(total: number, period: Period | null): string {
+  const dates = period ? ` (${pastPeriodLabel(period, null)})` : ''
+  return `The ${total} past triggers behind the evidence${dates} are earlier than the candles on this chart, so no dots are drawn.`
+}
+
 /** The per-card notice, short form (T-A5-20 TXT03, ADR 0003 §2). The full text is SIGNAL_NOTICE, once at the feed's end. */
 export const CARD_NOTICE = 'Historical research, not financial advice.'
 

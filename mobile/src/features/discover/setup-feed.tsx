@@ -2,8 +2,7 @@ import { router } from 'expo-router'
 import { View } from 'react-native'
 
 import type { SetupCard, SetupFeedState } from '@/features/data/api'
-import { monthYear } from '@/features/charts/tv/overlays'
-import { GRADE, outcomeLegend, pastTradesCaption } from '@/features/signals/signal-types'
+import { GRADE, outcomeLegend, setupCardView } from '@/features/signals/signal-types'
 import { color, radius } from '@/theme/tokens'
 import { AssetMark } from '@/ui/coin'
 import { Button, Card, Icon, type IconName, Tag } from '@/ui/primitives'
@@ -85,9 +84,8 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
     <View style={{ gap: 12 }}>
       {setups.map((s) => {
         const g = GRADE[s.evidence_grade]
-        const period = s.outcome_period
-          ? `${monthYear(s.outcome_period.from_ts)} – ${monthYear(s.outcome_period.to_ts)}`
-          : null
+        // Percentages only with a usable dated period (T-A5-23); the gate formats the dates.
+        const view = setupCardView(s)
         return (
           <Card key={s.id} style={{ gap: 12 }}>
             <View
@@ -106,8 +104,14 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
               <Tag label={`${s.direction === 'LONG' ? 'Long' : 'Short'} idea · hypothesis`} tone="grey" />
               <Tag label={`Horizon ${s.horizon_bars}h`} tone="grey" />
             </View>
-            <OutcomeBar sl={s.outcomes.sl_first} timeout={s.outcomes.timeout} tp={s.outcomes.tp_first} />
-            <T variant="micro">{pastTradesCaption(s.outcomes, period)}</T>
+            {view.kind === 'shown' ? (
+              <>
+                <OutcomeBar sl={view.o.sl_first} timeout={view.o.timeout} tp={view.o.tp_first} />
+                <T variant="micro">{view.caption}</T>
+              </>
+            ) : (
+              <T variant="micro">{view.text}</T>
+            )}
           </Card>
         )
       })}
