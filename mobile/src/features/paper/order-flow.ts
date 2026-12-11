@@ -156,9 +156,10 @@ export function stopTracking(deps: OrderFlowDeps, key: string): Promise<StopTrac
       if (!deps.valid()) return 'aborted'
       if (!saved || saved.key !== key) return 'not_found'
       return (await deps.store.clearIf(deps.wallet, key)) ? 'stopped' : 'not_found'
-    } catch (e) {
-      if (e instanceof PendingStorageError) return 'storage_error'
-      throw e
+    } catch {
+      // Local only: the store is the only thing that can fail here. An unreadable record (PendingStorageError) or a
+      // rejected deletion (e.g. SecureStore's DeleteException, T-A6-04e) both leave the record in place; report it.
+      return 'storage_error'
     }
   })
 }

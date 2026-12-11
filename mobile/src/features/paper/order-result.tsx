@@ -167,9 +167,9 @@ export function PendingOrderNotice() {
           tone="warning"
         />
       ) : null}
-      {stop.data === 'storage_error' ? (
+      {stop.data === 'storage_error' || stop.isError ? (
         <Notice
-          body="The saved order could not be read from this device, so it was not removed. Try again; if it keeps happening, restart the app."
+          body="The saved order could not be read or removed on this device, so it is still being tracked. Try again; if it keeps happening, restart the app."
           icon="circle-alert"
           title="Could not stop tracking"
           tone="warning"
