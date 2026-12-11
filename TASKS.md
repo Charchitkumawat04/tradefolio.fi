@@ -68,7 +68,13 @@ States: READY → RUNNING → REVIEW → DONE, or BLOCKED. A failed test stays R
 | T-A0-05 | P0 | Release: deploy, APK, README, screenshots, demo plan | A0 | main | all above | DONE: GitHub Release `v0.1.0-hackathon` (signed, sha256 `5b4224ce…`), README, 13 screenshots + `DEMO_PLAN.md` (`f22d156`), public repo |
 | T-A4-13 | P1 | Investigate realised vol "0%" and 626/627 | A4 / sonnet-5-5 medium | `agent/api` | — | DONE `7cc60c1` (tests only, 217/217, typecheck 0); merged; contract unit note `591808b`; app fixes routed to T-A5-12 |
 | T-A0-07 | P0 | Landing: download CTA, real screenshots, live trigger line (`worker.js`), no illustrative figures | A0 | main | founder "do all fix" | DONE `f28b485`; deployed `eb9b01bd`; tradefolio.fi + www 200, `/api/latest-signal` 200; pushed to GitHub |
-| T-A5-12 | P0 | UX pass (25 items): Discover order, compact cards, plain rule names, coin marks, sticky paper CTA, onboarding trim, hide non-working features, vol unit, 626/627 copy | A5 / sonnet-5-5 high | `agent/mobile` | founder "do all fix" | RUNNING |
+| T-A5-12 | P0 | UX pass (25 items): Discover order, compact cards, plain rule names, coin marks, sticky paper CTA, onboarding trim, hide non-working features, vol unit, 626/627 copy | A5 / sonnet-5-5 high | `agent/mobile` | founder "do all fix" | DONE `f6b10e9`; A0 rerun tsc 0, 619/619, lint 0; device pass on signed APK |
+| T-A6-04g | P0 | Codex review of T-A5-12 | A6 / Codex gpt-6.2-sol high | read-only | T-A5-12 | DONE: PASS WITH FIXES (UX01–UX06) `c20ca05` |
+| T-A5-13 | P0 | Device follow-ups: hide sticky bar over the order panel, subtitle levels, Fact wrap, row spacing | A5 / sonnet-5-5 high | `agent/mobile` | device pass | DONE `41a515f`; A0 rerun tsc 0, 631/631, lint 0 |
+| T-A5-14 | P0 | Codex UX01–UX06 fixes | A5 / sonnet-5-5 high | `agent/mobile` | T-A6-04g | DONE `7273049`; A0 rerun tsc 0, 663/663, lint 0; merged `cdd3c9f`; signed APK installed |
+| T-A6-04h | P0 | Codex verify of T-A5-13/14 | A6 / Codex gpt-6.2-sol high | read-only | T-A5-14 | DONE: PASS WITH FIXES (BAR01 Medium, BAR02 Low) `45604f6` |
+| T-A5-15 | P1 | Status text follows the clock during the entry hour | A5 / sonnet-5-5 high | `agent/mobile` | device pass | DONE `b7bbe27`; A0 rerun (scratch export) tsc 0, 665/665, lint 0 |
+| T-A5-16 | P0 | Sticky bar render-time visibility, hidden-action guard, footer `box-none` | A5 / sonnet-5-5 high | `agent/mobile` | T-A6-04h | RUNNING |
 
 ## Founder actions and open questions
 | # | Item | Blocking? |
