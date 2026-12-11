@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest'
 
 import {
   GRADE,
+  GRADE_EXPLAINER,
   gradeBadgeText,
   gradeSpoken,
   NET_RESULT_NOT_MEASURED,
   notMeasuredText,
   outcomeLegend,
   PAST_TRADES_LABEL,
+  pastSummary,
   pastTradesCaption,
+  shortSampleLine,
   SIGNAL_NOTICE,
 } from './signal-types'
 
@@ -37,6 +40,43 @@ describe('past simulated trades (T-A5-12 item 10)', () => {
 
   it('still reads when the period is not known', () => {
     expect(pastTradesCaption({ n: 50 }, null)).toContain('train and validation')
+  })
+})
+
+describe('short sample line on the Discover card (T-A5-18 item 2)', () => {
+  const period = { from_ts: Date.UTC(2020, 3, 1) / 1000, to_ts: Date.UTC(2025, 6, 1) / 1000 }
+
+  it('keeps the sample, the period and "not a probability" in one line', () => {
+    const t = shortSampleLine({ n: 627 }, period)
+    expect(t).toBe('627 past cases · 2020–2025 · not a probability')
+    expect(t).not.toContain('\n')
+  })
+
+  it('one year reads as that year; an unknown period says what the numbers are from', () => {
+    const y = Date.UTC(2023, 5, 1) / 1000
+    expect(shortSampleLine({ n: 40 }, { from_ts: y, to_ts: y })).toBe('40 past cases · 2023 · not a probability')
+    expect(shortSampleLine({ n: 50 }, undefined)).toBe('50 past cases · train and validation · not a probability')
+  })
+})
+
+describe('the detail summary next to the percentages (T-A5-18 item 4.6)', () => {
+  it('names the first outcome, the sample and the period', () => {
+    const period = { from_ts: Date.UTC(2020, 3, 1) / 1000, to_ts: Date.UTC(2025, 6, 1) / 1000 }
+    expect(pastSummary({ n: 627, tp_first: 0.31 }, period)).toBe('Target first 31% · 627 cases · 2020–2025')
+    expect(pastSummary({ n: 627, tp_first: 0.31 }, undefined)).toBe('Target first 31% · 627 cases')
+  })
+})
+
+describe('the grade explainer is one short sentence (T-A5-18 item 4.2)', () => {
+  it('says it plainly for every grade', () => {
+    expect(GRADE_EXPLAINER.NO_EDGE).toBe('Tested, but no reliable edge after costs. Shown for transparency.')
+    for (const g of Object.values(GRADE_EXPLAINER)) expect(g.split(/\s+/).length, g).toBeLessThanOrEqual(20)
+  })
+
+  it('never calls an unqualified trigger a signal or promises anything', () => {
+    for (const g of ['NO_EDGE', 'INSUFFICIENT_EVIDENCE', 'PENDING'] as const) {
+      expect(GRADE_EXPLAINER[g]).not.toMatch(/signal|guarantee|predict/i)
+    }
   })
 })
 

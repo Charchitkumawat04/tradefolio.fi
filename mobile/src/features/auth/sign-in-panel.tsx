@@ -99,8 +99,7 @@ export function SignInPanel({
       </View>
       <T variant="small">{why}</T>
       <T variant="small">
-        Signing a message proves the wallet is yours. It moves no funds and approves no transaction, and tradefolio.fi
-        never asks for a seed phrase.
+        Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase.
       </T>
       {explainOnly ? null : hasAccount ? (
         <Button

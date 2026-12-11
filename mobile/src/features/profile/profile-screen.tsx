@@ -16,7 +16,7 @@ import { color, radius } from '@/theme/tokens'
 import { Gradient } from '@/ui/gradient'
 import { walletRows, type WalletRowId } from '@/features/profile/profile-routes'
 import { NOT_IN_BUILD, PROFILE_FEATURES } from '@/features/profile/roadmap'
-import { Card, Chip, Divider, Eyebrow, type IconName, PageHeader, Row, Screen, SectionHead, Tag } from '@/ui/primitives'
+import { Card, Chip, Divider, type IconName, PageHeader, Row, Screen, SectionHead, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
 import packageJson from '../../../package.json'
 
@@ -87,10 +87,7 @@ export function ProfileScreen() {
               </Fragment>
             ))}
           </Card>
-          <SignInPanel
-            hideSignOutNotice
-            why="Sign in with your wallet to save paper trades to your address. It is optional; browsing works without it."
-          />
+          <SignInPanel hideSignOutNotice why="Sign in to save paper trades to your address. Optional." />
         </View>
       ) : (
         <View style={{ borderRadius: radius.card, gap: 12, overflow: 'hidden', padding: 20 }}>
@@ -103,8 +100,7 @@ export function ProfileScreen() {
             </T>
           </T>
           <T variant="body" tone={color.onDark}>
-            Browsing and challenges work as a guest. A wallet is used to sign in and to save your paper trades. We never
-            ask for a seed phrase, and signing in moves no funds.
+            A wallet only saves your paper trades: no seed phrase, and signing in moves no funds.
           </T>
           <WalletUiConnectButton connect={wallet.connect} variant="light" />
           {networkRow ? (
@@ -137,7 +133,7 @@ export function ProfileScreen() {
       <SectionHead accent="settings" title="Your" />
       <Card>
         <T variant="bodyStrong">Assets on Discover</T>
-        <T variant="small">Hourly markets with verified CoinGecko history. Keep at least one.</T>
+        <T variant="small">Hourly CoinGecko markets; keep at least one.</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {ASSETS.map((a) => (
             <Chip
@@ -216,19 +212,6 @@ export function ProfileScreen() {
           onPress={() => router.push('/profile/roadmap')}
           right={<Tag label={NOT_IN_BUILD} tone="grey" />}
         />
-      </Card>
-
-      {/* Premium */}
-      <Card tone="tint">
-        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Eyebrow label="Premium intelligence" />
-          <Tag label="Planned" />
-        </View>
-        <T variant="cardTitle">Deeper research, later.</T>
-        <T variant="body">
-          Proposed at $20/month for extra markets and research tools. Not released and not available to buy; discovery
-          stays free.
-        </T>
       </Card>
 
       {/* About */}

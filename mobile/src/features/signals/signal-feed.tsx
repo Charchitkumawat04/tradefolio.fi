@@ -9,7 +9,7 @@ import { feedSections, feedView } from '@/features/discover/feed-view'
 import { FeedStateCard, SetupsList } from '@/features/discover/setup-feed'
 import type { AssetId } from '@/features/local/local-store'
 import { SignalCard } from '@/features/signals/signal-card'
-import { EMPTY_FEED_TEXT } from '@/features/signals/signal-types'
+import { EMPTY_FEED_TEXT, SIGNAL_NOTICE } from '@/features/signals/signal-types'
 import { color, radius } from '@/theme/tokens'
 import { Button, Card, Icon, type IconName, Notice, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
@@ -102,14 +102,12 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
   )
 }
 
-// One sentence and a link, so it never fills the first screen (T-A5-12 item 5).
+// One sentence, a link and the feed's single notice line, so it never fills the first screen (T-A5-12 item 5, T-A5-18
+// item 3). The cards carry no notice of their own.
 function Explainer() {
   return (
     <View style={{ gap: 6 }}>
-      <T variant="small">
-        When one of the eight tested rules fires on SOL, BTC or ETH, it appears here 5–10 minutes after the hourly
-        close, with its evidence grade. Every trigger is kept and resolved later from real candles, losses included.
-      </T>
+      <T variant="small">Triggers appear 5–10 min after the hourly close and are scored later from real candles.</T>
       <T
         accessibilityRole="link"
         onPress={() => router.push('/profile/methodology')}
@@ -119,6 +117,7 @@ function Explainer() {
       >
         How we test
       </T>
+      <T variant="micro">{SIGNAL_NOTICE}</T>
     </View>
   )
 }

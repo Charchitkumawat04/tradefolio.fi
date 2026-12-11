@@ -4,6 +4,7 @@ import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { color, radius, shadow, space } from '@/theme/tokens'
+import { DISCLOSURE_OPEN_BY_DEFAULT, disclosureA11yState, nextExpanded } from '@/ui/disclosure'
 import { Gradient } from '@/ui/gradient'
 import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { T } from '@/ui/text'
@@ -82,6 +83,51 @@ export function PressableCard({
     >
       <Card style={style}>{children}</Card>
     </Pressable>
+  )
+}
+
+/**
+ * A card that is one row until tapped: title, an optional one-line summary on the right, and a chevron. Closed by default
+ * (T-A5-18). The open/closed rule is in ui/disclosure.ts.
+ */
+export function Disclosure({
+  title,
+  summary,
+  children,
+  defaultOpen = DISCLOSURE_OPEN_BY_DEFAULT,
+  flat,
+}: {
+  title: string
+  summary?: string
+  children: ReactNode
+  defaultOpen?: boolean
+  /** No card of its own, for use inside a card. */
+  flat?: boolean
+}) {
+  const [expanded, setExpanded] = useState(defaultOpen)
+  const Box = flat ? View : Card
+  return (
+    <Box style={flat ? undefined : { gap: 0, paddingVertical: 4 }}>
+      <Pressable
+        accessibilityLabel={summary ? `${title}, ${summary}` : title}
+        accessibilityRole="button"
+        accessibilityState={disclosureA11yState(expanded)}
+        android_ripple={{ borderless: false, color: 'rgba(14,92,72,0.06)' }}
+        onPress={() => setExpanded((e) => nextExpanded(e))}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 48 }}
+      >
+        <T accessibilityRole="header" style={{ flexShrink: 0 }} variant="bodyStrong">
+          {title}
+        </T>
+        <T style={{ flex: 1, textAlign: 'right' }} variant="small">
+          {summary ?? ''}
+        </T>
+        <View style={{ transform: [{ rotate: expanded ? '90deg' : '0deg' }] }}>
+          <Icon name="chevron-right" size={18} tone={color.inkMuted} />
+        </View>
+      </Pressable>
+      {expanded ? <View style={{ gap: 12, paddingBottom: 12, paddingTop: 4 }}>{children}</View> : null}
+    </Box>
   )
 }
 

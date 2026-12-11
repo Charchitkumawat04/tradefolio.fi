@@ -14,8 +14,7 @@ import {
   gradeSpoken,
   type EvidenceGrade,
   netRText,
-  pastTradesCaption,
-  SIGNAL_NOTICE,
+  shortSampleLine,
   statusText,
 } from '@/features/signals/signal-types'
 import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
@@ -97,20 +96,16 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
   const first = group.variants[0]!
   const plans = group.variants.length
   const o = first.outcomes
-  const period = periodText(findSetup(setups, first))
+  const period = findSetup(setups, first)?.outcome_period
   const direction = first.direction === 'SHORT' ? 'Short' : 'Long'
-  const planLine =
-    first.sl_pct && first.tp_pct
-      ? `${plans > 1 ? 'Plan 1' : 'Plan'}: target ${pctLevel(first.tp_pct, '+')}, stop ${pctLevel(first.sl_pct, '−')}, ${first.horizon_bars}h time limit`
-      : null
 
+  // The plan levels and the notice are not repeated per card (T-A5-18 item 2): the levels are on the detail screen and
+  // the feed carries one notice line at the bottom.
   const a11y = [
     `${assetName(base)}, ${plainRuleName(first)}.`,
     `Evidence grade: ${gradeSpoken(grade, direction === 'Short' ? 'short' : 'long')}`,
     `Triggered at the ${utcTime(trig)} close on ${utcShort(trig).split(' ').slice(0, 2).join(' ')}.`,
-    planLine ? `${planLine}.` : '',
     `${plans} tested plan${plans > 1 ? 's' : ''}.`,
-    SIGNAL_NOTICE,
   ]
     .filter(Boolean)
     .join(' ')
@@ -140,7 +135,7 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
         </View>
       </View>
       {group.gradesDiffer ? (
-        <T variant="micro">The two plans have different grades. This shows the more cautious one; details list each.</T>
+        <T variant="micro">The two plans have different grades; this shows the more cautious one.</T>
       ) : null}
 
       {first.status !== 'PUBLISHED' ? <StatusLine signal={first} /> : null}
@@ -148,12 +143,11 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
       {o ? (
         <View style={{ gap: 6 }}>
           <OutcomeBar sl={o.sl_first} timeout={o.timeout} tp={o.tp_first} />
-          <T variant="micro">{pastTradesCaption(o, period)}</T>
+          <T variant="micro">{shortSampleLine(o, period)}</T>
         </View>
       ) : (
         <T variant="micro">No past simulated trades mix is available for this rule.</T>
       )}
-      {planLine ? <T variant="small">{planLine}</T> : null}
 
       {isSwapEnabled() ? <SwapEntry base={base} signalId={first.id} /> : null}
 
@@ -165,9 +159,6 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
             <Icon name="arrow-right" size={14} tone={color.brand} />
           </View>
         </View>
-        <T style={{ fontSize: 11 }} variant="micro">
-          {SIGNAL_NOTICE}
-        </T>
       </View>
     </PressableCard>
   )

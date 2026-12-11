@@ -117,6 +117,37 @@ export function gradeSpoken(grade: EvidenceGrade, direction: 'long' | 'short'): 
   return `${g.kind}, ${g.label.toLowerCase()}, ${direction}.`
 }
 
+function yearRange(p: { from_ts: number; to_ts: number }): string {
+  const a = new Date(p.from_ts * 1000).getUTCFullYear()
+  const b = new Date(p.to_ts * 1000).getUTCFullYear()
+  return a === b ? `${a}` : `${a}–${b}`
+}
+
+/**
+ * The Discover card's one line under the outcome bar (T-A5-18 item 2): the sample, the period and "not a probability",
+ * which must stay next to the percentages. The full caption (with non-overlapping count and the exact months) is on
+ * the detail screen.
+ */
+export function shortSampleLine(o: { n: number }, period: { from_ts: number; to_ts: number } | undefined): string {
+  return `${o.n} past cases · ${period ? yearRange(period) : 'train and validation'} · not a probability`
+}
+
+/** The summary shown on the closed "How this plan did before" row: the headline outcome with its sample and period. */
+export function pastSummary(
+  o: { n: number; tp_first: number },
+  period: { from_ts: number; to_ts: number } | undefined,
+): string {
+  return `Target first ${Math.round(o.tp_first * 100)}% · ${o.n} cases${period ? ` · ${yearRange(period)}` : ''}`
+}
+
+/** One sentence under the detail heading, per grade (T-A5-18 item 4.2). Nothing but the grade's meaning. */
+export const GRADE_EXPLAINER: Record<EvidenceGrade, string> = {
+  EVIDENCE_QUALIFIED: 'Passed the publication bar for this asset in the sealed test.',
+  INSUFFICIENT_EVIDENCE: 'Too few trades or incomplete data to judge this rule here. Shown for context only.',
+  NO_EDGE: 'Tested, but no reliable edge after costs. Shown for transparency.',
+  PENDING: 'The locked evaluation has not run yet, so there is no evidence either way.',
+}
+
 export const NET_RESULT_NOT_MEASURED = 'Not measured — the rule was not selected, so its final test was never run.'
 
 /**
