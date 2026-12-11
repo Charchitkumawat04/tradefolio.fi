@@ -3,7 +3,7 @@ import { View } from 'react-native'
 
 import type { SetupCard, SignalRecord } from '@/features/data/api'
 import { assetName, utcShort, utcTime } from '@/features/data/format'
-import { findSetup } from '@/features/data/hooks'
+import { findSetup, useNow } from '@/features/data/hooks'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { monthYear } from '@/features/charts/tv/overlays'
 import type { SignalGroup } from '@/features/signals/group'
@@ -72,14 +72,16 @@ export function periodText(setup: SetupCard | undefined): string | null {
   return p ? `${monthYear(p.from_ts)} – ${monthYear(p.to_ts)}` : null
 }
 
-export function StatusLine({ signal }: { signal: SignalRecord }) {
+// `nowSec` is the screen's clock (useNow); without one the line reads the app clock itself, the same source eligibility uses.
+export function StatusLine({ signal, nowSec }: { signal: SignalRecord; nowSec?: number }) {
+  const ownNow = useNow(30_000)
   const net = signal.status === 'RESOLVED' ? netRText(signal.net_r) : null
   const open = signal.status !== 'RESOLVED'
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
       <Icon name={open ? 'clock' : 'flag'} size={13} tone={color.inkMuted} />
       <T style={{ flex: 1 }} tone={color.ink} variant="small">
-        {`${statusText(signal)}${net ? ` · ${net}` : ''}`}
+        {`${statusText(signal, nowSec ?? ownNow)}${net ? ` · ${net}` : ''}`}
       </T>
     </View>
   )

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { computeRuleLine, RULE_LINES, ruleLineFor } from '@/features/charts/rule-lines'
@@ -30,7 +30,7 @@ import { type SignInFlow, useSignedIn, useSignInFlow } from '@/features/auth/sig
 import { BackButton } from '@/features/discover/market-screen'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { PaperOrderCard } from '@/features/paper/paper-order-card'
-import { stickyBarVisible } from '@/features/paper/bar-visibility'
+import { barHidden, guardedBarPress, panelOnScreen } from '@/features/paper/bar-visibility'
 import { type PaperCtaState, paperCta } from '@/features/paper/paper-cta'
 import { factStacked } from '@/features/signals/fact-layout'
 import { canPaperTrade } from '@/features/paper/order-plan'
@@ -138,28 +138,23 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
   const planNo = Math.min(planIdx, group.variants.length - 1) + 1
   const cta = usePaperCta({ nowSec, plan: planNo, planCount: group.variants.length, signal: plan })
 
-  // The bar is hidden while the order panel (which has its own Place order button) is on screen (T-A5-13 item 1).
-  // Scroll events only change state when the answer flips, so scrolling does not re-render the screen.
+  // The bar is hidden while the order panel (which has its own Place order button) is on screen (T-A5-13 item 1). Only
+  // where the panel is lives in state; whether the bar is hidden is derived from it and the current CTA at render
+  // (T-A5-16 BAR01), so a ready -> pending change shows the bar on that same render. Scroll events only change state
+  // when the panel enters or leaves the visible area, so scrolling does not re-render the screen.
   const metrics = useRef({ footerH: 0, scrollY: 0, viewportH: 0 })
   const panel = useRef<{ top: number; bottom: number } | null>(null)
-  const kindRef = useRef(cta.kind)
-  const [barVisible, setBarVisible] = useState(true)
+  const [panelIsOnScreen, setPanelIsOnScreen] = useState(false)
   const evaluateBar = () =>
-    setBarVisible(
-      stickyBarVisible({
+    setPanelIsOnScreen(
+      panelOnScreen({
         coveredBottom: metrics.current.footerH,
-        kind: kindRef.current,
         panelBottom: panel.current?.bottom ?? null,
         panelTop: panel.current?.top ?? null,
         scrollY: metrics.current.scrollY,
         viewportH: metrics.current.viewportH,
       }),
     )
-  useEffect(() => {
-    kindRef.current = cta.kind
-    evaluateBar()
-    // evaluateBar only reads refs; it is re-run here when the bar's state changes.
-  }, [cta.kind])
   const openOrder = () => scrollRef.current?.scrollTo({ animated: true, y: Math.max(0, orderY.current - 12) })
   useEffect(() => {
     // Signed in from the bar: carry on to the order panel.
@@ -175,7 +170,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
         <PaperBar
           cta={cta}
           flow={signInFlow}
-          hidden={!barVisible}
+          hidden={barHidden(cta.kind, panelIsOnScreen)}
           onOpenOrder={openOrder}
           onSignIn={() => {
             afterSignIn.current = true
@@ -247,7 +242,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
               <Chipish label="Long only · 1×" />
               <Chipish label="Fees + slippage modelled" />
             </View>
-            <StatusLine signal={v} />
+            <StatusLine nowSec={nowSec} signal={v} />
             {v.status === 'RESOLVED' && v.resolution ? (
               <T variant="small">{RESOLUTION_TEXT[v.resolution].long}</T>
             ) : null}
@@ -349,6 +344,12 @@ function PaperBar({
   onSignIn: () => void
   onOpenOrder: () => void
 }) {
+  // The press handler reads this at press time, so a press that began while the bar was visible is still dropped if the
+  // bar has been hidden since (T-A5-16 BAR02). The button is also disabled while hidden.
+  const hiddenRef = useRef(hidden)
+  useLayoutEffect(() => {
+    hiddenRef.current = hidden
+  }, [hidden])
   const note =
     cta.kind === 'signed_out'
       ? 'Sign in with your wallet to save a paper trade. Virtual money only.'
@@ -378,12 +379,14 @@ function PaperBar({
             ? 'Connects your wallet and signs in. Signing moves no funds.'
             : 'Goes to the paper order panel. Nothing is placed until you confirm there.'
         }
-        disabled={cta.disabled}
+        disabled={cta.disabled || hidden}
         icon={cta.kind === 'pending' ? 'clock' : cta.kind === 'signed_out' ? 'wallet' : 'receipt'}
         label={cta.label}
         loading={cta.kind === 'signed_out' && (flow.connecting || flow.signIn.isPending)}
         onPress={() =>
-          cta.action === 'sign_in' ? onSignIn() : cta.action === 'open_order' ? onOpenOrder() : undefined
+          guardedBarPress(hiddenRef.current, () =>
+            cta.action === 'sign_in' ? onSignIn() : cta.action === 'open_order' ? onOpenOrder() : undefined,
+          )
         }
         variant={cta.kind === 'pending' ? 'light' : 'primary'}
       />

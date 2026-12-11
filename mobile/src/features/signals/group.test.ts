@@ -109,13 +109,31 @@ describe('grade and status copy', () => {
   })
 
   it('describes every status and outcome in plain words', () => {
-    expect(statusText({ resolution: null, status: 'OPEN' })).toBe('Open')
-    expect(statusText({ resolution: 'TP', status: 'RESOLVED' })).toBe('Target hit first')
-    expect(statusText({ resolution: 'SL', status: 'RESOLVED' })).toBe('Stop hit first')
-    expect(statusText({ resolution: 'TIMEOUT', status: 'RESOLVED' })).toBe('Time limit reached')
-    expect(statusText({ resolution: 'GAP', status: 'RESOLVED' })).toBe('Closed after a data gap')
-    expect(statusText({ resolution: 'NO_FILL', status: 'RESOLVED' })).toBe('No trade (entry bar missing)')
-    expect(statusText({ resolution: null, status: 'PUBLISHED' })).toContain('waiting')
+    const now = 1_800_000_000
+    expect(statusText({ resolution: null, status: 'OPEN' }, now)).toBe('Open')
+    expect(statusText({ resolution: 'TP', status: 'RESOLVED' }, now)).toBe('Target hit first')
+    expect(statusText({ resolution: 'SL', status: 'RESOLVED' }, now)).toBe('Stop hit first')
+    expect(statusText({ resolution: 'TIMEOUT', status: 'RESOLVED' }, now)).toBe('Time limit reached')
+    expect(statusText({ resolution: 'GAP', status: 'RESOLVED' }, now)).toBe('Closed after a data gap')
+    expect(statusText({ resolution: 'NO_FILL', status: 'RESOLVED' }, now)).toBe('No trade (entry bar missing)')
+  })
+
+  it('PUBLISHED reads by the clock against the reference entry (T-A5-15)', () => {
+    const entry = 1_800_003_600 // a whole UTC hour
+    const hhmm = new Date(entry * 1000).toISOString().slice(11, 16)
+    const published = { reference_entry_ts: entry, resolution: null, status: 'PUBLISHED' as const }
+    expect(statusText(published, entry - 1)).toBe(`Published · waiting for the ${hhmm} UTC open`)
+    // the boundary: at the entry open the hour has started
+    expect(statusText(published, entry)).toBe(`Entry hour started ${hhmm} UTC · confirmed after it closes`)
+    expect(statusText(published, entry + 3599)).toBe(`Entry hour started ${hhmm} UTC · confirmed after it closes`)
+    // never says "waiting" once the open has passed
+    expect(statusText(published, entry + 600)).not.toMatch(/waiting/)
+  })
+
+  it('PUBLISHED without a reference entry time keeps the generic wording rather than guessing', () => {
+    expect(statusText({ resolution: null, status: 'PUBLISHED' }, 1_800_000_000)).toBe(
+      'Published · waiting for the next hourly open',
+    )
   })
 
   it('formats net R with a true minus and never invents a value', () => {

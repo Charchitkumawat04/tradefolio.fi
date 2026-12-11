@@ -4,6 +4,7 @@ import type { IconName } from '@/ui/primitives'
 import { color } from '@/theme/tokens'
 
 import type { EvidenceGrade, SignalRecord, SignalResolution } from '@/features/data/api'
+import { utcTime } from '@/features/data/format'
 
 export type { EvidenceGrade, IndicatorValue, SignalRecord } from '@/features/data/api'
 
@@ -131,10 +132,22 @@ export function notMeasuredText(e: { grade_basis?: string; state?: string }): st
   return 'Not measured — the sealed final test was not run.'
 }
 
-export function statusText(s: Pick<SignalRecord, 'status' | 'resolution'>): string {
+/**
+ * The signal's status in plain words. The server keeps PUBLISHED until the entry bar is available to its job (after the
+ * entry hour closes), so while PUBLISHED the text follows the clock: before the reference entry open it is waiting, from
+ * then on the entry hour has started and is confirmed after it closes. `nowSec` is the app's clock (useNow).
+ */
+export function statusText(
+  s: Pick<SignalRecord, 'status' | 'resolution' | 'reference_entry_ts'>,
+  nowSec: number,
+): string {
   if (s.status === 'RESOLVED') return s.resolution ? RESOLUTION_TEXT[s.resolution].short : 'Resolved'
   if (s.status === 'OPEN') return 'Open'
-  return 'Published · waiting for the next hourly open'
+  const entry = s.reference_entry_ts
+  if (entry === undefined) return 'Published · waiting for the next hourly open'
+  return nowSec < entry
+    ? `Published · waiting for the ${utcTime(entry)} open`
+    : `Entry hour started ${utcTime(entry)} · confirmed after it closes`
 }
 
 export function netRText(netR: number | null | undefined): string | null {
