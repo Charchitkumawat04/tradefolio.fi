@@ -1,6 +1,6 @@
 # STATUS — single writer: A0
 
-**Checkpoint:** 2026-12-11 00:08 UTC · **Gate:** 1 APPROVED. Product decisions: ADR 0002 (SOL/BTC/ETH, Bonferroni), ADR 0003 + §2a (live signals, event-driven only), ADR 0004 (in-app swap; **amended: hackathon build ships with swap OFF, "Coming soon"**), ADR 0005 (Lightweight Charts on CoinGecko data)
+**Checkpoint:** 2026-12-11 02:00 UTC · **Gate:** 1 APPROVED. Product decisions: ADR 0002 (SOL/BTC/ETH, Bonferroni), ADR 0003 + §2a (live signals, event-driven only), ADR 0004 (in-app swap; **amended: hackathon build ships with swap OFF, "Coming soon"**), ADR 0005 (Lightweight Charts on CoinGecko data)
 **Deadline:** 2026-12-15 23:59 UTC (2026-12-16 05:29 IST) · **Freeze:** 2026-12-15 11:59 UTC · **72h target:** 2026-12-13 06:48 UTC
 
 ## Critical path
@@ -14,12 +14,15 @@
 | Deploy (T-A0-05) | 12 Dec 12:48 | **LIVE** `https://tradefolio-api.tradefolio-backend.workers.dev` (Workers free plan, D1 APAC, migrations 0001–0006, 1,000 bars/market seeded, key as Worker secret, crons `5 * * * *` and `*/2 * * * *`); version `9cb19dd0` (T-A4-11) | DONE |
 | App wiring + review fixes (T-A5-02, 06, 07, 08, 09, 10) | 12 Dec 12:48 | `agent/mobile` `305ee14`; A0 rerun tsc 0, 545/545, lint 0 | DONE, review pending |
 | App security review | 12 Dec 12:48 | 04d PASS WITH FIXES → T-A5-11; 04e PASS WITH FIXES → A0 `36c6bdd`; **04f PASS** (`d2db0bf`) | DONE |
-| Release APK | 13 Dec 06:48 | main `02afef6`, production pin, `dist/tradefolio-fi-02afef6.apk` sha256 `b0a2a388982d211b…`, 0 key hits, **debug-signed** | BUILT (signing open) |
+| Release APK | 13 Dec 06:48 | main `59e2b13`, founder release key, GitHub Release `v0.1.0-hackathon` (`tradefolio-fi.apk`, sha256 `5b4224ce…ac4c`, downloaded back and matched), 0 key hits | DONE (rebuild after T-A5-12) |
+| Landing on tradefolio.fi | — | Workers static assets + `worker.js` (read-only `/api/latest-signal`), DNS on Cloudflare; `f28b485` live: download CTA, real screenshots, live trigger line, no illustrative figures | DONE |
+| UX pass (T-A5-12) | 13 Dec 06:48 | A5 running; then Codex review, re-shoot screenshots, new APK release | RUNNING |
 | README for judges | — | `README.md` on main (A4 draft, A0 fact-checked) | DONE (draft) |
 | Production SIWS on the Samsung | — | 23:34 UTC signed in; restart kept; paper read; sign-out revoked server-side (evidence 18–21) | DONE |
 | Swap | — | kill switch OFF, "Coming soon" | PARKED (founder decision) |
-| P0 release: merge, APK + checksum, README, screenshots, demo plan | 13 Dec 06:48 | after T-A6-04d | next |
-| Public repo | — | needs founder approval | waiting |
+| P0 release: merge, APK + checksum, README, screenshots, demo plan | 13 Dec 06:48 | README with screenshots + install; `docs/submission/DEMO_PLAN.md`; 13 release screenshots | DONE (re-shoot after T-A5-12) |
+| Public repo | — | github.com/Charchitkumawat04/tradefolio.fi, filtered history (raw API responses, serial, paths removed; scan counts all 0) | DONE |
+| Demo video | 15 Dec 11:59 | needs founder at the phone (one Phantom approval) | after T-A5-12 |
 | Freeze / submission | 15 Dec 11:59 / 23:59 | — | margin intact |
 
 ## Test results (latest)
@@ -34,9 +37,10 @@
 | every commit / APK | Secret scan `CG-[A-Za-z0-9]{16,}` | repo empty; APK bundle 0 hits |
 
 ## Not verified / open
-- Check order (T-A5-10) not yet exercised on device (needs an interrupted paper order).
+- Check order: exercised on production 11 Dec 01:16 UTC (evidence 24–27, one order, no duplicate). "No order found yet" and "Stop tracking" are covered by unit tests only.
+- T-A4-13: realised vol shows 0% (unit: per-hour fraction, contract note `591808b`) and 626/627 (two populations, both correct); app fixes are items 1–2 of T-A5-12.
 - After the one combined Phantom sheet, the MWA protocol fallback still sends `sign_messages`; on the last run it completed in ~2 s without a second sheet. Earlier two-step builds stalled there. Watch on every device run.
-- Decline on the one-sheet build not yet re-run on production (earlier builds: decline safe, nothing signed).
+- Decline on production: re-run 00:06–00:08 UTC, safe, no session created (evidence 22).
 - HSTS / ingress not separately verified (workers.dev default TLS).
 - APK release signing / size; public repo; README; demo plan.
 
