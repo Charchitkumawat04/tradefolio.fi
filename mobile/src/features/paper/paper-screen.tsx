@@ -1,7 +1,7 @@
 import { router } from 'expo-router'
 import { Alert, View } from 'react-native'
 
-import { SessionRow, SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
+import { SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
 import type { Order, Portfolio } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
 import { utcShort } from '@/features/data/format'
@@ -13,11 +13,12 @@ import {
   signedMicroUsd,
   sortOrders,
 } from '@/features/paper/paper-format'
+import { orderOrigin } from '@/features/signals/plain-names'
 import { PendingOrderNotice } from '@/features/paper/order-result'
 import { useClosePosition, useCooldownSeconds, usePortfolio, useResetPaper } from '@/features/paper/use-paper'
 import { color, radius } from '@/theme/tokens'
 import { Gradient } from '@/ui/gradient'
-import { Button, Card, Divider, Eyebrow, Icon, Notice, Skeleton } from '@/ui/primitives'
+import { Button, Card, Eyebrow, Icon, Notice, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // Paper portfolio (Play tab). Virtual money only. Equity, cash and P&L are the server's integers, formatted exactly;
@@ -64,7 +65,6 @@ export function PaperPortfolio() {
           title="Paper portfolio unavailable"
           tone="danger"
         />
-        <SessionRow />
       </View>
     )
   }
@@ -104,7 +104,7 @@ function HowItMoves() {
         text="Pending until the next hourly bar opens, then filled at that open plus modelled slippage"
         title="Pending"
       />
-      <Step icon="activity" text="Open with your stop-loss, take-profit and time limit" title="Open" />
+      <Step icon="activity" text="Open with your stop, target and time limit" title="Open" />
       <Step icon="flag" text="Closed by target, stop, timeout or by you; net of fees on both sides" title="Closed" />
       <T variant="small">Resetting the portfolio will always ask you to confirm first.</T>
     </Card>
@@ -190,9 +190,8 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
 
       {!orders.length ? <HowItMoves /> : null}
 
+      {/* Who is signed in, and Sign out, are in Profile (T-A5-12 item 23). */}
       <Card>
-        <SessionRow />
-        <Divider />
         <Button
           disabled={waiting > 0}
           icon="rotate-ccw"
@@ -229,6 +228,8 @@ function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
   const active = o.status === 'OPEN' || o.status === 'PENDING'
   const closing = o.status === 'OPEN' && o.close_requested
   const pnl = o.pnl_micro_usd
+  // Only what the order record already holds (its setup id). No link: the record has no signal id to open.
+  const origin = orderOrigin(o)
 
   function confirmClose() {
     Alert.alert(
@@ -257,6 +258,7 @@ function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
           </T>
         ) : null}
       </View>
+      {origin ? <T variant="small">{`From: ${origin}`}</T> : null}
       <T tone={color.ink} variant="small">
         {orderStatusLine(o)}
       </T>
@@ -295,7 +297,7 @@ function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
       {active && !closing ? (
         <Button
           disabled={waiting > 0}
-          icon="flag"
+          icon="circle-x"
           label={waiting > 0 ? `Wait ${waiting}s` : o.status === 'PENDING' ? 'Cancel order' : 'Close at next open'}
           loading={close.isPending}
           onPress={confirmClose}

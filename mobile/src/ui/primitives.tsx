@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { type ComponentProps, type ComponentRef, type ReactNode, type RefObject, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, View, type ViewStyle } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -9,6 +9,8 @@ import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { T } from '@/ui/text'
 
 export type IconName = LucideName
+/** What a ref to the screen's scroll view holds (scrollTo and friends). */
+export type ScrollHandle = ComponentRef<typeof ScrollView>
 
 // Lucide (ISC), vendored. Stroke 1.6 on the 24-unit grid with round caps, as the landing's `.ic` icons;
 // small icons get 2.0 like the landing's 12px hypothesis icons.
@@ -144,7 +146,13 @@ export function Button({
           alignItems: 'center',
           // solid base under the gradient so Android elevation draws a proper pill shadow
           backgroundColor:
-            variant === 'light' ? color.white : variant === 'ghost' ? 'transparent' : variant === 'primary' ? color.brand700 : '#0B1A16',
+            variant === 'light'
+              ? color.white
+              : variant === 'ghost'
+                ? 'transparent'
+                : variant === 'primary'
+                  ? color.brand700
+                  : '#0B1A16',
           borderColor: variant === 'light' ? color.hairlineStrong : 'transparent',
           borderRadius: radius.pill,
           borderWidth: variant === 'light' ? 1 : 0,
@@ -227,7 +235,12 @@ export function Tag({ label, tone = 'amber' }: { label: string; tone?: 'amber' |
         paddingVertical: 3,
       }}
     >
-      <T maxFontSizeMultiplier={1.3} variant="eyebrow" style={{ fontSize: 9.5, letterSpacing: 0.76, lineHeight: 12 }} tone={palette.fg}>
+      <T
+        maxFontSizeMultiplier={1.3}
+        variant="eyebrow"
+        style={{ fontSize: 9.5, letterSpacing: 0.76, lineHeight: 12 }}
+        tone={palette.fg}
+      >
         {label}
       </T>
     </View>
@@ -249,7 +262,8 @@ export function LiveDot({ stale }: { stale?: boolean }) {
   )
 }
 
-// Eyebrow pill (landing hero "PAPER-TRADING RESEARCH FOR CRYPTO").
+// Pill label. Sentence case, not mono uppercase: that style is kept for data captions (pair, time, market), not for
+// section chrome (T-A5-12 copy rules).
 export function Eyebrow({ label, dot, onDark }: { label: string; dot?: boolean; onDark?: boolean }) {
   return (
     <View
@@ -267,7 +281,7 @@ export function Eyebrow({ label, dot, onDark }: { label: string; dot?: boolean; 
       }}
     >
       {dot ? <LiveDot /> : null}
-      <T variant="eyebrow" tone={onDark ? '#fff' : color.brand}>
+      <T variant="small" tone={onDark ? '#fff' : color.brand}>
         {label}
       </T>
     </View>
@@ -329,28 +343,81 @@ export function Screen({
   children,
   header,
   refreshControl,
+  scrollRef,
+  footer,
+  onMetrics,
   tint = true,
 }: {
   children: ReactNode
   header?: ReactNode
   refreshControl?: ComponentProps<typeof ScrollView>['refreshControl']
+  /** Lets a screen scroll itself (for example to an order panel). */
+  scrollRef?: RefObject<ScrollHandle | null>
+  /**
+   * A bar pinned over the bottom of the screen, above the tab bar (for example a primary action). It overlays the
+   * scroll view, which gets matching bottom padding, so hiding the bar (opacity) never changes the layout.
+   */
+  footer?: ReactNode
+  /** Scroll offset, scroll viewport height and the footer's height, whenever any of them changes. */
+  onMetrics?: (m: { scrollY: number; viewportH: number; footerH: number }) => void
   tint?: boolean
 }) {
   const insets = useSafeAreaInsets()
+  const [footerH, setFooterH] = useState(0)
+  const m = useRef({ footerH: 0, scrollY: 0, viewportH: 0 })
+  const report = (patch: Partial<typeof m.current>) => {
+    m.current = { ...m.current, ...patch }
+    onMetrics?.(m.current)
+  }
   return (
     <View style={{ backgroundColor: color.white, flex: 1 }}>
       {tint ? <Gradient name="page" style={{ bottom: undefined, height: 360 }} /> : null}
       <ScrollView
-        contentContainerStyle={{ gap: 18, paddingBottom: 32, paddingHorizontal: space.gutter, paddingTop: insets.top + 12 }}
+        contentContainerStyle={{
+          gap: 18,
+          paddingBottom: 32 + footerH,
+          paddingHorizontal: space.gutter,
+          paddingTop: insets.top + 12,
+        }}
+        onLayout={onMetrics ? (e) => report({ viewportH: e.nativeEvent.layout.height }) : undefined}
+        onScroll={
+          onMetrics
+            ? (e) =>
+                report({
+                  scrollY: e.nativeEvent.contentOffset.y,
+                  viewportH: e.nativeEvent.layoutMeasurement.height,
+                })
+            : undefined
+        }
+        ref={scrollRef}
         refreshControl={refreshControl}
+        scrollEventThrottle={32}
       >
         {header}
         {children}
       </ScrollView>
+      {footer ? (
+        <View
+          onLayout={(e) => {
+            setFooterH(e.nativeEvent.layout.height)
+            report({ footerH: e.nativeEvent.layout.height })
+          }}
+          style={{ bottom: 0, left: 0, position: 'absolute', right: 0 }}
+        >
+          {footer}
+        </View>
+      ) : null}
       {/* status-bar scrim so scrolled content never sits under the system icons */}
       <View
         pointerEvents="none"
-        style={{ backgroundColor: 'rgba(255,255,255,0.94)', height: insets.top, left: 0, position: 'absolute', right: 0, top: 0 }}
+        style={{
+          backgroundColor: 'rgba(255,255,255,0.94)',
+          height: insets.top,
+          left: 0,
+          position: 'absolute',
+          right: 0,
+          top: 0,
+        }}
       />
     </View>
   )
@@ -372,8 +439,15 @@ export function PageHeader({ kicker, title, right }: { kicker?: string; title: s
 
 export function SectionHead({ title, accent, right }: { title: string; accent?: string; right?: ReactNode }) {
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: 8 }}>
-      <T accessibilityRole="header" variant="title" style={{ flex: 1, fontSize: 22, lineHeight: 26 }} tone={color.inkMuted}>
+    <View
+      style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: 8 }}
+    >
+      <T
+        accessibilityRole="header"
+        variant="title"
+        style={{ flex: 1, fontSize: 22, lineHeight: 26 }}
+        tone={color.inkMuted}
+      >
         {title}
         {accent ? (
           <T variant="serif" style={{ fontSize: 24, lineHeight: 26 }}>
@@ -478,7 +552,14 @@ export function Notice({
   return (
     <View
       accessibilityRole={tone === 'neutral' ? undefined : 'alert'}
-      style={{ backgroundColor: p.bg, borderColor: color.hairline, borderRadius: radius.cardSmall, borderWidth: 1, gap: 10, padding: 14 }}
+      style={{
+        backgroundColor: p.bg,
+        borderColor: color.hairline,
+        borderRadius: radius.cardSmall,
+        borderWidth: 1,
+        gap: 10,
+        padding: 14,
+      }}
     >
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ paddingTop: 2 }}>

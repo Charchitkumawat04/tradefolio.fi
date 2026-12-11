@@ -133,7 +133,11 @@ export function monthYear(ts: number) {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`
 }
 
-/** Label for the band (AGENTS.md rule 11): sample size, period, and "Not a forecast". */
+/**
+ * Label for the band (AGENTS.md rule 11): sample size, period, and "Not a forecast". The band only uses past triggers that
+ * have a full 24 hours of data after them, so its count can be one lower than the simulated-trade count on the plan
+ * card (T-A4-13 finding 2); the label says which population it is.
+ */
 export function bandLabel(band: ForwardBand): string {
-  return `How price moved after ${band.n} past triggers of this rule (${monthYear(band.period_from_ts)} – ${monthYear(band.period_to_ts)}). Not a forecast.`
+  return `How price moved after ${band.n} past triggers with a full 24 hours of data (${monthYear(band.period_from_ts)} – ${monthYear(band.period_to_ts)}). Not a forecast.`
 }

@@ -3,9 +3,10 @@ import { View } from 'react-native'
 
 import type { SetupCard, SetupFeedState } from '@/features/data/api'
 import { monthYear } from '@/features/charts/tv/overlays'
-import { GRADE } from '@/features/signals/signal-types'
+import { GRADE, outcomeLegend, pastTradesCaption } from '@/features/signals/signal-types'
 import { color, radius } from '@/theme/tokens'
-import { Button, Card, Icon, type IconName, IconTile, Tag } from '@/ui/primitives'
+import { AssetMark } from '@/ui/coin'
+import { Button, Card, Icon, type IconName, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // The tested-rule feed (GET /v1/setups, contract v0.5.0). The state is shown as the server states it, with its reason;
@@ -63,7 +64,6 @@ export function FeedStateCard({
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <T variant="cardTitle">{c.title}</T>
-          <T variant="mono" style={{ fontSize: 10 }}>{`state · ${state}`}</T>
         </View>
       </View>
       <T variant="body">{reason ?? c.fallback}</T>
@@ -95,7 +95,7 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
               accessible
               style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
             >
-              <IconTile label={s.market_id[0]} />
+              <AssetMark asset={s.market_id.split('-')[0] ?? ''} />
               <View style={{ flex: 1, gap: 1 }}>
                 <T variant="small">{`${s.market_id.split('-')[0]} / USD · 1h`}</T>
                 <T variant="cardTitle">{s.name}</T>
@@ -107,9 +107,7 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
               <Tag label={`Horizon ${s.horizon_bars}h`} tone="grey" />
             </View>
             <OutcomeBar sl={s.outcomes.sl_first} timeout={s.outcomes.timeout} tp={s.outcomes.tp_first} />
-            <T variant="micro">
-              {`Past cases${period ? ` (${period}, train and validation)` : ''}: ${s.outcomes.n}${s.outcomes.n_effective ? `, ${s.outcomes.n_effective} non-overlapping` : ''} · observed fractions, not a probability`}
-            </T>
+            <T variant="micro">{pastTradesCaption(s.outcomes, period)}</T>
           </Card>
         )
       })}
@@ -117,13 +115,19 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
   )
 }
 
-// TP-first / SL-first / timeout mix: historical observed fractions, not a probability.
+// Target-first / stop-first / timeout mix: historical observed fractions, not a probability.
 // Conveyed by text and icon as well as colour (V4 §9).
+const LEGEND_STYLE = {
+  sl: { icon: 'octagon', tone: color.coralInk },
+  timeout: { icon: 'clock', tone: color.inkMuted },
+  tp: { icon: 'target', tone: color.brand },
+} as const
+
 export function OutcomeBar({ tp, sl, timeout }: { tp: number; sl: number; timeout: number }) {
-  const pctTxt = (v: number) => `${Math.round(v * 100)}%`
+  const legend = outcomeLegend({ sl, timeout, tp })
   return (
     <View
-      accessibilityLabel={`Historical outcome mix: take-profit first ${pctTxt(tp)}, stop-loss first ${pctTxt(sl)}, timeout ${pctTxt(timeout)}. Observed fractions, not a probability.`}
+      accessibilityLabel={`Historical outcome mix: ${legend.map((l) => l.label.toLowerCase()).join(', ')}. Observed fractions, not a probability.`}
       accessible
       style={{ gap: 8 }}
     >
@@ -133,9 +137,9 @@ export function OutcomeBar({ tp, sl, timeout }: { tp: number; sl: number; timeou
         <View style={{ backgroundColor: color.grey100, flex: timeout }} />
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        <Legend icon="target" label={`TP first ${pctTxt(tp)}`} tone={color.brand} />
-        <Legend icon="octagon" label={`SL first ${pctTxt(sl)}`} tone={color.coralInk} />
-        <Legend icon="clock" label={`Timeout ${pctTxt(timeout)}`} tone={color.inkMuted} />
+        {legend.map((l) => (
+          <Legend icon={LEGEND_STYLE[l.key].icon} key={l.key} label={l.label} tone={LEGEND_STYLE[l.key].tone} />
+        ))}
       </View>
     </View>
   )

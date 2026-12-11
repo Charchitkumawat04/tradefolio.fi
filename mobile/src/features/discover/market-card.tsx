@@ -7,7 +7,8 @@ import type { Market } from '@/features/data/api'
 import { assetName, bpToPct, usd, utcTime } from '@/features/data/format'
 import { useCandles, useQuote } from '@/features/data/hooks'
 import { color } from '@/theme/tokens'
-import { Icon, IconTile, PressableCard, Skeleton, Tag } from '@/ui/primitives'
+import { AssetMark } from '@/ui/coin'
+import { Icon, PressableCard, Skeleton, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 export function ChangeBadge({ bp, size = 'small' }: { bp: number | null; size?: 'small' | 'large' }) {
@@ -28,7 +29,11 @@ export function ChangeBadge({ bp, size = 'small' }: { bp: number | null; size?: 
         paddingVertical: size === 'large' ? 4 : 2,
       }}
     >
-      <Icon name={flat ? 'minus' : up ? 'arrow-up-right' : 'arrow-down-right'} size={size === 'large' ? 15 : 13} tone={tone} />
+      <Icon
+        name={flat ? 'minus' : up ? 'arrow-up-right' : 'arrow-down-right'}
+        size={size === 'large' ? 15 : 13}
+        tone={tone}
+      />
       <T variant="small" style={size === 'large' ? { fontSize: 14 } : null} tone={tone}>
         {`${bpToPct(bp)} 24h`}
       </T>
@@ -60,7 +65,7 @@ export function MarketCard({ market }: { market: Market }) {
       onPress={() => router.push({ params: { id: market.id }, pathname: '/discover/market/[id]' })}
     >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <IconTile label={market.base[0]} />
+        <AssetMark asset={market.base} />
         <View style={{ flex: 1, gap: 1 }}>
           <T variant="small">{`${pair} · 1h`}</T>
           <T variant="cardTitle">{assetName(market.base)}</T>
@@ -70,8 +75,20 @@ export function MarketCard({ market }: { market: Market }) {
           {quote.data ? <ChangeBadge bp={quote.data.change_24h_bp} /> : null}
         </View>
       </View>
-      {candles.isLoading ? <Skeleton height={64} /> : <Sparkline live={quote.data?.price} muted={!!stale} values={closes} />}
-      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
+      {candles.isLoading ? (
+        <Skeleton height={64} />
+      ) : (
+        <Sparkline live={quote.data?.price} muted={!!stale} values={closes} />
+      )}
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: 8,
+          justifyContent: 'space-between',
+        }}
+      >
         <T variant="micro">
           {last ? `48h · last bar closed ${utcTime(last.close_ts)}` : candles.isError ? 'Candles unavailable' : ' '}
         </T>

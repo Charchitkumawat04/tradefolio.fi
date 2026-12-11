@@ -6,6 +6,7 @@ import { ApiError, type Market } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
 import { ago, utcTime } from '@/features/data/format'
 import { useMarkets, useNow } from '@/features/data/hooks'
+import { freshnessText } from '@/features/discover/feed-view'
 import { MarketCard } from '@/features/discover/market-card'
 import { type AssetId, useLocal } from '@/features/local/local-store'
 import { SignalFeed } from '@/features/signals/signal-feed'
@@ -23,6 +24,7 @@ export function FreshnessPill({ markets }: { markets: Market[] }) {
   if (!markets.length) return null
   const newest = Math.max(...markets.map((m) => m.freshness.last_bar_close_ts))
   const stale = markets.some((m) => m.freshness.stale)
+  const text = freshnessText(stale, utcTime(newest))
   return (
     <View
       accessibilityLabel={`${stale ? 'Some data is stale.' : 'Data is current.'} Last hourly bar closed at ${utcTime(newest)}, ${ago(now - newest)}.`}
@@ -41,11 +43,11 @@ export function FreshnessPill({ markets }: { markets: Market[] }) {
     >
       <LiveDot stale={stale} />
       <View>
-        <T variant="eyebrow" style={{ fontSize: 9.5, lineHeight: 12 }} tone={stale ? color.amberInk : color.brand}>
-          {stale ? 'Stale' : 'Hourly'}
+        <T variant="micro" style={{ fontSize: 11 }} tone={stale ? color.amberInk : color.brand}>
+          {text.title}
         </T>
-        <T variant="micro" style={{ fontSize: 10.5 }} tone={color.ink}>
-          {`bar ${utcTime(newest)}`}
+        <T variant="small" style={{ fontSize: 13 }} tone={color.ink}>
+          {text.detail}
         </T>
       </View>
     </View>
@@ -60,7 +62,9 @@ export function DiscoverScreen() {
   const [refreshing, setRefreshing] = useState(false)
 
   const list = (markets.data ?? [])
-    .filter((m) => (filter === 'ALL' ? local.assets.includes(m.base as AssetId) || local.assets.length === 0 : m.base === filter))
+    .filter((m) =>
+      filter === 'ALL' ? local.assets.includes(m.base as AssetId) || local.assets.length === 0 : m.base === filter,
+    )
     .sort((a, b) => ['SOL', 'BTC', 'ETH'].indexOf(a.base) - ['SOL', 'BTC', 'ETH'].indexOf(b.base))
 
   async function refresh() {
@@ -71,8 +75,16 @@ export function DiscoverScreen() {
 
   return (
     <Screen
-      header={<PageHeader kicker={greeting()} right={markets.data ? <FreshnessPill markets={markets.data} /> : null} title="Discover" />}
-      refreshControl={<RefreshControl colors={[color.brand]} onRefresh={() => void refresh()} refreshing={refreshing} />}
+      header={
+        <PageHeader
+          kicker={greeting()}
+          right={markets.data ? <FreshnessPill markets={markets.data} /> : null}
+          title="Discover"
+        />
+      }
+      refreshControl={
+        <RefreshControl colors={[color.brand]} onRefresh={() => void refresh()} refreshing={refreshing} />
+      }
     >
       <ScrollView
         accessibilityLabel="Filter markets"
@@ -91,11 +103,6 @@ export function DiscoverScreen() {
             selected={filter === a}
           />
         ))}
-        <View style={{ alignItems: 'center', borderColor: color.hairlineStrong, borderRadius: 100, borderWidth: 1, justifyContent: 'center', minHeight: 36, paddingHorizontal: 12 }}>
-          <T variant="small" tone={color.ink}>
-            1h
-          </T>
-        </View>
       </ScrollView>
 
       <SectionHead accent="signals" title="Live" />
@@ -124,15 +131,18 @@ export function DiscoverScreen() {
         list.map((m) => <MarketCard key={m.id} market={m} />)
       )}
       {markets.data && !list.length ? (
-        <Notice body="Change the filter or your asset preferences in Profile." icon="funnel" title="No market matches this filter" />
+        <Notice
+          body="Change the filter or your asset preferences in Profile."
+          icon="funnel"
+          title="No market matches this filter"
+        />
       ) : null}
-
 
       <View style={{ gap: 4, marginTop: 4 }}>
         <Attribution />
         <T variant="micro">
-          Prices are CoinGecko aggregated indices across venues, not prices you could trade at. Hourly bars are shown only once
-          complete. Paper trading by default. Optional spot swap from your own wallet is coming soon.
+          Prices are CoinGecko aggregated indices across venues, not prices you could trade at. Hourly bars are shown
+          only once complete. Paper trading by default. Optional spot swap from your own wallet is coming soon.
         </T>
       </View>
     </Screen>

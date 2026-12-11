@@ -12,9 +12,7 @@ export function WalletFeatureEntry() {
       {account ? (
         <WalletFeatureConnected account={account} wallet={wallet} />
       ) : (
-        <WalletUiConnectButton connect={connect} size="lg">
-          Connect Wallet
-        </WalletUiConnectButton>
+        <WalletUiConnectButton connect={connect} />
       )}
     </ShellUiPage>
   )

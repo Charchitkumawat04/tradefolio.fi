@@ -7,7 +7,11 @@ import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
 // Trigger times are fixed in the past on purpose so no fixture reads as "now".
 const T0 = 1796515200 // fixed fixture anchor (6 Dec 2026 00:00 UTC); never derived from the clock
 
-function base(id: string, market: string, hoursAgo: number): Omit<SignalRecord, 'rule_id' | 'rule_name' | 'evidence_grade' | 'sl_pct' | 'tp_pct'> {
+function base(
+  id: string,
+  market: string,
+  hoursAgo: number,
+): Omit<SignalRecord, 'rule_id' | 'rule_name' | 'evidence_grade' | 'sl_pct' | 'tp_pct'> {
   const trig = T0 - hoursAgo * 3600
   return {
     config_digest: 'fixture',
@@ -40,7 +44,7 @@ export const FIXTURE_SIGNALS: SignalRecord[] = [
       dist_mean_168h_pct: { pct_rank: 70, value: 3.0 },
       dist_mean_24h_pct: { pct_rank: 80, value: 1.0 },
       dist_mean_72h_pct: { pct_rank: 75, value: 2.0 },
-      realized_vol_24h: { pct_rank: 50, value: 50 },
+      realized_vol_24h: { pct_rank: 50, value: 0.0053 },
       rsi_14: { pct_rank: 80, value: 60 },
     },
     outcomes: { n: 200, n_effective: 150, sl_first: 0.4, timeout: 0.2, tp_first: 0.4 },
@@ -57,7 +61,7 @@ export const FIXTURE_SIGNALS: SignalRecord[] = [
       dist_mean_168h_pct: { pct_rank: 30, value: -1.0 },
       dist_mean_24h_pct: { pct_rank: 60, value: 0.5 },
       dist_mean_72h_pct: { pct_rank: 55, value: 0.2 },
-      realized_vol_24h: { pct_rank: 40, value: 40 },
+      realized_vol_24h: { pct_rank: 40, value: 0.0048 },
       rsi_14: { pct_rank: 50, value: 50 },
     },
     outcomes: null,
@@ -74,7 +78,7 @@ export const FIXTURE_SIGNALS: SignalRecord[] = [
       dist_mean_168h_pct: { pct_rank: 60, value: 1.0 },
       dist_mean_24h_pct: { pct_rank: 70, value: 0.5 },
       dist_mean_72h_pct: { pct_rank: 65, value: 1.0 },
-      realized_vol_24h: { pct_rank: 30, value: 30 },
+      realized_vol_24h: { pct_rank: 30, value: 0.0095 },
       rsi_14: { pct_rank: 70, value: 60 },
     },
     outcomes: { n: 200, n_effective: 150, sl_first: 0.5, timeout: 0.2, tp_first: 0.3 },

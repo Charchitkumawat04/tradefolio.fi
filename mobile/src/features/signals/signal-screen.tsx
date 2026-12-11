@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { computeRuleLine, RULE_LINES, ruleLineFor } from '@/features/charts/rule-lines'
@@ -16,7 +16,7 @@ import {
 import { type ChartPayload, TvChart } from '@/features/charts/tv/tv-chart'
 import type { Evidence, SetupCard, SignalRecord } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
-import { assetName, utcDate, utcShort, utcTime } from '@/features/data/format'
+import { assetName, utcShort, utcTime } from '@/features/data/format'
 import {
   evidenceIdFor,
   useCandles,
@@ -26,31 +26,41 @@ import {
   useSetupFeed,
   useSignalGroup,
 } from '@/features/data/hooks'
+import { type SignInFlow, useSignedIn, useSignInFlow } from '@/features/auth/sign-in-panel'
 import { BackButton } from '@/features/discover/market-screen'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { PaperOrderCard } from '@/features/paper/paper-order-card'
+import { stickyBarVisible } from '@/features/paper/bar-visibility'
+import { type PaperCtaState, paperCta } from '@/features/paper/paper-cta'
+import { factStacked } from '@/features/signals/fact-layout'
+import { canPaperTrade } from '@/features/paper/order-plan'
+import { usePendingOrder } from '@/features/paper/use-paper'
 import { GradeBadge, pctLevel, periodText, StatusLine } from '@/features/signals/signal-card'
 import type { SignalGroup } from '@/features/signals/group'
-import { groupTitle } from '@/features/signals/group'
+import { INDICATORS, indicatorRowText } from '@/features/signals/indicator-format'
+import { plainRuleName, ruleSubtitle } from '@/features/signals/plain-names'
 import {
   type EvidenceGrade,
   GRADE,
   GRADE_BASIS_TEXT,
   type IndicatorValue,
+  notMeasuredText,
   netRText,
+  PAST_TRADES_LABEL,
   RESOLUTION_TEXT,
   SIGNAL_NOTICE,
 } from '@/features/signals/signal-types'
-import { color } from '@/theme/tokens'
+import { color, space } from '@/theme/tokens'
+import { AssetMark } from '@/ui/coin'
 import {
   Button,
   Card,
   Divider,
   Icon,
   type IconName,
-  IconTile,
   Notice,
   Screen,
+  type ScrollHandle,
   Segmented,
   Skeleton,
 } from '@/ui/primitives'
@@ -66,28 +76,6 @@ const GRADE_TEXT: Record<EvidenceGrade, string> = {
   PENDING:
     'Evaluation pending means the locked evaluation has not run yet for this rule. Until it does, there is no evidence either way.',
 }
-
-const INDICATORS: { key: keyof NonNullable<SignalRecord['indicators']>; label: string; fmt: (v: number) => string }[] =
-  [
-    { fmt: (v) => v.toFixed(0), key: 'rsi_14', label: 'RSI (14)' },
-    { fmt: (v) => `${v.toFixed(1)}% of price`, key: 'atr_14_pct', label: 'ATR (14)' },
-    {
-      fmt: (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`,
-      key: 'dist_mean_24h_pct',
-      label: 'Price vs 24h mean',
-    },
-    {
-      fmt: (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`,
-      key: 'dist_mean_72h_pct',
-      label: 'Price vs 72h mean',
-    },
-    {
-      fmt: (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`,
-      key: 'dist_mean_168h_pct',
-      label: 'Price vs 168h mean',
-    },
-    { fmt: (v) => `${v.toFixed(0)}% annualised`, key: 'realized_vol_24h', label: 'Realised vol (24h)' },
-  ]
 
 export function SignalScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -141,20 +129,78 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
   const candles = useCandles(group.market_id, 500)
   const setups = useSetupFeed()
 
+  // Sticky paper-trade bar (T-A5-12 item 13): the bar starts the sign-in flow or takes you to the order panel below.
+  const { signedIn } = useSignedIn()
+  const signInFlow = useSignInFlow()
+  const scrollRef = useRef<ScrollHandle | null>(null)
+  const orderY = useRef(0)
+  const afterSignIn = useRef(false)
+  const planNo = Math.min(planIdx, group.variants.length - 1) + 1
+  const cta = usePaperCta({ nowSec, plan: planNo, planCount: group.variants.length, signal: plan })
+
+  // The bar is hidden while the order panel (which has its own Place order button) is on screen (T-A5-13 item 1).
+  // Scroll events only change state when the answer flips, so scrolling does not re-render the screen.
+  const metrics = useRef({ footerH: 0, scrollY: 0, viewportH: 0 })
+  const panel = useRef<{ top: number; bottom: number } | null>(null)
+  const kindRef = useRef(cta.kind)
+  const [barVisible, setBarVisible] = useState(true)
+  const evaluateBar = () =>
+    setBarVisible(
+      stickyBarVisible({
+        coveredBottom: metrics.current.footerH,
+        kind: kindRef.current,
+        panelBottom: panel.current?.bottom ?? null,
+        panelTop: panel.current?.top ?? null,
+        scrollY: metrics.current.scrollY,
+        viewportH: metrics.current.viewportH,
+      }),
+    )
+  useEffect(() => {
+    kindRef.current = cta.kind
+    evaluateBar()
+    // evaluateBar only reads refs; it is re-run here when the bar's state changes.
+  }, [cta.kind])
+  const openOrder = () => scrollRef.current?.scrollTo({ animated: true, y: Math.max(0, orderY.current - 12) })
+  useEffect(() => {
+    // Signed in from the bar: carry on to the order panel.
+    if (signedIn && afterSignIn.current) {
+      afterSignIn.current = false
+      scrollRef.current?.scrollTo({ animated: true, y: Math.max(0, orderY.current - 12) })
+    }
+  }, [signedIn])
+
   return (
     <Screen
+      footer={
+        <PaperBar
+          cta={cta}
+          flow={signInFlow}
+          hidden={!barVisible}
+          onOpenOrder={openOrder}
+          onSignIn={() => {
+            afterSignIn.current = true
+            signInFlow.start()
+          }}
+        />
+      }
+      onMetrics={(m) => {
+        metrics.current = m
+        evaluateBar()
+      }}
       header={
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
           <BackButton label="Back to Discover" />
-          <IconTile label={baseAsset[0]} size={36} />
+          <AssetMark asset={baseAsset} size={36} />
           <View style={{ flex: 1 }}>
-            <T variant="small">{`${baseAsset} / USD · 1h · ${group.rule_family}`}</T>
+            <T variant="small">{`${baseAsset} / USD · 1h`}</T>
             <T accessibilityRole="header" variant="cardTitle">
-              {groupTitle(group)}
+              {plainRuleName(group.variants[0]!)}
             </T>
+            <RuleSubtitle signal={group.variants[0]!} />
           </View>
         </View>
       }
+      scrollRef={scrollRef}
     >
       <View style={{ gap: 10 }}>
         <GradeBadge grade={grade} size="large" />
@@ -162,7 +208,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
           {`${g.kind} · long`}
           <T style={{ fontSize: 26 }} variant="serif">{` on ${assetName(baseAsset)}`}</T>
         </T>
-        <T variant="small">{`Triggered at the ${utcShort(trig)} UTC close (${localTime} your time) · ${utcDate(trig)}`}</T>
+        <T variant="small">{`Triggered at the ${utcShort(trig)} UTC close (${localTime} your time)`}</T>
         <T variant="body">{GRADE_TEXT[grade]}</T>
         {group.gradesDiffer ? (
           <T variant="small">
@@ -190,7 +236,10 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
           <View key={v.id} style={{ gap: 10 }}>
             {i ? <Divider /> : null}
             {group.variants.length > 1 ? (
-              <T tone={color.ink} variant="bodyStrong">{`Plan ${i + 1} · ${v.rule_id ?? ''}`}</T>
+              <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 8 }}>
+                <T tone={color.ink} variant="bodyStrong">{`Plan ${i + 1}`}</T>
+                {v.rule_id ? <T variant="mono">{v.rule_id}</T> : null}
+              </View>
             ) : null}
             {v.sl_pct && v.tp_pct ? <Ladder entryTs={v.reference_entry_ts} sl={v.sl_pct} tp={v.tp_pct} /> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -224,13 +273,17 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
           Market context at the trigger
         </T>
         <T variant="small">
-          Descriptive only. These values do not make or change the signal and are not combined into a score.
+          Descriptive only. These values do not make or change the signal and are not combined into a score. Pctl is
+          where the value sits within this asset&apos;s own history.
         </T>
         {group.variants[0]!.indicators ? (
-          INDICATORS.map((ind) => {
-            const v = group.variants[0]!.indicators?.[ind.key]
-            return v ? <IndicatorRow fmt={ind.fmt} key={ind.key} label={ind.label} value={v} /> : null
-          })
+          // A compact table: no gap between rows, each row 22 dp (about 58 px on the Samsung, above the 44 px floor).
+          <View>
+            {INDICATORS.map((ind) => {
+              const v = group.variants[0]!.indicators?.[ind.key]
+              return v ? <IndicatorRow fmt={ind.fmt} key={ind.key} label={ind.label} value={v} /> : null
+            })}
+          </View>
         ) : (
           <T variant="small">Context values are not available for this trigger.</T>
         )}
@@ -238,7 +291,16 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
 
       <ForwardRecord group={group} signals={signals} />
 
-      <PaperOrderCard nowSec={nowSec} signal={plan} />
+      <View
+        onLayout={(e) => {
+          const { y, height } = e.nativeEvent.layout
+          orderY.current = y
+          panel.current = { bottom: y + height, top: y }
+          evaluateBar()
+        }}
+      >
+        <PaperOrderCard nowSec={nowSec} signInFlow={signInFlow} signal={plan} />
+      </View>
 
       <Notice
         body={`${SIGNAL_NOTICE} tradefolio.fi never places, routes or signs a trade on your behalf.`}
@@ -246,7 +308,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
         title="Before you act"
       />
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      <View style={{ gap: 10 }}>
         <Button
           icon="chart-candlestick"
           label={`${baseAsset} chart`}
@@ -256,6 +318,88 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
         <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="light" />
       </View>
     </Screen>
+  )
+}
+
+// Sticky action bar above the tab bar. Which state it is in comes from paperCta (tested). It never places an order: the
+// order panel keeps the size choice, the explanation and every guard (pending order, cooldown, one open position).
+function usePaperCta(input: { signal: SignalRecord; plan: number; planCount: number; nowSec: number }) {
+  const { session, signedIn } = useSignedIn()
+  const pending = usePendingOrder(session?.address ?? null)
+  return paperCta({
+    eligible: canPaperTrade(input.signal, input.nowSec),
+    pending,
+    plan: input.plan,
+    planCount: input.planCount,
+    signedIn,
+  })
+}
+
+function PaperBar({
+  cta,
+  hidden,
+  flow,
+  onSignIn,
+  onOpenOrder,
+}: {
+  cta: PaperCtaState
+  /** Out of sight while the order panel is on screen. Still laid out, so showing it again moves nothing. */
+  hidden: boolean
+  flow: SignInFlow
+  onSignIn: () => void
+  onOpenOrder: () => void
+}) {
+  const note =
+    cta.kind === 'signed_out'
+      ? 'Sign in with your wallet to save a paper trade. Virtual money only.'
+      : cta.kind === 'pending'
+        ? 'We could not confirm an earlier order. Check it before placing another.'
+        : (cta.note ?? null)
+  return (
+    <View
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+      pointerEvents={hidden ? 'none' : 'auto'}
+      style={{
+        backgroundColor: color.white,
+        borderTopColor: color.hairline,
+        borderTopWidth: 1,
+        gap: 6,
+        opacity: hidden ? 0 : 1,
+        paddingBottom: 10,
+        paddingHorizontal: space.gutter,
+        paddingTop: 10,
+      }}
+    >
+      {note ? <T variant="micro">{note}</T> : null}
+      <Button
+        accessibilityHint={
+          cta.kind === 'signed_out'
+            ? 'Connects your wallet and signs in. Signing moves no funds.'
+            : 'Goes to the paper order panel. Nothing is placed until you confirm there.'
+        }
+        disabled={cta.disabled}
+        icon={cta.kind === 'pending' ? 'clock' : cta.kind === 'signed_out' ? 'wallet' : 'receipt'}
+        label={cta.label}
+        loading={cta.kind === 'signed_out' && (flow.connecting || flow.signIn.isPending)}
+        onPress={() =>
+          cta.action === 'sign_in' ? onSignIn() : cta.action === 'open_order' ? onOpenOrder() : undefined
+        }
+        variant={cta.kind === 'pending' ? 'light' : 'primary'}
+      />
+    </View>
+  )
+}
+
+// The rule under the heading, without any plan's levels, plus its family code in small mono (T-A5-13 item 2).
+function RuleSubtitle({ signal }: { signal: SignalRecord }) {
+  const { title, code } = ruleSubtitle(signal)
+  if (!title && !code) return null
+  return (
+    <View style={{ alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {title ? <T variant="micro">{title}</T> : null}
+      {code ? <T variant="mono">{code}</T> : null}
+    </View>
   )
 }
 
@@ -310,37 +454,36 @@ function LadderRow({ icon, label, value, tone }: { icon: IconName; label: string
   )
 }
 
+// One row per indicator: name, then value and percentile (T-A5-12 item 15).
 function IndicatorRow({ label, value, fmt }: { label: string; value: IndicatorValue; fmt: (v: number) => string }) {
   return (
     <View
       accessibilityLabel={`${label}: ${fmt(value.value)}, higher than ${Math.round(value.pct_rank)} percent of this asset's history.`}
       accessible
-      style={{ gap: 6 }}
+      style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', minHeight: 22 }}
     >
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <T tone={color.ink} variant="small">
-          {label}
-        </T>
-        <T tone={color.ink} variant="small">
-          {fmt(value.value)}
-        </T>
-      </View>
-      <View style={{ backgroundColor: color.grey100, borderRadius: 4, height: 6 }}>
-        <View
-          style={{
-            backgroundColor: color.brand300,
-            borderRadius: 4,
-            height: 6,
-            width: `${Math.max(2, Math.min(100, value.pct_rank))}%`,
-          }}
-        />
-      </View>
-      <T variant="micro">{`Percentile ${Math.round(value.pct_rank)} of its own history`}</T>
+      <T style={{ flexShrink: 1 }} tone={color.ink} variant="small">
+        {label}
+      </T>
+      <T style={{ textAlign: 'right' }} tone={color.ink} variant="small">
+        {indicatorRowText(fmt, value)}
+      </T>
     </View>
   )
 }
 
 function Fact({ k, v }: { k: string; v: string }) {
+  // A long value goes under its label, left-aligned, instead of a right-aligned block beside it (T-A5-13 item 3).
+  if (factStacked(v)) {
+    return (
+      <View style={{ gap: 2 }}>
+        <T variant="small">{k}</T>
+        <T tone={color.ink} variant="small">
+          {v}
+        </T>
+      </View>
+    )
+  }
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
       <T variant="small">{k}</T>
@@ -385,7 +528,7 @@ function PastResults({
       {o ? (
         <>
           <OutcomeBar sl={o.sl_first} timeout={o.timeout} tp={o.tp_first} />
-          <Fact k="Past cases" v={`${o.n}${o.n_effective ? ` (${o.n_effective} non-overlapping)` : ''}`} />
+          <Fact k={PAST_TRADES_LABEL} v={`${o.n}${o.n_effective ? ` (${o.n_effective} non-overlapping)` : ''}`} />
           <Fact
             k="Period"
             v={
@@ -401,7 +544,7 @@ function PastResults({
                 v={
                   e.net_expectancy_r
                     ? `${e.net_expectancy_r.point.toFixed(2)}R (${Math.round(e.net_expectancy_r.ci_level * 100)}% interval ${e.net_expectancy_r.lo.toFixed(2)} to ${e.net_expectancy_r.hi.toFixed(2)})`
-                    : 'not available: the sealed final test was not run'
+                    : notMeasuredText(e)
                 }
               />
               <Fact

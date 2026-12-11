@@ -17,6 +17,7 @@ export default function ProfileLayout() {
       <Stack.Screen name="methodology" />
       <Stack.Screen name="futures" />
       <Stack.Screen name="licences" />
+      <Stack.Screen name="roadmap" />
       <Stack.Screen name="activity" options={{ ...header, title: 'Activity' }} />
       {/* Development only (see features/profile/profile-routes.ts); the route files also redirect in release. */}
       {__DEV__ ? <Stack.Screen name="wallet-actions" options={{ ...header, title: 'Wallet actions' }} /> : null}

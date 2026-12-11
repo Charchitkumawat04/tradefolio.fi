@@ -99,11 +99,7 @@ export function WalletFeatureActivity() {
 
   return (
     <ShellUiPage>
-      {account ? (
-        <WalletFeatureActivityList account={account} />
-      ) : (
-        <WalletUiConnectButton connect={connect}>Connect Wallet</WalletUiConnectButton>
-      )}
+      {account ? <WalletFeatureActivityList account={account} /> : <WalletUiConnectButton connect={connect} />}
     </ShellUiPage>
   )
 }

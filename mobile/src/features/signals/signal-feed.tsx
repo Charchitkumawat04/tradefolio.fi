@@ -5,95 +5,160 @@ import { View } from 'react-native'
 import { ApiError, type SetupFeed } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
 import { useSetupFeed, useSignalGroups } from '@/features/data/hooks'
+import { feedSections, feedView } from '@/features/discover/feed-view'
 import { FeedStateCard, SetupsList } from '@/features/discover/setup-feed'
 import type { AssetId } from '@/features/local/local-store'
 import { SignalCard } from '@/features/signals/signal-card'
 import { EMPTY_FEED_TEXT } from '@/features/signals/signal-types'
 import { color, radius } from '@/theme/tokens'
-import { Button, Card, Eyebrow, Icon, type IconName, Notice, Skeleton } from '@/ui/primitives'
+import { Button, Card, Icon, type IconName, Notice, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 const PAGE = 12
 
 // Discover's live signal feed (ADR 0003): GET /v1/signals grouped one card per condition, plus the honest state of the
-// tested-rule feed (GET /v1/setups). Nothing here is a placeholder; an empty feed says so.
+// tested-rule feed (GET /v1/setups). The order comes from feedSections (tested): warnings (stale data, a failed setups
+// load) above the trigger cards, then the triggers, then the tested-rule summary, list or card. Nothing here is a
+// placeholder.
 export function SignalFeed({ assets }: { assets: AssetId[] }) {
   const signals = useSignalGroups(assets)
   const setups = useSetupFeed()
   const [shown, setShown] = useState(PAGE)
   const list = signals.groups.slice(0, shown)
+  const signalsState = signals.isLoading ? 'loading' : signals.isError ? 'error' : list.length ? 'triggers' : 'empty'
+  const feed = setups.data
+  const setupsError = !setups.isLoading && (setups.isError || !feed)
+  const sections = feedSections({ feed, setupsError, setupsLoading: setups.isLoading, signals: signalsState })
 
   return (
     <View style={{ gap: 14 }}>
-      <Card tone="tint" style={{ gap: 10 }}>
-        <Eyebrow label="Live signals" />
-        <T variant="body">
-          When one of the eight tested rules fires on SOL, BTC or ETH, it appears here 5–10 minutes after the hourly
-          close, with its evidence grade. Every trigger is kept and resolved later from real candles, losses included.
-        </T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <Button label="How we test" onPress={() => router.push('/profile/methodology')} variant="light" />
-        </View>
-      </Card>
+      {sections.map((section) => {
+        switch (section) {
+          case 'stale':
+            return feed && feed.state === 'DATA_STALE' ? (
+              <FeedStateCard key={section} reason={feed.reason ?? undefined} state="DATA_STALE" />
+            ) : null
+          case 'setups_error':
+            return (
+              <Notice
+                action={
+                  <Button icon="refresh-cw" label="Retry" onPress={() => void setups.refetch()} variant="light" />
+                }
+                body="The tested-rule summary could not be loaded, so the cards below are shown without it. Their evidence grades are unaffected."
+                icon="circle-alert"
+                key={section}
+                title="Tested-rule summary unavailable"
+                tone="warning"
+              />
+            )
+          case 'signals_loading':
+            return (
+              <View key={section} style={{ gap: 14 }}>
+                <Skeleton height={220} style={{ borderRadius: radius.card }} />
+                <Skeleton height={220} style={{ borderRadius: radius.card }} />
+              </View>
+            )
+          case 'signals_error':
+            return (
+              <Notice
+                action={
+                  <Button icon="refresh-cw" label="Retry" onPress={() => void signals.refetch()} variant="light" />
+                }
+                body={
+                  signals.error instanceof ApiError && signals.error.code === 'NETWORK'
+                    ? 'You may be offline, or the tradefolio.fi server is not running. Nothing shown here is cached as current.'
+                    : plainApiError(signals.error)
+                }
+                icon="wifi-off"
+                key={section}
+                title="Signals unavailable"
+                tone="danger"
+              />
+            )
+          case 'triggers':
+            return (
+              <View key={section} style={{ gap: 14 }}>
+                {list.map((g) => (
+                  <SignalCard group={g} key={g.key} setups={feed?.setups} />
+                ))}
+                {signals.groups.length > shown ? (
+                  <Button label="Show earlier signals" onPress={() => setShown((n) => n + PAGE)} variant="light" />
+                ) : null}
+              </View>
+            )
+          case 'setups_loading':
+            return <Skeleton height={96} key={section} style={{ borderRadius: radius.card }} />
+          case 'summary':
+          case 'list':
+          case 'card':
+            return feed ? <SetupsState feed={feed} hasTriggers={signalsState === 'triggers'} key={section} /> : null
+          case 'empty':
+            return <StateCard body={EMPTY_FEED_TEXT} icon="moon" key={section} title="No setups right now" />
+          case 'explainer':
+            return <Explainer key={section} />
+        }
+      })}
+    </View>
+  )
+}
 
-      <SetupsState feed={setups.data} isError={setups.isError} isLoading={setups.isLoading} />
-
-      {signals.isLoading ? (
-        <>
-          <Skeleton height={260} style={{ borderRadius: radius.card }} />
-          <Skeleton height={260} style={{ borderRadius: radius.card }} />
-        </>
-      ) : signals.isError ? (
-        <Notice
-          action={<Button icon="refresh-cw" label="Retry" onPress={() => void signals.refetch()} variant="light" />}
-          body={
-            signals.error instanceof ApiError && signals.error.code === 'NETWORK'
-              ? 'You may be offline, or the tradefolio.fi server is not running. Nothing shown here is cached as current.'
-              : plainApiError(signals.error)
-          }
-          icon="wifi-off"
-          title="Signals unavailable"
-          tone="danger"
-        />
-      ) : list.length ? (
-        <>
-          {list.map((g) => (
-            <SignalCard group={g} key={g.key} setups={setups.data?.setups} />
-          ))}
-          {signals.groups.length > shown ? (
-            <Button label="Show earlier signals" onPress={() => setShown((n) => n + PAGE)} variant="light" />
-          ) : null}
-        </>
-      ) : (
-        <StateCard body={EMPTY_FEED_TEXT} icon="moon" title="No setups right now" />
-      )}
+// One sentence and a link, so it never fills the first screen (T-A5-12 item 5).
+function Explainer() {
+  return (
+    <View style={{ gap: 6 }}>
+      <T variant="small">
+        When one of the eight tested rules fires on SOL, BTC or ETH, it appears here 5–10 minutes after the hourly
+        close, with its evidence grade. Every trigger is kept and resolved later from real candles, losses included.
+      </T>
+      <T
+        accessibilityRole="link"
+        onPress={() => router.push('/profile/methodology')}
+        style={{ alignSelf: 'flex-start', minHeight: 32, paddingVertical: 6, textDecorationLine: 'underline' }}
+        tone={color.brand}
+        variant="small"
+      >
+        How we test
+      </T>
     </View>
   )
 }
 
 // The tested-rule feed's own state, shown as the server states it (reason included). `SETUPS` lists the cards.
-function SetupsState({
-  feed,
-  isLoading,
-  isError,
-}: {
-  feed: SetupFeed | undefined
-  isLoading: boolean
-  isError: boolean
-}) {
-  if (isLoading) return <Skeleton height={96} style={{ borderRadius: radius.card }} />
-  if (isError || !feed) {
-    return <T variant="micro">The tested-rule summary could not be loaded; signals below are unaffected.</T>
+function SetupsState({ feed, hasTriggers }: { feed: SetupFeed; hasTriggers: boolean }) {
+  const view = feedView(feed, hasTriggers)
+  switch (view.kind) {
+    case 'list':
+      return <SetupsList setups={feed.setups} />
+    case 'summary':
+      return (
+        <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 8 }}>
+          <View style={{ paddingTop: 2 }}>
+            <Icon name="info" size={14} tone={color.inkMuted} />
+          </View>
+          <T style={{ flex: 1 }} variant="small">
+            {view.text}
+          </T>
+        </View>
+      )
+    case 'card': {
+      // Only what the server returned: the list is not a complete test ledger.
+      const listed = feed.setups.length
+      const qualified = feed.setups.filter((s) => s.evidence_grade === 'EVIDENCE_QUALIFIED').length
+      return (
+        <FeedStateCard
+          detail={
+            listed
+              ? `${qualified} of ${listed} listed rule–coin pairs ${qualified === 1 ? 'is' : 'are'} evidence-qualified.`
+              : undefined
+          }
+          reason={feed.reason ?? undefined}
+          state={view.state}
+        />
+      )
+    }
+    default:
+      return null
   }
-  if (feed.state === 'SETUPS') return <SetupsList setups={feed.setups} />
-  const ungraded = feed.setups.length
-  return (
-    <FeedStateCard
-      detail={ungraded ? `${ungraded} rules tested across SOL, BTC and ETH. None is evidence-qualified.` : undefined}
-      reason={feed.reason ?? undefined}
-      state={feed.state}
-    />
-  )
 }
 
 function StateCard({ icon, title, body }: { icon: IconName; title: string; body: string }) {

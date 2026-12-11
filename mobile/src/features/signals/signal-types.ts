@@ -82,6 +82,55 @@ export const GRADE_BASIS_TEXT: Record<string, string> = {
     'This rule did not pass the validation gate, so the sealed final test was not run. The numbers above are descriptive only.',
 }
 
+/** One vocabulary for how a past trade ended (T-A5-12 item 11): Target first / Stop first / Timeout. */
+export function outcomeLegend(o: { tp: number; sl: number; timeout: number }) {
+  const p = (v: number) => `${Math.round(v * 100)}%`
+  return [
+    { key: 'tp' as const, label: `Target first ${p(o.tp)}` },
+    { key: 'sl' as const, label: `Stop first ${p(o.sl)}` },
+    { key: 'timeout' as const, label: `Timeout ${p(o.timeout)}` },
+  ]
+}
+
+/** The population behind the outcome bar: every simulated trade of the rule, a different count from the chart band. */
+export const PAST_TRADES_LABEL = 'Past simulated trades'
+
+export function pastTradesCaption(o: { n: number; n_effective?: number | null }, period: string | null): string {
+  return `${PAST_TRADES_LABEL} (${period ?? 'train and validation'}${period ? ', train and validation' : ''}): ${o.n}${o.n_effective ? `, ${o.n_effective} non-overlapping` : ''} · observed fractions, not a probability`
+}
+
+/**
+ * The grade badge's visible text. On a card (`withKind`) an unqualified grade is prefixed with the card's noun, "Rule
+ * triggered · No edge after costs" (ADR 0003), so a trigger is never mistaken for a validated signal. "Signal" is only
+ * ever the noun of an evidence-qualified card, which keeps the plain grade. The detail screen says the noun in its
+ * headline, so its badge is the plain grade.
+ */
+export function gradeBadgeText(grade: EvidenceGrade, withKind: boolean): string {
+  const g = GRADE[grade]
+  return withKind && grade !== 'EVIDENCE_QUALIFIED' ? `${g.kind} · ${g.label}` : g.label
+}
+
+/** What a screen reader says for the card's noun, grade and direction: the noun once. */
+export function gradeSpoken(grade: EvidenceGrade, direction: 'long' | 'short'): string {
+  const g = GRADE[grade]
+  return `${g.kind}, ${g.label.toLowerCase()}, ${direction}.`
+}
+
+export const NET_RESULT_NOT_MEASURED = 'Not measured — the rule was not selected, so its final test was never run.'
+
+/**
+ * Why the net result is missing, from the evidence's own `grade_basis` and state. A missing figure alone does not say
+ * why, so an unknown basis on pre-final evidence gets the one thing that is true of it: the sealed test was not run.
+ */
+export function notMeasuredText(e: { grade_basis?: string; state?: string }): string {
+  if (e.grade_basis === 'NOT_SELECTED_TRAIN_VALIDATION_DESCRIPTIVE_ONLY') return NET_RESULT_NOT_MEASURED
+  if (e.grade_basis === 'VALIDATION_GATE_FAILED') {
+    return 'Not measured — the rule failed validation, so its final test was never run.'
+  }
+  if (e.state === 'LOCKED_FINAL') return 'Not measured — no net result is recorded for this test.'
+  return 'Not measured — the sealed final test was not run.'
+}
+
 export function statusText(s: Pick<SignalRecord, 'status' | 'resolution'>): string {
   if (s.status === 'RESOLVED') return s.resolution ? RESOLUTION_TEXT[s.resolution].short : 'Resolved'
   if (s.status === 'OPEN') return 'Open'
