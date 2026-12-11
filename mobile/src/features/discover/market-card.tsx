@@ -29,7 +29,11 @@ export function ChangeBadge({ bp, size = 'small' }: { bp: number | null; size?: 
         paddingVertical: size === 'large' ? 4 : 2,
       }}
     >
-      <Icon name={flat ? 'minus' : up ? 'arrow-up-right' : 'arrow-down-right'} size={size === 'large' ? 15 : 13} tone={tone} />
+      <Icon
+        name={flat ? 'minus' : up ? 'arrow-up-right' : 'arrow-down-right'}
+        size={size === 'large' ? 15 : 13}
+        tone={tone}
+      />
       <T variant="small" style={size === 'large' ? { fontSize: 14 } : null} tone={tone}>
         {`${bpToPct(bp)} 24h`}
       </T>
@@ -71,8 +75,20 @@ export function MarketCard({ market }: { market: Market }) {
           {quote.data ? <ChangeBadge bp={quote.data.change_24h_bp} /> : null}
         </View>
       </View>
-      {candles.isLoading ? <Skeleton height={64} /> : <Sparkline live={quote.data?.price} muted={!!stale} values={closes} />}
-      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
+      {candles.isLoading ? (
+        <Skeleton height={64} />
+      ) : (
+        <Sparkline live={quote.data?.price} muted={!!stale} values={closes} />
+      )}
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: 8,
+          justifyContent: 'space-between',
+        }}
+      >
         <T variant="micro">
           {last ? `48h · last bar closed ${utcTime(last.close_ts)}` : candles.isError ? 'Candles unavailable' : ' '}
         </T>

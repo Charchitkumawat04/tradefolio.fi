@@ -340,7 +340,9 @@ function PaperBar({
         icon={cta.kind === 'pending' ? 'clock' : cta.kind === 'signed_out' ? 'wallet' : 'receipt'}
         label={cta.label}
         loading={cta.kind === 'signed_out' && (flow.connecting || flow.signIn.isPending)}
-        onPress={() => (cta.action === 'sign_in' ? onSignIn() : cta.action === 'open_order' ? onOpenOrder() : undefined)}
+        onPress={() =>
+          cta.action === 'sign_in' ? onSignIn() : cta.action === 'open_order' ? onOpenOrder() : undefined
+        }
         variant={cta.kind === 'pending' ? 'light' : 'primary'}
       />
     </View>

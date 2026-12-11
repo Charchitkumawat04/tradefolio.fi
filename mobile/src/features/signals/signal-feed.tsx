@@ -56,12 +56,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
         </>
       ) : null}
 
-      <SetupsState
-        feed={setups.data}
-        hasTriggers={hasTriggers}
-        isError={setups.isError}
-        isLoading={setups.isLoading}
-      />
+      <SetupsState feed={setups.data} hasTriggers={hasTriggers} isError={setups.isError} isLoading={setups.isLoading} />
 
       {!signals.isLoading && !signals.isError && !list.length ? (
         <StateCard body={EMPTY_FEED_TEXT} icon="moon" title="No setups right now" />
@@ -77,8 +72,8 @@ function Explainer() {
   return (
     <View style={{ gap: 6 }}>
       <T variant="small">
-        When one of the eight tested rules fires on SOL, BTC or ETH, it appears here 5–10 minutes after the hourly close,
-        with its evidence grade. Every trigger is kept and resolved later from real candles, losses included.
+        When one of the eight tested rules fires on SOL, BTC or ETH, it appears here 5–10 minutes after the hourly
+        close, with its evidence grade. Every trigger is kept and resolved later from real candles, losses included.
       </T>
       <T
         accessibilityRole="link"
@@ -128,7 +123,9 @@ function SetupsState({
       const ungraded = feed.setups.length
       return (
         <FeedStateCard
-          detail={ungraded ? `${ungraded} rules tested across SOL, BTC and ETH. None is evidence-qualified.` : undefined}
+          detail={
+            ungraded ? `${ungraded} rules tested across SOL, BTC and ETH. None is evidence-qualified.` : undefined
+          }
           reason={feed.reason ?? undefined}
           state={view.state}
         />

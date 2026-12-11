@@ -7,7 +7,11 @@ import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
 // Trigger times are fixed in the past on purpose so no fixture reads as "now".
 const T0 = 1796515200 // fixed fixture anchor (6 Dec 2026 00:00 UTC); never derived from the clock
 
-function base(id: string, market: string, hoursAgo: number): Omit<SignalRecord, 'rule_id' | 'rule_name' | 'evidence_grade' | 'sl_pct' | 'tp_pct'> {
+function base(
+  id: string,
+  market: string,
+  hoursAgo: number,
+): Omit<SignalRecord, 'rule_id' | 'rule_name' | 'evidence_grade' | 'sl_pct' | 'tp_pct'> {
   const trig = T0 - hoursAgo * 3600
   return {
     config_digest: 'fixture',

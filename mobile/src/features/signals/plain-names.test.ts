@@ -43,7 +43,9 @@ describe('orderOrigin (T-A5-12 item 22)', () => {
     expect(orderOrigin({ market_id: 'ETH-USD-1H', setup_id: 'ETH-USD-1H:R72-1' })).toBe(
       'ETH · 72h average reclaim · plan 1',
     )
-    expect(orderOrigin({ market_id: 'SOL-USD-1H', setup_id: 'SOL-USD-1H:B24-2' })).toBe('SOL · 24h high breakout · plan 2')
+    expect(orderOrigin({ market_id: 'SOL-USD-1H', setup_id: 'SOL-USD-1H:B24-2' })).toBe(
+      'SOL · 24h high breakout · plan 2',
+    )
   })
 
   it('shows nothing when the record does not say, and never guesses', () => {

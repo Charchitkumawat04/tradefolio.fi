@@ -62,7 +62,9 @@ export function DiscoverScreen() {
   const [refreshing, setRefreshing] = useState(false)
 
   const list = (markets.data ?? [])
-    .filter((m) => (filter === 'ALL' ? local.assets.includes(m.base as AssetId) || local.assets.length === 0 : m.base === filter))
+    .filter((m) =>
+      filter === 'ALL' ? local.assets.includes(m.base as AssetId) || local.assets.length === 0 : m.base === filter,
+    )
     .sort((a, b) => ['SOL', 'BTC', 'ETH'].indexOf(a.base) - ['SOL', 'BTC', 'ETH'].indexOf(b.base))
 
   async function refresh() {
@@ -73,8 +75,16 @@ export function DiscoverScreen() {
 
   return (
     <Screen
-      header={<PageHeader kicker={greeting()} right={markets.data ? <FreshnessPill markets={markets.data} /> : null} title="Discover" />}
-      refreshControl={<RefreshControl colors={[color.brand]} onRefresh={() => void refresh()} refreshing={refreshing} />}
+      header={
+        <PageHeader
+          kicker={greeting()}
+          right={markets.data ? <FreshnessPill markets={markets.data} /> : null}
+          title="Discover"
+        />
+      }
+      refreshControl={
+        <RefreshControl colors={[color.brand]} onRefresh={() => void refresh()} refreshing={refreshing} />
+      }
     >
       <ScrollView
         accessibilityLabel="Filter markets"
@@ -121,15 +131,18 @@ export function DiscoverScreen() {
         list.map((m) => <MarketCard key={m.id} market={m} />)
       )}
       {markets.data && !list.length ? (
-        <Notice body="Change the filter or your asset preferences in Profile." icon="funnel" title="No market matches this filter" />
+        <Notice
+          body="Change the filter or your asset preferences in Profile."
+          icon="funnel"
+          title="No market matches this filter"
+        />
       ) : null}
-
 
       <View style={{ gap: 4, marginTop: 4 }}>
         <Attribution />
         <T variant="micro">
-          Prices are CoinGecko aggregated indices across venues, not prices you could trade at. Hourly bars are shown only once
-          complete. Paper trading by default. Optional spot swap from your own wallet is coming soon.
+          Prices are CoinGecko aggregated indices across venues, not prices you could trade at. Hourly bars are shown
+          only once complete. Paper trading by default. Optional spot swap from your own wallet is coming soon.
         </T>
       </View>
     </Screen>

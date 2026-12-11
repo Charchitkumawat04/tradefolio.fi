@@ -1,8 +1,7 @@
-import { Button, type ButtonRootProps } from 'heroui-native/button'
 import { useToast } from 'heroui-native/toast'
-import type { PropsWithChildren } from 'react'
 
 import { formatError } from '@/features/wallet/util/format-error'
+import { Button } from '@/ui/primitives'
 
 const WALLET_CONNECT_TOAST_ID = 'wallet-connect-error'
 
@@ -38,18 +37,15 @@ function isWalletConnectionCanceled(error: unknown) {
   )
 }
 
+// One Connect wallet button everywhere: the same wallet icon and the same label (T-A5-12 item 25).
 export function WalletUiConnectButton({
-  children = 'Connect Wallet',
-  className,
   connect,
-  size,
-  variant,
-}: PropsWithChildren<{
-  className?: string
+  variant = 'primary',
+}: {
   connect: () => Promise<unknown>
-  size?: ButtonRootProps['size']
-  variant?: ButtonRootProps['variant']
-}>) {
+  /** `light` on a dark card. */
+  variant?: 'primary' | 'light'
+}) {
   const { toast } = useToast()
 
   async function handleConnect() {
@@ -77,9 +73,5 @@ export function WalletUiConnectButton({
     }
   }
 
-  return (
-    <Button className={className} size={size} variant={variant} onPress={() => void handleConnect()}>
-      {children}
-    </Button>
-  )
+  return <Button icon="wallet" label="Connect wallet" onPress={() => void handleConnect()} variant={variant} />
 }

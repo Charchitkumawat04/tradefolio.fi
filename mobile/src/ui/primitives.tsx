@@ -146,7 +146,13 @@ export function Button({
           alignItems: 'center',
           // solid base under the gradient so Android elevation draws a proper pill shadow
           backgroundColor:
-            variant === 'light' ? color.white : variant === 'ghost' ? 'transparent' : variant === 'primary' ? color.brand700 : '#0B1A16',
+            variant === 'light'
+              ? color.white
+              : variant === 'ghost'
+                ? 'transparent'
+                : variant === 'primary'
+                  ? color.brand700
+                  : '#0B1A16',
           borderColor: variant === 'light' ? color.hairlineStrong : 'transparent',
           borderRadius: radius.pill,
           borderWidth: variant === 'light' ? 1 : 0,
@@ -229,7 +235,12 @@ export function Tag({ label, tone = 'amber' }: { label: string; tone?: 'amber' |
         paddingVertical: 3,
       }}
     >
-      <T maxFontSizeMultiplier={1.3} variant="eyebrow" style={{ fontSize: 9.5, letterSpacing: 0.76, lineHeight: 12 }} tone={palette.fg}>
+      <T
+        maxFontSizeMultiplier={1.3}
+        variant="eyebrow"
+        style={{ fontSize: 9.5, letterSpacing: 0.76, lineHeight: 12 }}
+        tone={palette.fg}
+      >
         {label}
       </T>
     </View>
@@ -350,7 +361,12 @@ export function Screen({
     <View style={{ backgroundColor: color.white, flex: 1 }}>
       {tint ? <Gradient name="page" style={{ bottom: undefined, height: 360 }} /> : null}
       <ScrollView
-        contentContainerStyle={{ gap: 18, paddingBottom: 32, paddingHorizontal: space.gutter, paddingTop: insets.top + 12 }}
+        contentContainerStyle={{
+          gap: 18,
+          paddingBottom: 32,
+          paddingHorizontal: space.gutter,
+          paddingTop: insets.top + 12,
+        }}
         ref={scrollRef}
         refreshControl={refreshControl}
       >
@@ -361,7 +377,14 @@ export function Screen({
       {/* status-bar scrim so scrolled content never sits under the system icons */}
       <View
         pointerEvents="none"
-        style={{ backgroundColor: 'rgba(255,255,255,0.94)', height: insets.top, left: 0, position: 'absolute', right: 0, top: 0 }}
+        style={{
+          backgroundColor: 'rgba(255,255,255,0.94)',
+          height: insets.top,
+          left: 0,
+          position: 'absolute',
+          right: 0,
+          top: 0,
+        }}
       />
     </View>
   )
@@ -383,8 +406,15 @@ export function PageHeader({ kicker, title, right }: { kicker?: string; title: s
 
 export function SectionHead({ title, accent, right }: { title: string; accent?: string; right?: ReactNode }) {
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: 8 }}>
-      <T accessibilityRole="header" variant="title" style={{ flex: 1, fontSize: 22, lineHeight: 26 }} tone={color.inkMuted}>
+    <View
+      style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: 8 }}
+    >
+      <T
+        accessibilityRole="header"
+        variant="title"
+        style={{ flex: 1, fontSize: 22, lineHeight: 26 }}
+        tone={color.inkMuted}
+      >
         {title}
         {accent ? (
           <T variant="serif" style={{ fontSize: 24, lineHeight: 26 }}>
@@ -489,7 +519,14 @@ export function Notice({
   return (
     <View
       accessibilityRole={tone === 'neutral' ? undefined : 'alert'}
-      style={{ backgroundColor: p.bg, borderColor: color.hairline, borderRadius: radius.cardSmall, borderWidth: 1, gap: 10, padding: 14 }}
+      style={{
+        backgroundColor: p.bg,
+        borderColor: color.hairline,
+        borderRadius: radius.cardSmall,
+        borderWidth: 1,
+        gap: 10,
+        padding: 14,
+      }}
     >
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ paddingTop: 2 }}>

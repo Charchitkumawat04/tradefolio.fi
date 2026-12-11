@@ -24,7 +24,9 @@ function parseRule(s: RuleIds): ParsedRule | null {
 export function plainRuleName(s: RuleIds): string {
   const r = parseRule(s)
   if (!r) return s.rule_name ?? s.rule_id ?? 'Rule triggered'
-  return r.kind === 'reclaim' ? `Price moved back above its ${r.hours}h average` : `Price broke above its ${r.hours}h high`
+  return r.kind === 'reclaim'
+    ? `Price moved back above its ${r.hours}h average`
+    : `Price broke above its ${r.hours}h high`
 }
 
 /** The same idea as a noun, for lists and for where a paper order came from: "72h average reclaim". */
