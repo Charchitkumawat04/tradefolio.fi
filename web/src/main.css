@@ -772,3 +772,9 @@ a { color: inherit; text-decoration: none; }
 .cta-note { position: relative; z-index: 2; margin-top: 16px; font: 400 13px/18px var(--f-body); color: var(--on-dark-soft); }
 .anchor-alias { position: absolute; top: 0; }
 .cta-section { position: relative; }
+
+/* R16: minimal page. Three steps instead of four, and a short facts list in the Get panel. */
+.method-cards.method-cards-3 { grid-template-columns: repeat(3, 1fr); max-width: 960px; }
+@media (max-width: 899.98px) { .method-cards.method-cards-3 { grid-template-columns: 1fr; max-width: 420px; } }
+.cta-facts { position: relative; z-index: 2; list-style: none; margin: 20px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; font: 400 14px/20px var(--f-body); color: var(--on-dark-soft); }
+.cta-facts li::before { content: "·"; margin-right: 8px; }
