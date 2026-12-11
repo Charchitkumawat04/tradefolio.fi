@@ -63,7 +63,7 @@ export function OnboardingScreen() {
             <LivePrices />
             <Eyebrow dot label="Live signals · real history" onDark />
             <T accessibilityRole="header" variant="display" style={{ fontSize: 44, letterSpacing: -44 * 0.045, lineHeight: 46 }} tone="#fff">
-              Discover your
+              Question every
               {'\n'}
               <T variant="serif" style={{ fontSize: 48, lineHeight: 52 }} tone="#fff">
                 trading edge.
