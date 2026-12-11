@@ -247,7 +247,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
               <Chipish label="Long only · 1×" />
               <Chipish label="Fees + slippage modelled" />
             </View>
-            <StatusLine signal={v} />
+            <StatusLine nowSec={nowSec} signal={v} />
             {v.status === 'RESOLVED' && v.resolution ? (
               <T variant="small">{RESOLUTION_TEXT[v.resolution].long}</T>
             ) : null}
