@@ -145,3 +145,12 @@ For the T-A5-08 question about 409s: the reference create-order route looks for 
 - **Decline precedence and contract confirmed.** MWA -1/-3, association cancellation, and recognized decline wording take precedence over unsupported text; those test cases trigger neither fallback signing nor Verify (`mobile/src/features/auth/sign-in.ts:134`, `mobile/src/features/auth/sign-in.ts:270`, `mobile/src/features/auth/sign-in-one-sheet.test.ts:285`). Main's contract change `c88c14e` makes 404 a point-in-time receipt miss, including an in-flight POST and pruning (`contracts/openapi.yaml:142` on main). That wording change is separate from the mobile code commit; the contract bundled at `2e9cc30` still has the old sentence.
 
 **Verification:** On the unmodified archived mobile source, `npx vitest run` exit **0** (**29 files / 580 tests**), `npx tsc --noEmit` exit **0** after adding the same-revision engine package missing from the first scratch export. The separate storage failure probe exited **1** as detailed above. Native alert/SecureStore behavior and live API behavior were not exercised. No device, wallet, build, deploy, swap, or secret access.
+
+## Verify (T-A6-04f)
+
+**2026-12-11 UTC · PASS** for the T-A6-04e Stop tracking finding. No concrete defect remains in this verification scope. Fix `36c6bdd` is an ancestor of archived main `02afef6`; `mobile/` and `packages/engine/` match between the two revisions.
+
+- **Failed removal stays local and preserves the order.** The prior rejected-delete probe now resolves to `storage_error`, attempts removal once for the expected storage key, leaves the exact persisted data and cached record unchanged, and calls none of the four network callbacks (`mobile/src/features/paper/order-flow.ts:150`, `mobile/src/features/paper/pending-order.ts:124`, `mobile/src/features/paper/order-flow.test.ts:352`).
+- **The warning appears without hiding the pending order.** The scratch probe rendered `PendingOrderNotice` with the actual `storage_error` result supplied through a mocked mutation. It showed both “An order is waiting to be confirmed” and “Could not stop tracking,” with copy saying the order is still tracked (`mobile/src/features/paper/use-paper.ts:134`, `mobile/src/features/paper/order-result.tsx:170`).
+
+**Verification:** On the unmodified archive, `npx vitest run` exit **0** (29 files, 581 tests) and `npx tsc --noEmit` exit **0**. The separate scratch probe exited **0** (1 passed, 63 skipped). Native SecureStore, Android UI, and live API behavior were not exercised.
