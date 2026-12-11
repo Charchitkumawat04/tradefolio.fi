@@ -12,6 +12,7 @@ import { useCandles, useMarkets, useNow, useQuote } from '@/features/data/hooks'
 import { ChangeBadge } from '@/features/discover/market-card'
 import { SwapEntry } from '@/features/signals/signal-card'
 import { color } from '@/theme/tokens'
+import { AssetMark } from '@/ui/coin'
 import {
   Attribution,
   Button,
@@ -19,7 +20,6 @@ import {
   Chip,
   Divider,
   Icon,
-  IconTile,
   LiveDot,
   Notice,
   Screen,
@@ -97,7 +97,7 @@ export function MarketScreen() {
       header={
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
           <BackButton label="Back to Discover" />
-          <IconTile label={base[0]} size={36} />
+          <AssetMark asset={base} size={36} />
           <View style={{ flex: 1 }}>
             <T variant="small">{`${pair} · hourly`}</T>
             <T accessibilityRole="header" variant="cardTitle">

@@ -28,18 +28,15 @@ export function useSignedIn() {
 }
 
 /**
- * Connect, then sign in with Solana. Signing a message moves no funds and approves no transaction; the text says so.
- * Shows nothing while signed in (use <SessionRow> for sign-out).
+ * The Sign in with Solana flow as one action: connect the wallet if it is not connected, otherwise sign in. Used by
+ * the panel below and by the signal screen's sticky paper-trade bar, so both start the same flow and show the same
+ * errors. Signing a message moves no funds and approves no transaction.
  */
-export function SignInPanel({ why }: { why: string }) {
-  const { signedIn, wallet } = useSignedIn()
+export function useSignInFlow() {
+  const { wallet } = useSignedIn()
   const signIn = useSignIn()
   const [connectError, setConnectError] = useState<string | null>(null)
   const [connecting, setConnecting] = useState(false)
-  const localOnly = useSignedOutLocallyOnly()
-  const clearFailed = useSignOutClearFailed()
-
-  if (signedIn) return null
 
   async function connect() {
     setConnectError(null)
@@ -52,6 +49,32 @@ export function SignInPanel({ why }: { why: string }) {
       setConnecting(false)
     }
   }
+
+  return {
+    connect,
+    connectError,
+    connecting,
+    hasAccount: !!wallet.account,
+    signIn,
+    /** Connect first when no wallet is connected; once one is, sign in. */
+    start: () => (wallet.account ? signIn.mutate() : void connect()),
+  }
+}
+export type SignInFlow = ReturnType<typeof useSignInFlow>
+
+/**
+ * Connect, then sign in with Solana. Signing a message moves no funds and approves no transaction; the text says so.
+ * Shows nothing while signed in (use <SessionRow> for sign-out). With `flow` and `explainOnly`, the button is left to the
+ * caller (the sticky bar) and the panel only explains and reports errors.
+ */
+export function SignInPanel({ why, flow, explainOnly }: { why: string; flow?: SignInFlow; explainOnly?: boolean }) {
+  const { signedIn } = useSignedIn()
+  const own = useSignInFlow()
+  const { connectError, connecting, hasAccount, signIn, connect } = flow ?? own
+  const localOnly = useSignedOutLocallyOnly()
+  const clearFailed = useSignOutClearFailed()
+
+  if (signedIn) return null
 
   const err = signIn.error
   const declined = !!err && isSignInDecline(err)
@@ -69,7 +92,7 @@ export function SignInPanel({ why }: { why: string }) {
         Signing a message proves the wallet is yours. It moves no funds and approves no transaction, and tradefolio.fi
         never asks for a seed phrase.
       </T>
-      {wallet.account ? (
+      {explainOnly ? null : hasAccount ? (
         <Button
           icon="pen-line"
           label="Sign in with Solana"

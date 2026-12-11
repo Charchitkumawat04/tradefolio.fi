@@ -7,13 +7,23 @@ import { findSetup } from '@/features/data/hooks'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { monthYear } from '@/features/charts/tv/overlays'
 import type { SignalGroup } from '@/features/signals/group'
-import { groupTitle } from '@/features/signals/group'
-import { GRADE, type EvidenceGrade, netRText, SIGNAL_NOTICE, statusText } from '@/features/signals/signal-types'
+import { plainRuleName } from '@/features/signals/plain-names'
+import {
+  GRADE,
+  type EvidenceGrade,
+  netRText,
+  pastTradesCaption,
+  SIGNAL_NOTICE,
+  statusText,
+} from '@/features/signals/signal-types'
 import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
 import { color, radius } from '@/theme/tokens'
-import { Button, Icon, IconTile, PressableCard, Tag } from '@/ui/primitives'
+import { AssetMark } from '@/ui/coin'
+import { Button, Icon, PressableCard } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
+// The grade, once. The card's noun ("Rule triggered") is in the headline on the detail screen, so the badge carries the
+// grade alone: "No edge after costs", not "Rule triggered · No edge after costs" next to "Rule triggered · long".
 export function GradeBadge({ grade, size = 'small' }: { grade: EvidenceGrade; size?: 'small' | 'large' }) {
   const g = GRADE[grade]
   return (
@@ -35,7 +45,7 @@ export function GradeBadge({ grade, size = 'small' }: { grade: EvidenceGrade; si
     >
       <Icon name={g.icon} size={size === 'large' ? 15 : 13} tone={g.fg} />
       <T style={size === 'large' ? { fontSize: 14 } : { fontSize: 12 }} tone={g.fg} variant="small">
-        {g.text}
+        {g.label}
       </T>
     </View>
   )
@@ -64,141 +74,90 @@ export function StatusLine({ signal }: { signal: SignalRecord }) {
   )
 }
 
+// Compact feed card (T-A5-12 item 8): who, what rule in plain words, the grade, one outcome bar for plan 1 and a link to
+// the details. The per-plan grids, both plans' bars and the market context live on the detail screen only.
 export function SignalCard({ group, setups }: { group: SignalGroup; setups?: SetupCard[] }) {
   const grade = group.grade
   const g = GRADE[grade]
   const base = group.market_id.split('-')[0] ?? ''
-  const pair = `${base} / USD · 1h`
   const qualified = grade === 'EVIDENCE_QUALIFIED'
   const trig = group.trigger_close_ts
   const first = group.variants[0]!
+  const plans = group.variants.length
+  const o = first.outcomes
+  const period = periodText(findSetup(setups, first))
+  const direction = first.direction === 'SHORT' ? 'Short' : 'Long'
+  const planLine =
+    first.sl_pct && first.tp_pct
+      ? `${plans > 1 ? 'Plan 1' : 'Plan'}: target ${pctLevel(first.tp_pct, '+')}, stop ${pctLevel(first.sl_pct, '−')}, ${first.horizon_bars}h time limit`
+      : null
 
   const a11y = [
-    `${assetName(base)}, ${groupTitle(group)}.`,
-    `${g.kind}, long, evidence grade ${g.text}.`,
+    `${assetName(base)}, ${plainRuleName(first)}.`,
+    `${g.kind}, ${direction.toLowerCase()}, evidence grade ${g.text}.`,
     `Triggered at the ${utcTime(trig)} close on ${utcShort(trig).split(' ').slice(0, 2).join(' ')}.`,
-    ...group.variants.map(
-      (v, i) =>
-        `Plan ${i + 1}: ${v.sl_pct && v.tp_pct ? `stop ${(v.sl_pct * 100).toFixed(1)} percent below entry, target ${(v.tp_pct * 100).toFixed(1)} percent above, ${v.horizon_bars} hour limit.` : 'levels not available.'} ${statusText(v)}.`,
-    ),
+    planLine ? `${planLine}.` : '',
+    `${plans} tested plan${plans > 1 ? 's' : ''}.`,
     SIGNAL_NOTICE,
-  ].join(' ')
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <PressableCard
       accessibilityHint="Opens the evidence, indicator context and forward record"
       accessibilityLabel={a11y}
       onPress={() => router.push({ params: { id: first.id }, pathname: '/discover/signal/[id]' })}
-      style={{ borderColor: qualified ? 'rgba(14,92,72,0.22)' : color.hairline, gap: 14 }}
+      style={{ borderColor: qualified ? 'rgba(14,92,72,0.22)' : color.hairline, gap: 12 }}
     >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <IconTile label={base[0]} />
+        <AssetMark asset={base} />
         <View style={{ flex: 1, gap: 1 }}>
-          <T variant="small">{pair}</T>
-          <T variant="cardTitle">{groupTitle(group)}</T>
+          <T variant="small">{`${base} / USD · 1h`}</T>
+          <T variant="cardTitle">{plainRuleName(first)}</T>
         </View>
-        {group.variants.length > 1 ? <Tag label="2 plans" tone="grey" /> : null}
       </View>
 
-      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         <GradeBadge grade={grade} />
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
           <Icon name="arrow-up-right" size={13} tone={qualified ? color.brand : color.inkMuted} />
-          <T tone={color.ink} variant="small">{`${g.kind} · long`}</T>
+          <T tone={color.ink} variant="small">
+            {direction}
+          </T>
         </View>
       </View>
+      {group.gradesDiffer ? (
+        <T variant="micro">The two plans have different grades. This shows the more cautious one; details list each.</T>
+      ) : null}
 
-      {group.variants.map((v, i) => (
-        <PlanBlock
-          index={i}
-          key={v.id}
-          letter={group.variants.length > 1}
-          setup={findSetup(setups, v)}
-          showGrade={group.gradesDiffer}
-          signal={v}
-        />
-      ))}
+      {first.status !== 'PUBLISHED' ? <StatusLine signal={first} /> : null}
 
-      <SwapEntry base={base} signalId={first.id} />
+      {o ? (
+        <View style={{ gap: 6 }}>
+          <OutcomeBar sl={o.sl_first} timeout={o.timeout} tp={o.tp_first} />
+          <T variant="micro">{pastTradesCaption(o, period)}</T>
+        </View>
+      ) : (
+        <T variant="micro">No past simulated trades mix is available for this rule.</T>
+      )}
+      {planLine ? <T variant="small">{planLine}</T> : null}
 
-      <View style={{ borderTopColor: color.hairline, borderTopWidth: 1, gap: 4, paddingTop: 10 }}>
-        <T variant="micro">{`Triggered at the ${utcShort(trig)} UTC close · reference entry is the next hourly open`}</T>
+      {isSwapEnabled() ? <SwapEntry base={base} signalId={first.id} /> : null}
+
+      <View style={{ borderTopColor: color.hairline, borderTopWidth: 1, gap: 6, paddingTop: 10 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, justifyContent: 'space-between' }}>
+          <T style={{ flex: 1 }} variant="micro">{`Triggered ${utcShort(trig)} UTC`}</T>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
+            <T tone={color.brand} variant="small">{`${plans} tested plan${plans > 1 ? 's' : ''} · see details`}</T>
+            <Icon name="arrow-right" size={14} tone={color.brand} />
+          </View>
+        </View>
         <T style={{ fontSize: 11 }} variant="micro">
           {SIGNAL_NOTICE}
         </T>
       </View>
     </PressableCard>
-  )
-}
-
-function PlanBlock({
-  signal,
-  setup,
-  index,
-  letter,
-  showGrade,
-}: {
-  signal: SignalRecord
-  setup?: SetupCard
-  index: number
-  letter: boolean
-  showGrade: boolean
-}) {
-  const o = signal.outcomes
-  const period = periodText(setup)
-  return (
-    <View style={{ backgroundColor: color.page, borderRadius: radius.tile, gap: 10, padding: 10 }}>
-      {letter ? (
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
-          <T tone={color.ink} variant="bodyStrong">{`Plan ${index + 1}`}</T>
-          {showGrade ? <GradeBadge grade={signal.evidence_grade ?? 'PENDING'} /> : null}
-        </View>
-      ) : null}
-      {signal.sl_pct && signal.tp_pct ? (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <PlanCell
-            label="Entry"
-            value={signal.reference_entry_ts ? utcTime(signal.reference_entry_ts).replace(' UTC', '') : 'next'}
-          />
-          <PlanCell label="Stop" tone={color.coralInk} value={pctLevel(signal.sl_pct, '−')} />
-          <PlanCell label="Target" tone={color.brand} value={pctLevel(signal.tp_pct, '+')} />
-          <PlanCell label="Limit" value={`${signal.horizon_bars}h`} />
-        </View>
-      ) : null}
-      <StatusLine signal={signal} />
-      {o ? (
-        <>
-          <OutcomeBar sl={o.sl_first} timeout={o.timeout} tp={o.tp_first} />
-          <T variant="micro">
-            {`Past cases${period ? ` (${period}, train and validation)` : ' (train and validation)'}: ${o.n}${o.n_effective ? `, ${o.n_effective} non-overlapping` : ''} · observed fractions, not a probability`}
-          </T>
-        </>
-      ) : (
-        <T variant="micro">No past-case mix is available for this rule.</T>
-      )}
-    </View>
-  )
-}
-
-function PlanCell({ label, value, tone = color.ink }: { label: string; value: string; tone?: string }) {
-  return (
-    <View
-      style={{
-        backgroundColor: color.white,
-        borderRadius: radius.tile,
-        flex: 1,
-        gap: 2,
-        paddingHorizontal: 8,
-        paddingVertical: 8,
-      }}
-    >
-      <T numberOfLines={1} style={{ fontSize: 9.5 }} tone={color.inkMuted} variant="eyebrow">
-        {label}
-      </T>
-      <T numberOfLines={1} style={{ fontSize: 13.5 }} tone={tone} variant="bodyStrong">
-        {value}
-      </T>
-    </View>
   )
 }
 

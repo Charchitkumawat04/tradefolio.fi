@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, ComponentRef, ReactNode, RefObject } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, View, type ViewStyle } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -9,6 +9,8 @@ import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { T } from '@/ui/text'
 
 export type IconName = LucideName
+/** What a ref to the screen's scroll view holds (scrollTo and friends). */
+export type ScrollHandle = ComponentRef<typeof ScrollView>
 
 // Lucide (ISC), vendored. Stroke 1.6 on the 24-unit grid with round caps, as the landing's `.ic` icons;
 // small icons get 2.0 like the landing's 12px hypothesis icons.
@@ -249,7 +251,8 @@ export function LiveDot({ stale }: { stale?: boolean }) {
   )
 }
 
-// Eyebrow pill (landing hero "PAPER-TRADING RESEARCH FOR CRYPTO").
+// Pill label. Sentence case, not mono uppercase: that style is kept for data captions (pair, time, market), not for
+// section chrome (T-A5-12 copy rules).
 export function Eyebrow({ label, dot, onDark }: { label: string; dot?: boolean; onDark?: boolean }) {
   return (
     <View
@@ -267,7 +270,7 @@ export function Eyebrow({ label, dot, onDark }: { label: string; dot?: boolean; 
       }}
     >
       {dot ? <LiveDot /> : null}
-      <T variant="eyebrow" tone={onDark ? '#fff' : color.brand}>
+      <T variant="small" tone={onDark ? '#fff' : color.brand}>
         {label}
       </T>
     </View>
@@ -329,11 +332,17 @@ export function Screen({
   children,
   header,
   refreshControl,
+  scrollRef,
+  footer,
   tint = true,
 }: {
   children: ReactNode
   header?: ReactNode
   refreshControl?: ComponentProps<typeof ScrollView>['refreshControl']
+  /** Lets a screen scroll itself (for example to an order panel). */
+  scrollRef?: RefObject<ScrollHandle | null>
+  /** A bar pinned under the content, above the tab bar (for example a primary action). */
+  footer?: ReactNode
   tint?: boolean
 }) {
   const insets = useSafeAreaInsets()
@@ -342,11 +351,13 @@ export function Screen({
       {tint ? <Gradient name="page" style={{ bottom: undefined, height: 360 }} /> : null}
       <ScrollView
         contentContainerStyle={{ gap: 18, paddingBottom: 32, paddingHorizontal: space.gutter, paddingTop: insets.top + 12 }}
+        ref={scrollRef}
         refreshControl={refreshControl}
       >
         {header}
         {children}
       </ScrollView>
+      {footer}
       {/* status-bar scrim so scrolled content never sits under the system icons */}
       <View
         pointerEvents="none"

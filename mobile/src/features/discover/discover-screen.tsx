@@ -6,6 +6,7 @@ import { ApiError, type Market } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
 import { ago, utcTime } from '@/features/data/format'
 import { useMarkets, useNow } from '@/features/data/hooks'
+import { freshnessText } from '@/features/discover/feed-view'
 import { MarketCard } from '@/features/discover/market-card'
 import { type AssetId, useLocal } from '@/features/local/local-store'
 import { SignalFeed } from '@/features/signals/signal-feed'
@@ -23,6 +24,7 @@ export function FreshnessPill({ markets }: { markets: Market[] }) {
   if (!markets.length) return null
   const newest = Math.max(...markets.map((m) => m.freshness.last_bar_close_ts))
   const stale = markets.some((m) => m.freshness.stale)
+  const text = freshnessText(stale, utcTime(newest))
   return (
     <View
       accessibilityLabel={`${stale ? 'Some data is stale.' : 'Data is current.'} Last hourly bar closed at ${utcTime(newest)}, ${ago(now - newest)}.`}
@@ -41,11 +43,11 @@ export function FreshnessPill({ markets }: { markets: Market[] }) {
     >
       <LiveDot stale={stale} />
       <View>
-        <T variant="eyebrow" style={{ fontSize: 9.5, lineHeight: 12 }} tone={stale ? color.amberInk : color.brand}>
-          {stale ? 'Stale' : 'Hourly'}
+        <T variant="micro" style={{ fontSize: 11 }} tone={stale ? color.amberInk : color.brand}>
+          {text.title}
         </T>
-        <T variant="micro" style={{ fontSize: 10.5 }} tone={color.ink}>
-          {`bar ${utcTime(newest)}`}
+        <T variant="small" style={{ fontSize: 13 }} tone={color.ink}>
+          {text.detail}
         </T>
       </View>
     </View>
@@ -91,11 +93,6 @@ export function DiscoverScreen() {
             selected={filter === a}
           />
         ))}
-        <View style={{ alignItems: 'center', borderColor: color.hairlineStrong, borderRadius: 100, borderWidth: 1, justifyContent: 'center', minHeight: 36, paddingHorizontal: 12 }}>
-          <T variant="small" tone={color.ink}>
-            1h
-          </T>
-        </View>
       </ScrollView>
 
       <SectionHead accent="signals" title="Live" />

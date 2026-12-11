@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 
-import { SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
+import { type SignInFlow, SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
 import type { SignalRecord } from '@/features/data/api'
 import { canPaperTrade } from '@/features/paper/order-plan'
 import { OrderResultNotice, PendingOrderNotice } from '@/features/paper/order-result'
@@ -16,7 +16,16 @@ import { T } from '@/ui/text'
  * `nowSec` only decides whether the button is shown. Eligibility is judged again at the tap with a fresh clock and a
  * freshly fetched signal and price (order-flow.ts), so a stale screen cannot place an order the plan no longer allows.
  */
-export function PaperOrderCard({ signal, nowSec }: { signal: SignalRecord; nowSec: number }) {
+export function PaperOrderCard({
+  signal,
+  nowSec,
+  signInFlow,
+}: {
+  signal: SignalRecord
+  nowSec: number
+  /** When the screen has its own sign-in button (the sticky bar), the panel here only explains and reports errors. */
+  signInFlow?: SignInFlow
+}) {
   const { session, signedIn } = useSignedIn()
   const wallet = session?.address ?? null
   const portfolio = usePortfolio()
@@ -28,17 +37,26 @@ export function PaperOrderCard({ signal, nowSec }: { signal: SignalRecord; nowSe
 
   if (!check.ok) {
     return (
-      <Card>
-        <T accessibilityRole="header" variant="bodyStrong">
-          Paper trade this plan
-        </T>
-        <T variant="small">{check.why}</T>
-      </Card>
+      <View style={{ gap: 14 }}>
+        <PendingOrderNotice />
+        <Card>
+          <T accessibilityRole="header" variant="bodyStrong">
+            Paper trade this plan
+          </T>
+          <T variant="small">{check.why}</T>
+        </Card>
+      </View>
     )
   }
 
   if (!signedIn) {
-    return <SignInPanel why="To place a paper trade from this plan, sign in so it is saved to your wallet address." />
+    return (
+      <SignInPanel
+        explainOnly={!!signInFlow}
+        flow={signInFlow}
+        why="To place a paper trade from this plan, sign in so it is saved to your wallet address."
+      />
+    )
   }
 
   const busy = portfolio.data ? hasActiveOrder(portfolio.data.orders) : false
