@@ -509,7 +509,7 @@ components:
             dist_mean_24h_pct: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
             dist_mean_72h_pct: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
             dist_mean_168h_pct: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
-            realized_vol_24h: { type: [object, "null"], properties: { value: { type: number }, pct_rank: { type: number } } }
+            realized_vol_24h: { type: [object, "null"], description: "value is the sample standard deviation of the last 24 hourly log returns, as a plain fraction per hour (about 0.006 = 0.6% per hour); it is not annualised and not a percentage. Clients that show an annualised figure multiply by sqrt(8760) and by 100.", properties: { value: { type: number }, pct_rank: { type: number } } }
         resolved_ts: { type: [integer, "null"] }
         forward_band: { oneOf: [ { $ref: "#/components/schemas/ForwardBand" }, { type: "null" } ] }
         disclaimer: { type: string, description: "Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps." }
