@@ -21,23 +21,23 @@ Track: Seeker Mobile Apps with CoinGecko Data. Judges score usefulness, CoinGeck
 
 **Only if a live trigger is not on screen at record time:** keep 0:55–1:35 on the NO_RELIABLE_SETUP state and the "How we test" page, and say that triggers appear only when a tested condition recurs. Do not stage or fake a trigger.
 
-## Shot list already captured (2026-12-11 02:20–02:35 UTC, release-signed build `2e4956c`, production API)
+## Shot list already captured (2026-12-11, release-signed builds `2e4956c` for 01–03 and `7634657` for 05–13, production API)
 
-Onboarding is one step (welcome → challenge → reveal), so there is no separate market-selection screen any more. 05–11 and 13 were taken signed in; 01–03 and 12 after a fresh install, signed out.
+Onboarding is one step (welcome → challenge → reveal), so there is no separate market-selection screen any more. 05–13 were taken at 08:33 UTC as a guest, after the ETH R72 trigger had resolved (stop hit first, −1.35R after costs).
 
 | File | Shows |
 |---|---|
 | `screenshots/01-welcome.png` | First launch, live CoinGecko prices, headline |
 | `screenshots/02-challenge.png` | History challenge, date and next 24 h hidden |
 | `screenshots/03-challenge-reveal.png` | Reveal with the real outcome and caveat |
-| `screenshots/05-discover.png` | Discover: live ETH trigger card first, "Rule triggered · No edge after costs", "0 of 24 listed rule–coin pairs are evidence-qualified" |
-| `screenshots/06-discover-signal-card.png` | Trigger card, count note, how triggers appear, market charts |
-| `screenshots/07-signal-detail.png` | Signal detail: plain rule name, grade, chart with plan levels and past-outcome band, sticky "Paper-trade plan 1" |
-| `screenshots/08-signal-evidence.png` | The two tested plans, each "Entry hour started 02:00 UTC · confirmed after it closes"; chart note follows the clock |
-| `screenshots/09-signal-paper-cta.png` | Market context, live record hash, paper order panel (sticky bar hidden over it) |
-| `screenshots/10-signal-actions.png` | Order panel, "Before you act", ETH chart and practice links |
+| `screenshots/05-discover.png` | Discover: resolved ETH trigger card ("Stop hit first · −1.35R after costs"), "Plan 1 · 627 past cases · 2020–2025 · not a probability", per-card notice |
+| `screenshots/06-discover-signal-card.png` | Trigger card, count note, one-line explainer, feed notice, market charts |
+| `screenshots/07-signal-detail.png` | Signal detail: plain rule name, grade, one-line explainer, plan tabs, chart with band label (sample, dates, "Not a forecast") |
+| `screenshots/08-signal-evidence.png` | Selected plan card with its result, then closed rows: How this plan did before, Market context, Live record |
+| `screenshots/09-signal-paper-cta.png` | "How this plan did before" opened: outcome mix, sample, period, costs |
+| `screenshots/10-signal-actions.png` | Closed rows, paper panel ("This signal is over"), links, one notice line; no sticky bar on an ended signal |
 | `screenshots/11-play.png`, `12-paper-signed-out.png` | Play: challenges; paper portfolio signed out |
-| `screenshots/13-profile.png` | Profile signed in (wallet truncated), sign-out, Roadmap |
+| `screenshots/13-profile.png` | Profile as a guest: optional wallet, settings, Roadmap |
 | `../evidence/device/18–21` | Production SIWS: signed in, restart, paper portfolio, sign-out |
 
 ## Before recording

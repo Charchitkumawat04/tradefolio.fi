@@ -11,7 +11,7 @@ Built for the CoinGecko API × Superteam hackathon, track "Seeker Mobile Apps wi
   <img src="docs/submission/readme/01-welcome.png" width="200" alt="First launch: live SOL, BTC and ETH prices from CoinGecko" />
   <img src="docs/submission/readme/06-discover-signal-card.png" width="200" alt="A live ETH rule trigger with its two tested plans and historical outcome mix" />
   <img src="docs/submission/readme/07-signal-detail.png" width="200" alt="Signal detail chart: plan levels and the band of past outcomes, marked not a forecast" />
-  <img src="docs/submission/readme/04-signed-in.png" width="200" alt="Signed in with Solana through Mobile Wallet Adapter" />
+  <img src="docs/submission/readme/04-signed-in.png" width="200" alt="Profile: optional Sign in with Solana through Mobile Wallet Adapter; no seed phrase, signing moves no funds" />
 </p>
 
 Screenshots from the release-signed build on a Samsung Galaxy S23 FE against the production API, 11 Dec 2026 (the ETH trigger is a real
