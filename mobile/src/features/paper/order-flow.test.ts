@@ -349,6 +349,18 @@ describe('T-A5-11: "Stop tracking" is the only way to drop an unconfirmed order,
     expect(kv.data.size).toBe(1)
   })
 
+  it('reports a failed deletion as storage_error instead of throwing (T-A6-04e)', async () => {
+    const { deps, store, kv, send, lookup } = setup()
+    await store.save(rec())
+    kv.remove = async () => {
+      throw new Error('Could not delete the item from SecureStore')
+    }
+    expect(await stopTracking(deps, 'ord_saved0001')).toBe('storage_error')
+    expect(kv.data.size).toBe(1)
+    expect(send).not.toHaveBeenCalled()
+    expect(lookup).not.toHaveBeenCalled()
+  })
+
   it('waits for a flow in flight on the same wallet instead of racing it', async () => {
     const { deps, send, store, kv } = setup()
     let release!: (e: unknown) => void
