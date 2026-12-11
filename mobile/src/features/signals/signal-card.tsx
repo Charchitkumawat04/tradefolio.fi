@@ -5,7 +5,6 @@ import type { SetupCard, SignalRecord } from '@/features/data/api'
 import { assetName, utcShort, utcTime } from '@/features/data/format'
 import { findSetup, useNow } from '@/features/data/hooks'
 import { OutcomeBar } from '@/features/discover/setup-feed'
-import { monthYear } from '@/features/charts/tv/overlays'
 import type { SignalGroup } from '@/features/signals/group'
 import { plainRuleName } from '@/features/signals/plain-names'
 import {
@@ -65,12 +64,6 @@ export function GradeBadge({
 
 export function pctLevel(fraction: number, sign: '+' | '−') {
   return `${sign}${(fraction * 100).toFixed(1)}%`
-}
-
-/** "Apr 2020 – Jun 2025", or null when the setup feed has not told us the period. */
-export function periodText(setup: SetupCard | undefined): string | null {
-  const p = setup?.outcome_period
-  return p ? `${monthYear(p.from_ts)} – ${monthYear(p.to_ts)}` : null
 }
 
 // `nowSec` is the screen's clock (useNow); without one the line reads the app clock itself, the same source eligibility uses.

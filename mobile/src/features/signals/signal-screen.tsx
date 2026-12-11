@@ -35,13 +35,14 @@ import { type PaperCtaState, paperCta } from '@/features/paper/paper-cta'
 import { factStacked } from '@/features/signals/fact-layout'
 import { canPaperTrade } from '@/features/paper/order-plan'
 import { usePendingOrder } from '@/features/paper/use-paper'
-import { GradeBadge, pctLevel, periodText, StatusLine } from '@/features/signals/signal-card'
+import { GradeBadge, pctLevel, StatusLine } from '@/features/signals/signal-card'
 import type { SignalGroup } from '@/features/signals/group'
 import { INDICATORS, indicatorRowText } from '@/features/signals/indicator-format'
 import { plainRuleName, ruleSubtitle } from '@/features/signals/plain-names'
 import { liveRecordSummary, plansToRender, resolvedRows } from '@/features/signals/detail-sections'
 import {
   datedOutcomes,
+  firstValidPeriod,
   GRADE,
   GRADE_BASIS_TEXT,
   GRADE_EXPLAINER,
@@ -49,6 +50,7 @@ import {
   notMeasuredText,
   netRText,
   PAST_TRADES_LABEL,
+  pastPeriodLabel,
   pastSummary,
   provisionalChartNote,
   RESOLUTION_TEXT,
@@ -127,8 +129,10 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
   const planEvidenceId = evidenceIdFor(plan)
   const planEvidence = useEvidence(planEvidenceId)
   const planOutcomes = planEvidence.data?.outcomes ?? plan.outcomes ?? null
-  const planPeriod =
-    planEvidence.data?.test_window ?? setups.data?.setups.find((s) => s.id === planEvidenceId)?.outcome_period
+  const planPeriod = firstValidPeriod(
+    planEvidence.data?.test_window,
+    setups.data?.setups.find((s) => s.id === planEvidenceId)?.outcome_period,
+  )
   // Percentages only with their dates (T-A5-20 TXT02): until both are known the closed row shows no figure.
   const datedPlan = datedOutcomes(planOutcomes, planPeriod)
   const pastDisclosureSummary = datedPlan ? (pastSummary(datedPlan.o, datedPlan.period) ?? undefined) : undefined
@@ -531,8 +535,10 @@ function PastResults({ signal, setups }: { signal: SignalRecord; setups: SetupCa
   const e = ev.data
   const o = e?.outcomes ?? signal.outcomes ?? null
   const setup = setups?.find((s) => s.id === id)
-  // Percentages only with a dated period (T-A5-20 TXT02): the evidence's test window, else the setup's outcome period.
-  const dated = datedOutcomes(o, e?.test_window ?? setup?.outcome_period)
+  // Percentages only with a usable dated period (T-A5-20 TXT02, T-A5-21): the evidence's test window, else the setup's
+  // outcome period, whichever is valid first. The label below prints that same validated window.
+  const evidenceWindow = firstValidPeriod(e?.test_window)
+  const dated = datedOutcomes(o, firstValidPeriod(e?.test_window, setup?.outcome_period))
 
   // The body of the "How this plan did before" disclosure; its "not a probability" line is the screen's one notice line.
   return (
@@ -547,11 +553,14 @@ function PastResults({ signal, setups }: { signal: SignalRecord; setups: SetupCa
           />
           <Fact
             k="Period"
-            v={
-              e
-                ? `${monthYear(e.test_window.from_ts)} – ${monthYear(e.test_window.to_ts)} · ${e.state === 'LOCKED_FINAL' ? SEGMENT_TEXT[e.test_window.segment] : 'train and validation, descriptive only'}`
-                : (periodText(setup) ?? '')
-            }
+            v={pastPeriodLabel(
+              dated.period,
+              e && evidenceWindow
+                ? e.state === 'LOCKED_FINAL'
+                  ? SEGMENT_TEXT[e.test_window.segment]
+                  : 'train and validation, descriptive only'
+                : null,
+            )}
           />
           {e ? (
             <>

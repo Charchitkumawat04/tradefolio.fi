@@ -6,6 +6,7 @@ import path from 'node:path'
 import {
   CARD_NOTICE,
   datedOutcomes,
+  firstValidPeriod,
   GRADE,
   GRADE_EXPLAINER,
   gradeBadgeText,
@@ -14,11 +15,13 @@ import {
   notMeasuredText,
   outcomeLegend,
   PAST_TRADES_LABEL,
+  pastPeriodLabel,
   pastSummary,
   pastTradesCaption,
   shortSampleLine,
   SIGNAL_NOTICE,
   signalCardLabel,
+  validPeriod,
 } from './signal-types'
 
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '../../..', rel), 'utf8')
@@ -98,6 +101,73 @@ describe('percentages are never shown without a dated period (T-A5-20 TXT02)', (
     expect(datedOutcomes(o, null)).toBeNull()
     expect(datedOutcomes(null, period)).toBeNull()
     expect(datedOutcomes(undefined, undefined)).toBeNull()
+  })
+
+  // T-A5-21: a period must have two usable, ordered bounds, not just be an object.
+  const T0 = Date.UTC(2020, 3, 1) / 1000
+  const T1 = Date.UTC(2025, 6, 1) / 1000
+  const badWindows: [string, unknown][] = [
+    ['a missing from', { to_ts: T1 }],
+    ['a missing to', { from_ts: T0 }],
+    ['NaN from', { from_ts: NaN, to_ts: T1 }],
+    ['NaN to', { from_ts: T0, to_ts: NaN }],
+    ['Infinity', { from_ts: T0, to_ts: Infinity }],
+    ['from after to', { from_ts: T1, to_ts: T0 }],
+    ['strings', { from_ts: '2020', to_ts: '2025' }],
+    ['an empty object', {}],
+  ]
+
+  it.each(badWindows)('rejects %s and withholds the percentages, with no NaN anywhere', (_name, w) => {
+    const p = w as { from_ts: number; to_ts: number }
+    expect(validPeriod(p)).toBeNull()
+    expect(datedOutcomes(o, p)).toBeNull()
+    expect(shortSampleLine(o, p, 1)).toBeNull()
+    expect(pastSummary(o, p)).toBeNull()
+  })
+
+  it('accepts a valid window, including a single instant', () => {
+    expect(validPeriod({ from_ts: T0, to_ts: T1 })).toEqual({ from_ts: T0, to_ts: T1 })
+    expect(validPeriod({ from_ts: T0, to_ts: T0 })).toEqual({ from_ts: T0, to_ts: T0 })
+    expect(datedOutcomes(o, { from_ts: T0, to_ts: T1 })).toEqual({ o, period: { from_ts: T0, to_ts: T1 } })
+  })
+
+  it('never prints NaN, for any window', () => {
+    const out = [
+      pastSummary(o, { from_ts: T0, to_ts: T1 }),
+      shortSampleLine(o, { from_ts: T0, to_ts: T1 }),
+      pastPeriodLabel({ from_ts: T0, to_ts: T1 }, null),
+    ]
+    for (const s of out) expect(s).not.toMatch(/NaN|undefined/)
+  })
+
+  it('takes the first valid window, from either source (evidence, else setup)', () => {
+    const ev = { from_ts: T0, to_ts: T1 }
+    const setup = { from_ts: T0 + 86400, to_ts: T1 - 86400 }
+    expect(firstValidPeriod(ev, setup)).toEqual(ev)
+    // the evidence has no usable window: the setup's supplies it
+    expect(firstValidPeriod(undefined, setup)).toEqual(setup)
+    expect(firstValidPeriod({ from_ts: T0 } as never, setup)).toEqual(setup)
+    expect(firstValidPeriod({ from_ts: T1, to_ts: T0 }, setup)).toEqual(setup)
+    expect(firstValidPeriod(undefined, undefined)).toBeNull()
+    expect(firstValidPeriod({ from_ts: NaN, to_ts: T1 }, { to_ts: T1 } as never)).toBeNull()
+  })
+
+  it('the expanded label is built from the validated window, with the evidence note only when given', () => {
+    const p = { from_ts: T0, to_ts: T1 }
+    expect(pastPeriodLabel(p, null)).toBe('Apr 2020 – Jul 2025')
+    expect(pastPeriodLabel(p, 'train and validation, descriptive only')).toBe(
+      'Apr 2020 – Jul 2025 · train and validation, descriptive only',
+    )
+  })
+
+  it('the detail screen picks and labels the window through the same validation', () => {
+    const screen = read('src/features/signals/signal-screen.tsx')
+    expect(screen.match(/firstValidPeriod\(/g)?.length ?? 0).toBeGreaterThanOrEqual(2) // the summary and the body
+    expect(screen).toMatch(/pastPeriodLabel\(/)
+    // the label no longer dereferences the evidence window directly
+    expect(screen).not.toMatch(/monthYear\(e\.test_window/)
+    expect(screen).not.toMatch(/e\?\.test_window \?\?/)
+    expect(screen).not.toMatch(/planEvidence\.data\?\.test_window \?\?/)
   })
 
   it('the card, the closed summary and the expanded body all go through the rule', () => {

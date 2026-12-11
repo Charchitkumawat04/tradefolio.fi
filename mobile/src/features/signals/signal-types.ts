@@ -1,5 +1,6 @@
 // Signal presentation helpers. The wire shapes live in features/data/api.ts (contract v0.5.0, ADR 0003).
 
+import { monthYear } from '@/features/charts/tv/overlays'
 import type { IconName } from '@/ui/primitives'
 import { color } from '@/theme/tokens'
 
@@ -130,27 +131,58 @@ function yearRange(p: { from_ts: number; to_ts: number }): string {
  */
 export function shortSampleLine(o: { n: number }, period: Period | null | undefined, plan?: number): string | null {
   // Never a figure without its dates (T-A5-20 TXT02); `plan` names the plan the figures belong to (TXT05).
-  if (!period) return null
-  return `${plan ? `Plan ${plan} · ` : ''}${o.n} past cases · ${yearRange(period)} · not a probability`
+  const p = validPeriod(period)
+  if (!p) return null
+  return `${plan ? `Plan ${plan} · ` : ''}${o.n} past cases · ${yearRange(p)} · not a probability`
 }
 
 /** The summary shown on the closed "How this plan did before" row: the headline outcome with its sample and period. */
 export function pastSummary(o: { n: number; tp_first: number }, period: Period | null | undefined): string | null {
-  if (!period) return null
-  return `Target first ${Math.round(o.tp_first * 100)}% · ${o.n} cases · ${yearRange(period)}`
+  const p = validPeriod(period)
+  if (!p) return null
+  return `Target first ${Math.round(o.tp_first * 100)}% · ${o.n} cases · ${yearRange(p)}`
 }
 
 type Period = { from_ts: number; to_ts: number }
 
 /**
- * Outcome percentages are shown only together with a dated period (T-A5-20 TXT02). While the dates are loading, failed
- * or missing, this returns null and the screen withholds the percentages.
+ * A usable date window (T-A5-21): both bounds finite numbers, from <= to. Anything else (a missing bound, NaN, a window
+ * that runs backwards) is not a period, so it can never be printed as one. API responses are not shape-checked, hence the
+ * runtime checks.
+ */
+export function validPeriod(p: Partial<Period> | null | undefined): Period | null {
+  if (!p) return null
+  const { from_ts, to_ts } = p
+  if (typeof from_ts !== 'number' || typeof to_ts !== 'number') return null
+  if (!Number.isFinite(from_ts) || !Number.isFinite(to_ts) || from_ts > to_ts) return null
+  return { from_ts, to_ts }
+}
+
+/** The first usable window of several sources, in order (the evidence's test window, then the setup's period). */
+export function firstValidPeriod(...windows: (Partial<Period> | null | undefined)[]): Period | null {
+  for (const w of windows) {
+    const p = validPeriod(w)
+    if (p) return p
+  }
+  return null
+}
+
+/** "Apr 2020 – Jul 2025", with the evidence's own note after it when the window came from the evidence. */
+export function pastPeriodLabel(period: Period, note: string | null): string {
+  return `${monthYear(period.from_ts)} – ${monthYear(period.to_ts)}${note ? ` · ${note}` : ''}`
+}
+
+/**
+ * Outcome percentages are shown only together with a dated period (T-A5-20 TXT02, T-A5-21). While the dates are loading,
+ * failed, missing or invalid, this returns null and the screen withholds the percentages. The returned window is the
+ * validated one, so the outcomes are always paired with the dates that are printed.
  */
 export function datedOutcomes<O>(
   o: O | null | undefined,
-  period: Period | null | undefined,
+  period: Partial<Period> | null | undefined,
 ): { o: O; period: Period } | null {
-  return o && period ? { o, period } : null
+  const p = validPeriod(period)
+  return o && p ? { o, period: p } : null
 }
 
 /** The per-card notice, short form (T-A5-20 TXT03, ADR 0003 §2). The full text is SIGNAL_NOTICE, once at the feed's end. */
