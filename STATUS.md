@@ -16,7 +16,7 @@
 | App security review | 12 Dec 12:48 | 04d PASS WITH FIXES → T-A5-11; 04e PASS WITH FIXES → A0 `36c6bdd`; **04f PASS** (`d2db0bf`) | DONE |
 | Release APK | 13 Dec 06:48 | main `59e2b13`, founder release key, GitHub Release `v0.1.0-hackathon` (`tradefolio-fi.apk`, sha256 `5b4224ce…ac4c`, downloaded back and matched), 0 key hits | DONE (rebuild after T-A5-12) |
 | Landing on tradefolio.fi | — | Workers static assets + `worker.js` (read-only `/api/latest-signal`), DNS on Cloudflare; `f28b485` live: download CTA, real screenshots, live trigger line, no illustrative figures | DONE |
-| UX pass (T-A5-12 → 16) | 13 Dec 06:48 | 12–15 done and A0-verified; Codex 04g and 04h PASS WITH FIXES; T-A5-16 (BAR01/02) running; then merge, signed APK, device pass, re-shoot, new release | RUNNING |
+| UX pass (T-A5-12 → 17) | 13 Dec 06:48 | all done and A0-verified, merged `9dbb1ea`; signed APK `2e4956c` (sha256 `d110b457…cff2`) installed and device-checked; screenshots re-shot; release v0.1.1 next | DONE |
 | README for judges | — | `README.md` on main (A4 draft, A0 fact-checked) | DONE (draft) |
 | Production SIWS on the Samsung | — | 23:34 UTC signed in; restart kept; paper read; sign-out revoked server-side (evidence 18–21) | DONE |
 | Swap | — | kill switch OFF, "Coming soon" | PARKED (founder decision) |

@@ -74,7 +74,9 @@ States: READY → RUNNING → REVIEW → DONE, or BLOCKED. A failed test stays R
 | T-A5-14 | P0 | Codex UX01–UX06 fixes | A5 / sonnet-5-5 high | `agent/mobile` | T-A6-04g | DONE `7273049`; A0 rerun tsc 0, 663/663, lint 0; merged `cdd3c9f`; signed APK installed |
 | T-A6-04h | P0 | Codex verify of T-A5-13/14 | A6 / Codex gpt-6.2-sol high | read-only | T-A5-14 | DONE: PASS WITH FIXES (BAR01 Medium, BAR02 Low) `45604f6` |
 | T-A5-15 | P1 | Status text follows the clock during the entry hour | A5 / sonnet-5-5 high | `agent/mobile` | device pass | DONE `b7bbe27`; A0 rerun (scratch export) tsc 0, 665/665, lint 0 |
-| T-A5-16 | P0 | Sticky bar render-time visibility, hidden-action guard, footer `box-none` | A5 / sonnet-5-5 high | `agent/mobile` | T-A6-04h | RUNNING |
+| T-A5-16 | P0 | Sticky bar render-time visibility, hidden-action guard, footer `box-none` | A5 / sonnet-5-5 high | `agent/mobile` | T-A6-04h | DONE `ed8d1ef`; A0 rerun tsc 0, 676/676, lint 0; merged `efde209`; device: bar hides over panel, footer drag passes through |
+| T-A5-17 | P1 | Chart note follows the clock during the entry hour | A5 / sonnet-5-5 high | `agent/mobile` | device pass | DONE `2e4956c`; A0 rerun tsc 0, 678/678, lint 0; merged `9dbb1ea`; device: note reads "The entry hour started 02:00 UTC…" |
+| T-A0-08 | P0 | Final screenshots (13 → 12, step-2 screen retired), README + landing images, landing redeploy, release v0.1.1-hackathon | A0 | main | T-A5-17; founder approved sign-out + fresh install and the release | RUNNING |
 
 ## Founder actions and open questions
 | # | Item | Blocking? |
