@@ -57,7 +57,7 @@ Active: A0 + Codex = 2 of 3.
 - Git: A0 commits at every state change; workers commit on their own branches; Codex writes files and A0 commits them.
 
 ## Dispatch queue
-1. Founder: create the release keystore (keytool, founder-held) and set the four `TRADEFOLIO_UPLOAD_*` properties in `~/.gradle/gradle.properties`; A0 then builds the release-signed APK. Plugin `mobile/plugins/with-release-signing.js` (debug fallback verified).
+1. Release key DONE (founder-held `~/tradefolio-release.keystore`, props in `~/.gradle/gradle.properties`, chmod 600). Signed APK `dist/tradefolio-fi-c2f58f0-signed.apk` sha256 `559524db4173d0a6…` (cert SHA-256 `fbad4bb1…ad60ca`, CN founder), 0 key hits. Install on Samsung pending (USB dropped).
 2. Device: Check order / Stop tracking needs a real signal (production: 0 signals since launch; not faked). SIWS decline on the one-sheet build DONE 00:08 (safe, no session; evidence 22).
 3. **Public repo LIVE** https://github.com/Charchitkumawat04/tradefolio.fi (main only). Published from a filtered clone: 70 raw CoinGecko responses (`docs/research/evidence/*.json`) stripped from history; serial/home paths scrubbed; keys/email/full wallet 0. To publish updates: `sh dist/publish-filter.sh <empty-dir>` then push main from it (deterministic; fast-forward).
 4. Submission screenshots and 3-minute demo plan.
