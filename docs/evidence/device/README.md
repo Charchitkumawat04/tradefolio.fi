@@ -52,3 +52,7 @@ Production builds, pinned to `https://tradefolio-api.tradefolio-backend.workers.
   - Force-stop + relaunch: still signed in (`19-prod-siws-after-restart.png`).
   - Paper portfolio from production with the session: $10,000 virtual, no trades, marked at 23:00 UTC close (`20-prod-paper-signed-in.png`).
   - Sign out: app back to "Sign in with Solana" (`21-prod-signed-out.png`); production D1 `revoked_ts` 23:35:45.
+
+## 2026-12-11 00:06–00:08 UTC — SIWS decline on the one-sheet production build (founder closed Phantom's sheet)
+Build `02afef6` (APK sha256 `b0a2a388…`). 00:06:52 `authorize` with `sign_in_payload`; Phantom in front ~82 s; no `sign_messages`; MWA session ended 00:08:22. App: "Could not sign in — Your wallet could not complete that. Nothing was signed." (`22-prod-siws-declined.png`). Production D1: still 1 session total, last created 23:34:26 (the earlier approved sign-in, revoked); no verify call. Safe and truthful; Phantom's close surfaces as a generic wallet failure, not the "You declined" wording.
+- Check order / Stop tracking not run on device: production has 0 signals since launch, and paper orders are placed only on a real signal. Not faked.
