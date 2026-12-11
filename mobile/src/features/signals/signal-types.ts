@@ -1,6 +1,7 @@
 // Signal presentation helpers. The wire shapes live in features/data/api.ts (contract v0.5.0, ADR 0003).
 
 import { monthYear } from '@/features/charts/tv/overlays'
+import { type Period, validPeriod } from '@/features/data/period'
 import type { IconName } from '@/ui/primitives'
 import { color } from '@/theme/tokens'
 
@@ -143,29 +144,8 @@ export function pastSummary(o: { n: number; tp_first: number }, period: Period |
   return `Target first ${Math.round(o.tp_first * 100)}% · ${o.n} cases · ${yearRange(p)}`
 }
 
-type Period = { from_ts: number; to_ts: number }
-
-/**
- * A usable date window (T-A5-21): both bounds finite numbers, from <= to. Anything else (a missing bound, NaN, a window
- * that runs backwards) is not a period, so it can never be printed as one. API responses are not shape-checked, hence the
- * runtime checks.
- */
-export function validPeriod(p: Partial<Period> | null | undefined): Period | null {
-  if (!p) return null
-  const { from_ts, to_ts } = p
-  if (!usableTimestamp(from_ts) || !usableTimestamp(to_ts) || from_ts > to_ts) return null
-  return { from_ts, to_ts }
-}
-
-/** Seconds: 2009-01-01 and 2100-01-01 UTC. Market data for this app starts in 2020; anything outside is not a date. */
-const MIN_TS = 1230768000
-const MAX_TS = 4102444800
-
-/** A bound is usable only if it is a finite number inside the sane range AND `Date` can turn it into a real date. */
-function usableTimestamp(ts: unknown): ts is number {
-  if (typeof ts !== 'number' || !Number.isFinite(ts) || ts < MIN_TS || ts > MAX_TS) return false
-  return Number.isFinite(new Date(ts * 1000).getTime())
-}
+// The date gate lives in data/period.ts (T-A5-24) so the chart label can share it; re-exported for the signal screens.
+export { validPeriod }
 
 /** The first usable window of several sources, in order (the evidence's test window, then the setup's period). */
 export function firstValidPeriod(...windows: (Partial<Period> | null | undefined)[]): Period | null {

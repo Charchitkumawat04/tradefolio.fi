@@ -671,6 +671,9 @@ function SignalChart({
   const rule = ruleLineFor(signal.rule_id)
   const anchor = useMemo(() => planAnchor(signal), [signal])
   const band = ev.data?.forward_band ?? signal.forward_band ?? null
+  // The band's label (sample, validated dates, "Not a forecast"); null when the sample size is unusable, and then the
+  // band is not drawn either (T-A5-24).
+  const bandText = band ? bandLabel(band) : null
 
   const overlays = useMemo(() => {
     if (!all?.length) return null
@@ -707,7 +710,7 @@ function SignalChart({
       </View>
       {payload ? (
         <TvChart
-          accessibilityLabel={`${marketId} hourly chart with the plan levels${rule ? `, the ${RULE_LINES[rule].short} line` : ''}${band && overlays?.bandPts ? `. ${bandLabel(band)}` : '.'}`}
+          accessibilityLabel={`${marketId} hourly chart with the plan levels${rule ? `, the ${RULE_LINES[rule].short} line` : ''}${bandText && overlays?.bandPts ? `. ${bandText}` : '.'}`}
           height={320}
           payload={payload}
         />
@@ -724,7 +727,7 @@ function SignalChart({
       <View style={{ gap: 6, paddingHorizontal: 4 }}>
         {/* The legend is one tap away (T-A5-18 item 4.4). The band's own label, with its sample, dates and "Not a forecast",
             stays visible with the chart (T-A5-20 TXT01); the chart's accessibility label carries the same text. */}
-        {band && overlays?.bandPts ? <T variant="micro">{bandLabel(band)}</T> : null}
+        {bandText && overlays?.bandPts ? <T variant="micro">{bandText}</T> : null}
         {anchor?.provisional ? (
           <T tone={color.amberInk} variant="micro">
             {provisionalChartNote(signal.reference_entry_ts, nowSec)}
@@ -745,7 +748,7 @@ function SignalChart({
           {rule ? (
             <Key swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, computed from CoinGecko history`} />
           ) : null}
-          {band && overlays?.bandPts ? (
+          {bandText && overlays?.bandPts ? (
             <Key swatch={color.amber} text="Shaded band: price after past triggers (label under the chart)" />
           ) : ev.isLoading ? (
             <T variant="micro">Loading the past-trigger band…</T>

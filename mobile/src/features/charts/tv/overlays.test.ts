@@ -1,8 +1,13 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 
 import type { Candle, ForwardBand, SignalRecord } from '@/features/data/api'
 
 import { bandLabel, bandOverlay, HOUR, markersFromTriggers, planAnchor, planOverlay, toChartCandles } from './overlays'
+
+const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '../../../..', rel), 'utf8')
 
 const candle = (openTs: number, c = 100_000_000): Candle => ({
   c,
@@ -84,7 +89,7 @@ describe('bandOverlay', () => {
   })
 
   it('labels the band with its sample size and period and says it is not a forecast', () => {
-    const t = bandLabel(band)
+    const t = bandLabel(band)!
     expect(t).toContain('412 past triggers')
     expect(t).toContain('Apr 2020')
     expect(t).toContain('Jun 2025')
@@ -95,6 +100,75 @@ describe('bandOverlay', () => {
     expect(bandLabel(band)).toBe(
       'How price moved after 412 past triggers with a full 24 hours of data (Apr 2020 – Jun 2025). Not a forecast.',
     )
+  })
+
+  // T-A5-24: the band's own dates are validated like every other printed period.
+  describe('the label validates its dates and its sample (T-A5-24)', () => {
+    const NO_DATES = 'How price moved after 412 past triggers with a full 24 hours of data. Not a forecast.'
+    const badPeriods: [string, Partial<ForwardBand>][] = [
+      ['to_ts 1e13 (Codex)', { period_from_ts: 1585699200, period_to_ts: 1e13 }],
+      ['from_ts only (Codex)', { period_from_ts: 1585699200, period_to_ts: undefined as never }],
+      ['NaN', { period_from_ts: Number.NaN }],
+      ['backwards', { period_from_ts: band.period_to_ts, period_to_ts: band.period_from_ts }],
+      ['both missing', { period_from_ts: undefined as never, period_to_ts: undefined as never }],
+    ]
+
+    it.each(badPeriods)('with %s the label drops the dates and keeps "Not a forecast"', (_n, patch) => {
+      const t = bandLabel({ ...band, ...patch })
+      expect(t).toBe(NO_DATES)
+      expect(t).not.toMatch(/NaN|undefined/)
+    })
+
+    it('a valid band keeps its dates, and every drawn label ends with "Not a forecast."', () => {
+      const t = bandLabel(band)!
+      expect(t).toContain('(Apr 2020 – Jun 2025)')
+      for (const [, patch] of badPeriods) expect(bandLabel({ ...band, ...patch })).toMatch(/Not a forecast\.$/)
+      expect(t).toMatch(/Not a forecast\.$/)
+    })
+
+    it.each([0, -3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, undefined as never, '412' as never])(
+      'with n = %s no label is drawn, and neither is the band',
+      (n) => {
+        expect(bandLabel({ ...band, n })).toBeNull()
+        expect(bandOverlay({ ...band, n }, 200, 0)).toBeNull()
+      },
+    )
+
+    it('the screen draws the label, the chart label and the key row only from a non-null label', () => {
+      const screen = read('src/features/signals/signal-screen.tsx')
+      expect(screen).toMatch(/const bandText = band \? bandLabel\(band\) : null/)
+      expect(screen).not.toMatch(/\$\{bandLabel\(band\)\}/)
+      expect(screen).not.toMatch(/band && overlays\?\.bandPts/)
+    })
+  })
+
+  // T-A5-24: every monthYear( call is on a validated period. This list is the whole set; a new call site fails here.
+  it('monthYear( is only called on validated periods: the complete list of call sites', () => {
+    const files: string[] = []
+    const walk = (dir: string) => {
+      for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, f.name)
+        if (f.isDirectory()) walk(p)
+        else if (/\.tsx?$/.test(f.name) && !/\.test\.tsx?$/.test(f.name)) files.push(p)
+      }
+    }
+    walk(path.resolve(__dirname, '../../..'))
+    const sites = files
+      .flatMap((f) =>
+        fs
+          .readFileSync(f, 'utf8')
+          .split('\n')
+          .map((line, i) => ({ f: path.relative(path.resolve(__dirname, '../../..'), f), i, line })),
+      )
+      .filter((x) => /monthYear\(/.test(x.line) && !/export function monthYear/.test(x.line))
+    expect(sites.map((s) => s.f).sort()).toEqual(['features/charts/tv/overlays.ts', 'features/signals/signal-types.ts'])
+    // overlays.ts: only after the band period went through validPeriod
+    const overlays = fs.readFileSync(path.resolve(__dirname, 'overlays.ts'), 'utf8')
+    expect(overlays.indexOf('validPeriod(')).toBeGreaterThan(-1)
+    expect(overlays.indexOf('validPeriod(')).toBeLessThan(overlays.indexOf('monthYear(period.'))
+    // signal-types.ts: only inside pastPeriodLabel, which takes the validated Period type
+    const st = fs.readFileSync(path.resolve(__dirname, '../../signals/signal-types.ts'), 'utf8')
+    expect(st).toMatch(/export function pastPeriodLabel\(period: Period, note: string \| null\)/)
   })
 })
 

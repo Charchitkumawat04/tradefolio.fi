@@ -1,4 +1,5 @@
 import type { ChartPayload } from '@/features/charts/tv/tv-chart'
+import { validPeriod } from '@/features/data/period'
 import type { Candle, ForwardBand, PastTrigger, SignalRecord } from '@/features/data/api'
 
 // Overlay builders for the Lightweight Charts view (ADR 0005 §3). Everything here is derived from the API:
@@ -88,6 +89,8 @@ export function bandOverlay(
   entryTime: number,
 ): ChartPayload['band'] {
   if (!band || !band.offsets_h.length) return null
+  // A band is never drawn without its label (AGENTS.md rule 11), and the label needs a real sample size.
+  if (bandLabel(band) === null) return null
   const n = band.offsets_h.length
   if (
     !finiteSeries(band.offsets_h, n) ||
@@ -138,6 +141,12 @@ export function monthYear(ts: number) {
  * have a full 24 hours of data after them, so its count can be one lower than the simulated-trade count on the plan
  * card (T-A4-13 finding 2); the label says which population it is.
  */
-export function bandLabel(band: ForwardBand): string {
-  return `How price moved after ${band.n} past triggers with a full 24 hours of data (${monthYear(band.period_from_ts)} – ${monthYear(band.period_to_ts)}). Not a forecast.`
+export function bandLabel(band: ForwardBand): string | null {
+  // No label without a real sample size (T-A5-24); the caller draws neither the label nor the band then.
+  if (!Number.isInteger(band.n) || band.n <= 0) return null
+  // The dates are printed only from a validated window; otherwise the sentence goes without them, never without
+  // "Not a forecast".
+  const period = validPeriod({ from_ts: band.period_from_ts, to_ts: band.period_to_ts })
+  const dates = period ? ` (${monthYear(period.from_ts)} – ${monthYear(period.to_ts)})` : ''
+  return `How price moved after ${band.n} past triggers with a full 24 hours of data${dates}. Not a forecast.`
 }

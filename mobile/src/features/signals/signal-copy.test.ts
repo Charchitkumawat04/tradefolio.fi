@@ -263,21 +263,22 @@ describe('the per-card notice is back, in short form (T-A5-20 TXT03)', () => {
 describe('the chart band keeps its sample and dates visible (T-A5-20 TXT01)', () => {
   const screen = read('src/features/signals/signal-screen.tsx')
 
-  it('shows bandLabel(band) under the chart, outside the closed Chart key', () => {
-    const visible = screen.indexOf('{bandLabel(band)}')
+  it('shows the band label under the chart, outside the closed Chart key', () => {
+    const visible = screen.indexOf('{bandText}')
     expect(visible).toBeGreaterThan(-1)
     expect(visible).toBeLessThan(screen.indexOf('<Disclosure flat'))
-    expect(screen.match(/bandLabel\(band\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2) // the line and the chart's label
+    expect(screen.match(/\bbandText\b/g)?.length ?? 0).toBeGreaterThanOrEqual(4) // the definition, the line, the chart's label
   })
 
   it('exposes the same text to assistive tech on the chart', () => {
     const chart = screen.slice(screen.indexOf('hourly chart with the plan levels'))
-    expect(chart.slice(0, chart.indexOf('height={320}'))).toContain('${bandLabel(band)}')
+    expect(chart.slice(0, chart.indexOf('height={320}'))).toContain('${bandText}')
   })
 
   it('the key no longer repeats it', () => {
     const key = screen.slice(screen.indexOf('<Disclosure flat'))
     expect(key).not.toContain('bandLabel(')
+    expect(key).not.toContain('{bandText}')
   })
 })
 
