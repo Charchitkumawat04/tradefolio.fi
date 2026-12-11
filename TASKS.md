@@ -65,7 +65,10 @@ States: READY → RUNNING → REVIEW → DONE, or BLOCKED. A failed test stays R
 | T-A4-10 | P1 | Integer barrier levels in signal job (A05 end to end) | A4 / sonnet-5-5 / medium | `agent/api` | T-A6-04b | DONE `6c78c92`, merged; A0 rerun 205/205, typecheck 0 |
 | T-A0-05 | P0 | Deploy: D1 created + migrations 0001-0006 remote (`0e11a4f`); Worker upload blocked until founder verifies Cloudflare email (10034); auto-retry running | A0 | main | T-A6-02f | DONE 22:19 UTC: `https://tradefolio-api.tradefolio-backend.workers.dev` (free plan); D1 APAC, migrations 0001-0006, seeded 1,000 bars/market from a fresh backfill (13 calls); COINGECKO_API_KEY as Worker secret; CORS none; crons 5 * * * * and */2 registered; quote cron verified 22:30 (job_status ok) |
 | T-A5-07 | P1 | Hide template wallet tools (test transactions) in release | A5 / sonnet-5-5 high | `agent/mobile` | T-A5-06 | DONE `e9a2ebf`/`56de127`; A0 rerun 430/430, tsc 0, lint 0 |
-| T-A0-05 | P0 | Release: deploy, APK, README, screenshots, demo plan | A0 | main | all above | BLOCKED |
+| T-A0-05 | P0 | Release: deploy, APK, README, screenshots, demo plan | A0 | main | all above | DONE: GitHub Release `v0.1.0-hackathon` (signed, sha256 `5b4224ce…`), README, 13 screenshots + `DEMO_PLAN.md` (`f22d156`), public repo |
+| T-A4-13 | P1 | Investigate realised vol "0%" and 626/627 | A4 / sonnet-5-5 medium | `agent/api` | — | DONE `7cc60c1` (tests only, 217/217, typecheck 0); merged; contract unit note `591808b`; app fixes routed to T-A5-12 |
+| T-A0-07 | P0 | Landing: download CTA, real screenshots, live trigger line (`worker.js`), no illustrative figures | A0 | main | founder "do all fix" | DONE `f28b485`; deployed `eb9b01bd`; tradefolio.fi + www 200, `/api/latest-signal` 200; pushed to GitHub |
+| T-A5-12 | P0 | UX pass (25 items): Discover order, compact cards, plain rule names, coin marks, sticky paper CTA, onboarding trim, hide non-working features, vol unit, 626/627 copy | A5 / sonnet-5-5 high | `agent/mobile` | founder "do all fix" | RUNNING |
 
 ## Founder actions and open questions
 | # | Item | Blocking? |
