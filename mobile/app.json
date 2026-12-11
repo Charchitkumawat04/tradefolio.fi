@@ -44,7 +44,8 @@
       ],
       "expo-status-bar",
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      "./plugins/with-release-signing"
     ],
     "scheme": "tradefolio",
     "slug": "tradefolio",
