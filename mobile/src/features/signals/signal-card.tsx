@@ -5,17 +5,18 @@ import type { SetupCard, SignalRecord } from '@/features/data/api'
 import { assetName, utcShort, utcTime } from '@/features/data/format'
 import { findSetup, useNow } from '@/features/data/hooks'
 import { OutcomeBar } from '@/features/discover/setup-feed'
-import { monthYear } from '@/features/charts/tv/overlays'
 import type { SignalGroup } from '@/features/signals/group'
 import { plainRuleName } from '@/features/signals/plain-names'
 import {
+  CARD_NOTICE,
+  datedOutcomes,
   GRADE,
   gradeBadgeText,
-  gradeSpoken,
   type EvidenceGrade,
   netRText,
-  pastTradesCaption,
-  SIGNAL_NOTICE,
+  PERIOD_WITHHELD_TEXT,
+  shortSampleLine,
+  signalCardLabel,
   statusText,
 } from '@/features/signals/signal-types'
 import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
@@ -66,12 +67,6 @@ export function pctLevel(fraction: number, sign: '+' | '−') {
   return `${sign}${(fraction * 100).toFixed(1)}%`
 }
 
-/** "Apr 2020 – Jun 2025", or null when the setup feed has not told us the period. */
-export function periodText(setup: SetupCard | undefined): string | null {
-  const p = setup?.outcome_period
-  return p ? `${monthYear(p.from_ts)} – ${monthYear(p.to_ts)}` : null
-}
-
 // `nowSec` is the screen's clock (useNow); without one the line reads the app clock itself, the same source eligibility uses.
 export function StatusLine({ signal, nowSec }: { signal: SignalRecord; nowSec?: number }) {
   const ownNow = useNow(30_000)
@@ -97,23 +92,23 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
   const first = group.variants[0]!
   const plans = group.variants.length
   const o = first.outcomes
-  const period = periodText(findSetup(setups, first))
+  const period = findSetup(setups, first)?.outcome_period
   const direction = first.direction === 'SHORT' ? 'Short' : 'Long'
-  const planLine =
-    first.sl_pct && first.tp_pct
-      ? `${plans > 1 ? 'Plan 1' : 'Plan'}: target ${pctLevel(first.tp_pct, '+')}, stop ${pctLevel(first.sl_pct, '−')}, ${first.horizon_bars}h time limit`
-      : null
 
-  const a11y = [
-    `${assetName(base)}, ${plainRuleName(first)}.`,
-    `Evidence grade: ${gradeSpoken(grade, direction === 'Short' ? 'short' : 'long')}`,
-    `Triggered at the ${utcTime(trig)} close on ${utcShort(trig).split(' ').slice(0, 2).join(' ')}.`,
-    planLine ? `${planLine}.` : '',
-    `${plans} tested plan${plans > 1 ? 's' : ''}.`,
-    SIGNAL_NOTICE,
-  ]
-    .filter(Boolean)
-    .join(' ')
+  // The plan levels are not repeated per card (T-A5-18 item 2); the short notice is (T-A5-20 TXT03), the full text sits
+  // once at the end of the feed. The figures show only with a dated period (TXT02) and name their plan when there are two
+  // (TXT05); the spoken label carries the same caption.
+  const shown = datedOutcomes(o, period)
+  const caption = shown ? shortSampleLine(shown.o, shown.period, plans > 1 ? 1 : undefined) : null
+  const a11y = signalCardLabel({
+    asset: assetName(base),
+    caption,
+    direction: direction === 'Short' ? 'short' : 'long',
+    grade,
+    plans,
+    rule: plainRuleName(first),
+    trigger: `at the ${utcTime(trig)} close on ${utcShort(trig).split(' ').slice(0, 2).join(' ')}`,
+  })
 
   return (
     <PressableCard
@@ -140,20 +135,22 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
         </View>
       </View>
       {group.gradesDiffer ? (
-        <T variant="micro">The two plans have different grades. This shows the more cautious one; details list each.</T>
+        <T variant="micro">The two plans have different grades; this shows the more cautious one.</T>
       ) : null}
 
       {first.status !== 'PUBLISHED' ? <StatusLine signal={first} /> : null}
 
-      {o ? (
+      {shown && caption ? (
         <View style={{ gap: 6 }}>
-          <OutcomeBar sl={o.sl_first} timeout={o.timeout} tp={o.tp_first} />
-          <T variant="micro">{pastTradesCaption(o, period)}</T>
+          <OutcomeBar sl={shown.o.sl_first} timeout={shown.o.timeout} tp={shown.o.tp_first} />
+          <T variant="micro">{caption}</T>
         </View>
+      ) : o ? (
+        // The mix exists but its dates are not loaded: no percentages until both are known.
+        <T variant="micro">{PERIOD_WITHHELD_TEXT}</T>
       ) : (
         <T variant="micro">No past simulated trades mix is available for this rule.</T>
       )}
-      {planLine ? <T variant="small">{planLine}</T> : null}
 
       {isSwapEnabled() ? <SwapEntry base={base} signalId={first.id} /> : null}
 
@@ -166,7 +163,7 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
           </View>
         </View>
         <T style={{ fontSize: 11 }} variant="micro">
-          {SIGNAL_NOTICE}
+          {CARD_NOTICE}
         </T>
       </View>
     </PressableCard>

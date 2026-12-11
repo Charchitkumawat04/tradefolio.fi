@@ -8,7 +8,6 @@ import {
   bandOverlay,
   HOUR,
   markersFromTriggers,
-  monthYear,
   planAnchor,
   planOverlay,
   toChartCandles,
@@ -30,23 +29,29 @@ import { type SignInFlow, useSignedIn, useSignInFlow } from '@/features/auth/sig
 import { BackButton } from '@/features/discover/market-screen'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { PaperOrderCard } from '@/features/paper/paper-order-card'
-import { barHidden, guardedBarPress, panelOnScreen } from '@/features/paper/bar-visibility'
+import { barHidden, guardedBarPress, panelOnScreen, showStickyBar } from '@/features/paper/bar-visibility'
 import { type PaperCtaState, paperCta } from '@/features/paper/paper-cta'
 import { factStacked } from '@/features/signals/fact-layout'
 import { canPaperTrade } from '@/features/paper/order-plan'
 import { usePendingOrder } from '@/features/paper/use-paper'
-import { GradeBadge, pctLevel, periodText, StatusLine } from '@/features/signals/signal-card'
+import { GradeBadge, pctLevel, StatusLine } from '@/features/signals/signal-card'
 import type { SignalGroup } from '@/features/signals/group'
 import { INDICATORS, indicatorRowText } from '@/features/signals/indicator-format'
 import { plainRuleName, ruleSubtitle } from '@/features/signals/plain-names'
+import { liveRecordSummary, plansToRender, resolvedRows } from '@/features/signals/detail-sections'
 import {
-  type EvidenceGrade,
+  datedOutcomes,
+  firstValidPeriod,
   GRADE,
   GRADE_BASIS_TEXT,
+  GRADE_EXPLAINER,
   type IndicatorValue,
   notMeasuredText,
   netRText,
+  noDotsText,
   PAST_TRADES_LABEL,
+  pastPeriodLabel,
+  pastSummary,
   provisionalChartNote,
   RESOLUTION_TEXT,
   SIGNAL_NOTICE,
@@ -56,6 +61,7 @@ import { AssetMark } from '@/ui/coin'
 import {
   Button,
   Card,
+  Disclosure,
   Divider,
   Icon,
   type IconName,
@@ -66,17 +72,6 @@ import {
   Skeleton,
 } from '@/ui/primitives'
 import { T } from '@/ui/text'
-
-const GRADE_TEXT: Record<EvidenceGrade, string> = {
-  EVIDENCE_QUALIFIED:
-    'Evidence-qualified means the rule passed the publication bar for this asset in the sealed test: enough trades, an interval above zero after costs, and positive in every third of the test period.',
-  INSUFFICIENT_EVIDENCE:
-    'Not enough history to judge means too few trades or incomplete data to assess the rule on this asset. The trigger is shown for context only.',
-  NO_EDGE:
-    'No edge after costs means the rule was tested and did not show a reliable edge after costs. The trigger is shown for transparency, not as a signal to act on.',
-  PENDING:
-    'Evaluation pending means the locked evaluation has not run yet for this rule. Until it does, there is no evidence either way.',
-}
 
 export function SignalScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -130,6 +125,19 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
   const candles = useCandles(group.market_id, 500)
   const setups = useSetupFeed()
 
+  // What the closed "How this plan did before" and "Live record" rows say about themselves.
+  const planEvidenceId = evidenceIdFor(plan)
+  const planEvidence = useEvidence(planEvidenceId)
+  const planOutcomes = planEvidence.data?.outcomes ?? plan.outcomes ?? null
+  const planPeriod = firstValidPeriod(
+    planEvidence.data?.test_window,
+    setups.data?.setups.find((s) => s.id === planEvidenceId)?.outcome_period,
+  )
+  // Percentages only with their dates (T-A5-20 TXT02): until both are known the closed row shows no figure.
+  const datedPlan = datedOutcomes(planOutcomes, planPeriod)
+  const pastDisclosureSummary = datedPlan ? (pastSummary(datedPlan.o, datedPlan.period) ?? undefined) : undefined
+  const liveRows = resolvedRows(group, signals)
+
   // Sticky paper-trade bar (T-A5-12 item 13): the bar starts the sign-in flow or takes you to the order panel below.
   const { signedIn } = useSignedIn()
   const signInFlow = useSignInFlow()
@@ -167,17 +175,20 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
 
   return (
     <Screen
+      // No bar at all once the signal is over (T-A5-19): it would only be a disabled button; the order panel says why.
       footer={
-        <PaperBar
-          cta={cta}
-          flow={signInFlow}
-          hidden={barHidden(cta.kind, panelIsOnScreen)}
-          onOpenOrder={openOrder}
-          onSignIn={() => {
-            afterSignIn.current = true
-            signInFlow.start()
-          }}
-        />
+        showStickyBar(cta.kind) ? (
+          <PaperBar
+            cta={cta}
+            flow={signInFlow}
+            hidden={barHidden(cta.kind, panelIsOnScreen)}
+            onOpenOrder={openOrder}
+            onSignIn={() => {
+              afterSignIn.current = true
+              signInFlow.start()
+            }}
+          />
+        ) : undefined
       }
       onMetrics={(m) => {
         metrics.current = m
@@ -205,11 +216,9 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
           <T style={{ fontSize: 26 }} variant="serif">{` on ${assetName(baseAsset)}`}</T>
         </T>
         <T variant="small">{`Triggered at the ${utcShort(trig)} UTC close (${localTime} your time)`}</T>
-        <T variant="body">{GRADE_TEXT[grade]}</T>
+        <T variant="body">{GRADE_EXPLAINER[grade]}</T>
         {group.gradesDiffer ? (
-          <T variant="small">
-            The two plans have different grades; the more cautious one is shown above and each plan lists its own.
-          </T>
+          <T variant="small">The two plans have different grades; the more cautious one is shown.</T>
         ) : null}
       </View>
 
@@ -224,50 +233,22 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
 
       <SignalChart candlesQuery={candles} nowSec={nowSec} signal={plan} />
 
-      <Card>
-        <T accessibilityRole="header" variant="bodyStrong">
-          {group.variants.length > 1 ? 'The two tested plans' : 'The tested plan'}
-        </T>
-        {group.variants.map((v, i) => (
-          <View key={v.id} style={{ gap: 10 }}>
-            {i ? <Divider /> : null}
-            {group.variants.length > 1 ? (
-              <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 8 }}>
-                <T tone={color.ink} variant="bodyStrong">{`Plan ${i + 1}`}</T>
-                {v.rule_id ? <T variant="mono">{v.rule_id}</T> : null}
-              </View>
-            ) : null}
-            {v.sl_pct && v.tp_pct ? <Ladder entryTs={v.reference_entry_ts} sl={v.sl_pct} tp={v.tp_pct} /> : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Chipish label={`Time limit ${v.horizon_bars}h`} />
-              <Chipish label="Long only · 1×" />
-              <Chipish label="Fees + slippage modelled" />
-            </View>
-            <StatusLine nowSec={nowSec} signal={v} />
-            {v.status === 'RESOLVED' && v.resolution ? (
-              <T variant="small">{RESOLUTION_TEXT[v.resolution].long}</T>
-            ) : null}
-          </View>
-        ))}
-        <T variant="small">
-          Levels are relative to the reference entry, the next hourly open after the signal. Your own fill in another
-          app will differ, and acting earlier than that open is not what was tested.
-        </T>
-      </Card>
-
-      {group.variants.map((v, i) => (
-        <PastResults
-          key={v.id}
-          plan={group.variants.length > 1 ? i + 1 : null}
-          setups={setups.data?.setups}
-          signal={v}
+      {/* Only the plan the tabs select (T-A5-18 item 4.5). */}
+      {plansToRender(group.variants, planIdx).map((p) => (
+        <PlanCard
+          count={group.variants.length}
+          key={p.variant.id}
+          nowSec={nowSec}
+          number={p.number}
+          signal={p.variant}
         />
       ))}
 
-      <Card>
-        <T accessibilityRole="header" variant="bodyStrong">
-          Market context at the trigger
-        </T>
+      <Disclosure summary={pastDisclosureSummary} title="How this plan did before">
+        <PastResults setups={setups.data?.setups} signal={plan} />
+      </Disclosure>
+
+      <Disclosure title="Market context">
         <T variant="small">
           Descriptive only. These values do not make or change the signal and are not combined into a score. Pctl is
           where the value sits within this asset&apos;s own history.
@@ -283,9 +264,11 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
         ) : (
           <T variant="small">Context values are not available for this trigger.</T>
         )}
-      </Card>
+      </Disclosure>
 
-      <ForwardRecord group={group} signals={signals} />
+      <Disclosure summary={liveRecordSummary(liveRows.length)} title="Live record">
+        <ForwardRecord record={group.variants[0]!.record_hash} rows={liveRows} />
+      </Disclosure>
 
       <View
         onLayout={(e) => {
@@ -298,12 +281,6 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
         <PaperOrderCard nowSec={nowSec} signInFlow={signInFlow} signal={plan} />
       </View>
 
-      <Notice
-        body={`${SIGNAL_NOTICE} tradefolio.fi never places, routes or signs a trade on your behalf.`}
-        icon="shield"
-        title="Before you act"
-      />
-
       <View style={{ gap: 10 }}>
         <Button
           icon="chart-candlestick"
@@ -313,6 +290,11 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
         />
         <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="light" />
       </View>
+
+      {/* The one notice on this screen (T-A5-18 item 4.11); it replaces the old notice card. */}
+      <T variant="micro">
+        {`${SIGNAL_NOTICE} Outcome percentages are observed fractions from history, not a probability. tradefolio.fi never places, routes or signs a trade on your behalf.`}
+      </T>
     </Screen>
   )
 }
@@ -404,6 +386,46 @@ function RuleSubtitle({ signal }: { signal: SignalRecord }) {
       {title ? <T variant="micro">{title}</T> : null}
       {code ? <T variant="mono">{code}</T> : null}
     </View>
+  )
+}
+
+// The selected plan: its levels, limits and status (T-A5-18 item 4.5). The plan tabs switch which one this is.
+function PlanCard({
+  signal,
+  number,
+  count,
+  nowSec,
+}: {
+  signal: SignalRecord
+  number: number
+  count: number
+  nowSec: number
+}) {
+  return (
+    <Card>
+      <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 8 }}>
+        <T accessibilityRole="header" variant="bodyStrong">
+          {count > 1 ? `Plan ${number}` : 'The tested plan'}
+        </T>
+        {signal.rule_id ? <T variant="mono">{signal.rule_id}</T> : null}
+      </View>
+      {signal.sl_pct && signal.tp_pct ? (
+        <Ladder entryTs={signal.reference_entry_ts} sl={signal.sl_pct} tp={signal.tp_pct} />
+      ) : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Chipish label={`Time limit ${signal.horizon_bars}h`} />
+        <Chipish label="Long only · 1×" />
+        <Chipish label="Fees + slippage modelled" />
+      </View>
+      <StatusLine nowSec={nowSec} signal={signal} />
+      {signal.status === 'RESOLVED' && signal.resolution ? (
+        <T variant="small">{RESOLUTION_TEXT[signal.resolution].long}</T>
+      ) : null}
+      <T variant="small">
+        Levels are relative to the reference entry, the next hourly open. Your own fill will differ, and acting before
+        that open is not what was tested.
+      </T>
+    </Card>
   )
 }
 
@@ -507,39 +529,38 @@ const SEGMENT_TEXT: Record<Evidence['test_window']['segment'], string> = {
 
 // How this rule did in the past: the train and validation outcome mix with its period and sample (descriptive only
 // until a locked final run passes), from GET /v1/setups/{id}/evidence.
-function PastResults({
-  signal,
-  plan,
-  setups,
-}: {
-  signal: SignalRecord
-  plan: number | null
-  setups: SetupCard[] | undefined
-}) {
+function PastResults({ signal, setups }: { signal: SignalRecord; setups: SetupCard[] | undefined }) {
   const id = evidenceIdFor(signal)
   const ev = useEvidence(id)
   const e = ev.data
-  const title = plan ? `How plan ${plan} did in the past` : 'How this rule did in the past'
   const o = e?.outcomes ?? signal.outcomes ?? null
-  const setupPeriod = periodText(setups?.find((s) => s.id === id))
+  const setup = setups?.find((s) => s.id === id)
+  // Percentages only with a usable dated period (T-A5-20 TXT02, T-A5-21): the evidence's test window, else the setup's
+  // outcome period, whichever is valid first. The label below prints that same validated window.
+  const evidenceWindow = firstValidPeriod(e?.test_window)
+  const dated = datedOutcomes(o, firstValidPeriod(e?.test_window, setup?.outcome_period))
 
+  // The body of the "How this plan did before" disclosure; its "not a probability" line is the screen's one notice line.
   return (
-    <Card>
-      <T accessibilityRole="header" variant="bodyStrong">
-        {title}
-      </T>
+    <>
       {ev.isLoading ? <Skeleton height={90} /> : null}
-      {o ? (
+      {dated ? (
         <>
-          <OutcomeBar sl={o.sl_first} timeout={o.timeout} tp={o.tp_first} />
-          <Fact k={PAST_TRADES_LABEL} v={`${o.n}${o.n_effective ? ` (${o.n_effective} non-overlapping)` : ''}`} />
+          <OutcomeBar sl={dated.o.sl_first} timeout={dated.o.timeout} tp={dated.o.tp_first} />
+          <Fact
+            k={PAST_TRADES_LABEL}
+            v={`${dated.o.n}${dated.o.n_effective ? ` (${dated.o.n_effective} non-overlapping)` : ''}`}
+          />
           <Fact
             k="Period"
-            v={
-              e
-                ? `${monthYear(e.test_window.from_ts)} – ${monthYear(e.test_window.to_ts)} · ${e.state === 'LOCKED_FINAL' ? SEGMENT_TEXT[e.test_window.segment] : 'train and validation, descriptive only'}`
-                : (setupPeriod ?? 'train and validation')
-            }
+            v={pastPeriodLabel(
+              dated.period,
+              e && evidenceWindow
+                ? e.state === 'LOCKED_FINAL'
+                  ? SEGMENT_TEXT[e.test_window.segment]
+                  : 'train and validation, descriptive only'
+                : null,
+            )}
           />
           {e ? (
             <>
@@ -561,33 +582,27 @@ function PastResults({
               ) : null}
             </>
           ) : null}
-          <T variant="micro">Observed fractions from history, not a probability for this trigger.</T>
         </>
-      ) : !ev.isLoading ? (
+      ) : ev.isLoading ? null : o ? (
+        <T variant="small">Past outcomes are withheld until their test period is available.</T>
+      ) : (
         <T variant="small">No past-case record is available for this rule on this asset.</T>
-      ) : null}
+      )}
       {ev.isError ? (
         <T
           tone={color.amberInk}
           variant="micro"
         >{`Detailed evidence could not be loaded (${plainApiError(ev.error)}).`}</T>
       ) : null}
-    </Card>
+    </>
   )
 }
 
 // Live record of this rule: every trigger is stored with a hash when published and resolved later from real candles.
-function ForwardRecord({ group, signals }: { group: SignalGroup; signals: SignalRecord[] }) {
-  const rules = new Set(group.variants.map((v) => v.rule_id))
-  const rows = signals
-    .filter((s) => s.market_id === group.market_id && rules.has(s.rule_id) && s.status === 'RESOLVED')
-    .sort((a, b) => (b.resolved_ts ?? 0) - (a.resolved_ts ?? 0))
+function ForwardRecord({ rows, record }: { rows: SignalRecord[]; record: string }) {
   const shown = rows.slice(0, 6)
   return (
-    <Card>
-      <T accessibilityRole="header" variant="bodyStrong">
-        Live record for this rule
-      </T>
+    <>
       <T variant="small">
         Every live trigger is stored with a hash when published and resolved later from real candles, losses included.
         It cannot be edited.
@@ -605,8 +620,8 @@ function ForwardRecord({ group, signals }: { group: SignalGroup; signals: Signal
       ) : (
         <T variant="small">No live trigger of this rule has resolved yet.</T>
       )}
-      <T selectable variant="mono">{`record hash ${group.variants[0]!.record_hash.slice(0, 16)}…`}</T>
-    </Card>
+      <T selectable variant="mono">{`record hash ${record.slice(0, 16)}…`}</T>
+    </>
   )
 }
 
@@ -656,6 +671,9 @@ function SignalChart({
   const rule = ruleLineFor(signal.rule_id)
   const anchor = useMemo(() => planAnchor(signal), [signal])
   const band = ev.data?.forward_band ?? signal.forward_band ?? null
+  // The band's label (sample, validated dates, "Not a forecast"); null when the sample size is unusable, and then the
+  // band is not drawn either (T-A5-24).
+  const bandText = band ? bandLabel(band) : null
 
   const overlays = useMemo(() => {
     if (!all?.length) return null
@@ -692,7 +710,7 @@ function SignalChart({
       </View>
       {payload ? (
         <TvChart
-          accessibilityLabel={`${marketId} hourly chart with the plan levels${rule ? `, the ${RULE_LINES[rule].short} line` : ''}${overlays?.bandPts ? ' and a band of how price moved after past triggers. Not a forecast' : ''}.`}
+          accessibilityLabel={`${marketId} hourly chart with the plan levels${rule ? `, the ${RULE_LINES[rule].short} line` : ''}${bandText && overlays?.bandPts ? `. ${bandText}` : '.'}`}
           height={320}
           payload={payload}
         />
@@ -707,28 +725,9 @@ function SignalChart({
         <View style={{ backgroundColor: color.grey50, borderRadius: 12, height: 320 }} />
       )}
       <View style={{ gap: 6, paddingHorizontal: 4 }}>
-        <Key swatch={color.brand} text="Target and the time-limit box" />
-        <Key swatch={color.coralInk} text="Stop" />
-        {rule ? (
-          <Key swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, computed from CoinGecko history`} />
-        ) : null}
-        {band && overlays?.bandPts ? (
-          <Key swatch={color.amber} text={bandLabel(band)} />
-        ) : ev.isLoading ? (
-          <T variant="micro">Loading the past-trigger band…</T>
-        ) : (
-          <T variant="micro">No past-trigger band is available for this rule.</T>
-        )}
-        {markerCount ? (
-          <Key
-            swatch={color.flat}
-            text={`Dots: ${markerCount} past triggers on these candles by outcome (target first, stop first, timeout).`}
-          />
-        ) : total ? (
-          <T variant="micro">
-            {`The ${total} past triggers behind the evidence (${ev.data ? `${monthYear(ev.data.test_window.from_ts)} – ${monthYear(ev.data.test_window.to_ts)}` : 'development history'}) are earlier than the candles on this chart, so no dots are drawn.`}
-          </T>
-        ) : null}
+        {/* The legend is one tap away (T-A5-18 item 4.4). The band's own label, with its sample, dates and "Not a forecast",
+            stays visible with the chart (T-A5-20 TXT01); the chart's accessibility label carries the same text. */}
+        {bandText && overlays?.bandPts ? <T variant="micro">{bandText}</T> : null}
         {anchor?.provisional ? (
           <T tone={color.amberInk} variant="micro">
             {provisionalChartNote(signal.reference_entry_ts, nowSec)}
@@ -742,6 +741,30 @@ function SignalChart({
         ) : null}
         <T variant="micro">Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.</T>
       </View>
+      <Disclosure flat title="Chart key">
+        <View style={{ gap: 6 }}>
+          <Key swatch={color.brand} text="Target and the time-limit box" />
+          <Key swatch={color.coralInk} text="Stop" />
+          {rule ? (
+            <Key swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, computed from CoinGecko history`} />
+          ) : null}
+          {bandText && overlays?.bandPts ? (
+            <Key swatch={color.amber} text="Shaded band: price after past triggers (label under the chart)" />
+          ) : ev.isLoading ? (
+            <T variant="micro">Loading the past-trigger band…</T>
+          ) : (
+            <T variant="micro">No past-trigger band is available for this rule.</T>
+          )}
+          {markerCount ? (
+            <Key
+              swatch={color.flat}
+              text={`Dots: ${markerCount} past triggers on these candles by outcome (target first, stop first, timeout).`}
+            />
+          ) : total ? (
+            <T variant="micro">{noDotsText(total, firstValidPeriod(ev.data?.test_window))}</T>
+          ) : null}
+        </View>
+      </Disclosure>
     </Card>
   )
 }
