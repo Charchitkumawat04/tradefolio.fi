@@ -1,6 +1,96 @@
 import { describe, expect, it } from 'vitest'
 
-import { stickyBarVisible } from './bar-visibility'
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { barHidden, guardedBarPress, panelOnScreen, stickyBarVisible } from './bar-visibility'
+
+const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '../../..', rel), 'utf8')
+
+describe('render-time hiding (T-A5-16 BAR01)', () => {
+  const geometry = { coveredBottom: 90, panelBottom: 1800, panelTop: 1500, scrollY: 1200, viewportH: 800 }
+
+  it('the panel test alone says nothing about the bar: it is the panel on screen or not', () => {
+    expect(panelOnScreen(geometry)).toBe(true)
+    expect(panelOnScreen({ ...geometry, scrollY: 0 })).toBe(false)
+    expect(panelOnScreen({ ...geometry, panelTop: null, panelBottom: null })).toBe(false)
+    expect(panelOnScreen({ ...geometry, viewportH: 0 })).toBe(false)
+  })
+
+  it('ready with the panel on screen: hidden', () => {
+    expect(barHidden('ready', true)).toBe(true)
+  })
+
+  it('ready with the panel off screen: shown', () => {
+    expect(barHidden('ready', false)).toBe(false)
+  })
+
+  it('pending, signed out and unavailable are never hidden, whatever the panel state', () => {
+    for (const kind of ['pending', 'signed_out', 'unavailable'] as const) {
+      expect(barHidden(kind, true), kind).toBe(false)
+      expect(barHidden(kind, false), kind).toBe(false)
+    }
+  })
+
+  it('a hidden ready bar that turns pending is shown on that same render, with no scroll or metrics event', () => {
+    // The retained state from the ready render: the panel was on screen, so the bar was hidden.
+    const retainedPanelOnScreen = panelOnScreen(geometry)
+    expect(barHidden('ready', retainedPanelOnScreen)).toBe(true)
+    // Only the CTA kind changes (an order could not be confirmed). Nothing re-measured.
+    expect(barHidden('pending', retainedPanelOnScreen)).toBe(false)
+    // And back: when it is ready again the retained panel state hides it again.
+    expect(barHidden('ready', retainedPanelOnScreen)).toBe(true)
+  })
+
+  it('stickyBarVisible agrees with the two parts for every kind', () => {
+    for (const kind of ['ready', 'pending', 'signed_out', 'unavailable'] as const) {
+      for (const scrollY of [0, 1200, 2400]) {
+        const g = { ...geometry, scrollY }
+        expect(stickyBarVisible({ ...g, kind }), `${kind} ${scrollY}`).toBe(!barHidden(kind, panelOnScreen(g)))
+      }
+    }
+  })
+
+  it('the screen derives hidden from the current CTA at render, not from a state set by an effect', () => {
+    const src = read('src/features/signals/signal-screen.tsx')
+    expect(src).toMatch(/barHidden\(cta\.kind,/)
+    expect(src).not.toMatch(/kindRef/)
+    expect(src).not.toMatch(/hidden=\{!barVisible\}/)
+  })
+})
+
+describe('a hidden bar does nothing when pressed (T-A5-16 BAR02)', () => {
+  it('runs the action when the bar is visible', () => {
+    let calls = 0
+    guardedBarPress(false, () => (calls += 1))
+    expect(calls).toBe(1)
+  })
+
+  it('is a no-op when hidden, including a press that began while it was visible', () => {
+    let calls = 0
+    const press = () => guardedBarPress(hidden, () => (calls += 1))
+    let hidden = false
+    // the press begins while visible, the bar is then hidden (panel scrolled into view), the press ends
+    hidden = true
+    press()
+    expect(calls).toBe(0)
+  })
+
+  it('the bar disables its button and checks hidden at press time', () => {
+    const src = read('src/features/signals/signal-screen.tsx')
+    expect(src).toMatch(/disabled=\{cta\.disabled \|\| hidden\}/)
+    expect(src).toMatch(/guardedBarPress\(hiddenRef\.current/)
+  })
+})
+
+describe('the footer lets touches through where the bar is not (T-A5-16)', () => {
+  it('the absolute footer wrapper is box-none and still measures itself', () => {
+    const src = read('src/ui/primitives.tsx')
+    const wrapper = src.slice(src.indexOf('{footer ? ('), src.indexOf('{footer}') + 40)
+    expect(wrapper).toContain('pointerEvents="box-none"')
+    expect(wrapper).toContain('onLayout')
+  })
+})
 
 // Viewport 800 tall, the bar covers the bottom 90, the order panel is 300 tall and starts at y = 1500.
 const base = { coveredBottom: 90, panelBottom: 1800, panelTop: 1500, scrollY: 0, viewportH: 800 }

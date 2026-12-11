@@ -402,6 +402,9 @@ export function Screen({
             setFooterH(e.nativeEvent.layout.height)
             report({ footerH: e.nativeEvent.layout.height })
           }}
+          // The wrapper itself takes no touches, only the footer's own children do, so a hidden footer lets taps and
+          // drags through to the scroll content under it (T-A5-16).
+          pointerEvents="box-none"
           style={{ bottom: 0, left: 0, position: 'absolute', right: 0 }}
         >
           {footer}
