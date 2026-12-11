@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "fi.tradefolio.app",
+      "sha256_cert_fingerprints": ["FB:AD:4B:B1:3E:D6:B3:BF:33:66:B9:F5:27:D5:47:4B:77:1F:B8:65:0D:AD:30:60:50:E9:1F:35:55:AD:60:CA"]
+    }
+  }
+]
