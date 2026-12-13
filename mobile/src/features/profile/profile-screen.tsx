@@ -93,11 +93,7 @@ export function ProfileScreen() {
         <View style={{ borderRadius: radius.card, gap: 12, overflow: 'hidden', padding: 20 }}>
           <Gradient glow name="cta" radius={radius.card} />
           <T variant="title" tone="#fff">
-            Connect a Solana wallet
-            <T variant="serif" style={{ fontSize: 28 }} tone="#fff">
-              {' '}
-              when you want to.
-            </T>
+            Connect a Solana wallet when you want to.
           </T>
           <T variant="body" tone={color.onDark}>
             A wallet only saves your paper trades: no seed phrase, and signing in moves no funds.

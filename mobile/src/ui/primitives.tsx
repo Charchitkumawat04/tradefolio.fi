@@ -281,12 +281,7 @@ export function Tag({ label, tone = 'amber' }: { label: string; tone?: 'amber' |
         paddingVertical: 3,
       }}
     >
-      <T
-        maxFontSizeMultiplier={1.3}
-        variant="eyebrow"
-        style={{ fontSize: 9.5, letterSpacing: 0.76, lineHeight: 12 }}
-        tone={palette.fg}
-      >
+      <T maxFontSizeMultiplier={1.3} variant="eyebrow" style={{ fontSize: 9.5, lineHeight: 12 }} tone={palette.fg}>
         {label}
       </T>
     </View>
@@ -308,7 +303,7 @@ export function LiveDot({ stale }: { stale?: boolean }) {
   )
 }
 
-// Pill label. Sentence case, not mono uppercase: that style is kept for data captions (pair, time, market), not for
+// Pill label. Sentence case, not tracked capitals: the mono face is kept for data captions (pair, time, market), not for
 // section chrome (T-A5-12 copy rules).
 export function Eyebrow({ label, dot, onDark }: { label: string; dot?: boolean; onDark?: boolean }) {
   return (
@@ -492,18 +487,10 @@ export function SectionHead({ title, accent, right }: { title: string; accent?: 
     <View
       style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: 8 }}
     >
-      <T
-        accessibilityRole="header"
-        variant="title"
-        style={{ flex: 1, fontSize: 22, lineHeight: 26 }}
-        tone={color.inkMuted}
-      >
+      {/* One voice (T-A5-25): the accent is plain continuation text in the same face, size and colour as the title. */}
+      <T accessibilityRole="header" variant="title" style={{ flex: 1, fontSize: 22, lineHeight: 26 }}>
         {title}
-        {accent ? (
-          <T variant="serif" style={{ fontSize: 24, lineHeight: 26 }}>
-            {` ${accent}`}
-          </T>
-        ) : null}
+        {accent ? ` ${accent}` : null}
       </T>
       {right}
     </View>

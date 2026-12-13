@@ -68,7 +68,6 @@ export const space = { gutter: 20, cardPad: 18, section: 28 } as const // app
 export const font = {
   display: 'GeneralSans-Semibold',
   displayMedium: 'GeneralSans-Medium',
-  serif: 'InstrumentSerif-Italic',
   body: 'Inter-Regular',
   bodyMedium: 'Inter-Medium',
   bodySemibold: 'Inter-SemiBold',

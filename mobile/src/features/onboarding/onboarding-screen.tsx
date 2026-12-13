@@ -70,9 +70,7 @@ export function OnboardingScreen() {
             >
               Question every
               {'\n'}
-              <T variant="serif" style={{ fontSize: 48, lineHeight: 52 }} tone="#fff">
-                trading edge.
-              </T>
+              trading edge.
             </T>
             <T variant="lead" tone={color.onDark}>
               Live signals for SOL, BTC and ETH, each shown with how the same rule did in history. Practise with paper
@@ -113,11 +111,7 @@ export function OnboardingScreen() {
         {/* One step left after the welcome, so no progress dots. "Skip" leaves onboarding; "Skip this one" is the card's. */}
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'flex-end' }}>{SkipLink}</View>
         <T accessibilityRole="header" variant="title">
-          Up or down?
-          <T variant="serif" style={{ fontSize: 30 }}>
-            {' '}
-            You decide.
-          </T>
+          Up or down? You decide.
         </T>
         <T variant="body">
           A real moment from SOL&apos;s history. The next 24 hours stay hidden until you answer or skip.

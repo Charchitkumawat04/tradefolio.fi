@@ -45,11 +45,7 @@ export function MethodologyScreen() {
         <View style={{ gap: 14 }}>
           <BackButton />
           <T accessibilityRole="header" variant="display">
-            How we
-            <T variant="serif" style={{ fontSize: 36, lineHeight: 40 }}>
-              {' '}
-              test
-            </T>
+            How we test
           </T>
           <T variant="lead">Plain rules, real history, costs included, and an honest answer when there is no edge.</T>
         </View>
@@ -64,7 +60,9 @@ export function MethodologyScreen() {
           <T variant="body">{p.body}</T>
         </Card>
       ))}
-      <T variant="small">The full protocol is fixed in the project&apos;s research record before any result is published.</T>
+      <T variant="small">
+        The full protocol is fixed in the project&apos;s research record before any result is published.
+      </T>
       <Attribution />
     </Screen>
   )
