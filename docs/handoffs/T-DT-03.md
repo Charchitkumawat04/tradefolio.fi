@@ -128,7 +128,7 @@ All in Chromium, device pixel ratio 1, on the static mocks.
 
 ## Limitations
 
-1. **Three things are rendered; the rest is specified.** The hero, the Discover screen and the brand proof exist as HTML and were measured. Everything else in `DESIGN.md` sections 6 to 12 (the other 17 components, charts, states, motion, the rest of the website) is a written rule with no render. `DESIGN.md` marks each as "verified" or "specified".
+1. **Three things are rendered; the rest is specified.** The hero, the Discover screen and the brand proof exist as HTML and were measured. Of the 19 component rules, six appear in a mock (the note, the signal row, the filter chip, the top app bar, the bottom navigation and the primary button). The other 13, and the charts, states, motion and the rest of the website, are written rules with no render. `DESIGN.md` marks each as "verified" or "specified".
 2. **Nothing has been seen in the Android app or on a device.** The app type scale, the margin column, hollow candles in Lightweight Charts and the font inside the chart's web view all need a build to confirm.
 3. **The mocks changed slightly from what the founder approved.** In the hero: token names, and at 1280 px the content starts 12 px further in (gutter 32 instead of 20). In Discover: a darker chip outline (to reach 3 : 1), chips 2 px taller, and four text sizes up by 0.5 px. Content and layout are the same. The Part A renders of Notice and Plain were not touched.
 4. **The brand mark is a proposal with a known weak point.** Below 24 px it falls back to a lone blue tick, which is not unique. `BRAND.md` section 5 says so and gives a fallback.
