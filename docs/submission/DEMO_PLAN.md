@@ -21,7 +21,7 @@ Track: Seeker Mobile Apps with CoinGecko Data. Judges score usefulness, CoinGeck
 
 **Only if a live trigger is not on screen at record time:** keep 0:55–1:35 on the NO_RELIABLE_SETUP state and the "How we test" page, and say that triggers appear only when a tested condition recurs. Do not stage or fake a trigger.
 
-## Shot list already captured (2026-12-11, release-signed builds `2e4956c` for 01–03 and `7634657` for 05–13, production API)
+## Shot list already captured (2026-12-13, release-signed build `5a56520` = v0.1.3-hackathon for 01–13, production API)
 
 Onboarding is one step (welcome → challenge → reveal), so there is no separate market-selection screen any more. 05–13 were taken at 08:33 UTC as a guest, after the ETH R72 trigger had resolved (stop hit first, −1.35R after costs).
 

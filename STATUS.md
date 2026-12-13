@@ -14,7 +14,7 @@
 | Deploy (T-A0-05) | 12 Dec 12:48 | **LIVE** `https://tradefolio-api.tradefolio-backend.workers.dev` (Workers free plan, D1 APAC, migrations 0001–0006, 1,000 bars/market seeded, key as Worker secret, crons `5 * * * *` and `*/2 * * * *`); version `9cb19dd0` (T-A4-11) | DONE |
 | App wiring + review fixes (T-A5-02, 06, 07, 08, 09, 10) | 12 Dec 12:48 | `agent/mobile` `305ee14`; A0 rerun tsc 0, 545/545, lint 0 | DONE, review pending |
 | App security review | 12 Dec 12:48 | 04d PASS WITH FIXES → T-A5-11; 04e PASS WITH FIXES → A0 `36c6bdd`; **04f PASS** (`d2db0bf`) | DONE |
-| Release APK | 13 Dec 06:48 | build `7634657` (main `85cd22b`), founder release key, GitHub Release `v0.1.2-hackathon` = latest (`tradefolio-fi.apk`, sha256 `250e0428…b9ed`, downloaded back via `releases/latest` and matched), 0 key hits; v0.1.0 and v0.1.1 kept | DONE |
+| Release APK | 13 Dec 06:48 | build `5a56520` (main `f0a2957`), founder release key, GitHub Release `v0.1.3-hackathon` = latest (`tradefolio-fi.apk`, sha256 `ad80a110…20dc8`), 0 key hits; v0.1.0–v0.1.2 kept | DONE |
 | Landing on tradefolio.fi | — | Workers static assets + `worker.js` (read-only `/api/latest-signal`), DNS on Cloudflare; `f28b485` live: download CTA, real screenshots, live trigger line, no illustrative figures | DONE |
 | UX pass (T-A5-12 → 17) | 13 Dec 06:48 | all done and A0-verified, merged `9dbb1ea`; signed APK `2e4956c` (sha256 `d110b457…cff2`) installed and device-checked; screenshots re-shot; released as v0.1.1-hackathon | DONE |
 | README for judges | — | `README.md` on main (A4 draft, A0 fact-checked) | DONE (draft) |
