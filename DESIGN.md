@@ -1,11 +1,11 @@
 # DESIGN.md: the tradefolio.fi design system
 
-Direction: **Checked, simplified**. The founder chose Checked on 2026-12-13 from `docs/design/DIRECTIONS.md`, then asked the same day for it to be made simpler (task T-DT-12).
+Direction: **the simple screens, in the green look. App only.** Section 1 says how the founder's decisions of 2026-12-13 led here.
 Owner: DL. Tasks T-DT-03 Part B and T-DT-12 Part B.
 
-**What changed in the simpler revision:** sections 1, 2.2, 3, 4.3, 5, 7.1 to 7.5, 7.8, 7.9, 7.13 to 7.16, 7.19, 10 and 12. `docs/design/SIMPLE_CHANGES.md` lists every change for the build; `docs/design/SIMPLIFY.md` gives the reasons.
+**What changed in this revision:** the colours, typefaces and corner shapes of the app (sections 1 to 4, 7, 8 and 13); and every website section (3.3, 4.2, 5, 7.19, 12, 13.4), which now only says that the website keeps its existing design. `docs/design/SIMPLE_CHANGES.md` lists every change for the build; `docs/design/SIMPLIFY.md` gives the reasons for the screens.
 
-This file is the single source for how tradefolio.fi looks and behaves, on the website and in the Android app. Brand rules are in `docs/design/BRAND.md`. Wording rules are in `docs/design/CONTENT_GUIDELINES.md`. Product facts and required notices are in `PRODUCT.md`.
+This file is the single source for how the tradefolio.fi Android app looks and behaves. The website keeps its existing design and is not specified here (section 5). Brand rules are in `docs/design/BRAND.md`. Wording rules are in `docs/design/CONTENT_GUIDELINES.md`. Product facts and required notices are in `PRODUCT.md`.
 
 **How to read the status words.** "Verified" means it was rendered in a browser and measured, and the evidence path is given. "Specified" means it is a design decision that has not yet been built or rendered. Nothing in this file has been rendered in the Android app.
 
@@ -15,14 +15,14 @@ This file is the single source for how tradefolio.fi looks and behaves, on the w
 2. Colour
 3. Type
 4. Spacing, shape and elevation
-5. The landing page
+5. The website (keeps its existing design)
 6. Icons and coin logos
 7. Components
 8. Charts
 9. Loading, error and empty states
 10. Motion and haptics
 11. Accessibility
-12. The rest of the website
+12. The rest of the website (not specified here)
 13. Map from the existing code to this system
 14. What ships when
 
@@ -30,20 +30,20 @@ This file is the single source for how tradefolio.fi looks and behaves, on the w
 
 ## 1. The idea
 
-Every signal is a claim. tradefolio.fi shows it with its grade, in as few words as the truth allows.
+Every signal is a claim. tradefolio.fi shows it with its grade, in as few words as the truth allows, in the green look the product started with.
 
-This is the Checked direction after the founder's instruction of 2026-12-13 to make it simpler (task T-DT-12). The reasons, the sources and the word counts are in `docs/design/SIMPLIFY.md`. The list of changes for the build is in `docs/design/SIMPLE_CHANGES.md`. The version before this one is at commit `e0e516a`.
+**How this document got here.** The founder chose the Checked direction on 2026-12-13, found it cluttered and asked for it to be made simpler (task T-DT-12), then asked for the earlier green design back "while keeping the wording and UX intact", and then decided that the website keeps its existing design. So this document now specifies **the app: the simple screens in the green look.** The reasons for the screens are in `docs/design/SIMPLIFY.md`. The list of changes for the build is in `docs/design/SIMPLE_CHANGES.md`. Earlier versions of this file: Checked at commit `e0e516a`, the blue simple revision at `1062d55`.
 
 Six rules decide most questions before they are asked.
 
-1. **One typeface.** Libre Franklin for everything. No serif and no italic. Hierarchy comes from size and weight.
-2. **Blue means "you can tap this".** Pencil blue is for the one main button, text links, the active tab, a switch that is on and the focus ring. Its one other use is the title of the panel after a challenge answer. It is never used for a statement, a grade or decoration, and never for "price up".
-3. **Green and red belong to the chart.** They mean price up and price down, nothing else. A grade is never green or red. A button is never green or red.
-4. **A signal is four lines, not a card.** Coin and time; what the rule saw; the grade; the notice. Content sits on the page and is separated by space or one hairline. There are no shadows, no gradients and no nested containers.
-5. **One main action on a screen.** At most one filled button is in view. Detail is one tap away. Nothing material is hidden to save words; `docs/design/MOBILE_IA.md` 7.7 lists what must stay in view.
+1. **Two typefaces, both from the green look.** Instrument Sans for titles, what a rule saw, and figures. Inter for everything else. No serif and no italic.
+2. **Brand green means "you can tap this".** It is for the one main button, text links, the active tab, a switch that is on and the focus ring. Its one other use is the title of the panel after a challenge answer. It is never used for a grade.
+3. **Up and down are never told by colour alone.** A price change always has a sign, a word or an arrow. A grade is never green or red. A button is never the "up" or the "down" colour.
+4. **A signal is four lines, not a card.** Coin and time; what the rule saw; the grade; the notice. Content sits on the page and is separated by space or one hairline. There are no shadows and no nested containers. There is one gradient, the faint mint wash at the top of a screen.
+5. **One main action on a screen.** At most one filled green button is in view. Detail is one tap away. Nothing material is hidden to save words; `docs/design/MOBILE_IA.md` 7.7 lists what must stay in view.
 6. **Every screen has a word budget** (`docs/design/SIMPLE_CHANGES.md` section 6). A new line of text has to take the place of one that is there.
 
-**The grade line** is the product's one fixed phrase. It is a small icon and the grade in bold black text (7.1):
+**The grade line** is the product's one fixed phrase. It is a small icon and the grade in bold ink (7.1):
 
 | Grade (ADR 0003 §2) | Icon (Lucide) |
 |---|---|
@@ -52,11 +52,15 @@ Six rules decide most questions before they are asked.
 | "Evidence-qualified" | `circle-check` |
 | "Evaluation pending" | `clock` |
 
-The icon is black, like the words. It is never the only signal: the words always say the same thing.
+The icon is ink, like the words. It is never the only signal: the words always say the same thing.
 
-**What this revision drops from Checked:** the serif and its "second voice"; blue text for our verdict; the mark in a 36 dp margin; the Note block on rows. `docs/design/SIMPLIFY.md` section 5 gives the reason for each.
+**What comes back from the green look:** its colours, its two typefaces (with one substitution, 3.1), pill-shaped buttons and chips, the mint wash, and the logo with the rising line and the green ".fi".
 
-Proof of the revision (verified, static HTML at 390 px and 1440 px): `docs/design/evidence/simple/`, from `docs/design/mocks/simple-*.html`.
+**What does not come back,** because the founder kept the simple screens: cards around signals, the grade pill, the outcome bar on a row, the button gradient and every shadow, the "Good morning" line, the pulsing freshness pill, the green "Up" and dark "Down" pair, the mint and coral result panels, the full-screen green welcome.
+
+**What could not come back for a hard reason** (a licence, or contrast under the limit) is listed in `docs/design/SIMPLE_CHANGES.md` section 7.
+
+Proof (verified, static HTML at 390 px): `docs/design/evidence/simple-green/`, from `docs/design/mocks/simple-*.html` opened with `?theme=green`. Nothing in this file has been rendered in the Android app.
 
 ---
 
@@ -66,46 +70,56 @@ Light theme only. A dark theme is not designed; see section 11.
 
 ### 2.1 Tokens
 
-Names are the same on both platforms. On the website they are CSS custom properties with the prefix `--tf-`. In the app they are keys of `color` in `mobile/src/theme/tokens.ts`.
+Keys of `color` in `mobile/src/theme/tokens.ts`. Every value but one comes from the green look as it is on `main` (`mobile/src/theme/tokens.ts` and `web/src/main.css` there); the column says which token.
 
-| Token | Web | App | Value | Use | Contrast on paper |
-|---|---|---|---|---|---|
-| Paper | `--tf-paper` | `paper` | `#FFFFFF` | Page and screen background | |
-| Paper, sunk | `--tf-paper-sunk` | `paperSunk` | `#F4F6F8` | Pressed row, skeleton block, input fill, the box around a hash | |
-| Ink | `--tf-ink` | `ink` | `#15181C` | Main text. The rule's voice. Selected chip. Active navigation item. | 17.8 : 1 |
-| Ink, second | `--tf-ink-2` | `ink2` | `#2D333A` | Running text of more than one line (the hero lead, explanations) | 12.8 : 1 |
-| Muted | `--tf-muted` | `muted` | `#57606A` | Secondary text: meta lines, notices, inactive navigation | 6.4 : 1 (5.9 on sunk) |
-| Line | `--tf-line` | `line` | `#E1E5EA` | The hairline between rows. Decoration only: nothing may depend on seeing it. | 1.3 : 1 |
-| Line, strong | `--tf-line-strong` | `lineStrong` | `#858F9B` | Outline of an unselected chip, an input, a secondary button. Chart axis. | 3.3 : 1 |
-| Pencil | `--tf-pencil` | `pencil` | `#1D3FD0` | Controls: the main button, text links, the active tab, a switch that is on, the focus ring. Not a statement (2.2). | 7.9 : 1 |
-| Pencil, pressed | `--tf-pencil-pressed` | `pencilPressed` | `#1733AD` | Primary button when hovered or pressed | 9.9 : 1 |
-| Pencil, tint | `--tf-pencil-tint` | `pencilTint` | `#EDF0FD` | Background of the panel after a challenge answer, and of the step numbers on the website. Rare. | pencil on it 6.9 : 1 |
-| On pencil | `--tf-on-pencil` | `onPencil` | `#FFFFFF` | Text and icon on a pencil button | 7.9 : 1 |
-| Up | `--tf-up` | `up` | `#0B7A58` | Price rose: chart line or candle, change figure | 5.3 : 1 |
-| Down | `--tf-down` | `down` | `#B93A22` | Price fell: chart line or candle, change figure. Also errors. | 5.7 : 1 |
-| Flat | `--tf-flat` | `flat` | `#6B7480` | No change; the "timeout" share in an outcome bar | 4.7 : 1 |
-| Warn | `--tf-warn` | `warn` | `#8A4B00` | Text and icon of a warning (stale data, offline) | 6.8 : 1 |
-| Warn, tint | `--tf-warn-tint` | `warnTint` | `#FFF3E4` | Background of a warning banner | warn on it 6.2 : 1 |
-| Danger, tint | `--tf-danger-tint` | `dangerTint` | `#FDECE8` | Background of an error banner. Text on it uses Down. | down on it 5.0 : 1 |
+| Token | Value | From main | Use | Contrast on paper |
+|---|---|---|---|---|
+| `paper` | `#FFFFFF` | `white` | Screen background | |
+| `paperSunk` | `#EDF0EF` | `grey50` | Unselected chip, the track of a segmented control, a Secondary button, a pressed row, a skeleton block, the box around a hash | |
+| `ink` | `#0B2A22` | `ink` | Main text. Selected chip. | 15.4 : 1 |
+| `ink2` | `#0B2A22` | | The same as `ink`. The name is kept so that call sites do not change. | 15.4 : 1 |
+| `inkSoft` | `rgba(11,42,34,0.70)` | `inkSoft` | Small secondary text on `brandTint` or `paperSunk` | 5.8 : 1 (5.0 on those fills) |
+| `muted` | `#5F706A` | `inkMuted` | Secondary text on `paper`: meta lines, notices, inactive navigation | 5.2 : 1 (4.6 on `paperSunk` and on the wash) |
+| `line` | `rgba(11,42,34,0.08)` | `hairline` | The hairline between rows. Decoration only: nothing may depend on seeing it. | 1.2 : 1 |
+| `lineStrong` | `#7F8E88` | not on main | The outline of a choice button or an input; a row's chevron; chart axis | 3.4 : 1 |
+| `brand` | `#0E5C48` | `brand` | Controls: the main button, text links, the active tab, a switch that is on, the focus ring. Not a statement (2.2). | 8.0 : 1 |
+| `brandPressed` | `#0D4F3E` | `brand700` | Primary button when pressed | 9.5 : 1 |
+| `brandTint` | `#E2F1EA` | `mint100` | Background of the panel after a challenge answer. Rare. | `brand` on it 6.8 : 1 |
+| `onBrand` | `#FFFFFF` | `white` | Text and icon on a `brand` button | 8.0 : 1 |
+| `up` | `#17735A` | `brand600` | Price rose, as text or an icon: a change figure | 5.8 : 1 |
+| `down` | `#A8321F` | `coralInk` | Price fell, as text or an icon. Also errors. | 6.7 : 1 |
+| `flat` | `#5F706A` | `inkMuted` | No change | 5.2 : 1 |
+| `chartUp` | `#1B8F6D` | `up` | A candle or chart line that rose. Never text. | 4.0 : 1 |
+| `chartDown` | `#E0604C` | `down` | A candle or chart line that fell. Never text. | 3.5 : 1 |
+| `warn` | `#8A4B00` | `amberInk` | Text and icon of a warning (stale data, offline) | 6.8 : 1 |
+| `warnTint` | `#FFF3E4` | `amberTint` | Background of a warning banner | `warn` on it 6.2 : 1 |
+| `dangerTint` | `#FFEDEA` | `coralTint` | Background of an error banner. Text on it uses `down`. | `down` on it 5.9 : 1 |
 
-Contrast ratios were computed from the hex values with the WCAG 2 formula. Every text pair is above 4.5 : 1. Line is the only token below 3 : 1 and it carries no meaning.
+Contrast ratios were computed from the values with the WCAG 2 formula. Every text pair is 4.5 : 1 or more when the rules of 2.2 are followed. `line` is the only token below 3 : 1 and it carries no meaning.
+
+The tokens `brand`, `brandPressed`, `brandTint` and `onBrand` were called `pencil`, `pencilPressed`, `pencilTint` and `onPencil` in the Checked version.
+
+**The wash** is the one gradient: `#EAF3EE` at 0, `#F5FAF7` at 0.45, `#FFFFFF` at 1, top to bottom, 200 dp tall, at the top of every screen under the status bar. It is `gradient.page` on main, which drew it 360 dp tall. Token: `gradient.wash`.
 
 Coin logos keep their own brand colours (section 6). They are the only other colour on screen.
 
 ### 2.2 Rules of use
 
-- **One pencil button in view at most.** If a screen needs a second action, it is a Secondary button (`paperSunk` fill, ink label) or a text link.
-- **Pencil means "you can tap this".** The main button, text links, the active navigation item, a switch that is on, the focus ring. It is not used for a grade, a verdict or any other statement. Its one use that is not a control is the title of the panel after a challenge answer, on `pencilTint`.
+- **One `brand` button in view at most.** If a screen needs a second action, it is a Secondary button (`paperSunk` fill, ink label) or a text link.
+- **`brand` means "you can tap this".** The main button, text links, the active navigation item, a switch that is on, the focus ring. It is not used for a grade, a verdict or any other statement. Its one use that is not a control is the title of the panel after a challenge answer, on `brandTint`.
 - **A selected filter chip is filled ink with white text.** The selected segment of a segmented control is a `paper` segment on a `paperSunk` track.
-- **Text links are pencil, weight 600.** In running footer text they are `muted` and underlined. A row that opens something shows a chevron.
+- **Text links are `brand`, weight 600.** A row that opens something shows a chevron.
 - **Up and down always come with a sign, a word or an arrow.** "+1.2%", "Target hit first". Colour alone never carries it.
-- **Pencil is never placed next to up or down as a third state.** Pencil against Up is 1.5 : 1 and against Down 1.4 : 1; they cannot be told apart by brightness, so they must never be the only difference between two things.
-- **No gradients, no shadows, no translucent layers.** Every colour is flat and opaque.
-- **No tinted tiles behind icons.**
+- **`brand` and `up` are both green** (1.4 : 1 apart), so they must never be the only difference between two things. `up` is used only for a figure with a sign. A button is never `up` or `down`.
+- **`chartUp` and `chartDown` are for marks on a chart.** They are under 4.5 : 1 and are never a text colour.
+- **Small secondary text on `brandTint` or `paperSunk` is `inkSoft`, not `muted`.** `muted` on `brandTint` is 4.49 : 1.
+- **One gradient, the wash. No shadows.** Buttons, tiles and panels are flat.
+- **No tinted tiles behind icons,** except the logo's tile (`docs/design/BRAND.md`).
 
 ### 2.3 What is retired
 
-The green system (`--brand #0E5C48` and its family, the seven gradients, the amber and coral accents, the mint and grey tints) is retired by this document. It stays in the code until each screen or section is rebuilt; section 13 maps every old token to a new one. During the change-over the two sets live side by side, which is why the new website tokens carry the `--tf-` prefix: `--ink` still means the old green ink until the last green section is gone.
+- **The Checked palette:** the neutral ink `#15181C`, the grey `#57606A`, and pencil blue `#1D3FD0` with its tint. T-DT-07 steps 1 and 2 built them into `tokens.ts`; `docs/design/SIMPLE_CHANGES.md` 1.1 lists each value to change.
+- **From the green look, not brought back:** seven of the eight gradients, the three shadows, `brand300`, `brand400`, `live`, `liveRing`, `night`, `onDark`, `onDarkSoft`, `amber`, `coral`, `tint`, `page`, `grey100`. No screen of the simple revision needs them.
 
 ---
 
@@ -113,43 +127,45 @@ The green system (`--brand #0E5C48` and its family, the seven gradients, the amb
 
 ### 3.1 Families
 
-| Role | Family | Weights used | Licence | Website package | App package |
-|---|---|---|---|---|---|
-| Everything | **Libre Franklin** | 400, 500, 600, 700 | SIL OFL 1.1 | `@fontsource-variable/libre-franklin` 5.3.1 (`wght.css`) | `@expo-google-fonts/libre-franklin` 0.4.2 (`400Regular`, `500Medium`, `600SemiBold`, `700Bold`) |
+| Role | Family | Weights used | Licence | App package |
+|---|---|---|---|---|
+| Titles, what a rule saw, figures | **Instrument Sans** | 600 | SIL OFL 1.1 | `@expo-google-fonts/instrument-sans` 0.4.2 (`InstrumentSans_600SemiBold`) |
+| Everything else | **Inter** | 400, 500, 600 | SIL OFL 1.1 | `@expo-google-fonts/inter` 0.4.2 (`Inter_400Regular`, `Inter_500Medium`, `Inter_600SemiBold`) |
 
-The package name, version and licence were read from the npm registry on 2026-12-13. It is self-hosted by the build; the page makes no request to a font service. This is the same mechanism the website (`@fontsource/*`) and the app (`@expo-google-fonts/*`) already use.
+Package names, versions and licences were read from the npm registry on 2026-12-13 (both are listed as "MIT AND OFL-1.1": MIT for the wrapper, OFL for the fonts). Both are bundled by the build; nothing is downloaded at install or run time. The Instrument Sans package was not installed by me, so its file path should be checked in the build.
 
-- **One family.** Literata, which the earlier version of this document used for "the rule's voice", is removed from the website and the app: its packages, its imports and its licence entry.
+- **Inter is the body face of the green app on main.** It comes back as it was.
+- **Instrument Sans stands in for General Sans,** the display face of the green app on main. General Sans is under the ITF Free Font License, which is not an open licence: it forbids putting the font files in a repository or on a public server (`mobile/scripts/fetch-general-sans.sh` on main quotes the clauses), so the old build downloaded them from `api.fontshare.com` at install time. The T-DT-12 packet requires fonts to be openly licensed and self-hosted. Instrument Sans is the display face named in the live website's stylesheet (`--f-display` in `web/src/main.css`), it is under the SIL OFL, and it can be bundled. It is a little narrower than General Sans.
 - **No italic.**
 - **Fallback.** `'Helvetica Neue', Arial, sans-serif`.
-- **No monospace font is bundled.** A string that a person compares character by character (a SHA-256 value, a wallet address) uses the system monospace stack: `ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace` on the web, `monospace` in the app. Nothing else is set in monospace.
-- **Numbers** use the sans with tabular figures (`font-variant-numeric: tabular-nums`; `fontVariant: ['tabular-nums']`), so columns and changing prices do not shift.
-- Retired: Literata, General Sans, Inter, Instrument Sans, Instrument Serif, Geist Mono. General Sans is the only one with a restrictive licence, so dropping it also removes the install-time download in `mobile/scripts/fetch-general-sans.sh`.
+- **No monospace font is bundled.** A string that a person compares character by character (a SHA-256 value, a wallet address) uses the system monospace.
+- **Numbers** use tabular figures (`fontVariant: ['tabular-nums']`), so columns and changing prices do not shift.
+- Retired: Libre Franklin and Literata (the Checked faces), General Sans, Instrument Serif, Geist Mono. Dropping General Sans also removes the install-time download in `mobile/scripts/fetch-general-sans.sh`.
 
 ### 3.2 Scale: app
 
-Sizes are in sp (they follow the user's font size setting). Line height is in sp too. The role names are the ones already in `mobile/src/ui/text.tsx`, so that the simpler revision changes values and not call sites.
+Sizes are in sp (they follow the user's font size setting). Line height is in sp too. The role names are the ones already in `mobile/src/ui/text.tsx`, so that this revision changes values and not call sites.
 
-Seven text sizes (28, 22, 17, 16, 15, 13, 12) and one figure size.
+"Display" is Instrument Sans 600. "Inter" is followed by its weight.
 
 | Role | Family, weight | Size / line | Tracking | Use |
 |---|---|---|---|---|
-| `screenTitle` | Franklin 600 | 28 / 34 | −0.56 (−0.02 em) | The title of a tab's root screen |
-| `claimLarge` | Franklin 600 | 22 / 28 | −0.33 | What the rule saw, on the evidence screen; the challenge question |
-| `claim` | Franklin 600 | 17 / 24 (16 / 22 below 380 dp of width) | 0 | What the rule saw, in a signal row |
+| `screenTitle` | Display | 28 / 34 | −0.98 (−0.035 em) | The title of a tab's root screen |
+| `claimLarge` | Display | 22 / 28 | −0.66 (−0.03 em) | What the rule saw, on the evidence screen; the challenge question |
+| `claim` | Display | 17 / 24 (16 / 22 below 380 dp of width) | −0.34 (−0.02 em) | What the rule saw, in a signal row |
 | `says` | retired | | | Renders as `body` until its call sites are gone |
-| `lead` | Franklin 600 | 22 / 28 | −0.33 | The one line that opens a screen ("Practise with virtual money") |
-| `verdict` | Franklin 600 | 17 / 24 | 0 | The title of the panel after a challenge answer |
-| `note` | Franklin 400 | 15 / 21 | 0 | A supporting sentence, usually `muted` |
-| `noteStrong` | Franklin 600 | 15 / 20 (14 / 20 below 380 dp of width) | 0 | The grade line |
-| `body` | Franklin 400 | 16 / 24 | 0 | Explanations, settings descriptions |
-| `bodyStrong` | Franklin 600 | 16 / 24 | 0 | List row titles, emphasised body |
-| `figure` | Franklin 600 | 34 / 40 | −0.68 | The current price on a chart screen; a paper balance |
-| `figureSmall` | Franklin 600 | 21 / 27 | −0.21 | A figure in a row |
-| `button` | Franklin 600 | 16 / 20 | 0 | Button labels |
-| `meta` | Franklin 400 | 13 / 18 | 0 | Pair, time frame, timestamp. The pair itself is weight 600 in ink. |
-| `notice` | Franklin 400 | 13 / 18 | 0 | Required notices. Never smaller than this. |
-| `label` | Franklin 500 | 12 / 16 | 0 | Bottom navigation labels; chart axis labels. The smallest size in the app. |
+| `lead` | Display | 22 / 28 | −0.66 | The one line that opens a screen ("Practise with virtual money") |
+| `verdict` | Display | 17 / 24 | −0.34 | The title of the panel after a challenge answer |
+| `figure` | Display | 34 / 40 | −0.68 | The current price on a chart screen; a paper balance |
+| `figureSmall` | Display | 21 / 27 | −0.42 | A figure in a row |
+| `note` | Inter 400 | 15 / 21 | 0 | A supporting sentence, usually `muted` |
+| `noteStrong` | Inter 600 | 15 / 20 (14 / 20 below 380 dp of width) | 0 | The grade line |
+| `body` | Inter 400 | 16 / 24 | 0 | Explanations, settings descriptions |
+| `bodyStrong` | Inter 600 | 16 / 24 | 0 | List row titles, emphasised body |
+| `button` | Inter 600 | 16 / 20 | 0 | Button labels |
+| `meta` | Inter 400 | 13 / 18 | 0 | Ticker, timestamp. The ticker itself is weight 600 in ink. |
+| `notice` | Inter 400 | 13 / 18 | 0 | Required notices. Never smaller than this. |
+| `label` | Inter 500 | 12 / 16 | 0 | Bottom navigation labels; chart axis labels. The smallest size in the app. |
 
 Rules:
 
@@ -157,33 +173,11 @@ Rules:
 - At most one `lead` or `figure` per screen.
 - Font scaling stays on. Text must wrap, not shrink or cut. Cap scaling only on `figure` (at 1.4), because a clipped price is worse than a smaller one.
 - No text below 12 sp.
+- Measured in the green HTML mock with a 20 px gutter: at 390 px every Discover row has one line for each of its four parts. At 360 px the longest grade wraps unless the narrow sizes are applied; with them it holds. At 320 px it wraps even with them, and is left to wrap.
 
 ### 3.3 Scale: website
 
-In CSS pixels.
-
-Two layouts: under 900 px and from 900 px up. All Libre Franklin.
-
-| Role | Weight | Under 900 px | 900 px and up | Tracking |
-|---|---|---|---|---|
-| Headline (`h1`) | 650 | 40 / 44 | 68 / 72 | −0.025 em; −0.035 em from 900 px |
-| Section heading (`h2`) | 650 | 28 / 34 | 40 / 46 | −0.02 em |
-| The finding ("0 of 24") | 700 | 72 / 72 | 128 / 120 | −0.04 em, tabular figures |
-| The line under the finding | 600 | 22 / 28 | 28 / 36 | 0 |
-| Step heading (`h3`) | 600 | 19 / 26 | 22 / 28 | 0 |
-| Lead | 400 | 19 / 28 | 22 / 32 | 0 |
-| Body | 400 | 17 / 26 | 17 / 26 (19 / 30 beside the finding) | 0 |
-| Claim (in the example) | 600 | 20 / 26 | 24 / 32 | 0 |
-| Grade line | 600 | 15 / 20 | 15 / 20 | 0 |
-| Question (a disclosure's title) | 600 | 17 / 26 | 17 / 26 | 0 |
-| Button | 600 | 17 / 24 | 17 / 24 | 0 |
-| Small | 400 | 14 / 20 | 14 / 20 | 0 |
-| Notice, meta | 400 | 13 / 18 | 13 / 18 | 0 |
-| Wordmark | 700 | 18 | 18 | −0.01 em |
-
-Every row is verified in `docs/design/mocks/simple-landing.html` at 390 px and 1440 px. Widths between them were not rendered.
-
-Running text is at most 34 em wide (about 70 characters). Headings use `text-wrap: balance`; paragraphs use `text-wrap: pretty`.
+Not specified here. The website keeps its existing design (section 5).
 
 ---
 
@@ -191,7 +185,7 @@ Running text is at most 34 em wide (about 70 characters). Headings use `text-wra
 
 ### 4.1 Spacing
 
-One scale, on a 4-point grid, for both platforms. Named by size.
+One scale, on a 4-point grid. Named by size.
 
 | Token | Value | Typical use |
 |---|---|---|
@@ -201,11 +195,11 @@ One scale, on a 4-point grid, for both platforms. Named by size.
 | `space.4` | 16 | Row padding, bottom |
 | `space.5` | 20 | **Screen gutter** on a phone; row padding, top |
 | `space.6` | 24 | Between unrelated blocks inside a section |
-| `space.8` | 32 | Website gutter from 600 px up; between sections in the app |
-| `space.10` | 40 | Bottom of the hero on a phone |
-| `space.12` | 48 | **Minimum touch target** in the app |
-| `space.16` | 64 | Website section padding, tablet |
-| `space.24` | 96 | Website section padding, desktop |
+| `space.8` | 32 | Between sections |
+| `space.10` | 40 | |
+| `space.12` | 48 | **Minimum touch target** |
+| `space.16` | 64 | |
+| `space.24` | 96 | |
 
 - **There is no margin column.** The 36 dp column that held a mark beside every note is retired with the mark. Every line of a signal starts at the gutter.
 - Related things sit closer than unrelated things: 2 to 4 between a line and its own second line, 10 to 14 between parts of one signal, 18 to 20 between signals.
@@ -214,117 +208,44 @@ One scale, on a 4-point grid, for both platforms. Named by size.
 
 ### 4.2 Website layout
 
-| | Under 900 px | 900 px and up |
-|---|---|---|
-| Container | full width | 1120 px maximum, centred |
-| Gutter | 20 px | 40 px |
-| Columns | 1 | 2 in the first screen, in "What the research found" and in "Get the app"; 3 for the steps; 1 for the questions |
-
-Section 5.3 has the layout of each part. Content is left-aligned at every width. The one exception is a single short line under a full-width button, which is centred under it.
+Not specified here. The website keeps its existing design (section 5).
 
 ### 4.3 Shape
 
-| Token | Value | Use |
-|---|---|---|
-| `radius.sm` | 8 | Inputs, the box around a hash |
-| `radius.md` | 16 (was 10) | Buttons; banners; the track of a segmented control (its selected segment is 12) |
-| `radius.lg` | 16 | The top corners of a bottom sheet; a dialog; the panel after a challenge answer |
-| `radius.full` | 9999 | Coin logos, an avatar, a radio dot, and filter chips |
+| Token | Value | From main (`radius`) | Use |
+|---|---|---|---|
+| `radius.sm` | 12 | `tile` | Inputs, the box around a hash or an address |
+| `radius.md` | 16 | `cardSmall` | Banners |
+| `radius.lg` | 26 | `card` | The panel after a challenge answer; a dialog |
+| `radius.sheet` | 32 | `sheet` | The top corners of a bottom sheet |
+| `radius.full` | 9999 | `pill` | Buttons, filter chips, the segmented control and its selected segment; coin logos, an avatar, a radio dot |
 
-- Rows, sections and screens have **no radius**: they are not boxes.
-- Filter chips are fully round. Buttons are rounded rectangles, never pills.
-- On the website the example's surface has a 20 px radius, 28 px from 900 px.
-- The app's current `radius.card 26`, `cardSmall 16`, `nav 22`, `pill 100` and `sheet 32` are retired.
+- **Buttons, chips and the segmented control are pills,** as in the green look.
+- Rows, sections and screens have **no radius**: they are not boxes. A signal is a row, not a card.
+- The logo's tile has a radius of 9 at 28 dp (`docs/design/BRAND.md`).
 
 ### 4.4 Elevation
 
-There is no shadow anywhere in the system.
+There is no shadow anywhere in the app.
 
 | Level | What | How it separates |
 |---|---|---|
-| 0 | Page, rows, sections | Space, or one `line` hairline |
-| 1 | Sticky top bar, bottom navigation | One `line` hairline on the inner edge; `paper` background |
-| 2 | Bottom sheet, dialog, menu | A scrim behind it (`ink` at 40% opacity) and `radius.lg`; no shadow |
+| 0 | Screen, rows, sections | Space, or one `line` hairline |
+| 1 | Bottom navigation, a fixed action bar | One `line` hairline on the inner edge; `paper` background |
+| 2 | Bottom sheet, dialog, menu | A scrim behind it (`ink` at 40% opacity) and its radius; no shadow |
 
-The app's `shadow.card`, `shadow.float` and `shadow.button`, and every website `--sh-*` token, are retired.
+The app's `shadow.card`, `shadow.float` and `shadow.button` stay retired. The wash (2.1) is a background, not a layer: nothing sits "on" it differently from the rest of the screen.
 
 ---
 
-## 5. The landing page
+## 5. The website
 
-**Reference build (verified):** `docs/design/mocks/simple-landing.html` with `docs/design/mocks/simple.css`. Where this section and the mock disagree, the mock wins and this section should be corrected.
+**The website keeps its existing design, as it is on `main`.** The founder decided this on 2026-12-13, after seeing the simpler landing mocks in blue and in green. This document does not specify the website, and no landing-page item of T-DT-12 is to be built.
 
-**Renders (verified, Chromium):** `docs/design/evidence/simple/landing-390.png`, `landing-390-first-view.png`, `landing-1440.png`.
-
-The Checked hero that T-DT-04 built from the earlier version of this section stays live until the landing task replaces it.
-
-### 5.1 What it has to do
-
-One message, one action, one piece of proof, and then only what a first-time visitor would miss. Measured on the mock: 3.3 phone screens (390 x 844) with every disclosure closed, and 238 visible words outside the notices and the hash values (243 at 1440 px). The limits are 5 screens and 250 words.
-
-### 5.2 Content, in order
-
-Every string is in the mock. Figures are the ones the page already publishes.
-
-| # | Part | Content |
-|---|---|---|
-| 1 | Top bar | The tick and "tradefolio.fi". From 900 px, three text links: "How it works", "Research", "Questions". At the right, the text link "Download". No button. Not sticky. |
-| 2 | Headline | "Question every trading edge." |
-| 3 | Lead | "Live signals for SOL, BTC and ETH, each checked against five years of hourly prices, after costs." |
-| 4 | Main button | "Download for Android" |
-| 5 | One line under it | "Free. No trading happens in the app. Paper trades are virtual." |
-| 6 | The example | A `figure`: its caption ("An example the app published on 12 Dec 2026"); the four lines of a signal row (7.2); one sentence with the count, the period and what happened; the full three-sentence notice under a hairline |
-| 7 | How it works | Three numbered steps, each a title and one sentence. The second names fees, spread and slippage. The third says "no deposits, payouts or prizes". |
-| 8 | What the research found | "0 of 24" as the largest text after the headline; "rule–coin pairs passed the test."; one sentence saying what the 24 are |
-| 9 | Get the app | One sentence with the version and the size; the same main button; one disclosure directly under it, "Check the file before you install", with the steps and the two SHA-256 values |
-| 10 | Questions | Seven disclosures. The method and the limits are two of them, in their existing words. |
-| 11 | Footer | Wordmark; "Past results don't guarantee future results."; three text links; the year and the update date |
-
-There are no screenshots on the page. Each picture of a signal would need the full notice beside it. One real screenshot may return after the app is rebuilt, in the first screen at desktop width, with its notice.
-
-### 5.3 Layout
-
-| | Under 900 px | 900 px and up |
-|---|---|---|
-| Container | Full width, 20 px gutter | 1120 px maximum, centred, 40 px gutter |
-| First screen | One column: text, then the example | Two columns, the text at the left and the example at the right, 480 px wide, 80 px apart |
-| Steps | One column, the number at the left of each | Three columns |
-| Research | One column | The figure at the left, the sentence at the right |
-| Get the app | One column | The text and button at the left, the disclosure at the right |
-| Questions | One column | One column, 800 px maximum |
-| Section padding | 48 px above and below | 96 px |
-
-- Sections are separated by their padding and one `line` hairline.
-- The example sits on `paperSunk` with a 20 px radius (28 px from 900 px). It is the page's one tinted surface.
-- Text is left-aligned. The one line under a full-width button is centred under it on a phone.
-- The two main buttons are never on screen together: they are 1,520 px apart at 390 px and 1,335 px apart at 1440 px.
-
-### 5.4 States
-
-- Button: rest `pencil`; hover and pressed `pencilPressed`; focus a 2 px `pencil` ring, 2 px away.
-- Text link: `pencil`, weight 600; underlined on hover and on focus. Footer links are `muted` and always underlined.
-- Disclosure: a row at least 60 px tall with `chevron-down` at the right, which turns when open. It works from the keyboard as a `details` element does.
-- Copy buttons inside the file check: as built in T-DT-04 and T-DT-06 (the label changes to say what was copied; a refusal says so).
-- No entrance animation and no scroll effect (section 10).
-
-### 5.5 Anchors
-
-`#how-it-works`, `#research`, `#limits`, `#faq`, `#pricing`, `#get` and `#status` keep working. `#limits` opens the answer "What are the limits?". `#app`, `#discover` and `#play` point to the first screen.
-
-### 5.6 Fonts and loading
-
-One family, Libre Franklin, self-hosted, weight axis only. The Literata package and its imports are removed. The page makes no request to another origin.
-
-### 5.7 Checklist for the build
-
-1. At 390 x 844 the page is at most 5 screens tall with every disclosure closed.
-2. At most 250 visible words outside the notices and the hash values, counted as `docs/design/mocks/simple-render.js` counts them.
-3. One `h1`. One filled button in view at a time.
-4. The example shows its grade and the full notice at every width.
-5. "0 of 24", "no deposits, payouts or prizes" and the file check are on the page; the file check is one press from the download button.
-6. Every answer under "Questions" that existed before is unchanged, word for word.
-7. No sideways scroll from 320 px up. Focus is visible on every link, button and disclosure.
-8. QAS has passed the new strings (`docs/design/SIMPLIFY.md` section 10).
+- The website's tokens and components are the ones in `web/src/main.css` on `main`.
+- Two earlier specifications of a new landing page are withdrawn: the Checked hero (this file at commit `e0e516a`, built in T-DT-04 and T-DT-06 on `agent/eng` and never merged) and the simpler page (this file at `1062d55`). Their mocks and pictures stay in `docs/design/mocks/` and `docs/design/evidence/` as a record only.
+- What the website must say does not depend on its design: `AGENTS.md` rule 11, `PRODUCT.md` and `docs/design/CONTENT_GUIDELINES.md` still apply to any change of its text.
+- One thing for A0 to know, found while reading `main` for the green tokens: `web/index.html` lines 25 to 27 on `main` ask `api.fontshare.com` for General Sans, so the live page makes a request to a third party. I did not change it; the page is not mine to edit.
 
 ---
 
@@ -332,7 +253,7 @@ One family, Libre Franklin, self-hosted, weight axis only. The Literata package 
 
 ### 6.1 Icons
 
-**One family: Lucide** (ISC licence), vendored as path data in `mobile/src/ui/icons.generated.ts` (59 icons, lucide-static 1.80.0) and as inline SVG on the website. No second family, no emoji, no unicode arrows, no hand-drawn glyphs.
+**One family: Lucide** (ISC licence), vendored as path data in `mobile/src/ui/icons.generated.ts` (59 icons, lucide-static 1.80.0). No second family, no emoji, no unicode arrows, no hand-drawn glyphs.
 
 | Size | Stroke | Use |
 |---|---|---|
@@ -351,7 +272,8 @@ Rules:
 
 | Icon | Means | Not to be used for |
 |---|---|---|
-| `x`, `minus`, `check`, `clock` at stroke 2.6, pencil | Our verdict (section 1) | Close, remove, done, time. Use them at stroke 2 in ink for those. |
+| `circle-minus`, `circle-check`, `clock` and the "not enough history" icon, in ink | A grade (section 1) | Remove, done, time |
+| `trending-up`, white on the `brand` tile | The logo (`docs/design/BRAND.md`) | Price up, "long", or any figure. It appears only in the logo. |
 | `compass`, `circle-play`, `user` | Discover, Play, Profile | |
 | `wallet` | Sign in with wallet; the connected wallet | Balance, payments |
 | `arrow-up`, `arrow-down` | The two answers in a challenge | Price change (use the sign and the word) |
@@ -363,10 +285,11 @@ Rules:
 | `wifi-off` | Offline | |
 | `refresh-cw` | Retry | |
 | `external-link` | Leaves the app | |
-| `download` | Download the APK (website) | |
+
+- To add to the vendored set if they are missing: `x`, `arrow-up`, `arrow-down`, `chevron-down`, `trending-up`, `circle-minus`, `circle-check`.
 
 - To add to the vendored set: `x`, `arrow-up`, `arrow-down`, `chevron-down`. To add to the website sprite: `download`, `x`.
-- `arrow-up-right` stops being the brand mark, the "price up" symbol and the "long" symbol at once (audit A-21). The brand has no arrow (see `BRAND.md`); direction is written as a word.
+- `arrow-up-right` stops being the brand mark, the "price up" symbol and the "long" symbol at once (audit A-21). The logo's rising line is back, as `trending-up` in the logo's tile and nowhere else; direction is written as a word.
 - Ionicons (`@expo/vector-icons`, in 10 starter-template files) is removed from every screen that ships.
 
 ### 6.2 Coin logos
@@ -397,11 +320,11 @@ Each component lists what it is for, how it is built, its states, and what it re
 
 **Panel.** The primitive `Note`, kept for one use: the result after a challenge answer (7.14).
 
-- `pencilTint` fill, `radius.lg`, 20 dp padding. No mark and no margin column.
-- Title in `verdict`, coloured `pencil`. One sentence in `body`. One more in `note`, `muted`. Then the screen's main button, inside the panel.
+- `brandTint` fill, `radius.lg`, 20 dp padding. No mark and no margin column.
+- Title in `verdict`, coloured `brand`. One sentence in `body`. One more in `note`, `inkSoft`. Then the screen's main button, inside the panel.
 - The same fill and the same title colour for every result.
 
-Verified in HTML: `docs/design/mocks/simple-discover.html` (grade line), `simple-reveal.html` (panel).
+Verified in HTML: `docs/design/mocks/simple-discover.html?theme=green` (grade line), `simple-reveal.html?theme=green` (panel).
 
 ### 7.2 Signal row
 
@@ -425,33 +348,33 @@ The full three-sentence notice (`SIGNAL_NOTICE`, `signal-types.ts:13`) is shown 
 - **Not on the row:** the pair and time frame ("/ USD · 1h"), "Long", the count of past cases, what happened this time, R figures, the outcome bar and its three percentages, plan counts, rule codes. All are on the evidence screen (7.13).
 - Evidence-qualified signals sort first, then pending, then not enough history, then no edge (the order already in `signal-types.ts`).
 - Below 380 dp of width `claim` is 16 / 22, so the row holds at three lines and the notice.
-- Measured in the HTML mock at 390 px: each row is three text lines and the notice line; three whole rows and the start of "Markets" fit on an 844 px screen. At 360 px, before the narrow sizes are applied, the row with the longest sentence and the longest grade has five lines.
-- Verified in HTML: `docs/design/mocks/simple-discover.html`, renders `docs/design/evidence/simple/discover-390.png` and `discover-390-full.png`.
+- Measured in the green HTML mock at 390 px: each row is three text lines and the notice line; three whole rows and the start of "Markets" fit on an 844 px screen. At 360 px, before the narrow sizes are applied, the longest grade takes two lines.
+- Verified in HTML: `docs/design/mocks/simple-discover.html?theme=green`, renders `docs/design/evidence/simple-green/discover-390.png` and `discover-390-full.png`.
 
 ### 7.3 Buttons
 
-Replaces `Button` (`mobile/src/ui/primitives.tsx:162`, 53 uses) and `.btn` on the website.
+Replaces `Button` (`mobile/src/ui/primitives.tsx:162`, 53 uses).
 
 | Variant | Rest | Pressed | Disabled | Replaces |
 |---|---|---|---|---|
-| **Primary** | `pencil` fill, `onPencil` label | `pencilPressed` fill | `paperSunk` fill, `muted` label | `primary` (6 uses), `dark` (1) |
+| **Primary** | `brand` fill, `onBrand` label | `brandPressed` fill | `paperSunk` fill, `muted` label | `primary` (6 uses), `dark` (1) |
 | **Secondary** | `paperSunk` fill, no outline, `ink` label | `line` fill | `paperSunk` fill, `muted` label | `light` (26 uses) |
 | **Choice** | `paper` fill, 2 dp `lineStrong` outline, `ink` label | `paperSunk` fill | `line` outline, `muted` label | new. Only for "Up" and "Down" in a challenge |
-| **Text** | No fill, `pencil` label, weight 600, no underline | `paperSunk` fill | `muted` label | `ghost` (4 uses) |
+| **Text** | No fill, `brand` label, weight 600, no underline | `paperSunk` fill | `muted` label | `ghost` (4 uses) |
 | **Destructive** | Secondary, with a `down` label and outline | `dangerTint` fill | as Secondary | new (Disconnect, Clear local data) |
 
-- Sizes: 48 dp tall by default, 56 on the website hero and for the one main action of a screen. Radius `md`. Side padding 20; 28 on the 56 size. Label `button`. Optional leading icon, 20, 10 from the label.
-- A button's label says what happens: "Download for Android", "Place paper order", "Next challenge". Never "Submit" or "OK".
+- Sizes: 48 dp tall by default, 56 for the one main action of a screen. **Pill-shaped** (`radius.full`), as in the green look. Side padding 20; 28 on the 56 size. Label `button`. Optional leading icon, 20, 10 from the label.
+- A button's label says what happens: "Place paper order", "Next challenge", "Sign in with wallet". Never "Submit" or "OK".
 - Loading: the label stays, a 20 dp spinner replaces the leading icon, and the button is disabled and announced as busy. The width does not change.
-- No gradient, no shadow, no inset highlight. The website's `--g-btn`, `--sh-btn` and the app's `gradient.button` and `shadow.button` are retired.
-- The two challenge answers are **two equal Choice buttons** side by side, 56 dp tall: "Up" and "Down" with their arrows. Neither is green, red or filled, so the layout does not suggest an answer. They are the one case of two buttons of equal weight.
+- No gradient, no shadow, no inset highlight. The app's `gradient.button` and `shadow.button` stay retired: the Primary button is flat `brand`.
+- The two challenge answers are **two equal Choice buttons** side by side, 56 dp tall: "Up" and "Down" with their arrows. Neither is green, dark or filled, so the layout does not suggest an answer. This replaces the green "Up" and dark "Down" pair of version 0.1.4. They are the one case of two buttons of equal weight.
 - **One Primary button in view at most.** Destructive actions that sit in a settings list are rows, confirmed by the system alert (7.11).
 
 ### 7.4 Filter chip
 
 Replaces `Chip` (`primitives.tsx:229`) as a control.
 
-- 36 dp tall inside a 48 dp touch target, fully round, 16 dp side padding, 8 dp apart. Label 15 / 20, weight 500.
+- 36 dp tall inside a 48 dp touch target, a pill, 16 dp side padding, 8 dp apart. Label 15 / 20, Inter 500.
 - Unselected: `paperSunk` fill, no outline, `ink` label. Selected: `ink` fill, `paper` label. Role "button" with a selected state, as today.
 - **A chip is always a control.** A label that cannot be pressed is plain `meta` text. This ends the five look-alike pills (`Chip` without `onPress`, `Tag`, `Eyebrow`, `GradeBadge`, HeroUI `Chip`), which are all retired.
 - Filter labels are the ticker alone ("SOL", "BTC", "ETH"), because every pair is against USD.
@@ -460,7 +383,7 @@ Replaces `Chip` (`primitives.tsx:229`) as a control.
 
 Replaces `Segmented` (`primitives.tsx:332`), which is 40 dp today.
 
-- 48 dp tall. Track: `paperSunk`, radius 16, 4 dp padding, no outline. Selected segment: `paper` fill, radius 12, `ink` label 600. Others: `muted` label 500. Selected and unselected differ in fill and in weight.
+- 48 dp tall, a pill. Track: `paperSunk`, 4 dp padding, no outline. Selected segment: `paper` fill, a pill, `ink` label 600, no shadow. Others: `inkSoft` label 500. Selected and unselected differ in fill and in weight.
 - Used for a chart's range, for a signal's plans, and for the two views of Play. There are no other in-screen tabs.
 
 ### 7.6 List and rows
@@ -482,18 +405,18 @@ Replaces `Disclosure` (`primitives.tsx:93`).
 
 ### 7.8 Top app bar
 
-Replaces `PageHeader` (`primitives.tsx:471`), `SectionHead`, `BackButton` (`features/discover/market-screen.tsx:40`) and the gradient wash at the top of `Screen`.
+Replaces `PageHeader` (`primitives.tsx:471`), `SectionHead` and `BackButton` (`features/discover/market-screen.tsx:40`). The mint wash at the top of `Screen` stays (2.1).
 
 - **Tab roots** (Discover, Play, Profile): the title in `screenTitle` (28 / 34), left-aligned at the gutter, at the same height on all three. No line of text above it. Optional status at the right in `meta` ("Hourly close 05:00 UTC", 7.16). `paper` background, no hairline until content scrolls under it.
 - **Nested screens:** the native stack header from Expo Router: system back arrow, title in `bodyStrong`, `paper` background, no shadow. Do not draw a custom back button or a custom title in the content.
-- The status bar has dark icons on `paper` on every screen. No screen has a coloured or gradient top.
+- The status bar has dark icons on `paper` on every screen. Under it, every screen starts with the wash (2.1). No screen has a dark or strongly coloured top.
 
 ### 7.9 Bottom navigation
 
 Replaces the styling in `mobile/src/app/(tabs)/_layout.tsx`.
 
 - Three destinations: Discover, Play, Profile. At least 64 dp plus the bottom inset. `paper` background, one `line` hairline on top.
-- Icon 24, label `label`. Inactive: `muted`, stroke 2. Active: `pencil`, label weight 600, stroke 2.5. No pill, no tint, no badge.
+- Icon 24, label `label`. Inactive: `muted`, stroke 2. Active: `brand`, label weight 600, stroke 2.5. No pill, no tint, no badge.
 - Active and inactive differ in weight and stroke as well as colour.
 
 ### 7.10 Text field
@@ -501,14 +424,14 @@ Replaces the styling in `mobile/src/app/(tabs)/_layout.tsx`.
 New. The app has no text field primitive today.
 
 - Label above the field in `noteStrong`, always visible. The placeholder is never the label.
-- Field: 56 dp tall, radius `sm`, `paper` fill, 1 dp `lineStrong` outline, text in `body`. Focused: 2 dp `pencil` outline. Error: 2 dp `down` outline, and below it `circle-alert` 16 with a `note` in `down` that says how to fix it. Helper text below in `note`, muted.
+- Field: 56 dp tall, radius `sm`, `paper` fill, 1 dp `lineStrong` outline, text in `body`. Focused: 2 dp `brand` outline. Error: 2 dp `down` outline, and below it `circle-alert` 16 with a `note` in `down` that says how to fix it. Helper text below in `note`, muted.
 - Amounts use tabular figures, a numeric keyboard, and the unit as fixed text inside the field at the right.
 
 ### 7.11 Bottom sheet and dialog
 
 New in tradefolio styling.
 
-- **Bottom sheet**, for a short task that keeps the screen behind it in view (a paper order, a filter). `paper`, top corners `radius.lg`, a 32 × 4 `lineStrong` handle, 20 dp padding, a scrim of `ink` at 40%. Title in `screenTitle`. One Primary button at the bottom, above the keyboard. Closes by drag, by the scrim, and by the system back gesture. Use the native sheet (`@expo/ui` `BottomSheet` or an Expo Router form sheet), not a hand-built overlay.
+- **Bottom sheet**, for a short task that keeps the screen behind it in view (a paper order, a filter). `paper`, top corners `radius.sheet`, a 32 × 4 `lineStrong` handle, 20 dp padding, a scrim of `ink` at 40%. Title in `screenTitle`. One Primary button at the bottom, above the keyboard. Closes by drag, by the scrim, and by the system back gesture. Use the native sheet (`@expo/ui` `BottomSheet` or an Expo Router form sheet), not a hand-built overlay.
 - **Dialog**, only to confirm something that cannot be undone (Clear local data, Disconnect). Use the system alert, as the four `Alert.alert` calls do today. The confirming action is named ("Clear data"), never "OK".
 - A result that the user needs to keep reading (an order that was placed) is shown in the page, not in a dialog.
 
@@ -522,7 +445,7 @@ Replaces `Notice` (`primitives.tsx:571`, 40 uses) for system status.
 | Error | `dangerTint` | `down` | `circle-alert` | Something failed |
 
 - Full width inside the gutter, radius `md`, 16 dp padding, icon 20 at the top left, text in `note` at 15 / 21 with the first sentence in weight 600. Optional one Text button below.
-- A banner is the system speaking, so it is never pencil. Plain information that is neither a warning nor an error is ordinary text, not a banner.
+- A banner is never `brand`: green means a control. Plain information that is neither a warning nor an error is ordinary text, not a banner.
 
 ### 7.13 Evidence screen and evidence block
 
@@ -553,11 +476,11 @@ One main button while the signal is open, fixed above the tab bar: "Paper trade 
   | Stop hit first | 62% | same |
   | Neither within 24 hours | 4% | same |
 
-- All three bars are the same colour. Length carries the number; the label carries the meaning. No green or red, and not blue, which now means a control.
+- All three bars are `ink`. Length carries the number; the label carries the meaning. No `up` or `down` colour, and not `brand`, which means a control.
 - Below: "Not a probability." in `notice`, then the net result after costs with its range, then "Long only · 1×" and "Fees and slippage modelled" as plain lines.
 - A percentage is never shown without its count and period in the same block (reviewer note M2 in `docs/reviews/ux/T-DT-01.md`).
 
-Verified in HTML: `docs/design/mocks/simple-evidence.html`, renders `docs/design/evidence/simple/evidence-390.png` and `evidence-390-full.png`. The block inside the Disclosure is specified, not drawn.
+Verified in HTML: `docs/design/mocks/simple-evidence.html?theme=green`, renders `docs/design/evidence/simple-green/evidence-390.png` and `evidence-390-full.png`. The block inside the Disclosure is specified, not drawn.
 
 ### 7.14 Challenge
 
@@ -588,9 +511,9 @@ Replaces `features/play/challenge-card.tsx`.
    Under the title, the sentence the app builds today from the real result: the pair, "closed higher" or "closed lower", the change, the number of hours, and what the user chose. Then, in `note`, `muted`: "One past case says little about the next one." Then the Primary button "Next challenge".
 4. The Text button "More about this case", which opens the explanation lines from the API, "The same picture has led both ways before." and the CoinGecko attribution.
 
-- The panel looks the same for every result: the same tint, the same title colour, no icon. Today's mint and coral reveal panels are retired. No confetti, no streak, no points, no sound. A missed read is shown exactly as calmly as a matched one.
+- The panel looks the same for every result: the same mint tint, the same green title, no icon. The separate mint and coral reveal panels of version 0.1.4 do not come back. No confetti, no streak, no points, no sound. A missed read is shown exactly as calmly as a matched one.
 - Nothing is animated at the reveal except the chart drawing its hidden part (section 10).
-- Verified in HTML: `docs/design/mocks/simple-challenge.html` and `simple-reveal.html`, renders `challenge-390.png` and `reveal-390.png` in `docs/design/evidence/simple/`.
+- Verified in HTML: `docs/design/mocks/simple-challenge.html?theme=green` and `simple-reveal.html?theme=green`, renders `challenge-390.png` and `reveal-390.png` in `docs/design/evidence/simple-green/`.
 
 ### 7.15 Sign-in
 
@@ -602,7 +525,7 @@ Replaces `SignInPanel` (`features/auth/sign-in-panel.tsx`), the gradient "Connec
 - The button is Primary on the paper portfolio, where signing in is the way forward, and Secondary on Profile, where people come for settings.
 - No gradient, no network logo. The protocol (SIWS) and the session behaviour do not change.
 - When connected: the wallet's short address in system monospace on a `paperSunk` box, and a Destructive button "Disconnect" at 48 dp.
-- Verified in HTML: `docs/design/mocks/simple-paper.html`, `simple-profile.html`.
+- Verified in HTML: `docs/design/mocks/simple-paper.html?theme=green`, `simple-profile.html?theme=green`.
 
 ### 7.16 Freshness
 
@@ -625,21 +548,7 @@ Replaces the welcome step in `features/onboarding/onboarding-screen.tsx` (a full
 
 ### 7.19 Website components
 
-| Component | Rule | Replaces |
-|---|---|---|
-| Button | 7.3, 56 px, radius 16, full width under 900 px, the same label in both places | `.btn-primary`, `.btn-light`, `.btn-glass` |
-| Text link | `pencil`, weight 600; footer links `muted` and underlined. 44 px tall hit area | `.plan-status` and other pill-shaped links |
-| Section | An `h2`, body text, and content. No small label above the heading. | `.eyebrow` (10), `.section-head` |
-| Example signal | A `figure` on `paperSunk`: the four lines of a signal row (7.2), one sentence, the full notice | The Checked hero's example; `.float-card` (4), `.live-strip` |
-| Steps | A numbered list, because the steps are a real sequence. The number in a 40 px `pencilTint` circle, a heading, one sentence. | `.m-card` (4, rotated) |
-| Finding | "0 of 24" at 72 px (128 px from 900 px), weight 700, tabular figures; one line under it; one sentence | The Note used for a research result |
-| Disclosure | `details` elements as rows with `chevron-down`, hairlines between. Used for the questions and the file check. | `.faq` |
-| Verify block | Inside the file-check disclosure. Each SHA-256 value in system monospace on a `paperSunk` box. Two buttons with distinct names: "Copy APK hash", "Copy certificate hash" (reviewer note M4). | `.verify`, `.copy-btn` |
-| Footer | Wordmark, one notice, links as text links | `.site-footer`, `.footer-word` |
-
-Screenshots are not a component of the page for now (section 5.2).
-
-Nothing on the website looks pressable unless it is (reviewer note M5: the "Up / Down / Skip" spans in the first hero).
+Not specified here. The website keeps its existing design and its existing components (section 5).
 
 ---
 
@@ -647,31 +556,31 @@ Nothing on the website looks pressable unless it is (reviewer note M5: the "Up /
 
 Charts are TradingView Lightweight Charts in a web view (ADR 0005), plus SVG sparklines. The theme below replaces the hand-written colours in `features/charts/rule-lines.ts`, `sparkline.tsx`, `candle-chart.tsx` and `tv/chart-html.ts`. All specified.
 
-**On a chart,** price is neutral, the rule's plan is ink, and what tradefolio.fi adds from history is pencil. This is the one place where pencil marks a statement and not a control. Nothing drawn on a chart is a button, so the two cannot be confused.
+**On a chart,** candles are `chartUp` and `chartDown`, the rule's plan is ink, and what tradefolio.fi adds from history keeps the colour the app draws it in today (the band in the evidence mock is amber, from a real screenshot). `brand` is not used on a chart. The mocks show charts as crops of real version 0.1.3 screenshots; this revision does not redesign them.
 
 | Element | Style |
 |---|---|
 | Background | `paper` |
 | Grid | Horizontal lines only, `line` |
 | Axis labels | `label` (12 sp), `muted`, tabular figures. Never 10. |
-| Candle, price rose | `up` outline, `paper` body (hollow) |
-| Candle, price fell | `down` fill (solid) |
+| Candle, price rose | `chartUp` |
+| Candle, price fell | `chartDown` |
 | Line chart and sparkline | `ink`, 1.5 dp, no area fill. The change figure beside it carries the sign and the up or down colour. |
 | Crosshair | `lineStrong`, dashed. Read-out label: `ink` fill, `paper` text. |
 | Plan: reference entry | `ink`, solid, 1.5 dp, labelled "Entry" |
 | Plan: target and stop | `ink`, dashed, 1 dp, labelled in words with the level relative to the entry: "Target", "Stop" |
 | Plan: 24-hour limit | A `paperSunk` box behind the candles, ending in a `lineStrong` edge, labelled "24 h limit" |
 | Rule levels (24h high, 72h high, 72h mean, 168h mean) | `muted`, 1 dp, a different dash for each, each labelled at the right edge |
-| Past-trigger band | Median path: `pencil`, 2 dp. The 10th to 90th percentile area: `pencil` at 12% opacity. |
-| Past-trigger markers | `pencil`. A circle for target first, a square for stop first, a small dash for neither. Explained in a legend with counts. |
+| Past-trigger band | As the app draws it today. It must let the candles show through. |
+| Past-trigger markers | As the app draws them today. A circle for target first, a square for stop first, a small dash for neither. Explained in a legend with counts. |
 
-- Hollow and solid candles differ by fill as well as hue, because `up` and `down` are almost the same brightness (1.07 : 1).
+- `chartUp` and `chartDown` are close in brightness (1.1 : 1), so a candle's direction is also readable from its shape and from the figures beside the chart. Hollow candles for "rose" would make this safer; that is a later change, not part of this revision.
 - The band is the only place where a colour is used at partial opacity. It must let the candles show through.
 - The band always carries its label, as a `meta` line under the chart, in the wording the app already builds (`features/charts/tv/overlays.ts:151`): how many past triggers, their dates, and "Not a forecast." The words "prediction" and "forecast" (other than in "Not a forecast") are never used.
 - Every overlay has a text label on the chart. Colour and dash are never the only key.
 - The text summary outside the canvas (`features/charts/summary.ts`) stays, for screen readers.
 - Chart height: 280 dp on a detail screen, 200 dp in a challenge. The range control is a Segmented control (7.5) below the chart.
-- The font inside the web view is Libre Franklin if it can be bundled into the chart page, otherwise the system sans. This needs a build to confirm.
+- The font inside the web view is Inter if it can be bundled into the chart page, otherwise the system sans. This needs a build to confirm.
 
 ---
 
@@ -700,7 +609,7 @@ Every screen that loads data has four states: loading, content, empty, error. Al
 - Errors do not apologise and do not blame. They never show a status code or a host name.
 
 **Success**
-- Shown in the page where the action happened, as ordinary text with a `check` in ink: "Paper order placed. It fills at the next hourly open." It is the system speaking, so it is not pencil.
+- Shown in the page where the action happened, as ordinary text with a `check` in ink: "Paper order placed. It fills at the next hourly open." It is not a control, so it is not `brand`.
 
 ---
 
@@ -719,7 +628,7 @@ Every screen that loads data has four states: loading, content, empty, error. Al
 - Not used: entrance animations, staggered lists, scroll-triggered reveals, parallax, counting numbers, looping or pulsing indicators, tilted or floating elements.
 - A price that updates simply changes. It does not flash, slide or count.
 - With reduced motion on (the system setting; `prefers-reduced-motion` on the web), every duration above is 0.
-- Retired: `motion.revealMs 420` and `staggerMs 60` in `tokens.ts`; the website's `.reveal` class on 55 elements, its two easings and its 18 `rotate()` uses.
+- Retired: `motion.revealMs 420` and `staggerMs 60` in `tokens.ts`.
 
 **Haptics.** The app has no haptics library today (`expo-haptics` is not in `mobile/package.json`). Standard Android controls give their own feedback and that is enough for now. If `expo-haptics` is added later (a new native dependency, so it needs A0's approval and a rebuild), use it in three places only:
 
@@ -735,24 +644,24 @@ Never on scrolling, on navigation, on a price change or on a successful order. A
 
 ## 11. Accessibility
 
-Target: WCAG 2.2 level AA on the website, and the same criteria applied to the app.
+Target: the WCAG 2.2 level AA criteria, applied to the app.
 
 | Requirement | Rule |
 |---|---|
-| Touch target | At least 48 × 48 dp in the app, 44 × 44 px on the website. A smaller visual (a 36 dp chip) sits inside a full-size target. Targets do not overlap. |
-| Text contrast | At least 4.5 : 1. Every text token in section 2 passes on `paper`. `muted` is the lightest text colour allowed. |
-| Non-text contrast | Control outlines use `lineStrong` (3.3 : 1). `line` is decoration only. |
-| Colour is never the only signal | Grades have an icon and words. Price change has a sign. Chart overlays have labels and dash patterns. Candles differ by fill. Selection changes weight as well as colour. |
+| Touch target | At least 48 × 48 dp. A smaller visual (a 36 dp chip) sits inside a full-size target. Targets do not overlap. |
+| Text contrast | At least 4.5 : 1. Every text token in section 2 passes on `paper`. `muted` is the lightest text colour allowed, and on `brandTint` or `paperSunk` small text uses `inkSoft` (2.2). Measured on the green mocks with `docs/design/mocks/simple-contrast.js`: the lowest text in an app mock is 4.7 : 1 (`muted` on the wash). |
+| Non-text contrast | Control outlines use `lineStrong` (3.4 : 1). `line` is decoration only. |
+| Colour is never the only signal | Grades have an icon and words. Price change has a sign. Chart overlays have labels and dash patterns. Selection changes weight as well as colour. |
 | Text size | Minimum 12 sp. Notices 13 sp. Font scaling stays on; layouts wrap. At the largest setting a signal row grows taller; nothing is cut. |
 | Screen reader, signal row | One element with the role "button". It reads in this order: the coin, the trigger time; what the rule saw; the grade, "Rule triggered · No edge after costs"; the notice. Hint: "Opens the evidence". The grade's icon is hidden from the reader because the words say it. |
 | Screen reader, chart | The canvas is hidden; the text summary beside it is read. |
-| Focus | Web: a 3 px `pencil` outline, 2 px offset, on `:focus-visible`, on every interactive element. App: the platform's focus highlight; no control removes it. |
+| Focus | The platform's focus highlight, or a 2 dp `brand` ring; no control removes it. |
 | Motion | Section 10. Nothing flashes. |
 | Language | Plain words, sentence case, no unexplained abbreviations. See `CONTENT_GUIDELINES.md`. |
 | Time | Times are shown in UTC and say so. |
 | Headings | One `h1` per web page; headings in order. In the app each screen has one title. |
 
-**Dark theme.** Not designed. The app stays light-only (`userInterfaceStyle: light` in `mobile/app.json`); the website should declare `color-scheme: light`. A dark palette is a separate task: the starting values `#111418` (paper), `#E8EAED` (ink, 15.3 : 1), `#A3ACB7` (muted, 8.0 : 1) and `#9DB1FF` (pencil, 8.9 : 1) pass by calculation, but they have not been rendered and must not ship as they are.
+**Dark theme.** Not designed. The app stays light-only (`userInterfaceStyle: light` in `mobile/app.json`). A dark palette is a separate task: the starting values `#111418` (paper), `#E8EAED` (ink, 15.3 : 1), `#A3ACB7` (muted, 8.0 : 1) and `#9DB1FF` (pencil, 8.9 : 1) pass by calculation, but they have not been rendered and must not ship as they are.
 
 **Not tested.** No screen reader, no device at large font size, no colour-blind simulation, and no keyboard pass on the app have been run for this system. Each is a check for the build tasks.
 
@@ -760,15 +669,7 @@ Target: WCAG 2.2 level AA on the website, and the same criteria applied to the a
 
 ## 12. The rest of the website
 
-Section 5 now describes the whole page, not only its first screen. These rules apply to all of it.
-
-- **One primary action on the page,** shown twice with the same words: "Download for Android". The two are never on screen together.
-- Header: wordmark and up to three text links. Not sticky, not translucent, not blurred.
-- Say each thing once. Each required notice appears once in the place where it applies, and once in the footer.
-- Claims must match the app. The site must not say every signal reads "no edge" while the app also shows "not enough history" (reviewer note M1).
-- Text that a first-time visitor would not miss goes into a disclosure, in its existing words, or goes. Nothing material is cut: `docs/design/SIMPLIFY.md` section 8 lists what was kept and why.
-- Removed with the old sections: every gradient (39), every `box-shadow` (52 rules), `backdrop-filter` (4), the eyebrow pills (10), the device frames (7), the float cards (4), the rotated cards, the scroll reveals.
-- Sections keep `scroll-margin-top` so that links land on the heading.
+Not specified here. The website keeps its existing design (section 5).
 
 ---
 
@@ -776,33 +677,41 @@ Section 5 now describes the whole page, not only its first screen. These rules a
 
 ### 13.1 App colour tokens (`mobile/src/theme/tokens.ts`)
 
-| Today | Becomes | Note |
+"On main" is the green app before T-DT-07. `docs/design/SIMPLE_CHANGES.md` 1.1 gives the same map from what T-DT-07 steps 1 and 2 built.
+
+| On main | Becomes | Note |
 |---|---|---|
-| `ink #0B2A22` | `ink #15181C` | |
-| `inkMuted #5F706A`, `inkSoft` | `muted #57606A`; `ink2` for running text | |
-| `white`, `page #F5FAF7` | `paper` | Also replaces the 30 hand-written `'#fff'` |
-| `grey50`, `grey100`, `tint`, `mint100` | `paperSunk` | As a pressed or skeleton fill only, not as a card background |
-| `hairline`, `hairlineStrong` | `line`; `lineStrong` for control outlines | |
-| `brand`, `brand600`, `brand700` as an action colour | `pencil`, `pencilPressed` | |
-| `brand` as a selected or active colour | `ink` | Selection is ink (2.2) |
+| `ink #0B2A22` | `ink`, the same value | |
+| `inkMuted #5F706A` | `muted`, the same value | |
+| `inkSoft` | `inkSoft`, the same value | For small text on a tinted fill |
+| `white`, `page #F5FAF7` | `paper #FFFFFF` | Also replaces the 30 hand-written `'#fff'` |
+| `grey50` | `paperSunk`, the same value | |
+| `mint100` | `brandTint`, the same value | The panel after a challenge answer only, not a card background |
+| `grey100`, `tint` | removed | |
+| `hairline` | `line`, the same value | |
+| `hairlineStrong` | `lineStrong #7F8E88` | The old value is 1.3 : 1 and cannot outline a control |
+| `brand`, `brand700` | `brand`, `brandPressed`, the same values | As the action colour |
+| `brand` as a selected chip | `ink` | A selected chip is ink (2.2). The active tab is `brand`. |
+| `brand600` | `up`, the same value | For change figures |
 | `brand300`, `brand400`, `live`, `liveRing`, `night`, `onDark`, `onDarkSoft` | removed | No dark surfaces, no live dot |
-| `amber`, `amberInk`, `amberTint` | `warn`, `warnTint` | |
-| `coral`, `coralInk`, `coralTint` | `down`, `dangerTint` | |
-| `up #1B8F6D`, `down #E0604C`, `flat #8A9893` | `up #0B7A58`, `down #B93A22`, `flat #6B7480` | The old values fail 4.5 : 1 as text |
-| `gradient.*` (8) | removed, with `src/ui/gradient.tsx` | |
+| `amberInk`, `amberTint` | `warn`, `warnTint`, the same values | `amber` is removed |
+| `coralInk`, `coralTint` | `down`, `dangerTint`, the same values | `coral` is removed |
+| `up #1B8F6D`, `down #E0604C` | `chartUp`, `chartDown`, the same values | For candles and chart lines only: they fail 4.5 : 1 as text |
+| `flat #8A9893` | `flat #5F706A` | The old value is 3.0 : 1 |
+| `gradient.page` | `gradient.wash`, the same colours, 200 dp tall | The other seven gradients are removed |
 | `shadow.*` (3) | removed | |
-| `radius.*` (7) | `radius.sm 8`, `md 10`, `lg 16`, `full` | 4.3 |
-| `space.*` (3) | the scale in 4.1 | 249 spacing literals move onto it |
-| `motion.*` (2) | the three tokens in section 10 | |
-| `font.*` (6) | `sans`, `sansMedium`, `sansSemibold`, `sansBold`. `serif` and `serifItalic`, added in T-DT-07 step 1, are removed again. | 3.1 |
+| `radius.*` (7) | `radius.sm 12`, `md 16`, `lg 26`, `sheet 32`, `full` | 4.3 |
+| `space.*` (3) | the scale in 4.1 | |
+| `motion.*` (2) | the tokens in section 10 | |
+| `font.*` (6) | `display`, `sans`, `sansMedium`, `sansSemibold`, `mono` | 3.1. General Sans becomes Instrument Sans; Geist Mono is dropped. |
 | `features/shell/data-access/use-theme.ts` | removed | The starter's second palette; it also sets the status-bar icon colour (A-03) |
 
 ### 13.2 App type roles (`mobile/src/ui/text.tsx`)
 
 | Today | Becomes |
 |---|---|
-| `display` 34, `title` 26 | `screenTitle` 22; `claimLarge` 25 where it states a claim |
-| `cardTitle` 19 (19 uses) | `claim` 21 when it is the rule's statement; `bodyStrong` 16 otherwise |
+| `display` 34, `title` 26 | `screenTitle` 28; `claimLarge` 22 where it states what a rule saw |
+| `cardTitle` 19 (19 uses) | `claim` 17 when it is what the rule saw; `bodyStrong` 16 otherwise |
 | `price` 36, `priceSmall` 22 | `figure` 34, `figureSmall` 21 |
 | `lead` 16, `body` 15 | `body` 16 |
 | `bodyStrong` 15 | `bodyStrong` 16 |
@@ -820,13 +729,14 @@ Section 5 now describes the whole page, not only its first screen. These rules a
 | `Icon` | Keep; four sizes, stroke 2 | 6.1 |
 | `Card`, `PressableCard` | Retire. Each use becomes a row, a section or a banner. | 7 |
 | `Disclosure` | Keep as a row, drop the card | 7.7 |
-| `IconTile`, `Gradient` | Retire | 6.1, 2.2 |
-| `Button` | Keep; four variants, no gradient | 7.3 |
+| `IconTile` | Retire | 6.1 |
+| `Gradient` | Keep for one use, the wash at the top of `Screen` | 2.1 |
+| `Button` | Keep; five variants, pill-shaped, no gradient | 7.3 |
 | `Chip` | Keep as a control only | 7.4 |
 | `Tag`, `Eyebrow`, `GradeBadge` | Retire. Grades become a grade line; other labels become `meta` text. | 7.1, 7.4 |
 | `LiveDot` | Replace with the freshness line | 7.16 |
 | `Segmented` | Keep; 48 dp | 7.5 |
-| `Screen` | Keep the shell; remove the gradient wash and the translucent scrim | 7.8 |
+| `Screen` | Keep the shell and the wash (200 dp); remove the translucent scrim | 7.8, 2.1 |
 | `PageHeader`, `SectionHead`, `BackButton` | Replace with the top app bar and native stack headers | 7.8 |
 | `Row`, `Divider` | Keep; no icon tile; hairline from the text edge | 7.6 |
 | `Attribution` | Keep | 7.17 |
@@ -834,7 +744,7 @@ Section 5 now describes the whole page, not only its first screen. These rules a
 | `Skeleton` | Keep; `paperSunk` | 9 |
 | `AssetMark` | Retire | 6.2 |
 | `CoinMark` | Keep; the only coin component | 6.2 |
-| `Wordmark` (text arrow on a gradient tile) | Replace with the wordmark in `BRAND.md` | |
+| `Wordmark` (text arrow on a gradient tile) | Keep its shape: a flat `brand` tile with the Lucide `trending-up` icon, then the name with a green ".fi" (`BRAND.md` section 4) | |
 | `LivePrices` (glass card) | Retire | |
 | `SignInPanel` and two other entries | One sign-in block | 7.15 |
 | `ChallengeCard` | Rebuild as the challenge | 7.14 |
@@ -846,20 +756,7 @@ Section 5 now describes the whole page, not only its first screen. These rules a
 
 ### 13.4 Website (`web/src/main.css`)
 
-| Today | Becomes |
-|---|---|
-| `--ink`, `--ink-muted`, `--ink-soft` | `--tf-ink`, `--tf-muted`, `--tf-ink-2` |
-| `--brand` and its five shades | `--tf-pencil` for the action; otherwise removed |
-| `--mint-100`, `--grey-100`, `--grey-50` | `--tf-paper-sunk` |
-| `--amber*`, `--coral*` | `--tf-warn*`, `--tf-down`, `--tf-danger-tint` |
-| `--night`, `--on-dark*` | removed |
-| `--g-*` (7 gradients), `--sh-*` (6 shadows) | removed |
-| `--f-display`, `--f-serif`, `--f-body`, `--f-mono` | `--tf-sans` alone; system monospace for hashes |
-| `--ease`, `--ease-hover` | `120ms ease-out` |
-| `--container 1152px`, `--gutter 24px` | 1152 px; gutter 20 and 32 (4.2) |
-| 27 radius values | 8, 10, 16 |
-| 10 breakpoints | 600 and 1024, plus 380 for the headline |
-| General Sans from Fontshare's hosted CSS (`index.html:25-27`) | removed: it is a third-party request |
+No change. The website keeps its existing design (section 5).
 
 ### 13.5 Coinbase Design System
 
@@ -874,17 +771,18 @@ The brief asks whether Coinbase Design System components can be reused. **Decisi
 
 ## 14. What ships when
 
-The freeze is 2026-12-15 11:59 UTC. On 2026-12-13 the founder asked for the app to be rebuilt before it, and then for this simpler revision.
+The freeze is 2026-12-15 11:59 UTC.
 
 | Order | What | Task | State on 2026-12-13 | Build detail |
 |---|---|---|---|---|
-| 1 | Tokens, fonts, type roles and primitives | T-DT-07, steps 1 and 2 | Built to the earlier version of this document (`agent/mobile`, commit `94b8aef`); to be reworked | `docs/design/SIMPLE_CHANGES.md` section 1 |
+| 1 | Tokens, fonts, type roles and primitives | T-DT-07, steps 1 and 2 | Built to the Checked version of this document (`agent/mobile`, commit `94b8aef`); to be reworked to green | `docs/design/SIMPLE_CHANGES.md` section 1 |
 | 2 | Discover and the signal evidence screen | T-DT-07, step 3 | Held for this revision | Section 2 there |
 | 3 | First run, Play, the paper portfolio and the order sheet | T-DT-08 | Not started | Section 3 there |
-| 4 | Profile, sign-in, settings; remove HeroUI and Ionicons from shipped screens; the icon and splash | T-DT-09 | Not started | Section 4 there |
-| 5 | The landing page | A task A0 has still to cut | The Checked hero (T-DT-04, T-DT-06) is live until then | Section 5 there, and section 5 here |
+| 4 | Profile, sign-in, settings, the wordmark; remove HeroUI and Ionicons from shipped screens; the icon and splash | T-DT-09 | Not started | Section 4 there |
 
+- **The website is not in this list.** It keeps its existing design (section 5).
 - Steps 1 and 2 ship together: they change every screen's look at once.
-- The icon ships with step 2 or later, never before, so that it does not promise a look the app does not have yet. It waits for the founder's word on the mark (`docs/design/BRAND.md` section 5).
+- The icon ships with step 2 or later. Its files are being remade in green (`docs/design/BRAND.md` section 5) and are not ready.
 - After each of T-DT-07, T-DT-08 and T-DT-09, the Design Lead reviews the screenshots against this document (`docs/design/reviews/`).
+- The founder has said app comments will follow; they may change this document.
 - Not before the freeze: anything in `docs/design/MOBILE_IA.md` section 8. Those are proposals and need the founder's approval.
