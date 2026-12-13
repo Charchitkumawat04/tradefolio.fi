@@ -108,6 +108,11 @@ Chromium, 390 × 844, device pixel ratio 1, final state of the mocks (the commit
 11. **Dark theme, logo mark and motion are not addressed.** They are Part B decisions.
 12. **One direction came from a random draw.** Notice was drawn from my shortlist of seven; Checked is my own first choice; Plain is the category standard. `DIRECTIONS.md` §2 says so openly.
 
+13. **Impeccable's design hook raised three findings on the Plain mocks at the end of the session. All three are left as they are, on purpose.**
+    - *Overused font, Roboto* (`plain-discover.html`, `plain-hero.html`). Intentional. Direction 3 is the category standard and Roboto is the Android system face; that it is not distinctive is the point of the direction, and `DIRECTIONS.md` scores it 2 of 5 for distinctiveness for that reason.
+    - *Aphoristic cadence* (`plain-discover.html`). The trigger is "…past cases, 2020–2025. Not a probability." appearing once on each of the three cards. It is the app's existing disclosure ("not a probability") repeated per signal, not a rhetorical device. If Plain is chosen, Part B should set it once for the list or fold it into the sentence.
+    - I did not register these as exceptions with `impeccable hooks ignore-value`, because that writes Impeccable configuration outside the paths this packet allows. The hook reported nothing on the Notice or Checked mocks.
+
 ## Blockers
 
 None for Part A.
