@@ -6,65 +6,67 @@
 <title>Direction 2 "Checked": Discover (mock)</title>
 <link rel="stylesheet" href="shared.css" />
 <style>
-  /* Direction 2, "Checked". Two voices: what the rule says, printed in black serif; what the history says,
-     written under it in one checker's ink. The mark in the margin is the verdict. */
+  /* "Checked": the Discover screen. Reference for DESIGN.md sections 7.1, 7.2, 7.4, 7.8 and 7.9.
+     Two voices: what the rule says, printed in black serif; what the history says, written under it in one
+     checker's ink. The mark in the margin is the verdict. Token names and values are DESIGN.md section 2;
+     sizes are the app type scale of section 3.2. */
   :root {
-    --paper: #ffffff;
-    --ink: #15181c;
-    --muted: #57606a;        /* 6.4:1 on paper */
-    --pencil: #1d3fd0;       /* the checker's blue pencil: 8.3:1 on paper */
-    --pencil-tint: #edf0fd;
-    --rule: #e1e5ea;
+    --tf-paper: #ffffff;
+    --tf-ink: #15181c;
+    --tf-muted: #57606a;        /* 6.4:1 on paper */
+    --tf-line: #e1e5ea;         /* decoration only */
+    --tf-line-strong: #858f9b;  /* 3.3:1 on paper: control outlines */
+    --tf-pencil: #1d3fd0;       /* the checker's blue pencil: 7.9:1 on paper */
     --stroke: 2;
-    --focus: #1d3fd0;
+    --focus: var(--tf-pencil);
   }
-  body { background: #d9dde3; font-family: 'Libre Franklin', 'Helvetica Neue', Arial, sans-serif; color: var(--ink); }
-  .screen { background: var(--paper); }
-  .statusbar { color: var(--ink); }
+  body { background: #d9dde3; font-family: 'Libre Franklin', 'Helvetica Neue', Arial, sans-serif; color: var(--tf-ink); }
+  .screen { background: var(--tf-paper); }
+  .statusbar { color: var(--tf-ink); }
 
   .appbar { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
   .appbar h1 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.015em; }
-  .fresh { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--muted); }
+  .fresh { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--tf-muted); }
   .fresh .ic { width: 16px; height: 16px; }
 
   /* The checker's voice: pencil blue, always with a mark in the margin column. */
-  .noted { display: grid; grid-template-columns: 36px 1fr; color: var(--pencil); }
+  .noted { display: grid; grid-template-columns: 36px 1fr; color: var(--tf-pencil); }
   .noted .mark { width: 24px; height: 24px; stroke-width: 2.6; }
 
   .lead { padding: 6px 20px 18px; }
   .lead .noted strong { font-size: 21px; line-height: 27px; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; }
   .lead .noted .mark { margin-top: 2px; }
-  .lead p { margin: 6px 0 0 36px; font-size: 14.5px; line-height: 21px; color: var(--muted); text-wrap: pretty; }
+  .lead p { margin: 6px 0 0 36px; font-size: 15px; line-height: 21px; color: var(--tf-muted); text-wrap: pretty; }
 
-  .filters { display: flex; gap: 8px; padding: 0 20px 6px; border-bottom: 1px solid var(--rule); }
+  .filters { display: flex; gap: 8px; padding: 0 20px 6px; border-bottom: 1px solid var(--tf-line); }
   .chip { height: 48px; display: flex; align-items: center; }
-  .chip span { display: flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid #c8ced6; font-size: 14px; font-weight: 500; color: var(--ink); }
-  .chip[aria-pressed="true"] span { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+  .chip span { display: flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--tf-line-strong); font-size: 14px; font-weight: 500; color: var(--tf-ink); }
+  .chip[aria-pressed="true"] span { background: var(--tf-ink); border-color: var(--tf-ink); color: #fff; font-weight: 600; }
 
   /* A signal is a row, not a card. Rows are separated by one rule. */
-  .signal { display: block; padding: 18px 20px 16px; border-bottom: 1px solid var(--rule); text-decoration: none; color: inherit; }
-  .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--muted); }
+  .signal { display: block; padding: 18px 20px 16px; border-bottom: 1px solid var(--tf-line); text-decoration: none; color: inherit; }
+  .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--tf-muted); }
   .meta .coin { width: 20px; height: 20px; }
-  .meta b { font-weight: 600; color: var(--ink); }
+  .meta b { font-weight: 600; color: var(--tf-ink); }
   .meta time { margin-left: auto; }
 
   /* The rule's voice: serif. */
   .top { margin-top: 10px; display: flex; align-items: center; gap: 12px; }
   .top > div { flex: 1; }
-  .top .go { width: 20px; height: 20px; color: var(--muted); }
+  .top .go { width: 20px; height: 20px; color: var(--tf-muted); }
   .claim { font-family: 'Literata', Georgia, serif; font-size: 21px; line-height: 27px; font-weight: 500; letter-spacing: -0.01em; text-wrap: balance; }
-  .says { margin-top: 2px; font-family: 'Literata', Georgia, serif; font-style: italic; font-size: 15.5px; line-height: 23px; color: var(--muted); }
+  .says { margin-top: 2px; font-family: 'Literata', Georgia, serif; font-style: italic; font-size: 16px; line-height: 23px; color: var(--tf-muted); }
 
   .signal .noted { margin-top: 12px; }
   .signal .noted strong { display: block; font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: -0.005em; }
-  .noted .kind { display: block; font-style: normal; font-size: 14.5px; line-height: 21px; font-weight: 500; letter-spacing: 0; }
-  .signal .noted span { display: block; margin-top: 2px; font-size: 14.5px; line-height: 21px; font-weight: 400; text-wrap: pretty; }
+  .noted .kind { display: block; font-style: normal; font-size: 15px; line-height: 21px; font-weight: 500; letter-spacing: 0; }
+  .signal .noted span { display: block; margin-top: 2px; font-size: 15px; line-height: 21px; font-weight: 400; text-wrap: pretty; }
 
-  .foot { margin: 10px 0 0 36px; font-size: 12.5px; line-height: 17px; color: var(--muted); }
+  .foot { margin: 10px 0 0 36px; font-size: 13px; line-height: 18px; color: var(--tf-muted); }
 
-  .nav { background: var(--paper); border-top: 1px solid var(--rule); }
-  .nav a { font-size: 12px; font-weight: 500; color: var(--muted); }
-  .nav a[aria-current="page"] { color: var(--ink); font-weight: 700; }
+  .nav { background: var(--tf-paper); border-top: 1px solid var(--tf-line); }
+  .nav a { font-size: 12px; font-weight: 500; color: var(--tf-muted); }
+  .nav a[aria-current="page"] { color: var(--tf-ink); font-weight: 700; }
   .nav a[aria-current="page"] .ic { stroke-width: 2.5; }
 </style>
 </head>

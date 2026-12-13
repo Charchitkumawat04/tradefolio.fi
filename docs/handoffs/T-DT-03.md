@@ -1,10 +1,163 @@
-# Handoff: T-DT-03, Part A (three visual directions)
+# Handoff: T-DT-03 (three visual directions, then the design system)
 
 - Role: DL (Design Lead)
 - Branch: `agent/design`, worktree `.worktrees/design`
+- Part B written: 2026-12-13 06:37 UTC (machine clock). Part A written: 2026-12-13 06:15 UTC.
+- Status: **Part A and Part B complete. Stopped.**
+
+This file has two parts. Part B is first because it is the current one. Part A follows, unchanged.
+
+---
+
+# Part B: the design system for "Checked"
+
+Base: `3a9c1cc` (the founder chose Direction 2, Checked, on 2026-12-13).
+
+## Summary
+
+The three documents exist and are committed:
+
+| File | What it holds |
+|---|---|
+| `DESIGN.md` | 14 sections: the idea and five rules; colour, type, spacing, shape and elevation tokens; the landing hero; icons and coin logos; 19 component rules; charts; loading, error and empty states; motion and haptics; accessibility; the rest of the website; a map from today's code to the system; what ships when |
+| `docs/design/BRAND.md` | Character, name, wordmark, a proposed brand mark and app icon, colour and type in brand use, imagery, other people's marks, applications |
+| `docs/design/CONTENT_GUIDELINES.md` | The two voices in words, fixed wording, banned words, number rules, style, buttons, states, sign-in copy, a glossary, website copy rules, ten proposed wording changes |
+
+**For EL and T-DT-04.** `DESIGN.md` sections 1 to 5 were committed first, in `23c2214`. Sections 2 to 5 have not changed since that commit. The reference build for the hero is `docs/design/mocks/checked-hero.html`; it now uses the system's token names (`--tf-*`), holds from 360 to 1440 px, and has hover and focus states. `DESIGN.md` 5.7 is a build checklist. EL works on `agent/eng`, so A0 needs to merge `agent/design` (or point EL at it) for these to be visible there.
+
+**Three things need a decision. They are listed under "Decisions needed" below.** One of them is a finding, not a design choice: the app's icon files are still the starter template's.
+
+## Decisions needed
+
+1. **The app icon is the starter template's (finding, for A0 and the founder).** `mobile/assets/images/icon.png`, `android-icon-foreground.png`, `android-icon-background.png`, `android-icon-monochrome.png` and `splash-icon.png` all date from the scaffold commit `268b3c6` (2026-12-10) and were never replaced. The foreground is the Expo template's blue chevron; only the background colour in `mobile/app.json` was changed to green. I read the files. I did not see the launcher on a device, so how the installed icon looks is not verified. The T-DT-01 audit missed it. Whether to fix it in v0.1.4 is A0's call; it needs a mark first.
+2. **The brand mark (founder).** `BRAND.md` section 5 proposes one: a pencil-blue tick, then a serif "t" in ink, on white. Proof: `docs/design/evidence/directions/checked-brand-390.png`. It is a proposal drawn in HTML; no asset file exists. The wordmark (`tradefolio.fi` in Libre Franklin 700) does not need approval and can be used now. If the founder approves the mark, the icon layers still have to be drawn and exported; that is not in this task.
+3. **ADR 0003 wording on two lines (A0). Still open from Part A.** "Rule triggered" sits on its own line above the verdict; the phrase is one text run for a screen reader. T-DT-04 builds the hero this way from the mock.
+
+Also for A0: `CONTENT_GUIDELINES.md` section 12 lists ten wording changes that need approval. None changes a number or a claim.
+
+## Changed files (Part B)
+
+Nothing under `web/`, `mobile/` or an A0-owned path was edited.
+
+| Path | Change |
+|---|---|
+| `DESIGN.md` | New |
+| `docs/design/BRAND.md` | New |
+| `docs/design/CONTENT_GUIDELINES.md` | New |
+| `docs/design/mocks/checked-hero.html` | Rewritten: system token names, responsive rules at 380, 600 and 1024 px, hover and focus states, `aria-hidden` on decorative icons. Same content. |
+| `docs/design/mocks/checked-discover.html` | Token names; chip outline `#C8CED6` to `#858F9B`; chip 34 to 36 px; four text sizes rounded to the type scale (by 0.5 px each) |
+| `docs/design/mocks/checked-brand.html` | New: wordmark and proposed mark |
+| `docs/design/evidence/directions/checked-hero-{360,768,1024,1440}.png` | New renders |
+| `docs/design/evidence/directions/checked-hero-{390,1280}.png` | Re-rendered from the rewritten mock |
+| `docs/design/evidence/directions/checked-discover-390.png`, `-390-full.png` | Re-rendered |
+| `docs/design/evidence/directions/checked-brand-390.png` | New |
+| `docs/handoffs/T-DT-03.md` | This part added |
+
+## Commits (Part B)
+
+| Hash | Content |
+|---|---|
+| `23c2214` | `DESIGN.md` sections 1 to 5; hero mock and renders. **The early commit for T-DT-04.** |
+| `1850659` | `DESIGN.md` sections 6 to 14 |
+| `de2e83e` | `BRAND.md` and its proof; `DESIGN.md` first-run rule and two corrected audit references |
+| `8104cc4` | `CONTENT_GUIDELINES.md` |
+| `2f8eeaf` | Discover mock aligned with the system; renders |
+| (next) | This handoff |
+
+Not merged, not pushed.
+
+## Commands and exit status
+
+| Command | Exit | Note |
+|---|---|---|
+| `git status --short`, `git log` at start | 0 | Clean; `agent/design` at `3a9c1cc`, equal to `main` |
+| `python3 -I -c …` (WCAG contrast of 27 colour pairs) | 0 | Read-only calculation; results are the ratios in `DESIGN.md` 2.1 |
+| `npm view <package> version license` for six font packages | 0 each | Public registry lookups by package name only |
+| `npm view @coinbase/cds-mobile version license peerDependencies` | 0 | For `DESIGN.md` 13.5 |
+| `python3 -I -m http.server 4388 --bind 127.0.0.1` in `docs/design/mocks` | stopped | Background task, stopped by its task id at the end |
+| Playwright (Chromium) renders and measurements | ok | Below |
+| `sed -i ''` on `checked-discover.html` (one run) | 0 | Variable renames and size rounding. A repeat of the Part A slip: the standing instruction is to edit files with the Edit tool. Result checked by re-rendering. |
+| `rm docs/design/evidence/directions/checked-brand-mark-sizes.png` | 0 | A crop I had just made and did not need; never committed |
+| `git add` and `git commit` × 5 | 0 | Hashes above |
+
+No `tsc`, lint or test command was run: this task changed no product code.
+
+## Measured evidence
+
+All in Chromium, device pixel ratio 1, on the static mocks.
+
+**Landing hero, `checked-hero.html`**
+
+| Width | `scrollWidth` | Headline size | Headline lines | Smallest link or button |
+|---|---|---|---|---|
+| 320 | 320 | 41 px | 3 | 44 px |
+| 360 | 360 | 41 px | 2 | 44 px |
+| 390 | 390 | 45 px | 2 | 44 px |
+| 600 | 600 | 56 px | 2 | 44 px |
+| 768 | 768 | 56 px | 2 | 44 px |
+| 1023 | 1023 | 56 px | 2 | 44 px |
+| 1024 | 1024 | 57.7 px | 2 | 44 px |
+| 1280 | 1280 | 72 px | 2 | 44 px |
+| 1440 | 1440 | 72 px | 2 | 44 px |
+
+- No horizontal scroll at any width tested. At 390 × 844 the page is 844 px tall: the whole hero fits one screen.
+- Desktop columns: content 960 px wide at 1024, 1088 px at 1280 and 1440.
+- Keyboard focus on the button: `3px solid rgb(29, 63, 208)`, offset 2 px. Hover background: `rgb(23, 51, 173)`.
+- Literata has no optical-size axis in the file used: the headline measured 500.84 px wide at 72 px with `font-optical-sizing` on, off, and at `opsz` 12 and 72. That is why `DESIGN.md` 3.1 says to load the weight axis only.
+- 320 px is below the widths T-DT-04 must pass; the headline takes three lines there and nothing overflows.
+
+**Discover, `checked-discover.html`, at 390 × 844**
+
+| | |
+|---|---|
+| `scrollWidth` | 390 |
+| Page height | 1114 |
+| Lowest text contrast | 6.39 : 1 |
+| Smallest text | 12 px (navigation labels) |
+| Smallest link or button | 48 px |
+| Signal heights | 273, 246, 246 px |
+| Top of first signal | 269 px |
+| Unselected chip | 36 px tall, outline `rgb(133, 143, 155)` |
+| Verdict text in the DOM | "Rule triggered · Not enough history to judge", "Rule triggered · No edge after costs" |
+
+**Colour.** Every text token passes 4.5 : 1 on white by calculation: ink 17.81, ink-2 12.76, muted 6.39, pencil 7.85, pencil-pressed 9.94, up 5.33, down 5.69, flat 4.74, warn 6.80. Control outline 3.28. The Part A mock's code comment said pencil was 8.3 : 1; the computed value is 7.85 and the comment is corrected.
+
+**Coinbase Design System.** `@coinbase/cds-mobile` 9.30.1 declares `react ~19.1.2`, `react-native ~0.81.5`, `react-native-reanimated 4.1.1`, plus Skia and Lottie. `mobile/package.json` has `react 19.3.0`, `react-native 0.88.0`, `react-native-reanimated 4.7.1`, and neither Skia nor Lottie.
+
+**Fonts.** `@fontsource-variable/literata` 5.3.1 and `@fontsource-variable/libre-franklin` 5.3.1 are OFL-1.1; `@expo-google-fonts/literata` 0.4.3 and `@expo-google-fonts/libre-franklin` 0.4.2 are "MIT AND OFL-1.1" (npm registry, 2026-12-13).
+
+## Limitations
+
+1. **Three things are rendered; the rest is specified.** The hero, the Discover screen and the brand proof exist as HTML and were measured. Of the 19 component rules, six appear in a mock (the note, the signal row, the filter chip, the top app bar, the bottom navigation and the primary button). The other 13, and the charts, states, motion and the rest of the website, are written rules with no render. `DESIGN.md` marks each as "verified" or "specified".
+2. **Nothing has been seen in the Android app or on a device.** The app type scale, the margin column, hollow candles in Lightweight Charts and the font inside the chart's web view all need a build to confirm.
+3. **The mocks changed slightly from what the founder approved.** In the hero: token names, and at 1280 px the content starts 12 px further in (gutter 32 instead of 20). In Discover: a darker chip outline (to reach 3 : 1), chips 2 px taller, and four text sizes up by 0.5 px. Content and layout are the same. The Part A renders of Notice and Plain were not touched.
+4. **The brand mark is a proposal with a known weak point.** Below 24 px it falls back to a lone blue tick, which is not unique. `BRAND.md` section 5 says so and gives a fallback.
+5. **No accessibility test was run beyond contrast arithmetic, target sizes and one focus check.** No screen reader, no large-font pass, no colour-blind simulation.
+6. **Dark theme is not designed.** Four starting values are given and marked as not rendered.
+7. **The brief's reference products were still not studied live** (as in Part A). Coinbase Design System was assessed from its published package metadata only; it was not installed or run.
+8. **The app type scale rounds the mock's half sizes** (15.5 to 16, 14.5 to 15, 12.5 to 13). The website keeps the mock's exact sizes.
+9. **`DIRECTIONS.md` was not updated.** It still gives 245 and 272 px for the Checked signal heights; the aligned mock measures 246 and 273.
+10. **Audit finding numbers.** `COMPONENT_INVENTORY.md` cites some findings by numbers that do not match the final `UX_AUDIT.md` (for example it calls the arrow glyph A-18; the audit's number is A-21). The new documents use the audit's numbers. The inventory itself was not corrected in this task.
+11. **Process slip:** one `sed -i` run on a mock file, as noted under Commands.
+12. **Impeccable's `document` flow was not used** to generate `DESIGN.md`; the packet defines the file's contents and it was written by hand against the brief's list.
+
+## Blockers
+
+None for this task.
+
+## Next dependency
+
+1. A0 makes `DESIGN.md` visible to EL on `agent/eng` for T-DT-04.
+2. A0 and the founder answer the three decisions above.
+3. UXR reviews the Checked mocks and these documents against the rubric in `docs/RELEASE_CHECKLIST.md`.
+4. After the freeze: the build sequence in `DESIGN.md` section 14, as new task packets.
+
+---
+
+# Part A: three visual directions (written 2026-12-13 06:15 UTC, unchanged below)
+
 - Base: `5877f55`
-- Written: 2026-12-13 06:15 UTC
-- Status: **Part A complete. Stopped. The founder must choose a direction before Part B starts.**
+- Status at the time: Part A complete; stopped for the founder to choose. **The founder chose Direction 2, Checked.**
 
 ## Summary
 
