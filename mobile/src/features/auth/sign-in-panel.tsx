@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 
 import { useActiveSession } from '@/features/auth/active-session'
+import { SIGN_IN_COPY } from '@/features/auth/sign-in-copy'
 import { signOutNotice } from '@/features/auth/sign-out-notice'
 import {
   isSignInDecline,
@@ -92,19 +93,17 @@ export function SignInPanel({
   return (
     <Card>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-        <Icon name="wallet" size={20} tone={color.brand} />
+        <Icon name={SIGN_IN_COPY.icon} size={20} tone={color.brand} />
         <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
-          Sign in with Solana
+          {SIGN_IN_COPY.title}
         </T>
       </View>
       <T variant="small">{why}</T>
-      <T variant="small">
-        Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase.
-      </T>
+      <T variant="small">{`${SIGN_IN_COPY.how} ${SIGN_IN_COPY.noFunds}`}</T>
       {explainOnly ? null : hasAccount ? (
         <Button
-          icon="pen-line"
-          label="Sign in with Solana"
+          icon={SIGN_IN_COPY.icon}
+          label={SIGN_IN_COPY.button}
           loading={signIn.isPending}
           onPress={() => signIn.mutate()}
           variant="primary"

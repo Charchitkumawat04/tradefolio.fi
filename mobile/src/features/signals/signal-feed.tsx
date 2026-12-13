@@ -18,8 +18,8 @@ const PAGE = 12
 
 // Discover's live signal feed (ADR 0003): GET /v1/signals grouped one card per condition, plus the honest state of the
 // tested-rule feed (GET /v1/setups). The order comes from feedSections (tested): warnings (stale data, a failed setups
-// load) above the trigger cards, then the triggers, then the tested-rule summary, list or card. Nothing here is a
-// placeholder.
+// load) first, then the one-line tested-rule summary, then the triggers, then the tested list or state card. Nothing
+// here is a placeholder.
 export function SignalFeed({ assets }: { assets: AssetId[] }) {
   const signals = useSignalGroups(assets)
   const setups = useSetupFeed()
@@ -130,11 +130,12 @@ function SetupsState({ feed, hasTriggers }: { feed: SetupFeed; hasTriggers: bool
       return <SetupsList setups={feed.setups} />
     case 'summary':
       return (
+        // First on Discover (T-DT-05 A-14), so it reads at body size, not as a footnote.
         <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 8 }}>
-          <View style={{ paddingTop: 2 }}>
-            <Icon name="info" size={14} tone={color.inkMuted} />
+          <View style={{ paddingTop: 3 }}>
+            <Icon name="info" size={16} tone={color.ink} />
           </View>
-          <T style={{ flex: 1 }} variant="small">
+          <T style={{ flex: 1 }} tone={color.ink} variant="body">
             {view.text}
           </T>
         </View>

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { color, radius, shadow, space } from '@/theme/tokens'
 import { DISCLOSURE_OPEN_BY_DEFAULT, disclosureA11yState, nextExpanded } from '@/ui/disclosure'
 import { Gradient } from '@/ui/gradient'
+import { MIN_TOUCH, STATUS_SCRIM } from '@/ui/shared-sizes'
 import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { T } from '@/ui/text'
 
@@ -362,7 +363,7 @@ export function Segmented<K extends string>({
                 borderRadius: radius.pill,
                 flex: 1,
                 justifyContent: 'center',
-                minHeight: 40,
+                minHeight: MIN_TOUCH,
                 paddingHorizontal: 10,
               },
               active ? shadow.card : null,
@@ -452,11 +453,11 @@ export function Screen({
           {footer}
         </View>
       ) : null}
-      {/* status-bar scrim so scrolled content never sits under the system icons */}
+      {/* Opaque status-bar scrim, so scrolled content never shows behind the system icons (T-DT-05 A-22). */}
       <View
         pointerEvents="none"
         style={{
-          backgroundColor: 'rgba(255,255,255,0.94)',
+          backgroundColor: STATUS_SCRIM,
           height: insets.top,
           left: 0,
           position: 'absolute',

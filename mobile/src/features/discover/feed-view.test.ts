@@ -84,7 +84,7 @@ describe('Discover feed summary (T-A5-12 item 3, narrowed by T-A5-14 UX01)', () 
   })
 })
 
-describe('Discover render order (T-A5-14 UX02): warnings above triggers, the summary below', () => {
+describe('Discover render order (T-A5-14 UX02, T-DT-05 A-14): warnings first, then the summary, then the triggers', () => {
   const base = { setupsError: false, setupsLoading: false, signals: 'triggers' as const }
 
   it('puts the stale warning above the trigger cards', () => {
@@ -99,8 +99,8 @@ describe('Discover render order (T-A5-14 UX02): warnings above triggers, the sum
     ])
   })
 
-  it('keeps the compact summary below the triggers', () => {
-    expect(feedSections({ ...base, feed: feed('NO_RELIABLE_SETUP', 24) })).toEqual(['triggers', 'summary', 'explainer'])
+  it('leads with the compact summary, above the trigger cards (A-14: "0 of 24…" is the first thing read)', () => {
+    expect(feedSections({ ...base, feed: feed('NO_RELIABLE_SETUP', 24) })).toEqual(['summary', 'triggers', 'explainer'])
   })
 
   it('keeps the insufficient-evidence card below the triggers (it is not a warning)', () => {

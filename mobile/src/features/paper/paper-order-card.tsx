@@ -1,3 +1,4 @@
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 
@@ -5,6 +6,7 @@ import { type SignInFlow, SignInPanel, useSignedIn } from '@/features/auth/sign-
 import type { SignalRecord } from '@/features/data/api'
 import { canPaperTrade } from '@/features/paper/order-plan'
 import { OrderResultNotice, PendingOrderNotice } from '@/features/paper/order-result'
+import { unavailablePanel } from '@/features/paper/unavailable-panel'
 import { hasActiveOrder, microUsd, ORDER_SIZES_USD, usdToMicro } from '@/features/paper/paper-format'
 import { useCooldownSeconds, usePendingOrder, usePlaceOrder, usePortfolio } from '@/features/paper/use-paper'
 import { color } from '@/theme/tokens'
@@ -36,14 +38,24 @@ export function PaperOrderCard({
   const check = canPaperTrade(signal, nowSec)
 
   if (!check.ok) {
+    // No action heading for an action that cannot be taken (T-DT-05 A-11); when the signal is over, the next step.
+    const panel = unavailablePanel(check)!
     return (
       <View style={{ gap: 14 }}>
         <PendingOrderNotice />
         <Card>
           <T accessibilityRole="header" variant="bodyStrong">
-            Paper trade this plan
+            {panel.title}
           </T>
-          <T variant="small">{check.why}</T>
+          <T variant="small">{panel.body}</T>
+          {panel.offerCurrent ? (
+            <Button
+              icon="compass"
+              label="See current signals"
+              onPress={() => router.push('/discover')}
+              variant="light"
+            />
+          ) : null}
         </Card>
       </View>
     )

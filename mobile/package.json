@@ -33,7 +33,7 @@
     "wallet-ui"
   ],
   "main": "./index.js",
-  "version": "0.0.0",
+  "version": "0.1.4",
   "dependencies": {
     "@expo-google-fonts/geist-mono": "0.4.3",
     "@expo-google-fonts/instrument-serif": "0.4.1",

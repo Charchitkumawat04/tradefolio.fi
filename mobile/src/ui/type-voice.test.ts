@@ -51,7 +51,10 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
     expect(read('features/profile/methodology-screen.tsx')).toMatch(/How we\s+test|How we[\s\S]{0,40}test/)
     const onboarding = read('features/onboarding/onboarding-screen.tsx')
     expect(onboarding).toContain('trading edge.')
-    expect(onboarding).toContain('You decide.')
+    // T-DT-05 A-18: the challenge step no longer asks "Up or down? You decide." above the card's own question; its
+    // heading is now CHALLENGE_INTRO.title in welcome.ts.
+    expect(onboarding).toContain('{CHALLENGE_INTRO.title}')
+    expect(read('features/onboarding/welcome.ts')).toContain("title: 'A real history challenge'")
   })
 
   it('no accent overrides the parent heading with its own size', () => {
@@ -81,14 +84,19 @@ describe('eyebrows are sentence case (T-A5-25 item 2)', () => {
     expect(read('ui/primitives.tsx')).not.toMatch(/letterSpacing: 0\.76/)
   })
 
-  it('nothing in the app forces upper case, except the chart WebView and the wallet template heading', () => {
+  it('nothing in the app forces upper case, except the chart WebView, the wallet template heading and wallet names', () => {
     const hits = files
       .filter((f) => /textTransform|uppercase|toUpperCase/.test(fs.readFileSync(f, 'utf8')))
       .map(rel)
       .sort()
     // chart-html.ts is the WebView (out of scope); wallet-feature-activity.tsx is the Solana wallet template's
-    // date-group heading, a className, not the eyebrow role.
-    expect(hits).toEqual(['features/charts/tv/chart-html.ts', 'features/wallet/wallet-feature-activity.tsx'])
+    // date-group heading, a className, not the eyebrow role. wallet-name.ts (T-DT-05 A-05) capitalises only the first
+    // letter of each word of a wallet slug ("phantom-wallet" -> "Phantom"); it never shouts a whole word.
+    expect(hits).toEqual([
+      'features/charts/tv/chart-html.ts',
+      'features/wallet/wallet-feature-activity.tsx',
+      'features/wallet/wallet-name.ts',
+    ])
   })
 
   it('every literal pill and eyebrow label is authored in sentence case', () => {

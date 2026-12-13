@@ -8,17 +8,16 @@ import { useQueryClient } from '@tanstack/react-query'
 import { SessionRow, SignInPanel, SignOutNotices } from '@/features/auth/sign-in-panel'
 import { useSession } from '@/features/auth/session-store'
 import { useSignOut } from '@/features/auth/use-auth'
-import { API_URL } from '@/features/data/api'
 import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { color, radius } from '@/theme/tokens'
 import { Gradient } from '@/ui/gradient'
+import { aboutLine } from '@/features/profile/about-line'
 import { walletRows, type WalletRowId } from '@/features/profile/profile-routes'
 import { NOT_IN_BUILD, PROFILE_FEATURES } from '@/features/profile/roadmap'
 import { Card, Chip, Divider, type IconName, PageHeader, Row, Screen, SectionHead, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
-import packageJson from '../../../package.json'
 
 const WALLET_ROW_ICON: Record<WalletRowId, IconName> = {
   activity: 'list',
@@ -244,7 +243,7 @@ export function ProfileScreen() {
       </Card>
 
       <T variant="micro" style={{ textAlign: 'center' }}>
-        {`${Constants.expoConfig?.name ?? 'tradefolio.fi'} v${packageJson.version} · paper trading by default · server ${API_URL ? API_URL.replace(/^https?:\/\//, '') : 'not configured'}`}
+        {aboutLine(Constants.expoConfig?.name, Constants.expoConfig?.version)}
       </T>
     </Screen>
   )

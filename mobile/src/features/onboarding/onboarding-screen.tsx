@@ -1,4 +1,5 @@
 import { router } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -6,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { bpToPct, usd } from '@/features/data/format'
 import { useQuote } from '@/features/data/hooks'
 import { type AssetId, setLocal } from '@/features/local/local-store'
+import { CHALLENGE_INTRO, onboardingStatusBar, pricesAsOf, WELCOME_FOOTNOTE } from '@/features/onboarding/welcome'
 import { ChallengeCard } from '@/features/play/challenge-card'
 import { color, radius, space } from '@/theme/tokens'
 import { Gradient } from '@/ui/gradient'
@@ -45,6 +47,7 @@ export function OnboardingScreen() {
   if (step === 'welcome') {
     return (
       <View style={{ backgroundColor: color.ink, flex: 1 }}>
+        <StatusBar animated style={onboardingStatusBar(step)} />
         <Gradient glow name="welcome" />
         <ScrollView
           contentContainerStyle={{
@@ -88,8 +91,7 @@ export function OnboardingScreen() {
             </View>
             {/* Plain small text, not a pill: it must not look like a button. */}
             <T variant="micro" style={{ paddingHorizontal: 8, textAlign: 'center' }} tone={color.onDark}>
-              Paper trading by default. Optional spot swap from your own wallet is coming soon · Past results don&apos;t
-              guarantee future results
+              {WELCOME_FOOTNOTE}
             </T>
           </View>
         </ScrollView>
@@ -99,6 +101,7 @@ export function OnboardingScreen() {
 
   return (
     <View style={{ backgroundColor: color.white, flex: 1 }}>
+      <StatusBar animated style={onboardingStatusBar(step)} />
       <Gradient name="page" style={{ bottom: undefined, height: 320 }} />
       <ScrollView
         contentContainerStyle={{
@@ -108,15 +111,14 @@ export function OnboardingScreen() {
           paddingTop: insets.top + 8,
         }}
       >
-        {/* One step left after the welcome, so no progress dots. "Skip" leaves onboarding; "Skip this one" is the card's. */}
+        {/* One step left after the welcome, so no progress dots. One skip (T-DT-05 A-18): this one leaves onboarding, and
+            the card's own "Skip this one" is hidden here. The card asks the question, so the heading does not. */}
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'flex-end' }}>{SkipLink}</View>
         <T accessibilityRole="header" variant="title">
-          Up or down? You decide.
+          {CHALLENGE_INTRO.title}
         </T>
-        <T variant="body">
-          A real moment from SOL&apos;s history. The next 24 hours stay hidden until you answer or skip.
-        </T>
-        <ChallengeCard chartHeight={190} onRevealed={() => setRevealed(true)} />
+        <T variant="body">{CHALLENGE_INTRO.body}</T>
+        <ChallengeCard allowSkip={false} chartHeight={190} onRevealed={() => setRevealed(true)} />
         {/* The assets default to all three; changing them lives in Profile. */}
         {revealed ? <Button icon="compass" label="Go to Discover" onPress={finish} variant="primary" /> : null}
       </ScrollView>
@@ -158,6 +160,10 @@ export function Wordmark({ onDark = true }: { onDark?: boolean }) {
 
 // Glass card with the three live CoinGecko quotes (real data, attributed), echoing the landing's floating cards.
 function LivePrices() {
+  // The time of the oldest quote shown (T-DT-05 A-20). Same queries as the lines below, so no extra requests.
+  const asOf = pricesAsOf(
+    [useQuote('SOL-USD-1H'), useQuote('BTC-USD-1H'), useQuote('ETH-USD-1H')].map((q) => q.data?.source_updated_ts),
+  )
   return (
     <View
       style={{
@@ -173,7 +179,7 @@ function LivePrices() {
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
         <LiveDot />
         <T variant="eyebrow" style={{ fontSize: 10.5 }} tone="#fff">
-          Live prices
+          {asOf ? `Live prices · ${asOf}` : 'Live prices'}
         </T>
       </View>
       {(['SOL', 'BTC', 'ETH'] as const).map((a) => (

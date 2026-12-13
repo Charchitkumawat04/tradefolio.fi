@@ -12,7 +12,16 @@ import { T } from '@/ui/text'
 
 // Historical challenge (V4 §9 Play): real completed history, future withheld by the API until reveal,
 // neutral up / down / skip, no stakes, no points, no streaks.
-export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: (r: ChallengeReveal) => void; chartHeight?: number }) {
+export function ChallengeCard({
+  onRevealed,
+  chartHeight = 200,
+  allowSkip = true,
+}: {
+  onRevealed?: (r: ChallengeReveal) => void
+  chartHeight?: number
+  /** Onboarding has its own Skip, so it hides this one (T-DT-05 A-18). */
+  allowSkip?: boolean
+}) {
   const { seenChallenges } = useLocal()
   // Freeze the exclude list for the life of the current challenge so marking it seen doesn't refetch.
   const [exclude, setExclude] = useState(() => getLocal().seenChallenges)
@@ -28,7 +37,11 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
     if (!c) return []
     if (!result) return c.candles
     // After reveal the real cut-off time is known: map relative offsets onto it.
-    return c.candles.map((k) => ({ ...k, close_ts: k.close_ts + result.cutoff_ts, open_ts: k.open_ts + result.cutoff_ts }))
+    return c.candles.map((k) => ({
+      ...k,
+      close_ts: k.close_ts + result.cutoff_ts,
+      open_ts: k.open_ts + result.cutoff_ts,
+    }))
   }, [c, result])
 
   async function choose(choice: Choice) {
@@ -96,7 +109,15 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
 
   return (
     <Card style={{ gap: 14 }}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: 8,
+          justifyContent: 'space-between',
+        }}
+      >
         <T variant="eyebrow" style={{ fontSize: 10.5 }} tone={color.inkMuted}>
           {result ? `${pair} · 1h · cut-off ${utcDate(result.cutoff_ts)}` : `${pair} · 1h · date hidden`}
         </T>
@@ -154,16 +175,23 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
               variant="dark"
             />
           </View>
-          <Button
-            disabled={reveal.isPending}
-            icon="skip-forward"
-            label="Skip this one"
-            loading={reveal.isPending}
-            onPress={() => void choose('SKIP')}
-            variant="ghost"
-          />
+          {allowSkip ? (
+            <Button
+              disabled={reveal.isPending}
+              icon="skip-forward"
+              label="Skip this one"
+              loading={reveal.isPending}
+              onPress={() => void choose('SKIP')}
+              variant="ghost"
+            />
+          ) : null}
           {reveal.isError ? (
-            <Notice body="Your answer was not recorded. Try again." icon="triangle-alert" title="Reveal failed" tone="danger" />
+            <Notice
+              body="Your answer was not recorded. Try again."
+              icon="triangle-alert"
+              title="Reveal failed"
+              tone="danger"
+            />
           ) : null}
         </>
       ) : (
@@ -184,7 +212,16 @@ function RevealPanel({ result, pair, onNext }: { result: ChallengeReveal; pair: 
   const actualWord = result.actual === 'UP' ? 'higher' : result.actual === 'DOWN' ? 'lower' : 'flat'
   return (
     <View accessibilityLiveRegion="polite" style={{ gap: 12 }}>
-      <View style={{ alignItems: 'center', backgroundColor: r.bg, borderRadius: radius.cardSmall, flexDirection: 'row', gap: 10, padding: 12 }}>
+      <View
+        style={{
+          alignItems: 'center',
+          backgroundColor: r.bg,
+          borderRadius: radius.cardSmall,
+          flexDirection: 'row',
+          gap: 10,
+          padding: 12,
+        }}
+      >
         <Icon name={r.icon} size={20} tone={r.fg} />
         <View style={{ flex: 1 }}>
           <T variant="bodyStrong" tone={r.fg}>
