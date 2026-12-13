@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=390" />
+<title>Discover · simple (T-DT-12 mock)</title>
+<link rel="stylesheet" href="simple.css" />
+</head>
+<!-- The three signals are the ones on docs/design/evidence/app-before/10-discover-all-p1.png (v0.1.3, 13 Dec 2026),
+     newest first. Markets rows carry no price here: the build shows the live price and 24h change at the right. -->
+<body class="app">
+  <div class="screen">
+    <div class="status"></div>
+    <div class="head">
+      <h1 class="t-title">Discover</h1>
+      <span class="t-cap">Hourly close 06:00 UTC</span>
+    </div>
+    <div class="chips"><span class="chip on">All</span><span class="chip">SOL</span><span class="chip">BTC</span><span class="chip">ETH</span></div>
+
+    <div style="margin-top:8px">
+      <a class="sig">
+        <p class="sig-over"><img class="coin" src="../../../mobile/src/assets/icons/coins/btc.svg" alt="" /><b>BTC</b> 13 Dec, 06:00 UTC</p>
+        <p class="sig-claim">Price broke above its 24h high</p>
+        <p class="grade"><i data-i="minus"></i>Rule triggered · No edge after costs</p>
+        <p class="notice">Historical research, not financial advice.</p>
+      </a>
+      <a class="sig">
+        <p class="sig-over"><img class="coin" src="../../../mobile/src/assets/icons/coins/eth.svg" alt="" /><b>ETH</b> 12 Dec, 15:00 UTC</p>
+        <p class="sig-claim">Price broke above its 24h high</p>
+        <p class="grade"><i data-i="minus"></i>Rule triggered · No edge after costs</p>
+        <p class="notice">Historical research, not financial advice.</p>
+      </a>
+      <a class="sig">
+        <p class="sig-over"><img class="coin" src="../../../mobile/src/assets/icons/coins/btc.svg" alt="" /><b>BTC</b> 11 Dec, 23:00 UTC</p>
+        <p class="sig-claim">Price moved back above its 168h average</p>
+        <p class="grade"><i data-i="dashed"></i>Rule triggered · Not enough history to judge</p>
+        <p class="notice">Historical research, not financial advice.</p>
+      </a>
+    </div>
+
+    <p class="group-h">Markets</p>
+    <a class="row"><img class="coin" src="../../../mobile/src/assets/icons/coins/sol.svg" alt="" /><span class="grow t-head">Solana<small>SOL</small></span><i data-i="chev"></i></a>
+    <a class="row"><img class="coin" src="../../../mobile/src/assets/icons/coins/btc.svg" alt="" /><span class="grow t-head">Bitcoin<small>BTC</small></span><i data-i="chev"></i></a>
+    <a class="row"><img class="coin" src="../../../mobile/src/assets/icons/coins/eth.svg" alt="" /><span class="grow t-head">Ethereum<small>ETH</small></span><i data-i="chev"></i></a>
+
+    <p class="notice" style="margin-top:24px">Historical research, not financial advice. Past results don’t guarantee future results. You decide and trade at your own risk in other apps.</p>
+    <p class="t-cap" style="margin-top:12px">Prices are a CoinGecko index, not a price you can trade at. <span class="link">How we test</span></p>
+  </div>
+  <nav class="tabs" data-on="discover"></nav>
+  <script src="simple.js"></script>
+</body>
+</html>
