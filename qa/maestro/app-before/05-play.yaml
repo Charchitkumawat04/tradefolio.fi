@@ -1,0 +1,40 @@
+# T-DT-02: Play tab: Challenges (question, answered Down, skipped; each fits one screen), Paper portfolio signed out.
+# Needs onboarding done (run 01 first). Does not connect a wallet: the sign-in panel is captured, never pressed.
+appId: fi.tradefolio.app
+name: 05-play
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Filter markets"
+    timeout: 30000
+- tapOn: "Play"
+- extendedWaitUntil:
+    visible: "Down"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 40-play-challenge-p1
+- tapOn: "Down"
+- extendedWaitUntil:
+    visible: "Next challenge"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 41-play-reveal-p1
+- tapOn: "Next challenge"
+- extendedWaitUntil:
+    visible: "Skip this one"
+    timeout: 30000
+- tapOn: "Skip this one"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 42-play-skipped-p1
+- scrollUntilVisible:
+    element: "Paper portfolio"
+    direction: UP
+- tapOn: "Paper portfolio"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 43-play-paper-signed-out-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 43-play-paper-signed-out-p2
