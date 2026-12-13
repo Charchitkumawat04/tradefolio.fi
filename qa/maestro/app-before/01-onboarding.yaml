@@ -1,0 +1,39 @@
+# T-DT-02: welcome, challenge, reveal. Starts from a fresh install state (clearState).
+appId: fi.tradefolio.app
+name: 01-onboarding
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Try a real history challenge"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Data provided by CoinGecko"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 01-welcome
+- tapOn: "Try a real history challenge"
+- extendedWaitUntil:
+    visible: "Up or down\\? You decide\\."
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Up"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 02-challenge
+- tapOn: "Up"
+- extendedWaitUntil:
+    visible: "Go to Discover"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 03-reveal-top
+- scrollUntilVisible:
+    element: "Go to Discover"
+    direction: DOWN
+- waitForAnimationToEnd
+- takeScreenshot: 04-reveal-bottom
+# Finish onboarding: this is what marks the app as onboarded for every later flow.
+- tapOn: "Go to Discover"
+- extendedWaitUntil:
+    visible: "Filter markets"
+    timeout: 30000

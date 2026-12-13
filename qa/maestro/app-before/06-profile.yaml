@@ -1,0 +1,78 @@
+# T-DT-02: Profile signed out, its sub-screens, the asset toggle, the "Clear local data?" dialog (cancelled),
+# and the swap screen through its allowlisted deep link (swap is switched off in this build).
+# Needs onboarding done (run 01 first). Never taps "Connect wallet": the emulator has a test wallet installed and
+# T-DT-02 forbids connecting one.
+appId: fi.tradefolio.app
+name: 06-profile
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Filter markets"
+    timeout: 30000
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Your settings"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 50-profile-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 50-profile-p2
+# Asset toggle: hide SOL, capture, show it again.
+- scrollUntilVisible:
+    element: "SOL, shown"
+    direction: UP
+- tapOn: "SOL, shown"
+- waitForAnimationToEnd
+- takeScreenshot: 51-profile-sol-hidden
+- tapOn: "SOL, hidden"
+- waitForAnimationToEnd
+# Sub-screens.
+- scrollUntilVisible:
+    element: "Roadmap"
+    direction: DOWN
+- tapOn: "Roadmap"
+- waitForAnimationToEnd
+- takeScreenshot: 52-roadmap
+- back
+- scrollUntilVisible:
+    element: "Methodology & limitations"
+    direction: DOWN
+- tapOn: "Methodology & limitations"
+- waitForAnimationToEnd
+- takeScreenshot: 53-methodology-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 53-methodology-p2
+- back
+- scrollUntilVisible:
+    element: "Licences"
+    direction: DOWN
+- tapOn: "Licences"
+- waitForAnimationToEnd
+- takeScreenshot: 54-licences-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 54-licences-p2
+- back
+# Dialog: Clear local data? Captured, then cancelled.
+- scrollUntilVisible:
+    element: "Clear local data"
+    direction: DOWN
+- tapOn: "Clear local data"
+- extendedWaitUntil:
+    visible: "Clear local data\\?"
+    timeout: 10000
+- takeScreenshot: 55-dialog-clear-local-data
+- tapOn: "Cancel"
+- waitForAnimationToEnd
+# Swap screen through its deep link (kill switch off in release: shows "Swap unavailable").
+- openLink: "tradefolio://discover/swap?market=SOL-USD-1H"
+- extendedWaitUntil:
+    visible: "Swap unavailable"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 56-swap-unavailable
+# Leave the app on Discover so the next flow does not relaunch into the swap screen.
+- back

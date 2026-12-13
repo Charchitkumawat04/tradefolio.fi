@@ -1,0 +1,49 @@
+# T-DT-02: offline / network-error states with the emulator in airplane mode, then recovery after Retry.
+# The app keeps no query cache across a restart, so a fresh launch offline shows every error state.
+# Needs onboarding done (run 01 first). Always turns airplane mode off again at the end.
+appId: fi.tradefolio.app
+name: 08-offline
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- stopApp
+- setAirplaneMode: enabled
+- launchApp
+- extendedWaitUntil:
+    visible: "Signals unavailable"
+    timeout: 90000
+- extendedWaitUntil:
+    visible: "Market data unavailable"
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: 70-offline-discover-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 70-offline-discover-p2
+- tapOn: "Play"
+- extendedWaitUntil:
+    visible: "Could not load a challenge.*"
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: 71-offline-play-challenge
+- tapOn: "Paper portfolio"
+- waitForAnimationToEnd
+- takeScreenshot: 72-offline-play-paper
+- tapOn: "Profile"
+- waitForAnimationToEnd
+- takeScreenshot: 73-offline-profile
+# Back online: Retry on Discover.
+- setAirplaneMode: disabled
+- tapOn: "Discover"
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- waitForAnimationToEnd
+# The app usually refetches by itself on reconnect; press Retry only if it is still shown.
+- tapOn:
+    text: "Retry"
+    index: 0
+    optional: true
+- extendedWaitUntil:
+    visible: ".*see details.*"
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: 74-online-recovered
