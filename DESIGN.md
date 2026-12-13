@@ -591,7 +591,7 @@ Replaces `features/play/challenge-card.tsx`.
 Replaces `SignInPanel` (`features/auth/sign-in-panel.tsx`), the gradient "Connect a Solana wallet" block (`profile-screen.tsx:94-115`) and `WalletUiConnectButton`: three entry points become one.
 
 - Shown only where signing in adds something (saving paper trades across devices). Discover, signal evidence and challenges never ask.
-- Order: a heading in `bodyStrong` that states the benefit ("Keep your paper trades"); one sentence in `body`; a Primary button with the `wallet` icon, **"Sign in with wallet"**; then in `notice`: "Works with Solana wallets. Signing in proves the wallet is yours. It does not move funds or approve a transaction."
+- Order: a heading in `bodyStrong` that states the benefit ("Keep your paper trades"); one sentence in `body`; a Primary button with the `wallet` icon, **"Sign in with wallet"**; then in `notice`: "Works with Solana wallets." and the app's existing sentence, "Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase." (`sign-in-panel.tsx:102`).
 - No gradient, no network logo. The protocol (SIWS) and the session behaviour do not change.
 - When connected: the wallet's short address in system monospace on a `paperSunk` box, and a Destructive button "Disconnect" at 48 dp.
 
@@ -657,7 +657,7 @@ Charts are TradingView Lightweight Charts in a web view (ADR 0005), plus SVG spa
 
 - Hollow and solid candles differ by fill as well as hue, because `up` and `down` are almost the same brightness (1.07 : 1).
 - The band is the only place where a colour is used at partial opacity. It must let the candles show through.
-- The band always carries its label, as a Note without a verdict line: "How price moved after past triggers of this rule (n = 2,781, 2020–2025). Not a forecast." The words "prediction" and "forecast" (other than in "Not a forecast") are never used.
+- The band always carries its label, as a Note without a verdict line, in the wording the app already builds (`features/charts/tv/overlays.ts:151`): how many past triggers, their dates, and "Not a forecast." The words "prediction" and "forecast" (other than in "Not a forecast") are never used.
 - Every overlay has a text label on the chart. Colour and dash are never the only key.
 - The text summary outside the canvas (`features/charts/summary.ts`) stays, for screen readers.
 - Chart height: 280 dp on a detail screen, 200 dp in a challenge. The range control is a Segmented control (7.5) below the chart.
