@@ -33,7 +33,7 @@
 | Landing at most 250 visible words outside notices and the hash block | 238 at 390, 243 at 1440. Today 843 | Yes |
 | One main action per view | Filled buttons on the landing page are 1,520 px apart at 390 and 1,335 px apart at 1440; app mocks have none or one | Yes |
 | Discover row: three text lines and a notice line | Holds at 390. At 360 one of the three rows has five lines | Not yet at 360 |
-| No first view above 60 words | Evidence 55, challenge 36, after the answer 46, paper 47 and 49, Profile 41, **Discover 87** | **Not for Discover** |
+| No first view above 60 words | Evidence 55, challenge 36, after the answer 46, paper 59 and 49, Profile 51, **Discover 87** | **Not for Discover** |
 
 Discover cannot reach 60 with three signals in view while each keeps its time, its sentence, its grade and its notice (68 words for the three). `SIMPLIFY.md` section 1 explains; the founder is asked to accept it (section 11, item 2).
 
@@ -69,7 +69,8 @@ No file under `web/`, `mobile/` or any A0-owned path was edited. `DESIGN.md` is 
 5. The evidence mock shows a signal that is over, so the one main button of an open signal ("Paper trade this plan") is described, not drawn.
 6. "Today" counts for the app were typed by hand from screenshots.
 7. Duolingo's brand guide could not be opened. The "one question, then a result panel" pattern is from general knowledge of their app, and `SIMPLIFY.md` says so.
-8. New wording is listed in `SIMPLIFY.md` section 10 and has not been checked by QAS. Two points go against an earlier QAS note unless accepted: the outcome "neither within 24 hours" and how a paper order fills are now one tap away on the website, not in the visible steps.
+8. `SIMPLIFY.md` section 9 lists four things that `MOBILE_IA.md` 7.7 said must always be visible and that this revision moves one tap away. A0 and QAS should accept or refuse each.
+9. New wording is listed in `SIMPLIFY.md` section 10 and has not been checked by QAS. Two points go against an earlier QAS note unless accepted: the outcome "neither within 24 hours" and how a paper order fills are now one tap away on the website, not in the visible steps.
 
 ## Decisions wanted from the founder (via A0)
 

@@ -26,7 +26,7 @@ The founder saw the Checked landing page and the Discover mock and found them cl
 | Landing page at most 250 visible words outside the notices and the hash block | 238 at 390 wide, 243 at 1440 wide (the desktop bar shows three more links). Today: 843 | Yes |
 | One main action per view | At most one filled blue button is on screen at a time, on every mock. Details in section 6 | Yes |
 | A Discover row of at most three text lines plus one notice line | Three lines and the notice line on all three rows at 390 wide. At 360 wide, measured: two rows hold, and the row with the longest sentence and the longest grade ("Not enough history to judge") wraps both, so it has five lines. Part B sets a smaller size below 380 wide so it holds at three | Yes at 390, not yet at 360 |
-| No screen's first view above 60 words | Evidence 55, challenge 36, after the answer 46, paper 47 and 49, Profile 41. **Discover 87** | **No, for Discover** |
+| No screen's first view above 60 words | Evidence 55, challenge 36, after the answer 46, paper 59 and 49, Profile 51. **Discover 87** | **No, for Discover** |
 
 **Why Discover misses.** Each signal must show its time, what the rule saw, its grade and the notice. That is 22 to 24 words a signal, of which the grade and the notice alone are 11 or 12. Three signals are 68 words before the screen has a title. The only ways under 60 are to show two signals on a screen, or to drop the notice from each signal, which the task and `AGENTS.md` rule 11 forbid. I kept three whole signals in view and the notice on each. Today's Discover shows two and a part of a third in 140 words.
 
@@ -153,9 +153,9 @@ With every disclosure open the phone page is 4,929 px. Nothing was deleted from 
 | Signal evidence | 101 | 55 | 60 |
 | Play, a challenge | 89 | 36 | 40 |
 | Play, after the answer | 121 | 46 | 50 |
-| Paper portfolio, signed out | 129 | 47 | 50 |
+| Paper portfolio, signed out | 129 | 59 | 60 |
 | Paper portfolio, signed in and new | no screenshot of this state | 49 | 50 |
-| Profile | 89 | 41 | 45 |
+| Profile | 89 | 51 | 55 |
 
 Not counted because no mock was asked for: first run, the coin chart, the paper order sheet, "How we test", Roadmap, Licences. Part B gives each a budget.
 
@@ -255,7 +255,7 @@ Not counted because no mock was asked for: first run, the coin chart, the paper 
 | "No deposits, payouts or prizes." | Kept, in the first view, signed in or not | Material. |
 | "Virtual orders fill at the next completed hourly bar, with fees and slippage modelled." | Moved to the row "How a paper trade fills"; and it stays, whole, on the order sheet before an order is placed | It matters at the moment of placing an order, which is where it stays visible. |
 | "Sign in with Solana" heading and "Connect wallet" button | One button: "Sign in with wallet" | One name for one action (`MOBILE_IA.md` 7.6). |
-| "Paper trades are saved to your wallet address …" and "Signing moves no funds …" | One line under the button: "Saves your paper trades to your wallet address. Signing moves no funds." | The two facts that decide whether someone signs in. "Never asks for a seed phrase" stays on the sign-in step itself. |
+| "Paper trades are saved to your wallet address …" and "Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase." | Kept under the button, every time the button appears: "Saves your paper trades to your wallet address." and then the second sentence whole, unchanged | The seed-phrase sentence protects against a fake sign-in. It is 17 words and it stays. |
 | "How a paper trade moves": Pending, Open, Closed | Moved behind a row | A manual, not a first view. |
 | "Resetting the portfolio will always ask you to confirm first." | Removed | The confirmation itself says it. |
 
@@ -283,6 +283,19 @@ Not counted because no mock was asked for: first run, the coin chart, the paper 
 7. On the paper order sheet: how the order fills and what it costs, before the button (unchanged from today; not in these mocks).
 8. The download's hash check: one tap, directly under the download button.
 
+### Where this goes back on what I wrote in `MOBILE_IA.md` 7.7
+
+That section, written earlier today, listed things that must never sit behind a tap. This revision moves four of them. A0 and QAS should accept or refuse each; if one is refused it goes back and the word count rises by the amount shown.
+
+| Was always visible | Now | Words if it returns | Why I moved it |
+|---|---|---|---|
+| The number of past cases and the years, on every Discover row | On the evidence screen, directly under the grade | 5 a row | The grade is the conclusion drawn from that count. No percentage is on the row, so no figure is left without its sample. |
+| What happened this time ("the stop was hit first"), on every Discover row | On the evidence screen, as the row "What happened" | 6 a row | One case's result beside the grade invites reading the result as the grade. It is clearer apart. |
+| The rule of a challenge ("Up means the close 24 h after the cut-off is higher …"), above the answer buttons | Behind "How it is scored", beside "No stakes, no points." | 27 | The question already says "24 hours after this point". The rule settles edge cases, such as a flat result. |
+| "Fees and slippage are modelled", on the paper portfolio when signed out or empty | Behind the rows "How a paper trade fills" and "Fees and slippage" | 14 | With no order on the screen there is no result for a cost to change. Where a result is shown, and on the order sheet before an order is placed, the sentence stays visible. |
+
+Unchanged from 7.7: every other row of that table, and the sign-in sentence about funds and the seed phrase, which is under the button every time.
+
 No figure in the mocks is new. Each comes from the published page, a version 0.1.3 screenshot named in the mock's first comment, or, for `$10,000.00`, the starting virtual cash in the server's code. The two charts are crops of real screenshots in the old colours.
 
 ## 10. Wording that is new and needs checking
@@ -291,7 +304,7 @@ These strings are not in the app or on the site today. QAS should check them bef
 
 - Website: "A fixed condition on the hourly price of SOL, BTC or ETH."; "Its past cases from 2020–2025, replayed with fees, spread and slippage." (QAS asked earlier that this not read as "all of history"; the window is named, and "eligible" is in the answer one tap away); "History challenges and paper trades. Virtual only: no deposits, payouts or prizes."; "Free. No trading happens in the app. Paper trades are virtual."; the question titles "How does a paper trade fill?", "How was each rule tested?", "What are the limits?", "Does it hold my money?"; "Check the file before you install".
 - The outcome "neither within 24 hours" is no longer in the visible steps. It is in "How was each rule tested?". QAS asked for it to be retained; it is, one tap away.
-- App: "Real history, date hidden"; "How it is scored"; "More about this case"; "Before you start"; "How a paper trade fills"; "Fees and slippage"; "Virtual equity"; "Open paper trades"; "Open any signal and choose a plan to place one."; "Only saves your paper trades. Signing moves no funds."; "What happened"; "More"; "Markets"; "This device".
+- App: "Real history, date hidden"; "How it is scored"; "More about this case"; "Before you start"; "How a paper trade fills"; "Fees and slippage"; "Virtual equity"; "Open paper trades"; "Open any signal and choose a plan to place one."; "Only saves your paper trades."; "Saves your paper trades to your wallet address."; "What happened"; "More"; "Markets"; "This device".
 
 ## 11. For the founder to decide
 
