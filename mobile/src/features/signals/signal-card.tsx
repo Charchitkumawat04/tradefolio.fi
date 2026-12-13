@@ -1,66 +1,40 @@
 import { router } from 'expo-router'
-import { View } from 'react-native'
+import { View, type ViewStyle } from 'react-native'
 
-import type { SetupCard, SignalRecord } from '@/features/data/api'
-import { assetName, utcShort, utcTime } from '@/features/data/format'
-import { findSetup, useNow } from '@/features/data/hooks'
-import { OutcomeBar } from '@/features/discover/setup-feed'
+import type { SignalRecord } from '@/features/data/api'
+import { assetName, utcDate, utcDay, utcTime } from '@/features/data/format'
+import { useNow } from '@/features/data/hooks'
 import type { SignalGroup } from '@/features/signals/group'
 import { plainRuleName } from '@/features/signals/plain-names'
 import {
   CARD_NOTICE,
-  datedOutcomes,
   GRADE,
   gradeBadgeText,
   type EvidenceGrade,
   netRText,
-  PERIOD_WITHHELD_TEXT,
-  shortSampleLine,
-  signalCardLabel,
+  signalRowLabel,
   statusText,
 } from '@/features/signals/signal-types'
 import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
-import { color, radius } from '@/theme/tokens'
+import { color, font, space } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
-import { Button, Icon, PressableRow } from '@/ui/primitives'
+import { Button, GradeLine, Icon, PressableRow } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-// The grade, once. On the feed card (`withKind`) an unqualified grade carries the noun, "Rule triggered · No edge after
-// costs" (ADR 0003, T-A5-14 UX03). The detail screen has the noun in its headline, so its badge is the grade alone.
+// The grade, once, as one line (SIMPLE_CHANGES.md §1.6 GradeLine): icon and words in ink, no pill. On a Discover row
+// (`withKind`) an unqualified grade carries the noun, "Rule triggered · No edge after costs" (ADR 0003, T-A5-14 UX03).
 export function GradeBadge({
   grade,
-  size = 'small',
   withKind = false,
+  style,
 }: {
   grade: EvidenceGrade
+  /** Kept for old call sites; the grade line has one size. */
   size?: 'small' | 'large'
   withKind?: boolean
+  style?: ViewStyle
 }) {
-  const g = GRADE[grade]
-  const text = gradeBadgeText(grade, withKind)
-  return (
-    <View
-      accessibilityLabel={`Evidence grade: ${text}`}
-      accessible
-      style={{
-        alignItems: 'center',
-        alignSelf: 'flex-start',
-        backgroundColor: g.bg,
-        borderColor: 'rgba(11,42,34,0.06)',
-        borderRadius: radius.sm,
-        borderWidth: 1,
-        flexDirection: 'row',
-        gap: 5,
-        paddingHorizontal: size === 'large' ? 12 : 9,
-        paddingVertical: size === 'large' ? 6 : 4,
-      }}
-    >
-      <Icon name={g.icon} size={size === 'large' ? 15 : 13} tone={g.fg} />
-      <T style={size === 'large' ? { fontSize: 14 } : { fontSize: 12 }} tone={g.fg} variant="meta">
-        {text}
-      </T>
-    </View>
-  )
+  return <GradeLine icon={GRADE[grade].icon} style={style} text={gradeBadgeText(grade, withKind)} />
 }
 
 export function pctLevel(fraction: number, sign: '+' | '−') {
@@ -82,90 +56,53 @@ export function StatusLine({ signal, nowSec }: { signal: SignalRecord; nowSec?: 
   )
 }
 
-// Compact feed card (T-A5-12 item 8): who, what rule in plain words, the grade, one outcome bar for plan 1 and a link to
-// the details. The per-plan grids, both plans' bars and the market context live on the detail screen only.
-export function SignalCard({ group, setups }: { group: SignalGroup; setups?: SetupCard[] }) {
+/** "13 Dec, 06:00 UTC"; with the year on the evidence screen, "12 Dec 2026, 15:00 UTC". */
+export function triggerWhen(ts: number, withYear = false) {
+  return `${withYear ? utcDate(ts) : utcDay(ts)}, ${utcTime(ts)}`
+}
+
+/** Line 1 of a signal: coin logo 20 dp, the ticker in `meta` 600 `ink`, then the date and time in `meta`. */
+export function SignalMeta({ base, ts, withYear = false }: { base: string; ts: number; withYear?: boolean }) {
+  return (
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2] }}>
+      <CoinMark asset={base} size={20} />
+      <T style={{ fontFamily: font.sansSemibold }} tone={color.ink} variant="meta">
+        {base}
+      </T>
+      <T variant="meta">{triggerWhen(ts, withYear)}</T>
+    </View>
+  )
+}
+
+// A signal on Discover (SIMPLE_CHANGES.md §2.1): four lines, no card, no chevron. Coin, ticker and time; what the rule
+// saw; the grade; the short notice. The whole row opens the signal. Direction, result, outcome bar, sample and plan count
+// are on the evidence screen.
+export function SignalRow({ group }: { group: SignalGroup }) {
   const grade = group.grade
   const base = group.market_id.split('-')[0] ?? ''
-  const qualified = grade === 'EVIDENCE_QUALIFIED'
   const trig = group.trigger_close_ts
   const first = group.variants[0]!
-  const plans = group.variants.length
-  const o = first.outcomes
-  const period = findSetup(setups, first)?.outcome_period
-  const direction = first.direction === 'SHORT' ? 'Short' : 'Long'
-
-  // The plan levels are not repeated per card (T-A5-18 item 2); the short notice is (T-A5-20 TXT03), the full text sits
-  // once at the end of the feed. The figures show only with a dated period (TXT02) and name their plan when there are two
-  // (TXT05); the spoken label carries the same caption.
-  const shown = datedOutcomes(o, period)
-  const caption = shown ? shortSampleLine(shown.o, shown.period, plans > 1 ? 1 : undefined) : null
-  const a11y = signalCardLabel({
-    asset: assetName(base),
-    caption,
-    direction: direction === 'Short' ? 'short' : 'long',
-    grade,
-    plans,
-    rule: plainRuleName(first),
-    trigger: `at the ${utcTime(trig)} close on ${utcShort(trig).split(' ').slice(0, 2).join(' ')}`,
-  })
+  const rule = plainRuleName(first)
+  const a11y = signalRowLabel({ asset: assetName(base), grade, rule, when: triggerWhen(trig) })
 
   return (
     <PressableRow
-      accessibilityHint="Opens the evidence, indicator context and forward record"
+      accessibilityHint="Opens the evidence for this signal"
       accessibilityLabel={a11y}
       onPress={() => router.push({ params: { id: first.id }, pathname: '/discover/signal/[id]' })}
-      style={{ borderColor: qualified ? 'rgba(14,92,72,0.22)' : color.line, gap: 12 }}
     >
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <CoinMark asset={base} />
-        <View style={{ flex: 1, gap: 1 }}>
-          <T variant="meta">{`${base} / USD · 1h`}</T>
-          <T variant="bodyStrong">{plainRuleName(first)}</T>
-        </View>
-      </View>
-
-      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        <GradeBadge grade={grade} withKind />
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-          <Icon name="arrow-up-right" size={13} tone={qualified ? color.ink : color.muted} />
-          <T tone={color.ink} variant="meta">
-            {direction}
-          </T>
-        </View>
-      </View>
+      <SignalMeta base={base} ts={trig} />
+      <T style={{ marginTop: space[1] }} variant="claim">
+        {rule}
+      </T>
+      <GradeBadge grade={grade} style={{ marginTop: space[1] }} withKind />
       {group.gradesDiffer ? (
         <T variant="meta">The two plans have different grades; this shows the more cautious one.</T>
       ) : null}
-
-      {first.status !== 'PUBLISHED' ? <StatusLine signal={first} /> : null}
-
-      {shown && caption ? (
-        <View style={{ gap: 6 }}>
-          <OutcomeBar sl={shown.o.sl_first} timeout={shown.o.timeout} tp={shown.o.tp_first} />
-          <T variant="meta">{caption}</T>
-        </View>
-      ) : o ? (
-        // The mix exists but its dates are not loaded: no percentages until both are known.
-        <T variant="meta">{PERIOD_WITHHELD_TEXT}</T>
-      ) : (
-        <T variant="meta">No past simulated trades mix is available for this rule.</T>
-      )}
-
       {isSwapEnabled() ? <SwapEntry base={base} signalId={first.id} /> : null}
-
-      <View style={{ borderTopColor: color.line, borderTopWidth: 1, gap: 6, paddingTop: 10 }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, justifyContent: 'space-between' }}>
-          <T style={{ flex: 1 }} variant="meta">{`Triggered ${utcShort(trig)} UTC`}</T>
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-            <T tone={color.ink} variant="meta">{`${plans} tested plan${plans > 1 ? 's' : ''} · see details`}</T>
-            <Icon name="arrow-right" size={14} tone={color.ink} />
-          </View>
-        </View>
-        <T style={{ fontSize: 11 }} variant="meta">
-          {CARD_NOTICE}
-        </T>
-      </View>
+      <T style={{ marginTop: 6 }} variant="notice">
+        {CARD_NOTICE}
+      </T>
     </PressableRow>
   )
 }

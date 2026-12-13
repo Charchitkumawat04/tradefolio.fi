@@ -25,11 +25,12 @@ describe('paper order panel when no trade is possible (A-11)', () => {
     expect(unavailablePanel(canPaperTrade(base, 1_000_000 + HOUR))).toBeNull()
   })
 
-  it('a resolved signal: says it is over and offers the current signals, without the action heading', () => {
+  // T-DT-07 (SIMPLE_CHANGES.md §2.2, PO-5): the "See current signals" button is dropped; the back arrow does the same.
+  it('a resolved signal: says it is over, without the action heading and without a button', () => {
     const p = unavailablePanel(canPaperTrade({ ...base, status: 'RESOLVED' } as SignalRecord, 1_000_000 + HOUR))
     expect(p).toEqual({
       body: 'Paper trades start from a current signal. Discover has the latest ones.',
-      offerCurrent: true,
+      offerCurrent: false,
       title: 'This signal is over',
     })
   })
@@ -37,7 +38,7 @@ describe('paper order panel when no trade is possible (A-11)', () => {
   it('a signal past its time limit is over too', () => {
     const p = unavailablePanel(canPaperTrade(base, 1_000_000 + 24 * HOUR))
     expect(p?.title).toBe('This signal is over')
-    expect(p?.offerCurrent).toBe(true)
+    expect(p?.offerCurrent).toBe(false)
   })
 
   it('any other reason keeps its own words and offers nothing it cannot do', () => {

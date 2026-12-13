@@ -48,7 +48,9 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
   })
 
   it('the accent words and their positions are kept at every call site', () => {
-    expect(read('features/signals/signal-screen.tsx')).toContain('` on ${assetName(baseAsset)}`')
+    // T-DT-07 (SIMPLE_CHANGES.md §2.2): the second headline "Rule triggered · long on …" is removed; the rule's sentence
+    // is the one heading, in `claimLarge`.
+    expect(read('features/signals/signal-screen.tsx')).toMatch(/accessibilityRole="header" variant="claimLarge"/)
     expect(read('features/profile/profile-screen.tsx')).toContain('when you want to.')
     // T-DT-07: nested screens take their title from the native stack header (DESIGN.md §7.8), not from the content.
     expect(read('app/(tabs)/profile/_layout.tsx')).toContain("title: 'How we test'")

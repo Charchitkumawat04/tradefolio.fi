@@ -137,6 +137,27 @@ export function shortSampleLine(o: { n: number }, period: Period | null | undefi
   return `${plan ? `Plan ${plan} · ` : ''}${o.n} past cases · ${yearRange(p)} · not a probability`
 }
 
+/** 2781 -> "2,781". */
+export function thousands(n: number): string {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
+/**
+ * The line under the grade on the evidence screen (SIMPLE_CHANGES.md §2.2 item 4): the selected plan's existing count
+ * and period, "Checked on 2,781 past cases, 2020–2025." Null without a usable dated period (never a count without
+ * its dates).
+ */
+export function checkedLine(o: { n: number }, period: Period | null | undefined): string | null {
+  const p = validPeriod(period)
+  if (!p) return null
+  return `Checked on ${thousands(o.n)} past cases, ${yearRange(p)}.`
+}
+
+/** The end text of the closed "How this plan did before" row: the count, "2,781 cases". */
+export function casesCount(o: { n: number }): string {
+  return `${thousands(o.n)} cases`
+}
+
 /** The summary shown on the closed "How this plan did before" row: the headline outcome with its sample and period. */
 export function pastSummary(o: { n: number; tp_first: number }, period: Period | null | undefined): string | null {
   const p = validPeriod(period)
@@ -222,6 +243,14 @@ export function signalCardLabel(c: {
   ]
     .filter(Boolean)
     .join(' ')
+}
+
+/**
+ * What a screen reader hears for a Discover row (SIMPLE_CHANGES.md §2.1): exactly what the row shows, the coin, what
+ * the rule saw, the grade, the time and the short notice.
+ */
+export function signalRowLabel(c: { asset: string; rule: string; grade: EvidenceGrade; when: string }): string {
+  return [`${c.asset}, ${c.rule}.`, `Evidence grade: ${gradeBadgeText(c.grade, true)}.`, `Triggered ${c.when}.`, CARD_NOTICE].join(' ')
 }
 
 /** One sentence under the detail heading, per grade (T-A5-18 item 4.2). Nothing but the grade's meaning. */

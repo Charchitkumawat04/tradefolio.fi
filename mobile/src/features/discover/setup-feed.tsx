@@ -3,7 +3,7 @@ import { View } from 'react-native'
 
 import type { SetupCard, SetupFeedState } from '@/features/data/api'
 import { GRADE, outcomeLegend, setupCardView } from '@/features/signals/signal-types'
-import { color, radius } from '@/theme/tokens'
+import { color, space } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
 import { Button, Icon, Section, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
@@ -48,29 +48,21 @@ export function FeedStateCard({
   const c = STATE_CARD[state]
   return (
     <Section>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <View
-          style={{
-            alignItems: 'center',
-            backgroundColor: c.tone === 'amber' ? color.warnTint : color.paperSunk,
-            borderRadius: radius.sm,
-            height: 40,
-            justifyContent: 'center',
-            width: 40,
-          }}
-        >
-          <Icon name={c.icon} size={19} tone={c.tone === 'amber' ? color.warn : color.ink} />
-        </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <T variant="bodyStrong">{c.title}</T>
-        </View>
+      {/* No icon tile (SIMPLE_CHANGES.md §1.6): the icon sits inline with the title, in warn for stale data. */}
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2] }}>
+        <Icon name={c.icon} size={20} tone={c.tone === 'amber' ? color.warn : color.ink} />
+        <T style={{ flex: 1 }} tone={c.tone === 'amber' ? color.warn : color.ink} variant="bodyStrong">
+          {c.title}
+        </T>
       </View>
-      <T variant="body">{reason ?? c.fallback}</T>
+      <T tone={color.muted} variant="body">
+        {reason ?? c.fallback}
+      </T>
       {detail ? <T variant="meta">{detail}</T> : null}
       {state === 'DATA_STALE' ? (
         <T variant="meta">Charts stay visible with a stale label; nothing is presented as current.</T>
       ) : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <View style={{ alignItems: 'flex-start' }}>
           <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="secondary" />
         </View>
       )}
@@ -119,13 +111,9 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
   )
 }
 
-// Target-first / stop-first / timeout mix: historical observed fractions, not a probability.
-// Conveyed by text and icon as well as colour (V4 §9).
-const LEGEND_STYLE = {
-  sl: { icon: 'octagon', tone: color.down },
-  timeout: { icon: 'clock', tone: color.muted },
-  tp: { icon: 'target', tone: color.ink },
-} as const
+// Target-first / stop-first / timeout mix: historical observed fractions, not a probability. The three bars are all
+// ink (SIMPLE_CHANGES.md §2.2): length carries the number, the label and icon carry the meaning, never colour.
+const LEGEND_ICON = { sl: 'octagon', timeout: 'clock', tp: 'target' } as const
 
 export function OutcomeBar({ tp, sl, timeout }: { tp: number; sl: number; timeout: number }) {
   const legend = outcomeLegend({ sl, timeout, tp })
@@ -133,18 +121,19 @@ export function OutcomeBar({ tp, sl, timeout }: { tp: number; sl: number; timeou
     <View
       accessibilityLabel={`Historical outcome mix: ${legend.map((l) => l.label.toLowerCase()).join(', ')}. Observed fractions, not a probability.`}
       accessible
-      style={{ gap: 8 }}
+      style={{ gap: 10 }}
     >
-      <View style={{ borderRadius: 100, flexDirection: 'row', gap: 3, height: 8, overflow: 'hidden' }}>
-        <View style={{ backgroundColor: color.up, flex: tp }} />
-        <View style={{ backgroundColor: color.down, flex: sl }} />
-        <View style={{ backgroundColor: color.paperSunk, flex: timeout }} />
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {legend.map((l) => (
-          <Legend icon={LEGEND_STYLE[l.key].icon} key={l.key} label={l.label} tone={LEGEND_STYLE[l.key].tone} />
-        ))}
-      </View>
+      {legend.map((l) => {
+        const share = l.key === 'tp' ? tp : l.key === 'sl' ? sl : timeout
+        return (
+          <View key={l.key} style={{ gap: 4 }}>
+            <Legend icon={LEGEND_ICON[l.key]} label={l.label} tone={color.ink} />
+            <View style={{ backgroundColor: color.paperSunk, borderRadius: 100, height: 6, overflow: 'hidden' }}>
+              <View style={{ backgroundColor: color.ink, height: 6, width: `${Math.max(0, Math.min(1, share)) * 100}%` }} />
+            </View>
+          </View>
+        )
+      })}
     </View>
   )
 }

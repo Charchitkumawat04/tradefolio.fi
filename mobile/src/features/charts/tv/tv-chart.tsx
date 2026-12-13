@@ -36,10 +36,17 @@ export function TvChart({
   payload,
   height = 300,
   accessibilityLabel,
+  hint = true,
 }: {
   payload: ChartPayload
   height?: number
   accessibilityLabel: string
+  /**
+   * The touch instructions above the chart. Off on the evidence screen (SIMPLE_CHANGES.md §2.2: no instructions above
+   * the chart; they are in "Chart key"); the candle read-out then shows under the chart while a candle is held, so the
+   * chart itself never moves under the finger.
+   */
+  hint?: boolean
 }) {
   const ref = useRef<ChartWebView>(null)
   const [ready, setReady] = useState(false)
@@ -73,15 +80,19 @@ export function TvChart({
     }
   }
 
+  const readout = bar ? (
+    <T variant="mono">{`${new Date(bar.time * 1000).toISOString().slice(5, 16).replace('T', ' ')} UTC  O ${fmt(bar.o)}  H ${fmt(bar.h)}  L ${fmt(bar.l)}  C ${fmt(bar.c)}`}</T>
+  ) : hint ? (
+    <T variant="meta">Drag to pan, pinch to zoom, touch and hold to read a candle. Times are UTC.</T>
+  ) : null
+  const readoutRow = (
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, minHeight: hint ? 18 : 0 }}>
+      {readout}
+    </View>
+  )
   return (
     <View style={{ gap: 8 }}>
-      <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, minHeight: 18 }}>
-        {bar ? (
-          <T variant="mono">{`${new Date(bar.time * 1000).toISOString().slice(5, 16).replace('T', ' ')} UTC  O ${fmt(bar.o)}  H ${fmt(bar.h)}  L ${fmt(bar.l)}  C ${fmt(bar.c)}`}</T>
-        ) : (
-          <T variant="meta">Drag to pan, pinch to zoom, touch and hold to read a candle. Times are UTC.</T>
-        )}
-      </View>
+      {hint ? readoutRow : null}
       <View
         accessibilityLabel={accessibilityLabel}
         accessible
@@ -108,6 +119,7 @@ export function TvChart({
           style={{ backgroundColor: color.paper }}
         />
       </View>
+      {hint ? null : readoutRow}
     </View>
   )
 }

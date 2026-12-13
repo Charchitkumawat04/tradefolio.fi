@@ -1,119 +1,140 @@
-# T-DT-07 handoff (interim): steps 1 and 2 done, step 3 on hold
+# T-DT-07 handoff: green tokens and primitives, Discover and the evidence screen
 
-EL · branch `agent/mobile` · 13 Dec 2026
+EL · branch `agent/mobile` · 13 Dec 2026 · version 0.2.0
 
-A0 stopped this packet after step 2 (direction change from the founder: the Checked sample read as cluttered; DL is revising content and density in T-DT-12, and the Discover layout will change). Step 3 (Discover and signal evidence), the batch-a screenshots and T-DT-08 are not started. This handoff covers what is committed.
+This handoff covers A0's instruction of 13 Dec: sections 1 and 2 of `.worktrees/design/docs/design/SIMPLE_CHANGES.md`, with criteria 5 to 8 of `docs/tasks/T-DT-07.md` unchanged. Where the two differ, the change list wins. It replaces the interim handoff, whose blue "Checked" look the founder dropped. **Stopped here as instructed:** T-DT-08 is not started, and the founder's app comments come first.
 
 ## Commits
 
-| Commit | Step | What |
+| Commit | Section | What |
 |---|---|---|
-| `1f32cd6` | 1 | Checked tokens, Literata and Libre Franklin, the §3.2 type roles, mechanical colour, role, radius and spacing renames (§13.1, §13.2), version 0.2.0 |
-| `94b8aef` | 2 | Primitives per §7 and §13.3, native stack headers for nested screens, bottom navigation per §7.9 |
+| `9cc35e2` | 1 | Green tokens, Instrument Sans and Inter, pill controls, the wash, the primitives of §1.6 |
+| (this commit) | 2 | Discover (§2.1) and the evidence screen (§2.2), the batch-a screenshots, this handoff |
 
-## Type families can change in one place
+The earlier blue commits (`1f32cd6`, `94b8aef`) stay in history. Section 1 reworked their tokens and primitives back to green rather than reverting them.
 
-T-DT-12 may change the type families. Two files in `mobile/src/theme/` hold them:
+## Section 1: tokens and primitives (`9cc35e2`)
 
-- `fonts.ts` lists the bundled font files.
-- The `font` block in `tokens.ts` maps each role (`serif`, `serifItalic`, `sans`, `sansMedium`, `sansSemibold`, `sansBold`, `mono`) to a face.
+- **Colours** (`src/theme/tokens.ts`):
+  - paper #FFFFFF, paperSunk #EDF0EF, ink #0B2A22, muted #5F706A, hairline `line` at 8% ink, lineStrong #7F8E88
+  - brand #0E5C48 (pressed #0D4F3E, tint #E2F1EA)
+  - up #17735A, down #A8321F; chart candles chartUp #1B8F6D and chartDown #E0604C
+  - warn #8A4B00 on #FFF3E4
+  - `pencil*` was renamed `brand*` across `src`.
+- **Wash:** `gradient.wash`, three stops from #EAF3EE to white over 200 dp, drawn by the new `ui/gradient.tsx` (`Wash`, hidden from accessibility) inside `Screen`. The native stack header takes the wash's first stop.
+- **Type:**
+  - Instrument Sans SemiBold for display; Inter Regular, Medium and SemiBold for text (`@expo-google-fonts/instrument-sans` 0.4.2 and `@expo-google-fonts/inter` 0.4.2, exact versions, bundled).
+  - Literata and Libre Franklin are uninstalled. Geist Mono stays in the chart WebView.
+  - Roles follow §1.4. `claim` drops to 16/22 below 380 dp wide.
+  - No serif and no italic is left, and a test checks this.
+  - The licence entry reads "Instrument Sans, Inter".
+- **Primitives:**
+  - Button is a pill. Secondary is a paperSunk fill. There is a new `choice` variant (2 dp lineStrong outline). The text variant is brand with no underline.
+  - Chip and Segmented are pills.
+  - `Note` is the brandTint challenge panel.
+  - New `GradeLine`.
+  - PressableRow and Row are transparent, with hairlines.
+  - Freshness is plain text, with an icon only when the data is stale.
+  - Disclosure and Row chevrons are lineStrong.
+  - Attribution is brand.
+- **Elsewhere:**
+  - The active tab is brand.
+  - The Profile switch is brand when on.
+  - The chart's live, target and label colours are brand.
+  - HeroUI's values in `global.css` are mapped to green until T-DT-09 removes HeroUI.
 
-`ui/text.tsx` and every primitive use only those tokens. The new test `src/theme/fonts.test.ts` fails if:
+## Section 2: Discover and the evidence screen (this commit)
 
-- a token names a face that `fonts.ts` does not load;
-- `fonts.ts` loads a face no token uses;
-- any file outside `src/theme` writes a face name.
+**Discover** (`discover-screen.tsx`, `signal-feed.tsx`, `signal-card.tsx`, `market-card.tsx`, `setup-feed.tsx`, `feed-view.ts`, `group.ts`)
+1. AppBar "Discover" with the freshness line ("Hourly close 11:00 UTC") at the right.
+2. Chips "All", "SOL", "BTC", "ETH".
+3. `SignalRow`, one press target per row:
+   - a 20 dp logo, the ticker and "13 Dec, 06:00 UTC";
+   - the claim;
+   - the GradeLine;
+   - "Historical research, not financial advice."
+   - No card, chevron, pill, bar, "/ USD · 1h", "Long", result, percentages or plan count.
+   - The rows are **newest first** (see deviations).
+4. The summary ("0 of 24 listed…") and the timing line, unchanged, after the rows (§2.1, the 2026-12-13 note).
+5. "Markets" and three `MarketRow`s: a 32 dp logo, the name, the ticker, the price and 24h change, and a chevron. They open the coin chart.
+6. The full notice once.
+7. "Prices are a CoinGecko index, not a price you can trade at.", then "How we test" as its own 48 dp link, then the CoinGecko attribution.
+8. Skeletons are SignalRow-shaped, in paperSunk.
 
-A family swap is three edits: `fonts.ts`, the `font` block, and the licence entry in `features/profile/licences.ts`, which `licences.test.ts` checks. Colours, radius, spacing and motion are likewise only in `tokens.ts`. The HeroUI theme in `src/global.css` repeats the colour values until T-DT-09 removes HeroUI.
+**Evidence screen** (`signal-screen.tsx`)
+1. Logo, ticker, and date with year.
+2. The claim in `claimLarge` (the one heading).
+3. GradeLine.
+4. "Checked on 2,781 past cases, 2020–2025." (the selected plan's existing count and period; the existing withheld text when the period is not usable).
+5. The short notice.
+6. Plan 1 | Plan 2.
+7. The chart with nothing above it, then the band sentence.
+8. Rows for Target, Entry ("Not known yet" while the anchor is provisional), Stop, Time limit and, once over, What happened.
+9. The levels sentence.
+10. "More" with four closed Disclosures:
+    - "How this plan did before" (end text "2,781 cases"; three ink bars with labels, the count, period and "not a probability", "Long only · 1× · Fees and slippage modelled", then the existing past-results rows);
+    - "Market context";
+    - "Live record" (the result in R after costs, then the existing record);
+    - "Chart key" (the touch sentence and the existing key).
+11. The order panel.
+12. The full notice and the chart attribution.
 
-## Criteria status
+Removed from this screen: the rule codes, the second headline, local time, the grade explainer sentence, "On the chart", the plan chips, and the "ETH chart" and "Practise on history" buttons.
+
+Numbers and notice text are untouched. Every number shown comes from the same functions as before (`datedOutcomes`, `shortSampleLine`, `pctLevel`, the levels sentence, the market-context and live-record code). The two new strings, `checkedLine` and `casesCount` in `signal-types.ts`, only rearrange the existing count and period years.
+
+## Deviations and decisions for A0 or the Design Lead
+
+1. **Feed order is newest first** (§2.1 and the mock). This replaces A7's order, where evidence-qualified signals came first and "no edge" came last. Each row now states its grade in words. With no qualified signal live today, the visible change is that "Not enough history to judge" no longer sits on top. If A0 wants qualified signals pinned first once they exist, it is one line in `sortGroups`.
+2. **Ended signal: no button** (§2.2, PO-5). `unavailablePanel` keeps "This signal is over" and its sentence and drops "See current signals".
+3. **Paper bar label unchanged:** "Paper-trade this plan" with one plan, or "Paper-trade plan N" with two. §2.2 writes "Paper trade this plan"; the bar's strings belong with the order sheet and the paper screens, so I left them for T-DT-08.
+4. **CoinGecko attribution kept on Discover**, under the index sentence. §2.1 does not list it. It is a licence requirement, so I did not remove it.
+5. **Chart touch line:** `TvChart` has a new `hint` prop. The evidence screen turns it off, and the candle read-out shows under the chart while a candle is held. The coin chart screen is unchanged.
+6. **Feed state cards** (SOL filter, `03`):
+   - The icon tile is gone, and the icon sits inline with the title.
+   - When "No reliable setup right now" and "No setups right now" stack, only the first keeps "Practise on history".
+   - The wording is unchanged.
+7. **gradesDiffer note** ("Plans differ…") is kept on the row when plans have different grades. It is an existing honesty line, and no live signal triggers it today.
+8. **The status line** at the top of the old evidence screen is gone. The outcome is in "What happened" and in "Live record".
+9. **Two sentences next to the notice are gone** from the evidence screen, as the mock has only the full notice and the attribution there:
+   - "Outcome percentages are observed fractions…"
+   - "tradefolio.fi never places, routes or signs a trade…"
+
+   The notices themselves are unchanged and present. Say if either sentence should come back inside "How this plan did before".
+10. **Offline with cached data shows no banner** (`18`). This is the behaviour from before this task, and `DESIGN.md` section 9 is unchanged.
+11. **First-view words:**
+    - Evidence 57, against a budget of 60.
+    - Discover 115, against a budget of 90, in a 390×844 view. Each row is 22 or 23 words, as in the mock. The mock has three signals; the live feed has five, and more than four fit. See the INDEX.
+
+## Criteria 5 to 8
 
 | # | Status | Evidence |
 |---|---|---|
-| 1 Tokens, fonts, roles | Done | `tokens.ts`, `fonts.ts`, `ui/text.tsx` (all 16 §3.2 roles plus `mono` at system monospace 13). Fonts come from `@expo-google-fonts/literata@0.4.3` and `@expo-google-fonts/libre-franklin@0.4.2` (exact versions), bundled; no network font request. Only `figure` caps font scaling (1.4). |
-| 2 Primitives | Done | See the next section. |
-| 3 Discover and signal evidence | **On hold** (A0) | Not started. |
-| 4 Coherence | Partly (see grep below) | The leftovers are in step 3 code (signal card, chart WebView, rule lines) and in HeroUI files (T-DT-09). |
-| 5 Targets ≥ 48 dp, §11 contrast | Primitives done | Button 48/56, Chip 48 target, Segmented 48, Row 56, Attribution 48, bottom nav 64 + inset. Text colours are the §2 tokens only. |
-| 6 Nothing else changes | Held | No change to sign-in, sessions, contracts, the engine, any number or any notice text. The `sign-in-panel.tsx` diff is two token renames and one role rename (`git diff 1f32cd6~1 1f32cd6 -- mobile/src/features/auth`). Swap stays off. |
-| 7 Checks | Pass at `94b8aef` | `CI=1 npx tsc --noEmit` exit 0; `npx vitest run` 50 files, 816 tests, none deleted or skipped (3 new); `npx expo lint` exit 0. |
-| 8 Screenshots | Not done | Waits for step 3. |
+| 5 Targets ≥ 48 dp, contrast | Met | SignalRow and MarketRow are PressableRow and Row, at a minimum of 56. Chips, Segmented, Disclosure and Button are at least 48. "How we test" is now a separate 48 dp target instead of an inline link. Text colours are §1.1 tokens only. On white: ink 15.4:1, brand 8.0, down 6.7, warn 6.8, up 5.8, muted 5.2. On paperSunk (pills): ink 13.4, muted 4.6. |
+| 6 Nothing else changes | Held | `git diff 9cc35e2~1 -- mobile/src/features/auth mobile/src/features/data backend contracts packages` is empty. Number functions are unchanged. Every signal still carries the short notice on its row and the full notice on its screen. Swap stays off (`SwapEntry` renders only when enabled, as before). |
+| 7 Checks | Pass | `CI=1 npx tsc --noEmit` exit 0; `npx vitest run` 50 files, **816 passed**, none deleted or skipped; `npx expo lint` exit 0 with no warnings. |
+| 8 Screenshots | Done | 17 pictures and `INDEX.md` in `docs/design/evidence/app-simple-green/batch-a/`, each looked at. |
 
-## Step 2: primitives (§7, §13.3)
+## Tests updated (old layout or colour asserted), none deleted or skipped
 
-**Kept or rebuilt**
-- Note: mark 24 at stroke 2.6 in pencil, in a 36 dp margin column; kind and verdict read as one phrase.
-- Button: primary, secondary, text and destructive; 48 dp, or 56 for a screen's main action; radius md; pencil only for primary.
-- Chip: a control only; 36 dp inside a 48 dp target; ink fill when selected.
-- Segmented: 48 dp, ink selection.
-- Row: 56 dp, 24 dp ink icon, no tile.
-- Disclosure: a row with `chevron-down`, no box.
-- Notice: warning and danger now map to Banner; neutral is plain text.
-- Skeleton: `paperSunk`.
-- Attribution: underlined text link with an external-link icon, 48 dp target.
-- Screen: no gradient wash; the status-bar strip is opaque paper; under a native header it drops its own top padding.
-
-**New**
-- `Section` and `PressableRow` replace Card.
-- `Banner` (warning, error).
-- `Freshness`.
-- `AppBar` for tab roots.
-- Native stack headers for the nested screens: Chart, Signal, Swap, How we test, Futures, Licences, Roadmap. One option set, `ui/stack-header.ts`.
-
-**Retired**
-- Card and PressableCard become Section and PressableRow.
-- Tag and Eyebrow become `meta` text.
-- LiveDot is gone.
-- PageHeader becomes AppBar; the kicker line is dropped.
-- IconTile, AssetMark (now CoinMark) and BackButton are gone.
-- `ui/gradient.tsx` is deleted.
-- The area gradients in the sparkline and candle chart are gone.
-
-**Bottom navigation (§7.9)**
-- 64 dp plus the bottom inset, hairline on top.
-- Icon 24.
-- Active: ink, label 700, stroke 2.5.
-- Inactive: muted, stroke 2.
-
-**Vendored icons:** Lucide `x`, `arrow-up`, `arrow-down` and `chevron-down`, from lucide-static 1.80.0 (ISC, the version already vendored). `icons.generated.ts` was regenerated with `node scripts/gen-icons.js`.
-
-## Grep evidence (at `94b8aef`, `mobile/src`, tests and generated files excluded)
-
-| Pattern | Hits |
+| File | Change and reason |
 |---|---|
-| `PressableCard`, `<Tag`, `Eyebrow`, `LiveDot`, `IconTile`, `AssetMark`, `ui/gradient`, `LinearGradient` | 0 each |
-| `PageHeader`, `BackButton`, `shadow.` | 0 in code (only comments, the `headerBackButtonDisplayMode` option and the starter's `ShellUiPageHeader`) |
-| `<Card` | 27, all HeroUI `Card` in the starter's settings, tools and wallet files (T-DT-09 removes HeroUI) |
-| Old brand colours, `GeistMono` | `signal-card.tsx:118`, `rule-lines.ts:12–13`, `chart-html.ts:22–23, 42, 130, 146, 155, 184` (all step 3); `app-cluster-switcher.tsx:55` `#22C55E` (HeroUI and Ionicons, T-DT-09) |
+| `src/features/profile/licences.test.ts` | Fonts are Instrument Sans and Inter (section 1). |
+| `src/ui/type-voice.test.ts` | "No serif and no italic" (section 1). The evidence heading is `claimLarge`, and the second headline is removed (§2.2). |
+| `src/features/discover/feed-view.test.ts` | The summary follows the triggers (§2.1 note). `freshnessText` returns one line. |
+| `src/features/signals/detail-sections.test.ts` | The section model gains `chart_key` and loses `links`. Four disclosures. `PlanLevels` replaces `PlanCard`. The full notice moved from the feed to Discover's foot. |
+| `src/features/signals/signal-copy.test.ts` | The row shows no figures, and the evidence screen uses `checkedLine`, `datedOutcomes` and `shortSampleLine`. The band sentence comes before `ChartKey`, and the key does not repeat it. The withheld-period text is now on the evidence screen. |
+| `src/features/paper/unavailable-panel.test.ts` | The ended signal offers no button (PO-5). |
+| `src/features/signals/group.test.ts` | Newest first, whatever the grade (§2.1). |
 
-## Tests updated (assertions on the old design)
+## Left for T-DT-08 and T-DT-09
 
-| File | Change |
-|---|---|
-| `src/ui/type-voice.test.ts` | Instrument Serif check now allows Literata via the claim roles only. Eyebrow role checks now check `meta` and `label`. Sentence-case scan reads `meta` labels and allows real abbreviations (UTC, USD, tickers). The "How we test" title is checked in the stack layout. |
-| `src/features/profile/licences.test.ts` | Expects Literata and Libre Franklin. |
-| `src/features/profile/about-line.test.ts` | Version 0.2.0. |
-| `src/theme/fonts.test.ts` | New (3 tests). |
+- `Note` (challenge panel) and Button `choice` exist but have no users yet. The challenge (§3.1) uses them in T-DT-08.
+- Play, the paper portfolio, Profile, the coin chart and How we test have the green tokens but their old layouts (`12` to `17`).
+- HeroUI and uniwind remain in the starter's settings, tools, cluster and wallet files and in `global.css`. Hex values outside the theme are in those files: `app-cluster-switcher.tsx` #22C55E, `shell-ui-theme-switcher.tsx` and `use-theme.ts`. T-DT-09 removes them.
+- Paper bar wording (deviation 3).
 
-## Dependencies
+## Running
 
-- **Added:** `@expo-google-fonts/literata@0.4.3`, `@expo-google-fonts/libre-franklin@0.4.2`.
-- **Removed:**
-  - `@expo-google-fonts/inter` and `@expo-google-fonts/instrument-serif`;
-  - the General Sans `postinstall` and `fonts` scripts and `scripts/fetch-general-sans.sh`, so nothing downloads at install time.
-- **Kept:** `@expo-google-fonts/geist-mono` stays until the chart WebView moves to Libre Franklin (step 3).
-
-## Seen on the emulator (dev client, Metro, `emulator-5554`)
-
-- **Discover:** renders on paper in Libre Franklin, with ink chips and the new bottom nav. Its signal cards, boxed grade pill and green and red outcome bar are the old Discover layout, which step 3 replaces.
-- **Play:** works. It shows two primary buttons (Up, Down), against "one primary per screen"; the challenge layout is T-DT-08.
-- **Profile:** works.
-- **Nested screens:** "How we test" shows the native header with the system back arrow. No custom back button.
-
-These were checks, not evidence; the batch-a screenshots wait for step 3.
-
-## Open for A0 and DL
-
-- Where the in-content screen title moved to the native header, the intro paragraph now sits right under it. Roadmap, Licences and Futures show the same.
-- The PageHeader kicker is gone on three tab roots. Two of those lines carried information: "Guest · data stays on this device" on Profile and "Practise without money" on Play. They may need a place in T-DT-12's content.
-- Untested: a screen reader, font scale 200 %, a physical phone.
+- Metro: `CI=1 EXPO_PUBLIC_API_URL=https://tradefolio-api.tradefolio-backend.workers.dev npx expo start --dev-client --port 8081` in `mobile/`. With `CI=1` there is no file watcher, so restart it after each change.
+- Emulator only, `emulator-5554`, `-no-window`. No wallet was connected, nothing was signed and no swap was run.
