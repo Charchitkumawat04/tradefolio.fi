@@ -325,6 +325,40 @@
       </div>
     </section>
 
+    <!-- ============ FAQ ============ -->
+    <section class="faq-section" id="faq" aria-labelledby="faq-title">
+      <div class="section-head">
+        <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Questions</p>
+        <h2 id="faq-title" class="h2">Before you install.</h2>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary>Is this financial advice?</summary>
+          <p>No. tradefolio.fi is historical research and paper trading. It never places, routes or signs a trade for you. Past results don’t guarantee future results, and you decide and trade at your own risk.</p>
+        </details>
+        <details>
+          <summary>Does any rule have an edge?</summary>
+          <p>Not today. Eight rules were fixed in advance and tested on SOL, BTC and ETH hourly data; none passed after costs. Each card shows its grade, and the app says “No edge after costs” rather than hiding it.</p>
+        </details>
+        <details>
+          <summary>Does tradefolio.fi hold my money?</summary>
+          <p>No. Paper trades are virtual and there are no deposits. The optional spot swap is switched off until its security review is complete; when it ships, you sign every swap in your own wallet.</p>
+        </details>
+        <details>
+          <summary>What does Sign in with Solana do?</summary>
+          <p>It saves your paper trades to your wallet address. Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase. Signing in is optional.</p>
+        </details>
+        <details>
+          <summary>Where does the data come from?</summary>
+          <p>Hourly market data from the CoinGecko API, fetched by our server. The API key stays on the server and never ships in the app.</p>
+        </details>
+        <details>
+          <summary>How do I check the APK is genuine?</summary>
+          <p>Compare its SHA-256 checksum with the one below and on the release page. Every release is signed with the same key, so updates install over earlier versions.</p>
+        </details>
+      </div>
+    </section>
+
     <!-- ============ STATUS / FINAL CTA ============ -->
     <section class="cta-section" id="get" aria-labelledby="status-title">
       <span id="status" class="anchor-alias" aria-hidden="true"></span>
@@ -338,7 +372,17 @@
           <a class="btn btn-glass" href="https://github.com/Charchitkumawat04/tradefolio.fi" rel="noopener">Source and reviews on GitHub</a>
           <a class="btn btn-glass" href="#limits">Review the limitations</a>
         </div>
-        <p class="cta-note reveal">The release page lists the APK’s SHA-256 checksum so you can verify the file.</p>
+        <dl class="verify reveal">
+          <div class="verify-row">
+            <dt>APK SHA-256 (v0.1.3)</dt>
+            <dd><code id="apk-sha">ad80a110c9291e27fcfb325f1dd021a65b0773e0bf7fe728885d226356320dc8</code><button class="copy-btn" type="button" data-copy="apk-sha">Copy</button></dd>
+          </div>
+          <div class="verify-row">
+            <dt>Signing certificate SHA-256</dt>
+            <dd><code id="cert-sha">fbad4bb13ed6b3bf3366b9f527d5474b771fb8650dad306050e91f3555ad60ca</code><button class="copy-btn" type="button" data-copy="cert-sha">Copy</button></dd>
+          </div>
+        </dl>
+        <p class="visually-hidden" id="copy-status" role="status" aria-live="polite"></p>
         <div class="cta-phone" aria-hidden="true">
           <div class="phone phone-peek"><div class="phone-screen"><div class="ph-status"><span>9:41</span><span class="ph-island"></span><span class="ph-sys"><i></i><i></i><i></i></span></div><div class="peek-mark"><svg class="ic"><use href="#i-mark" /></svg></div><p class="peek-word">tradefolio.fi</p><p class="peek-sub">Android · Seeker</p></div></div>
         </div>
@@ -359,7 +403,7 @@
         </div>
         <nav class="footer-cols" aria-label="Footer">
           <div><p class="col-title">Product</p><ul><li><a href="#discover">Signals</a></li><li><a href="#play">Play</a></li><li><a href="#research">Research</a></li><li><a href="#pricing">Pricing</a></li></ul></div>
-          <div><p class="col-title">Method</p><ul><li><a href="#how-it-works">How it works</a></li><li><a href="#limits">Limitations</a></li><li><a href="#get">Get the app</a></li><li><a href="https://github.com/Charchitkumawat04/tradefolio.fi" rel="noopener">Source on GitHub</a></li></ul></div>
+          <div><p class="col-title">Method</p><ul><li><a href="#how-it-works">How it works</a></li><li><a href="#limits">Limitations</a></li><li><a href="#faq">Questions</a></li><li><a href="#get">Get the app</a></li><li><a href="https://github.com/Charchitkumawat04/tradefolio.fi" rel="noopener">Source on GitHub</a></li></ul></div>
         </nav>
       </div>
       <div class="footer-note">
@@ -367,7 +411,7 @@
         <p>Historical research, not financial advice. Past results don’t guarantee future results. You decide and trade at your own risk.</p>
         <p>Signals are live triggers of eight rules fixed in advance; none passed our test after costs on SOL, BTC or ETH, and each card shows its grade. Paper trading is the default and paper trades are virtual. The optional spot swap (SOL ↔ USDC on Solana) is coming soon and is switched off in the current build until its security review is complete: when it ships, you sign every swap in your own wallet, tradefolio.fi never holds your funds or signs for you, and it charges no fee of its own. The app screens on this page are screenshots of the real app; the figures beside them come from its published evidence, and the latest-trigger line is read from the live API. The app is built on market data from <a href="https://www.coingecko.com/en/api" rel="noopener" target="_blank">CoinGecko<span class="visually-hidden"> (opens in a new tab)</span></a>.</p>
       </div>
-      <div class="footer-bottom"><p>© 2026 tradefolio.fi</p><p>Android · Solana Seeker · Free APK</p></div>
+      <div class="footer-bottom"><p>© 2026 tradefolio.fi</p><p>Last updated <time datetime="2026-12-13">13 Dec 2026</time></p><p><a class="to-top" href="#top">Back to top</a></p></div>
     </div>
     <p class="footer-word" aria-hidden="true">tradefolio</p>
   </footer>

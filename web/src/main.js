@@ -52,6 +52,30 @@ if (strip && 'fetch' in window) {
     .catch(() => {});
 }
 
+// Copy-to-clipboard for the checksums. Text only; the status line is announced to screen readers.
+const copyStatus = document.getElementById('copy-status');
+document.querySelectorAll('.copy-btn[data-copy]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const src = document.getElementById(btn.dataset.copy);
+    if (!src) return;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(src.textContent.trim());
+      ok = true;
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(src);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    btn.textContent = ok ? 'Copied' : 'Selected';
+    btn.dataset.state = 'done';
+    if (copyStatus) copyStatus.textContent = ok ? 'Copied to clipboard' : 'Selected; press Ctrl or Cmd + C to copy';
+    setTimeout(() => { btn.textContent = 'Copy'; delete btn.dataset.state; }, 2000);
+  });
+});
+
 // One orchestrated moment: the hero plays in on load. Everything below it is shown as-is, with no
 // per-section scroll entrances. Reduced motion skips the hero sequence too.
 const items = document.querySelectorAll('.reveal, .reveal-phone');
