@@ -28,12 +28,13 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
     expect(hits.map(rel)).toEqual([])
   })
 
-  it('the serif type role, its font token and its font load are gone', () => {
-    const text = read('ui/text.tsx')
-    expect(text).not.toMatch(/\bserif\b/)
-    expect(read('theme/tokens.ts')).not.toMatch(/InstrumentSerif|\bserif:/)
+  it('the old Instrument Serif accent is gone; Literata is used only through the claim roles', () => {
+    // T-DT-07: DESIGN.md §1 rule 1 brings a serif back, Literata, for the rule's claim only. It is reached through the
+    // `claimLarge`, `claim` and `says` roles; no screen sets the serif font itself.
+    expect(read('ui/text.tsx')).not.toMatch(/\bserif: \{/)
+    expect(read('theme/tokens.ts')).not.toMatch(/InstrumentSerif/)
     expect(read('theme/fonts.ts')).not.toMatch(/instrument-serif|InstrumentSerif/)
-    expect(files.filter((f) => /font\.serif/.test(fs.readFileSync(f, 'utf8'))).map(rel)).toEqual([])
+    expect(files.filter((f) => /font\.serif/.test(fs.readFileSync(f, 'utf8'))).map(rel)).toEqual(['ui/text.tsx'])
   })
 
   it('SectionHead is one ink-coloured line; the accent is plain continuation text', () => {
@@ -67,17 +68,20 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
 })
 
 describe('eyebrows are sentence case (T-A5-25 item 2)', () => {
-  const eyebrow = () => {
+  // T-DT-07: DESIGN.md §3.2 and §13.2 retire the eyebrow role ("No small label above a heading"). What replaced it,
+  // `meta` and `label`, must stay sentence case with no tracking or case transform.
+  const role = (name: string) => {
     const text = read('ui/text.tsx')
-    return text.slice(text.indexOf('eyebrow: {'), text.indexOf('\n', text.indexOf('eyebrow: {')))
+    return text.slice(text.indexOf(`${name}: {`), text.indexOf('\n', text.indexOf(`${name}: {`)))
   }
 
-  it('the eyebrow role is Inter medium, untracked, with no case transform', () => {
-    const e = eyebrow()
-    expect(e).toContain('font.bodyMedium')
-    expect(e).not.toContain('font.mono')
-    expect(e).toContain('letterSpacing: 0')
-    expect(e).not.toMatch(/textTransform|uppercase/)
+  it('the eyebrow role is gone; meta and label are untracked, with no case transform', () => {
+    expect(read('ui/text.tsx')).not.toMatch(/\beyebrow\b/)
+    for (const r of ['meta', 'label']) {
+      const e = role(r)
+      expect(e, r).toContain('font.sans')
+      expect(e, r).not.toMatch(/letterSpacing|textTransform|uppercase/)
+    }
   })
 
   it('the pill Tag no longer re-adds tracking', () => {
@@ -104,12 +108,14 @@ describe('eyebrows are sentence case (T-A5-25 item 2)', () => {
     for (const f of files) {
       const s = fs.readFileSync(f, 'utf8')
       for (const m of s.matchAll(/<(?:Tag|Eyebrow)\b[^>]*?\blabel="([^"]+)"/g)) labels.push(m[1]!)
-      for (const m of s.matchAll(/variant="eyebrow"[^>]*>\s*([A-Za-z][^<{]*?)\s*</g)) labels.push(m[1]!)
+      for (const m of s.matchAll(/variant="meta"[^>]*>\s*([A-Za-z][^<{]*?)\s*</g)) labels.push(m[1]!)
     }
     expect(labels.length).toBeGreaterThan(10)
     for (const l of labels) {
-      // no word of three or more capitals ("LIVE", "VIEW ONLY"), and not wholly upper case
-      expect(l, l).not.toMatch(/\b[A-Z]{3,}\b/)
+      // no word of three or more capitals ("LIVE", "VIEW ONLY"), and not wholly upper case. Real abbreviations and
+      // tickers are allowed: they are how the words are written, not shouting.
+      const plain = l.replace(/\b(UTC|USD|USDC|SOL|BTC|ETH|APK|SHA|API|ADR)\b/g, '')
+      expect(plain, l).not.toMatch(/\b[A-Z]{3,}\b/)
       expect(l, l).not.toBe(l.toUpperCase())
     }
     expect(NOT_IN_BUILD).toBe('Not in this build')

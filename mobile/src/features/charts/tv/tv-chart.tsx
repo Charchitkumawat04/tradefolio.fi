@@ -79,13 +79,13 @@ export function TvChart({
         {bar ? (
           <T variant="mono">{`${new Date(bar.time * 1000).toISOString().slice(5, 16).replace('T', ' ')} UTC  O ${fmt(bar.o)}  H ${fmt(bar.h)}  L ${fmt(bar.l)}  C ${fmt(bar.c)}`}</T>
         ) : (
-          <T variant="micro">Drag to pan, pinch to zoom, touch and hold to read a candle. Times are UTC.</T>
+          <T variant="meta">Drag to pan, pinch to zoom, touch and hold to read a candle. Times are UTC.</T>
         )}
       </View>
       <View
         accessibilityLabel={accessibilityLabel}
         accessible
-        style={{ borderRadius: radius.tile, height, overflow: 'hidden' }}
+        style={{ borderRadius: radius.sm, height, overflow: 'hidden' }}
       >
         <WebView<object>
           allowFileAccess={false}
@@ -105,7 +105,7 @@ export function TvChart({
           scrollEnabled={false}
           setSupportMultipleWindows={false}
           source={{ baseUrl: 'about:blank', html }}
-          style={{ backgroundColor: color.white }}
+          style={{ backgroundColor: color.paper }}
         />
       </View>
     </View>

@@ -44,23 +44,23 @@ export function MethodologyScreen() {
       header={
         <View style={{ gap: 14 }}>
           <BackButton />
-          <T accessibilityRole="header" variant="display">
+          <T accessibilityRole="header" variant="screenTitle">
             How we test
           </T>
-          <T variant="lead">Plain rules, real history, costs included, and an honest answer when there is no edge.</T>
+          <T variant="body">Plain rules, real history, costs included, and an honest answer when there is no edge.</T>
         </View>
       }
     >
       {POINTS.map((p) => (
         <Card key={p.title}>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-            <Icon name={p.icon} size={18} tone={color.brand} />
-            <T variant="cardTitle">{p.title}</T>
+            <Icon name={p.icon} size={18} tone={color.ink} />
+            <T variant="bodyStrong">{p.title}</T>
           </View>
           <T variant="body">{p.body}</T>
         </Card>
       ))}
-      <T variant="small">
+      <T variant="meta">
         The full protocol is fixed in the project&apos;s research record before any result is published.
       </T>
       <Attribution />

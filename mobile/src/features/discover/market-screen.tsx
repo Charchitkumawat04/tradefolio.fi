@@ -46,8 +46,8 @@ export function BackButton({ label = 'Back' }: { label?: string }) {
       onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}
       style={{
         alignItems: 'center',
-        backgroundColor: color.white,
-        borderColor: color.hairline,
+        backgroundColor: color.paper,
+        borderColor: color.line,
         borderRadius: 100,
         borderWidth: 1,
         height: 44,
@@ -99,8 +99,8 @@ export function MarketScreen() {
           <BackButton label="Back to Discover" />
           <AssetMark asset={base} size={36} />
           <View style={{ flex: 1 }}>
-            <T variant="small">{`${pair} · hourly`}</T>
-            <T accessibilityRole="header" variant="cardTitle">
+            <T variant="meta">{`${pair} · hourly`}</T>
+            <T accessibilityRole="header" variant="bodyStrong">
               {assetName(base)}
             </T>
           </View>
@@ -110,11 +110,11 @@ export function MarketScreen() {
     >
       <View style={{ gap: 8 }}>
         {quote.data ? (
-          <T accessibilityLabel={`Latest price ${usd(quote.data.price)}`} variant="price">
+          <T accessibilityLabel={`Latest price ${usd(quote.data.price)}`} variant="figure">
             {usd(quote.data.price)}
           </T>
         ) : last ? (
-          <T variant="price">{usd(last.c)}</T>
+          <T variant="figure">{usd(last.c)}</T>
         ) : (
           <Skeleton height={40} style={{ width: 180 }} />
         )}
@@ -123,14 +123,14 @@ export function MarketScreen() {
           {quote.data ? (
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
               <LiveDot stale={quote.data.stale} />
-              <T variant="small" tone={quote.data.stale ? color.amberInk : color.inkMuted}>
+              <T variant="meta" tone={quote.data.stale ? color.warn : color.muted}>
                 {quote.data.stale
                   ? `Quote stale · source updated ${ago(now - quote.data.source_updated_ts)}`
                   : `Live quote · updated ${ago(now - quote.data.source_updated_ts)}`}
               </T>
             </View>
           ) : quote.isError ? (
-            <T variant="small" tone={color.amberInk}>
+            <T variant="meta" tone={color.warn}>
               Live quote unavailable · showing last hourly close
             </T>
           ) : null}
@@ -161,7 +161,7 @@ export function MarketScreen() {
           <TvChart accessibilityLabel={summary} height={300} payload={payload} />
         )}
         <View style={{ gap: 6, paddingHorizontal: 4 }}>
-          <T variant="micro">Overlay</T>
+          <T variant="meta">Overlay</T>
           <ScrollView contentContainerStyle={{ gap: 6 }} horizontal showsHorizontalScrollIndicator={false}>
             <Chip label="None" onPress={() => setRule(null)} selected={rule === null} />
             {(Object.keys(RULE_LINES) as RuleLineKey[]).map((k) => (
@@ -173,13 +173,13 @@ export function MarketScreen() {
           <Legend swatch={color.up} text="Close ≥ open" />
           <Legend swatch={color.down} text="Close < open" />
           {live ? (
-            <Legend dashed swatch={live.stale ? color.amberInk : color.brand} text="Live quote (not a candle)" />
+            <Legend dashed swatch={live.stale ? color.warn : color.ink} text="Live quote (not a candle)" />
           ) : null}
           {rule ? (
             <Legend swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, from CoinGecko history`} />
           ) : null}
         </View>
-        <T style={{ paddingHorizontal: 4 }} variant="micro">
+        <T style={{ paddingHorizontal: 4 }} variant="meta">
           Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.
         </T>
       </Card>
@@ -198,7 +198,7 @@ export function MarketScreen() {
             <Stat label="Range" value={`${pct(((stats.high - stats.low) / stats.low) * 100).replace('+', '')}`} />
           </View>
           <Divider />
-          <T variant="small">{summary}</T>
+          <T variant="meta">{summary}</T>
         </Card>
       ) : null}
 
@@ -217,7 +217,7 @@ export function MarketScreen() {
             <Fact k="Price kind" v="Aggregated index, not executable" />
           </View>
         ) : null}
-        <T variant="small">
+        <T variant="meta">
           The forming hour is never drawn. The dashed line is CoinGecko&apos;s latest price for the live edge; it is
           never used to fill paper orders.
         </T>
@@ -233,7 +233,7 @@ export function MarketScreen() {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View style={{ gap: 2, width: '33.33%' }}>
-      <T variant="eyebrow" style={{ fontSize: 10 }} tone={color.inkMuted}>
+      <T variant="meta" style={{ fontSize: 10 }} tone={color.muted}>
         {label}
       </T>
       <T variant="bodyStrong">{value}</T>
@@ -244,8 +244,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 function Fact({ k, v }: { k: string; v: string }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
-      <T variant="small">{k}</T>
-      <T variant="small" tone={color.ink}>
+      <T variant="meta">{k}</T>
+      <T variant="meta" tone={color.ink}>
         {v}
       </T>
     </View>
@@ -266,7 +266,7 @@ function Legend({ swatch, text, dashed }: { swatch: string; text: string; dashed
           width: dashed ? 14 : 8,
         }}
       />
-      <T variant="micro">{text}</T>
+      <T variant="meta">{text}</T>
     </View>
   )
 }

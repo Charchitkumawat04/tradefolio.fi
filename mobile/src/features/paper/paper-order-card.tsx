@@ -47,7 +47,7 @@ export function PaperOrderCard({
           <T accessibilityRole="header" variant="bodyStrong">
             {panel.title}
           </T>
-          <T variant="small">{panel.body}</T>
+          <T variant="meta">{panel.body}</T>
           {panel.offerCurrent ? (
             <Button
               icon="compass"
@@ -78,12 +78,12 @@ export function PaperOrderCard({
   return (
     <Card>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-        <Icon name="receipt" size={18} tone={color.brand} />
+        <Icon name="receipt" size={18} tone={color.ink} />
         <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
           Paper trade this plan
         </T>
       </View>
-      <T variant="small">
+      <T variant="meta">
         Virtual money only. The order stays pending until the next hourly bar opens, then fills at that open plus
         modelled slippage, with fees on both sides. Stop and target are this plan&apos;s percentages applied to the
         latest close at the moment you tap. 1×, long.

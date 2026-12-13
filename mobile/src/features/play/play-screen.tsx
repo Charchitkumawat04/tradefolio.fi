@@ -25,7 +25,7 @@ export function PlayScreen() {
       {sub === 'challenges' ? (
         <>
           <ChallengeCard />
-          <T variant="micro">
+          <T variant="meta">
             Challenges use completed CoinGecko hourly history. The part after the cut-off is withheld by the server until you
             answer. No points, streaks or rankings.
           </T>

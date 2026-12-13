@@ -41,8 +41,8 @@ export function PaperPortfolio() {
   if (portfolio.isLoading) {
     return (
       <View style={{ gap: 14 }}>
-        <Skeleton height={150} style={{ borderRadius: radius.card }} />
-        <Skeleton height={120} style={{ borderRadius: radius.card }} />
+        <Skeleton height={150} style={{ borderRadius: radius.lg }} />
+        <Skeleton height={120} style={{ borderRadius: radius.lg }} />
       </View>
     )
   }
@@ -79,13 +79,13 @@ export function PaperPortfolio() {
 
 function PaperIntro() {
   return (
-    <View style={{ borderRadius: radius.card, gap: 12, overflow: 'hidden', padding: 20 }}>
-      <Gradient glow name="cta" radius={radius.card} />
+    <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
+      <Gradient glow name="cta" radius={radius.lg} />
       <Eyebrow label="Paper portfolio" onDark />
-      <T variant="title" tone="#fff">
+      <T variant="screenTitle" tone={color.ink}>
         Practise with virtual money.
       </T>
-      <T variant="body" tone={color.onDark}>
+      <T variant="body" tone={color.ink}>
         Virtual orders fill at the next completed hourly bar, with fees and slippage modelled. No real money is ever
         involved.
       </T>
@@ -106,7 +106,7 @@ function HowItMoves() {
       />
       <Step icon="activity" text="Open with your stop, target and time limit" title="Open" />
       <Step icon="flag" text="Closed by target, stop, timeout or by you; net of fees on both sides" title="Closed" />
-      <T variant="small">Resetting the portfolio will always ask you to confirm first.</T>
+      <T variant="meta">Resetting the portfolio will always ask you to confirm first.</T>
     </Card>
   )
 }
@@ -117,18 +117,18 @@ function Step({ icon, title, text }: { icon: 'clock' | 'activity' | 'flag'; titl
       <View
         style={{
           alignItems: 'center',
-          backgroundColor: color.mint100,
-          borderRadius: radius.tile,
+          backgroundColor: color.paperSunk,
+          borderRadius: radius.sm,
           height: 36,
           justifyContent: 'center',
           width: 36,
         }}
       >
-        <Icon name={icon} size={16} tone={color.brand} />
+        <Icon name={icon} size={16} tone={color.ink} />
       </View>
       <View style={{ flex: 1 }}>
         <T variant="bodyStrong">{title}</T>
-        <T variant="small">{text}</T>
+        <T variant="meta">{text}</T>
       </View>
     </View>
   )
@@ -152,13 +152,13 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={{ borderRadius: radius.card, gap: 12, overflow: 'hidden', padding: 20 }}>
-        <Gradient glow name="cta" radius={radius.card} />
+      <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
+        <Gradient glow name="cta" radius={radius.lg} />
         <Eyebrow label="Paper portfolio · virtual" onDark />
-        <T accessibilityLabel={`Equity ${microUsd(portfolio.equity_micro_usd)}`} variant="price" tone="#fff">
+        <T accessibilityLabel={`Equity ${microUsd(portfolio.equity_micro_usd)}`} variant="figure" tone={color.ink}>
           {microUsd(portfolio.equity_micro_usd)}
         </T>
-        <T variant="small" tone={color.onDark}>
+        <T variant="meta" tone={color.ink}>
           {`${signedMicroUsd(pnl)} since the ${microUsd(portfolio.starting_cash_micro_usd, 0)} start`}
         </T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18 }}>
@@ -166,7 +166,7 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
           <Stat dark label="Realised" value={signedMicroUsd(portfolio.realized_pnl_micro_usd)} />
           <Stat dark label="Fees paid" value={microUsd(portfolio.fees_paid_micro_usd)} />
         </View>
-        <T variant="micro" tone={color.onDarkSoft}>
+        <T variant="meta" tone={color.muted}>
           {`Equity is marked at the last usable hourly close. As of ${utcShort(portfolio.as_of_ts)} UTC.`}
         </T>
       </View>
@@ -179,7 +179,7 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
         orders.map((o) => <OrderRow key={o.id} order={o} waiting={waiting} />)
       ) : (
         <Card>
-          <T variant="cardTitle">No paper trades yet.</T>
+          <T variant="bodyStrong">No paper trades yet.</T>
           <T variant="body">
             Open a signal on Discover and use &ldquo;Paper trade this plan&rdquo;. It stays pending until the next
             hourly bar opens.
@@ -200,7 +200,7 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
           onPress={confirmReset}
           variant="light"
         />
-        <T variant="micro">
+        <T variant="meta">
           Paper trading is virtual: orders fill at the next hourly open plus modelled slippage, and fees are charged on
           both sides. Historical research, not financial advice.
         </T>
@@ -212,10 +212,10 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
 function Stat({ label, value, dark }: { label: string; value: string; dark?: boolean }) {
   return (
     <View style={{ gap: 2 }}>
-      <T style={{ fontSize: 10.5 }} tone={dark ? color.onDarkSoft : color.inkMuted} variant="eyebrow">
+      <T style={{ fontSize: 10.5 }} tone={dark ? color.muted : color.muted} variant="meta">
         {label}
       </T>
-      <T tone={dark ? '#fff' : color.ink} variant="bodyStrong">
+      <T tone={dark ? color.ink : color.ink} variant="bodyStrong">
         {value}
       </T>
     </View>
@@ -251,15 +251,15 @@ function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
   return (
     <Card>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' }}>
-        <T accessibilityRole="header" variant="cardTitle">{`${o.direction === 'LONG' ? 'Long' : 'Short'} ${base}`}</T>
+        <T accessibilityRole="header" variant="bodyStrong">{`${o.direction === 'LONG' ? 'Long' : 'Short'} ${base}`}</T>
         {pnl !== null && pnl !== undefined ? (
-          <T tone={pnl > 0 ? color.brand : pnl < 0 ? color.coralInk : color.ink} variant="bodyStrong">
+          <T tone={pnl > 0 ? color.up : pnl < 0 ? color.down : color.ink} variant="bodyStrong">
             {signedMicroUsd(pnl)}
           </T>
         ) : null}
       </View>
-      {origin ? <T variant="small">{`From: ${origin}`}</T> : null}
-      <T tone={color.ink} variant="small">
+      {origin ? <T variant="meta">{`From: ${origin}`}</T> : null}
+      <T tone={color.ink} variant="meta">
         {orderStatusLine(o)}
       </T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
@@ -281,7 +281,7 @@ function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
         ) : null}
         <Fact label="Fees" value={microUsd(o.fees_micro_usd)} />
       </View>
-      <T variant="micro">
+      <T variant="meta">
         {o.status === 'PENDING'
           ? 'Fills at the next hourly open plus modelled slippage. Fees are charged on both sides.'
           : 'Slippage is already inside the fill price. Fees are charged on both sides.'}
@@ -311,10 +311,10 @@ function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <View style={{ gap: 2, minWidth: '45%' }}>
-      <T style={{ fontSize: 10.5 }} tone={color.inkMuted} variant="eyebrow">
+      <T style={{ fontSize: 10.5 }} tone={color.muted} variant="meta">
         {label}
       </T>
-      <T tone={color.ink} variant="small">
+      <T tone={color.ink} variant="meta">
         {value}
       </T>
     </View>

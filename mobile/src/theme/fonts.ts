@@ -1,16 +1,15 @@
 import { useFonts } from 'expo-font'
 
-// General Sans: ITF Free Font License v2.0 §01 permits embedding in our own mobile app; §02 forbids
-// committing the files, so scripts/fetch-general-sans.sh downloads the official OTFs at install time.
-// Inter and Geist Mono: SIL OFL 1.1 via @expo-google-fonts (pinned versions).
-// Only the weights the landing uses are bundled.
+// DESIGN.md §3.1. Literata (the rule's voice) and Libre Franklin (interface and our voice), SIL OFL 1.1, bundled
+// from @expo-google-fonts at pinned versions. Nothing is downloaded at install or run time. Only the weights the
+// type scale uses are loaded. No monospace font is bundled: hashes and addresses use the system `monospace`.
 export function useAppFonts() {
   return useFonts({
-    'GeistMono-Medium': require('@expo-google-fonts/geist-mono/500Medium/GeistMono_500Medium.ttf'),
-    'GeneralSans-Medium': require('../../assets/fonts/licensed/GeneralSans-Medium.otf'),
-    'GeneralSans-Semibold': require('../../assets/fonts/licensed/GeneralSans-Semibold.otf'),
-    'Inter-Medium': require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf'),
-    'Inter-Regular': require('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'),
-    'Inter-SemiBold': require('@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf'),
+    'Literata-Italic': require('@expo-google-fonts/literata/400Regular_Italic/Literata_400Regular_Italic.ttf'),
+    'Literata-Medium': require('@expo-google-fonts/literata/500Medium/Literata_500Medium.ttf'),
+    'LibreFranklin-Bold': require('@expo-google-fonts/libre-franklin/700Bold/LibreFranklin_700Bold.ttf'),
+    'LibreFranklin-Medium': require('@expo-google-fonts/libre-franklin/500Medium/LibreFranklin_500Medium.ttf'),
+    'LibreFranklin-Regular': require('@expo-google-fonts/libre-franklin/400Regular/LibreFranklin_400Regular.ttf'),
+    'LibreFranklin-SemiBold': require('@expo-google-fonts/libre-franklin/600SemiBold/LibreFranklin_600SemiBold.ttf'),
   })
 }

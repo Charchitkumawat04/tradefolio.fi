@@ -118,12 +118,12 @@ export function ChallengeCard({
           justifyContent: 'space-between',
         }}
       >
-        <T variant="eyebrow" style={{ fontSize: 10.5 }} tone={color.inkMuted}>
+        <T variant="meta" style={{ fontSize: 10.5 }} tone={color.muted}>
           {result ? `${pair} · 1h · cut-off ${utcDate(result.cutoff_ts)}` : `${pair} · 1h · date hidden`}
         </T>
         <Tag label="Real history" tone="mint" />
       </View>
-      <T accessibilityRole="header" variant="cardTitle" style={{ fontSize: 21, lineHeight: 26 }}>
+      <T accessibilityRole="header" variant="bodyStrong" style={{ fontSize: 21, lineHeight: 26 }}>
         {c.question}
       </T>
 
@@ -154,7 +154,7 @@ export function ChallengeCard({
 
       {!result ? (
         <>
-          <T variant="small">
+          <T variant="meta">
             {`Up means the close ${c.horizon_bars} h after the cut-off is higher than the cut-off close; down means lower. A flat result isn't scored. No stakes, no points.`}
           </T>
           <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -203,10 +203,10 @@ export function ChallengeCard({
 
 function RevealPanel({ result, pair, onNext }: { result: ChallengeReveal; pair: string; onNext: () => void }) {
   const cfg: Record<ChallengeReveal['result'], { icon: IconName; title: string; bg: string; fg: string }> = {
-    CORRECT: { bg: color.mint100, fg: color.brand, icon: 'circle-check', title: 'Your read matched what happened' },
-    FLAT_NO_SCORE: { bg: color.grey50, fg: color.inkMuted, icon: 'circle-minus', title: 'Flat: not scored' },
-    INCORRECT: { bg: color.coralTint, fg: color.coralInk, icon: 'circle-x', title: 'The market went the other way' },
-    SKIPPED: { bg: color.grey50, fg: color.inkMuted, icon: 'skip-forward', title: 'Skipped. Here is what happened' },
+    CORRECT: { bg: color.pencilTint, fg: color.pencil, icon: 'circle-check', title: 'Your read matched what happened' },
+    FLAT_NO_SCORE: { bg: color.pencilTint, fg: color.pencil, icon: 'circle-minus', title: 'Flat: not scored' },
+    INCORRECT: { bg: color.pencilTint, fg: color.pencil, icon: 'circle-x', title: 'The market went the other way' },
+    SKIPPED: { bg: color.paperSunk, fg: color.muted, icon: 'skip-forward', title: 'Skipped. Here is what happened' },
   }
   const r = cfg[result.result]
   const actualWord = result.actual === 'UP' ? 'higher' : result.actual === 'DOWN' ? 'lower' : 'flat'
@@ -216,7 +216,7 @@ function RevealPanel({ result, pair, onNext }: { result: ChallengeReveal; pair: 
         style={{
           alignItems: 'center',
           backgroundColor: r.bg,
-          borderRadius: radius.cardSmall,
+          borderRadius: radius.md,
           flexDirection: 'row',
           gap: 10,
           padding: 12,
@@ -227,28 +227,28 @@ function RevealPanel({ result, pair, onNext }: { result: ChallengeReveal; pair: 
           <T variant="bodyStrong" tone={r.fg}>
             {r.title}
           </T>
-          <T variant="small" tone={color.ink}>
+          <T variant="meta" tone={color.ink}>
             {`${pair} closed ${actualWord}: ${pct(result.change_pct)} over the next ${result.future_candles.length} h. You chose ${result.choice.toLowerCase()}.`}
           </T>
         </View>
       </View>
-      <T variant="small">{`Cut-off: ${utcDate(result.cutoff_ts)}, ${utcTime(result.cutoff_ts)}`}</T>
+      <T variant="meta">{`Cut-off: ${utcDate(result.cutoff_ts)}, ${utcTime(result.cutoff_ts)}`}</T>
       <View style={{ gap: 6 }}>
         {result.explanation.map((e) => (
           <View key={e} style={{ flexDirection: 'row', gap: 8 }}>
-            <T variant="small" tone={color.brand}>
+            <T variant="meta" tone={color.ink}>
               •
             </T>
-            <T variant="small" style={{ flex: 1 }} tone={color.ink}>
+            <T variant="meta" style={{ flex: 1 }} tone={color.ink}>
               {e}
             </T>
           </View>
         ))}
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <T variant="small" tone={color.brand}>
+          <T variant="meta" tone={color.ink}>
             •
           </T>
-          <T variant="small" style={{ flex: 1 }}>
+          <T variant="meta" style={{ flex: 1 }}>
             One past case says little about the next one. The same picture has led both ways before.
           </T>
         </View>

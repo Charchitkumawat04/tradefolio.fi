@@ -38,7 +38,7 @@ export function OnboardingScreen() {
       onPress={finish}
       style={{ justifyContent: 'center', minHeight: 44, paddingHorizontal: 6 }}
     >
-      <T variant="bodyStrong" tone={step === 'welcome' ? '#fff' : color.ink}>
+      <T variant="bodyStrong" tone={step === 'welcome' ? color.ink : color.ink}>
         Skip
       </T>
     </Pressable>
@@ -67,21 +67,21 @@ export function OnboardingScreen() {
             <Eyebrow dot label="Live signals · real history" onDark />
             <T
               accessibilityRole="header"
-              variant="display"
+              variant="screenTitle"
               style={{ fontSize: 44, letterSpacing: -44 * 0.045, lineHeight: 46 }}
-              tone="#fff"
+              tone={color.ink}
             >
               Question every
               {'\n'}
               trading edge.
             </T>
-            <T variant="lead" tone={color.onDark}>
+            <T variant="body" tone={color.ink}>
               Live signals for SOL, BTC and ETH, each shown with how the same rule did in history. Practise with paper
               trades; you decide what to do in your own apps.
             </T>
           </View>
           <View style={{ gap: 12 }}>
-            <View style={{ backgroundColor: color.white, borderRadius: radius.pill }}>
+            <View style={{ backgroundColor: color.paper, borderRadius: radius.sm }}>
               <Button
                 icon="play"
                 label="Try a real history challenge"
@@ -90,7 +90,7 @@ export function OnboardingScreen() {
               />
             </View>
             {/* Plain small text, not a pill: it must not look like a button. */}
-            <T variant="micro" style={{ paddingHorizontal: 8, textAlign: 'center' }} tone={color.onDark}>
+            <T variant="meta" style={{ paddingHorizontal: 8, textAlign: 'center' }} tone={color.ink}>
               {WELCOME_FOOTNOTE}
             </T>
           </View>
@@ -100,7 +100,7 @@ export function OnboardingScreen() {
   }
 
   return (
-    <View style={{ backgroundColor: color.white, flex: 1 }}>
+    <View style={{ backgroundColor: color.paper, flex: 1 }}>
       <StatusBar animated style={onboardingStatusBar(step)} />
       <Gradient name="page" style={{ bottom: undefined, height: 320 }} />
       <ScrollView
@@ -114,7 +114,7 @@ export function OnboardingScreen() {
         {/* One step left after the welcome, so no progress dots. One skip (T-DT-05 A-18): this one leaves onboarding, and
             the card's own "Skip this one" is hidden here. The card asks the question, so the heading does not. */}
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'flex-end' }}>{SkipLink}</View>
-        <T accessibilityRole="header" variant="title">
+        <T accessibilityRole="header" variant="screenTitle">
           {CHALLENGE_INTRO.title}
         </T>
         <T variant="body">{CHALLENGE_INTRO.body}</T>
@@ -140,16 +140,16 @@ export function Wordmark({ onDark = true }: { onDark?: boolean }) {
         }}
       >
         <Gradient name="tile" radius={9} />
-        <T variant="bodyStrong" style={{ fontSize: 15 }} tone="#fff">
+        <T variant="bodyStrong" style={{ fontSize: 15 }} tone={color.ink}>
           ↗
         </T>
       </View>
-      <T variant="cardTitle" style={{ fontSize: 20, letterSpacing: -0.6 }} tone={onDark ? '#fff' : color.ink}>
+      <T variant="bodyStrong" style={{ fontSize: 20, letterSpacing: -0.6 }} tone={onDark ? color.ink : color.ink}>
         tradefolio
         <T
-          variant="cardTitle"
+          variant="bodyStrong"
           style={{ fontSize: 20, letterSpacing: -0.6 }}
-          tone={onDark ? color.brand300 : color.brand600}
+          tone={onDark ? color.lineStrong : color.ink}
         >
           .fi
         </T>
@@ -167,9 +167,9 @@ function LivePrices() {
   return (
     <View
       style={{
-        backgroundColor: 'rgba(255,255,255,0.10)',
-        borderColor: 'rgba(255,255,255,0.18)',
-        borderRadius: radius.cardSmall + 4,
+        backgroundColor: color.paperSunk,
+        borderColor: color.line,
+        borderRadius: radius.md + 4,
         borderWidth: 1,
         gap: 10,
         marginBottom: 12,
@@ -178,14 +178,14 @@ function LivePrices() {
     >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
         <LiveDot />
-        <T variant="eyebrow" style={{ fontSize: 10.5 }} tone="#fff">
+        <T variant="meta" style={{ fontSize: 10.5 }} tone={color.ink}>
           {asOf ? `Live prices · ${asOf}` : 'Live prices'}
         </T>
       </View>
       {(['SOL', 'BTC', 'ETH'] as const).map((a) => (
         <QuoteLine asset={a} key={a} />
       ))}
-      <T variant="micro" tone={color.onDarkSoft}>
+      <T variant="meta" tone={color.muted}>
         Data provided by CoinGecko
       </T>
     </View>
@@ -197,16 +197,16 @@ function QuoteLine({ asset }: { asset: AssetId }) {
   const bp = q.data?.change_24h_bp ?? null
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-      <T variant="bodyStrong" style={{ width: 44 }} tone="#fff">
+      <T variant="bodyStrong" style={{ width: 44 }} tone={color.ink}>
         {asset}
       </T>
-      <T variant="bodyStrong" style={{ flex: 1 }} tone="#fff">
+      <T variant="bodyStrong" style={{ flex: 1 }} tone={color.ink}>
         {q.data ? usd(q.data.price) : q.isError ? 'unavailable' : '…'}
       </T>
       {bp !== null ? (
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 3 }}>
-          <Icon name={bp >= 0 ? 'arrow-up-right' : 'arrow-down-right'} size={13} tone={color.onDark} />
-          <T variant="small" tone={color.onDark}>
+          <Icon name={bp >= 0 ? 'arrow-up-right' : 'arrow-down-right'} size={13} tone={color.ink} />
+          <T variant="meta" tone={color.ink}>
             {`${bpToPct(bp)} 24h`}
           </T>
         </View>

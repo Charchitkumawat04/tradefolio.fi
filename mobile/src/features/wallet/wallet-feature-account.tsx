@@ -49,7 +49,7 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
   return (
     <Card>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <Icon name="wallet" size={22} tone={color.brand} />
+        <Icon name="wallet" size={22} tone={color.ink} />
         <View style={{ flex: 1, gap: 2 }}>
           <T accessibilityRole="header" variant="bodyStrong">
             {name}

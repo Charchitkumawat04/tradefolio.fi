@@ -47,7 +47,7 @@ export function GradeBadge({
         alignSelf: 'flex-start',
         backgroundColor: g.bg,
         borderColor: 'rgba(11,42,34,0.06)',
-        borderRadius: radius.pill,
+        borderRadius: radius.sm,
         borderWidth: 1,
         flexDirection: 'row',
         gap: 5,
@@ -56,7 +56,7 @@ export function GradeBadge({
       }}
     >
       <Icon name={g.icon} size={size === 'large' ? 15 : 13} tone={g.fg} />
-      <T style={size === 'large' ? { fontSize: 14 } : { fontSize: 12 }} tone={g.fg} variant="small">
+      <T style={size === 'large' ? { fontSize: 14 } : { fontSize: 12 }} tone={g.fg} variant="meta">
         {text}
       </T>
     </View>
@@ -74,8 +74,8 @@ export function StatusLine({ signal, nowSec }: { signal: SignalRecord; nowSec?: 
   const open = signal.status !== 'RESOLVED'
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-      <Icon name={open ? 'clock' : 'flag'} size={13} tone={color.inkMuted} />
-      <T style={{ flex: 1 }} tone={color.ink} variant="small">
+      <Icon name={open ? 'clock' : 'flag'} size={13} tone={color.muted} />
+      <T style={{ flex: 1 }} tone={color.ink} variant="meta">
         {`${statusText(signal, nowSec ?? ownNow)}${net ? ` · ${net}` : ''}`}
       </T>
     </View>
@@ -115,27 +115,27 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
       accessibilityHint="Opens the evidence, indicator context and forward record"
       accessibilityLabel={a11y}
       onPress={() => router.push({ params: { id: first.id }, pathname: '/discover/signal/[id]' })}
-      style={{ borderColor: qualified ? 'rgba(14,92,72,0.22)' : color.hairline, gap: 12 }}
+      style={{ borderColor: qualified ? 'rgba(14,92,72,0.22)' : color.line, gap: 12 }}
     >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
         <AssetMark asset={base} />
         <View style={{ flex: 1, gap: 1 }}>
-          <T variant="small">{`${base} / USD · 1h`}</T>
-          <T variant="cardTitle">{plainRuleName(first)}</T>
+          <T variant="meta">{`${base} / USD · 1h`}</T>
+          <T variant="bodyStrong">{plainRuleName(first)}</T>
         </View>
       </View>
 
       <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         <GradeBadge grade={grade} withKind />
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-          <Icon name="arrow-up-right" size={13} tone={qualified ? color.brand : color.inkMuted} />
-          <T tone={color.ink} variant="small">
+          <Icon name="arrow-up-right" size={13} tone={qualified ? color.ink : color.muted} />
+          <T tone={color.ink} variant="meta">
             {direction}
           </T>
         </View>
       </View>
       {group.gradesDiffer ? (
-        <T variant="micro">The two plans have different grades; this shows the more cautious one.</T>
+        <T variant="meta">The two plans have different grades; this shows the more cautious one.</T>
       ) : null}
 
       {first.status !== 'PUBLISHED' ? <StatusLine signal={first} /> : null}
@@ -143,26 +143,26 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
       {shown && caption ? (
         <View style={{ gap: 6 }}>
           <OutcomeBar sl={shown.o.sl_first} timeout={shown.o.timeout} tp={shown.o.tp_first} />
-          <T variant="micro">{caption}</T>
+          <T variant="meta">{caption}</T>
         </View>
       ) : o ? (
         // The mix exists but its dates are not loaded: no percentages until both are known.
-        <T variant="micro">{PERIOD_WITHHELD_TEXT}</T>
+        <T variant="meta">{PERIOD_WITHHELD_TEXT}</T>
       ) : (
-        <T variant="micro">No past simulated trades mix is available for this rule.</T>
+        <T variant="meta">No past simulated trades mix is available for this rule.</T>
       )}
 
       {isSwapEnabled() ? <SwapEntry base={base} signalId={first.id} /> : null}
 
-      <View style={{ borderTopColor: color.hairline, borderTopWidth: 1, gap: 6, paddingTop: 10 }}>
+      <View style={{ borderTopColor: color.line, borderTopWidth: 1, gap: 6, paddingTop: 10 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, justifyContent: 'space-between' }}>
-          <T style={{ flex: 1 }} variant="micro">{`Triggered ${utcShort(trig)} UTC`}</T>
+          <T style={{ flex: 1 }} variant="meta">{`Triggered ${utcShort(trig)} UTC`}</T>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-            <T tone={color.brand} variant="small">{`${plans} tested plan${plans > 1 ? 's' : ''} · see details`}</T>
-            <Icon name="arrow-right" size={14} tone={color.brand} />
+            <T tone={color.ink} variant="meta">{`${plans} tested plan${plans > 1 ? 's' : ''} · see details`}</T>
+            <Icon name="arrow-right" size={14} tone={color.ink} />
           </View>
         </View>
-        <T style={{ fontSize: 11 }} variant="micro">
+        <T style={{ fontSize: 11 }} variant="meta">
           {CARD_NOTICE}
         </T>
       </View>
@@ -176,16 +176,16 @@ export function SwapEntry({ base, signalId, market }: { base: string; signalId?:
   if (!isSwapEnabled()) {
     return (
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-        <Icon name="arrow-down-up" size={13} tone={color.inkMuted} />
-        <T variant="micro">{SWAP_DISABLED_NOTICE}</T>
+        <Icon name="arrow-down-up" size={13} tone={color.muted} />
+        <T variant="meta">{SWAP_DISABLED_NOTICE}</T>
       </View>
     )
   }
   if (base !== 'SOL') {
     return (
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-        <Icon name="arrow-down-up" size={13} tone={color.inkMuted} />
-        <T variant="micro">{`${base} swaps via wrapped tokens on Solana · planned`}</T>
+        <Icon name="arrow-down-up" size={13} tone={color.muted} />
+        <T variant="meta">{`${base} swaps via wrapped tokens on Solana · planned`}</T>
       </View>
     )
   }

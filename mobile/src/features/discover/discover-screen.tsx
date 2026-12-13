@@ -31,9 +31,9 @@ export function FreshnessPill({ markets }: { markets: Market[] }) {
       accessible
       style={{
         alignItems: 'center',
-        backgroundColor: stale ? color.amberTint : color.white,
-        borderColor: color.hairline,
-        borderRadius: radius.pill,
+        backgroundColor: stale ? color.warnTint : color.paper,
+        borderColor: color.line,
+        borderRadius: radius.sm,
         borderWidth: 1,
         flexDirection: 'row',
         gap: 8,
@@ -43,10 +43,10 @@ export function FreshnessPill({ markets }: { markets: Market[] }) {
     >
       <LiveDot stale={stale} />
       <View>
-        <T variant="micro" style={{ fontSize: 11 }} tone={stale ? color.amberInk : color.brand}>
+        <T variant="meta" style={{ fontSize: 11 }} tone={stale ? color.warn : color.ink}>
           {text.title}
         </T>
-        <T variant="small" style={{ fontSize: 13 }} tone={color.ink}>
+        <T variant="meta" style={{ fontSize: 13 }} tone={color.ink}>
           {text.detail}
         </T>
       </View>
@@ -83,7 +83,7 @@ export function DiscoverScreen() {
         />
       }
       refreshControl={
-        <RefreshControl colors={[color.brand]} onRefresh={() => void refresh()} refreshing={refreshing} />
+        <RefreshControl colors={[color.ink]} onRefresh={() => void refresh()} refreshing={refreshing} />
       }
     >
       <ScrollView
@@ -112,8 +112,8 @@ export function DiscoverScreen() {
 
       {markets.isLoading ? (
         <>
-          <Skeleton height={168} style={{ borderRadius: radius.card }} />
-          <Skeleton height={168} style={{ borderRadius: radius.card }} />
+          <Skeleton height={168} style={{ borderRadius: radius.lg }} />
+          <Skeleton height={168} style={{ borderRadius: radius.lg }} />
         </>
       ) : markets.isError ? (
         <Notice
@@ -140,7 +140,7 @@ export function DiscoverScreen() {
 
       <View style={{ gap: 4, marginTop: 4 }}>
         <Attribution />
-        <T variant="micro">
+        <T variant="meta">
           Prices are CoinGecko aggregated indices across venues, not prices you could trade at. Hourly bars are shown
           only once complete. Paper trading by default. Optional spot swap from your own wallet is coming soon.
         </T>

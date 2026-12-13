@@ -12,16 +12,16 @@ import { Icon, PressableCard, Skeleton, Tag } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 export function ChangeBadge({ bp, size = 'small' }: { bp: number | null; size?: 'small' | 'large' }) {
-  if (bp === null) return <T variant="small">24h change unavailable</T>
+  if (bp === null) return <T variant="meta">24h change unavailable</T>
   const up = bp > 0
   const flat = bp === 0
-  const tone = flat ? color.inkMuted : up ? color.brand : color.coralInk
+  const tone = flat ? color.muted : up ? color.up : color.down
   return (
     <View
       style={{
         alignItems: 'center',
         alignSelf: 'flex-start',
-        backgroundColor: flat ? color.grey50 : up ? color.mint100 : color.coralTint,
+        backgroundColor: flat ? color.paperSunk : up ? color.paperSunk : color.dangerTint,
         borderRadius: 100,
         flexDirection: 'row',
         gap: 4,
@@ -34,7 +34,7 @@ export function ChangeBadge({ bp, size = 'small' }: { bp: number | null; size?: 
         size={size === 'large' ? 15 : 13}
         tone={tone}
       />
-      <T variant="small" style={size === 'large' ? { fontSize: 14 } : null} tone={tone}>
+      <T variant="meta" style={size === 'large' ? { fontSize: 14 } : null} tone={tone}>
         {`${bpToPct(bp)} 24h`}
       </T>
     </View>
@@ -67,11 +67,11 @@ export function MarketCard({ market }: { market: Market }) {
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
         <AssetMark asset={market.base} />
         <View style={{ flex: 1, gap: 1 }}>
-          <T variant="small">{`${pair} · 1h`}</T>
-          <T variant="cardTitle">{assetName(market.base)}</T>
+          <T variant="meta">{`${pair} · 1h`}</T>
+          <T variant="bodyStrong">{assetName(market.base)}</T>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          {price ? <T variant="priceSmall">{usd(price)}</T> : <Skeleton height={24} style={{ width: 90 }} />}
+          {price ? <T variant="figureSmall">{usd(price)}</T> : <Skeleton height={24} style={{ width: 90 }} />}
           {quote.data ? <ChangeBadge bp={quote.data.change_24h_bp} /> : null}
         </View>
       </View>
@@ -89,7 +89,7 @@ export function MarketCard({ market }: { market: Market }) {
           justifyContent: 'space-between',
         }}
       >
-        <T variant="micro">
+        <T variant="meta">
           {last ? `48h · last bar closed ${utcTime(last.close_ts)}` : candles.isError ? 'Candles unavailable' : ' '}
         </T>
         {stale ? <Tag label="Stale" tone="amber" /> : <Tag label="Aggregated index" tone="grey" />}

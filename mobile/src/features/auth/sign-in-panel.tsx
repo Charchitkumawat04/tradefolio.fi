@@ -93,13 +93,13 @@ export function SignInPanel({
   return (
     <Card>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-        <Icon name={SIGN_IN_COPY.icon} size={20} tone={color.brand} />
+        <Icon name={SIGN_IN_COPY.icon} size={20} tone={color.ink} />
         <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
           {SIGN_IN_COPY.title}
         </T>
       </View>
-      <T variant="small">{why}</T>
-      <T variant="small">{`${SIGN_IN_COPY.how} ${SIGN_IN_COPY.noFunds}`}</T>
+      <T variant="meta">{why}</T>
+      <T variant="meta">{`${SIGN_IN_COPY.how} ${SIGN_IN_COPY.noFunds}`}</T>
       {explainOnly ? null : hasAccount ? (
         <Button
           icon={SIGN_IN_COPY.icon}

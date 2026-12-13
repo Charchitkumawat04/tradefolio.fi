@@ -13,11 +13,12 @@ describe('Licences list matches what ships (A-34)', () => {
   it('lists every font family the app loads, and no other', () => {
     const fonts = read('src/theme/fonts.ts')
     const loaded = new Set([...fonts.matchAll(/'([A-Za-z]+)-[A-Za-z]+':\s*require/g)].map((m) => m[1]!))
-    expect([...loaded].sort()).toEqual(['GeistMono', 'GeneralSans', 'Inter'])
-    expect(names).toMatch(/General Sans/)
-    expect(names).toMatch(/Inter/)
+    // T-DT-07: Checked type (DESIGN.md §3.1). Geist Mono is still embedded in the chart WebView.
+    expect([...loaded].sort()).toEqual(['LibreFranklin', 'Literata'])
+    expect(names).toMatch(/Literata/)
+    expect(names).toMatch(/Libre Franklin/)
     expect(names).toMatch(/Geist Mono/)
-    expect(names).not.toMatch(/Instrument/)
+    expect(names).not.toMatch(/Instrument|General Sans|Inter\b/)
   })
 
   it('credits the vendored coin marks with their licence and the assets they cover (criterion 3)', () => {

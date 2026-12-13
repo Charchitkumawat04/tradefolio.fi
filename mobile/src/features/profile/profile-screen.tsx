@@ -89,12 +89,12 @@ export function ProfileScreen() {
           <SignInPanel hideSignOutNotice why="Sign in to save paper trades to your address. Optional." />
         </View>
       ) : (
-        <View style={{ borderRadius: radius.card, gap: 12, overflow: 'hidden', padding: 20 }}>
-          <Gradient glow name="cta" radius={radius.card} />
-          <T variant="title" tone="#fff">
+        <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
+          <Gradient glow name="cta" radius={radius.lg} />
+          <T variant="screenTitle" tone={color.ink}>
             Connect a Solana wallet when you want to.
           </T>
-          <T variant="body" tone={color.onDark}>
+          <T variant="body" tone={color.ink}>
             A wallet only saves your paper trades: no seed phrase, and signing in moves no funds.
           </T>
           <WalletUiConnectButton connect={wallet.connect} variant="light" />
@@ -102,9 +102,9 @@ export function ProfileScreen() {
             <T
               accessibilityRole="link"
               onPress={() => router.push(networkRow.href)}
-              variant="small"
+              variant="meta"
               style={{ textDecorationLine: 'underline' }}
-              tone={color.onDarkSoft}
+              tone={color.muted}
             >
               Network settings
             </T>
@@ -128,7 +128,7 @@ export function ProfileScreen() {
       <SectionHead accent="settings" title="Your" />
       <Card>
         <T variant="bodyStrong">Assets on Discover</T>
-        <T variant="small">Hourly CoinGecko markets; keep at least one.</T>
+        <T variant="meta">Hourly CoinGecko markets; keep at least one.</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {ASSETS.map((a) => (
             <Chip
@@ -185,7 +185,7 @@ export function ProfileScreen() {
             </T>
             <Tag label="Coming soon" tone="grey" />
           </View>
-          <T variant="small">
+          <T variant="meta">
             Later: a read-only import of your positions, to compare them with signals. Nothing can be connected yet.
           </T>
           <View accessibilityState={{ disabled: true }} style={{ gap: 0, opacity: 0.55 }}>
@@ -224,7 +224,7 @@ export function ProfileScreen() {
           icon="database"
           label="Data attribution"
           onPress={() => void Linking.openURL('https://www.coingecko.com/en/api')}
-          right={<T variant="micro">coingecko.com</T>}
+          right={<T variant="meta">coingecko.com</T>}
         />
         <Divider />
         <Row
@@ -242,7 +242,7 @@ export function ProfileScreen() {
         />
       </Card>
 
-      <T variant="micro" style={{ textAlign: 'center' }}>
+      <T variant="meta" style={{ textAlign: 'center' }}>
         {aboutLine(Constants.expoConfig?.name, Constants.expoConfig?.version)}
       </T>
     </Screen>
@@ -266,13 +266,13 @@ function ToggleRow({
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 48 }}>
       <View style={{ flex: 1, gap: 2 }}>
         <T variant="bodyStrong">{label}</T>
-        <T variant="small">{detail}</T>
+        <T variant="meta">{detail}</T>
       </View>
       <Switch
         accessibilityLabel={a11y}
         onValueChange={onChange}
-        thumbColor={value ? color.brand : '#fff'}
-        trackColor={{ false: color.grey100, true: color.brand300 }}
+        thumbColor={value ? color.ink : color.paper}
+        trackColor={{ false: color.paperSunk, true: color.lineStrong }}
         value={value}
       />
     </View>

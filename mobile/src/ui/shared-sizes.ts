@@ -6,4 +6,4 @@ import { color } from '@/theme/tokens'
 export const MIN_TOUCH = 48
 
 /** The strip behind the status-bar icons: opaque, so scrolled content never shows through it. */
-export const STATUS_SCRIM = color.white
+export const STATUS_SCRIM = color.paper

@@ -199,8 +199,8 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
           <BackButton label="Back to Discover" />
           <AssetMark asset={baseAsset} size={36} />
           <View style={{ flex: 1 }}>
-            <T variant="small">{`${baseAsset} / USD · 1h`}</T>
-            <T accessibilityRole="header" variant="cardTitle">
+            <T variant="meta">{`${baseAsset} / USD · 1h`}</T>
+            <T accessibilityRole="header" variant="bodyStrong">
               {plainRuleName(group.variants[0]!)}
             </T>
             <RuleSubtitle signal={group.variants[0]!} />
@@ -211,14 +211,14 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
     >
       <View style={{ gap: 10 }}>
         <GradeBadge grade={grade} size="large" />
-        <T variant="title">
+        <T variant="screenTitle">
           {`${g.kind} · long`}
           {` on ${assetName(baseAsset)}`}
         </T>
-        <T variant="small">{`Triggered at the ${utcShort(trig)} UTC close (${localTime} your time)`}</T>
+        <T variant="meta">{`Triggered at the ${utcShort(trig)} UTC close (${localTime} your time)`}</T>
         <T variant="body">{GRADE_EXPLAINER[grade]}</T>
         {group.gradesDiffer ? (
-          <T variant="small">The two plans have different grades; the more cautious one is shown.</T>
+          <T variant="meta">The two plans have different grades; the more cautious one is shown.</T>
         ) : null}
       </View>
 
@@ -249,7 +249,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
       </Disclosure>
 
       <Disclosure title="Market context">
-        <T variant="small">
+        <T variant="meta">
           Descriptive only. These values do not make or change the signal and are not combined into a score. Pctl is
           where the value sits within this asset&apos;s own history.
         </T>
@@ -262,7 +262,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
             })}
           </View>
         ) : (
-          <T variant="small">Context values are not available for this trigger.</T>
+          <T variant="meta">Context values are not available for this trigger.</T>
         )}
       </Disclosure>
 
@@ -292,7 +292,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
       </View>
 
       {/* The one notice on this screen (T-A5-18 item 4.11); it replaces the old notice card. */}
-      <T variant="micro">
+      <T variant="meta">
         {`${SIGNAL_NOTICE} Outcome percentages are observed fractions from history, not a probability. tradefolio.fi never places, routes or signs a trade on your behalf.`}
       </T>
     </Screen>
@@ -345,8 +345,8 @@ function PaperBar({
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       pointerEvents={hidden ? 'none' : 'auto'}
       style={{
-        backgroundColor: color.white,
-        borderTopColor: color.hairline,
+        backgroundColor: color.paper,
+        borderTopColor: color.line,
         borderTopWidth: 1,
         gap: 6,
         opacity: hidden ? 0 : 1,
@@ -355,7 +355,7 @@ function PaperBar({
         paddingTop: 10,
       }}
     >
-      {note ? <T variant="micro">{note}</T> : null}
+      {note ? <T variant="meta">{note}</T> : null}
       <Button
         accessibilityHint={
           cta.kind === 'signed_out'
@@ -383,7 +383,7 @@ function RuleSubtitle({ signal }: { signal: SignalRecord }) {
   if (!title && !code) return null
   return (
     <View style={{ alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {title ? <T variant="micro">{title}</T> : null}
+      {title ? <T variant="meta">{title}</T> : null}
       {code ? <T variant="mono">{code}</T> : null}
     </View>
   )
@@ -419,9 +419,9 @@ function PlanCard({
       </View>
       <StatusLine nowSec={nowSec} signal={signal} />
       {signal.status === 'RESOLVED' && signal.resolution ? (
-        <T variant="small">{RESOLUTION_TEXT[signal.resolution].long}</T>
+        <T variant="meta">{RESOLUTION_TEXT[signal.resolution].long}</T>
       ) : null}
-      <T variant="small">
+      <T variant="meta">
         Levels are relative to the reference entry, the next hourly open. Your own fill will differ, and acting before
         that open is not what was tested.
       </T>
@@ -431,8 +431,8 @@ function PlanCard({
 
 function Chipish({ label }: { label: string }) {
   return (
-    <View style={{ backgroundColor: color.grey50, borderRadius: 100, paddingHorizontal: 10, paddingVertical: 4 }}>
-      <T style={{ fontSize: 12 }} tone={color.inkMuted} variant="small">
+    <View style={{ backgroundColor: color.paperSunk, borderRadius: 100, paddingHorizontal: 10, paddingVertical: 4 }}>
+      <T style={{ fontSize: 12 }} tone={color.muted} variant="meta">
         {label}
       </T>
     </View>
@@ -448,19 +448,19 @@ function Ladder({ tp, sl, entryTs }: { tp: number; sl: number; entryTs?: number 
       style={{ flexDirection: 'row', gap: 14 }}
     >
       <View style={{ borderRadius: 6, overflow: 'hidden', width: 10 }}>
-        <View style={{ backgroundColor: color.brand400, flex: tp / total }} />
+        <View style={{ backgroundColor: color.up, flex: tp / total }} />
         <View style={{ backgroundColor: color.ink, height: 2 }} />
-        <View style={{ backgroundColor: color.coral, flex: sl / total }} />
+        <View style={{ backgroundColor: color.down, flex: sl / total }} />
       </View>
       <View style={{ flex: 1, gap: 12, justifyContent: 'space-between' }}>
-        <LadderRow icon="target" label="Target" tone={color.brand} value={pctLevel(tp, '+')} />
+        <LadderRow icon="target" label="Target" tone={color.ink} value={pctLevel(tp, '+')} />
         <LadderRow
           icon="log-in"
           label={entryTs ? `Entry ref. · ${utcTime(entryTs)} open` : 'Entry ref. · next open'}
           tone={color.ink}
           value="0.0%"
         />
-        <LadderRow icon="octagon" label="Stop" tone={color.coralInk} value={pctLevel(sl, '−')} />
+        <LadderRow icon="octagon" label="Stop" tone={color.down} value={pctLevel(sl, '−')} />
       </View>
     </View>
   )
@@ -470,7 +470,7 @@ function LadderRow({ icon, label, value, tone }: { icon: IconName; label: string
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
       <Icon name={icon} size={15} tone={tone} />
-      <T style={{ flex: 1 }} tone={color.ink} variant="small">
+      <T style={{ flex: 1 }} tone={color.ink} variant="meta">
         {label}
       </T>
       <T tone={tone} variant="bodyStrong">
@@ -488,10 +488,10 @@ function IndicatorRow({ label, value, fmt }: { label: string; value: IndicatorVa
       accessible
       style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', minHeight: 22 }}
     >
-      <T style={{ flexShrink: 1 }} tone={color.ink} variant="small">
+      <T style={{ flexShrink: 1 }} tone={color.ink} variant="meta">
         {label}
       </T>
-      <T style={{ textAlign: 'right' }} tone={color.ink} variant="small">
+      <T style={{ textAlign: 'right' }} tone={color.ink} variant="meta">
         {indicatorRowText(fmt, value)}
       </T>
     </View>
@@ -503,8 +503,8 @@ function Fact({ k, v }: { k: string; v: string }) {
   if (factStacked(v)) {
     return (
       <View style={{ gap: 2 }}>
-        <T variant="small">{k}</T>
-        <T tone={color.ink} variant="small">
+        <T variant="meta">{k}</T>
+        <T tone={color.ink} variant="meta">
           {v}
         </T>
       </View>
@@ -512,8 +512,8 @@ function Fact({ k, v }: { k: string; v: string }) {
   }
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
-      <T variant="small">{k}</T>
-      <T style={{ flexShrink: 1, textAlign: 'right' }} tone={color.ink} variant="small">
+      <T variant="meta">{k}</T>
+      <T style={{ flexShrink: 1, textAlign: 'right' }} tone={color.ink} variant="meta">
         {v}
       </T>
     </View>
@@ -578,20 +578,20 @@ function PastResults({ signal, setups }: { signal: SignalRecord; setups: SetupCa
               />
               {e.same_bar_rule === 'STOP_FIRST' ? <Fact k="Same-hour tie" v="the stop counts first" /> : null}
               {e.grade_basis && GRADE_BASIS_TEXT[e.grade_basis] ? (
-                <T variant="small">{GRADE_BASIS_TEXT[e.grade_basis]}</T>
+                <T variant="meta">{GRADE_BASIS_TEXT[e.grade_basis]}</T>
               ) : null}
             </>
           ) : null}
         </>
       ) : ev.isLoading ? null : o ? (
-        <T variant="small">Past outcomes are withheld until their test period is available.</T>
+        <T variant="meta">Past outcomes are withheld until their test period is available.</T>
       ) : (
-        <T variant="small">No past-case record is available for this rule on this asset.</T>
+        <T variant="meta">No past-case record is available for this rule on this asset.</T>
       )}
       {ev.isError ? (
         <T
-          tone={color.amberInk}
-          variant="micro"
+          tone={color.warn}
+          variant="meta"
         >{`Detailed evidence could not be loaded (${plainApiError(ev.error)}).`}</T>
       ) : null}
     </>
@@ -603,7 +603,7 @@ function ForwardRecord({ rows, record }: { rows: SignalRecord[]; record: string 
   const shown = rows.slice(0, 6)
   return (
     <>
-      <T variant="small">
+      <T variant="meta">
         Every live trigger is stored with a hash when published and resolved later from real candles, losses included.
         It cannot be edited.
       </T>
@@ -615,10 +615,10 @@ function ForwardRecord({ rows, record }: { rows: SignalRecord[]; record: string 
               <ForwardRow signal={s} />
             </View>
           ))}
-          <T variant="micro">{`${rows.length} resolved in the latest 200 signals loaded.`}</T>
+          <T variant="meta">{`${rows.length} resolved in the latest 200 signals loaded.`}</T>
         </>
       ) : (
-        <T variant="small">No live trigger of this rule has resolved yet.</T>
+        <T variant="meta">No live trigger of this rule has resolved yet.</T>
       )}
       <T selectable variant="mono">{`record hash ${record.slice(0, 16)}…`}</T>
     </>
@@ -628,21 +628,21 @@ function ForwardRecord({ rows, record }: { rows: SignalRecord[]; record: string 
 function ForwardRow({ signal }: { signal: SignalRecord }) {
   const res = signal.resolution
   const cfg = {
-    GAP: { icon: 'triangle-alert' as IconName, tone: color.inkMuted },
-    NO_FILL: { icon: 'ban' as IconName, tone: color.inkMuted },
-    SL: { icon: 'octagon' as IconName, tone: color.coralInk },
-    TIMEOUT: { icon: 'clock' as IconName, tone: color.inkMuted },
-    TP: { icon: 'target' as IconName, tone: color.brand },
+    GAP: { icon: 'triangle-alert' as IconName, tone: color.muted },
+    NO_FILL: { icon: 'ban' as IconName, tone: color.muted },
+    SL: { icon: 'octagon' as IconName, tone: color.down },
+    TIMEOUT: { icon: 'clock' as IconName, tone: color.muted },
+    TP: { icon: 'target' as IconName, tone: color.ink },
   }[res ?? 'TIMEOUT']
   const net = netRText(signal.net_r)
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 }}>
       <Icon name={cfg.icon} size={16} tone={cfg.tone} />
       <View style={{ flex: 1 }}>
-        <T tone={color.ink} variant="small">
+        <T tone={color.ink} variant="meta">
           {res ? RESOLUTION_TEXT[res].short : 'Resolved'}
         </T>
-        <T variant="micro">{`Triggered ${utcShort(signal.trigger_close_ts ?? signal.data_cutoff_ts)} UTC · ${signal.rule_id ?? ''}`}</T>
+        <T variant="meta">{`Triggered ${utcShort(signal.trigger_close_ts ?? signal.data_cutoff_ts)} UTC · ${signal.rule_id ?? ''}`}</T>
       </View>
       {net ? (
         <T tone={cfg.tone} variant="bodyStrong">
@@ -722,38 +722,38 @@ function SignalChart({
           tone="warning"
         />
       ) : (
-        <View style={{ backgroundColor: color.grey50, borderRadius: 12, height: 320 }} />
+        <View style={{ backgroundColor: color.paperSunk, borderRadius: 12, height: 320 }} />
       )}
       <View style={{ gap: 6, paddingHorizontal: 4 }}>
         {/* The legend is one tap away (T-A5-18 item 4.4). The band's own label, with its sample, dates and "Not a forecast",
             stays visible with the chart (T-A5-20 TXT01); the chart's accessibility label carries the same text. */}
-        {bandText && overlays?.bandPts ? <T variant="micro">{bandText}</T> : null}
+        {bandText && overlays?.bandPts ? <T variant="meta">{bandText}</T> : null}
         {anchor?.provisional ? (
-          <T tone={color.amberInk} variant="micro">
+          <T tone={color.warn} variant="meta">
             {provisionalChartNote(signal.reference_entry_ts, nowSec)}
           </T>
         ) : null}
         {ev.isError ? (
           <T
-            tone={color.amberInk}
-            variant="micro"
+            tone={color.warn}
+            variant="meta"
           >{`Past-trigger overlays could not be loaded (${plainApiError(ev.error)}).`}</T>
         ) : null}
-        <T variant="micro">Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.</T>
+        <T variant="meta">Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.</T>
       </View>
       <Disclosure flat title="Chart key">
         <View style={{ gap: 6 }}>
-          <Key swatch={color.brand} text="Target and the time-limit box" />
-          <Key swatch={color.coralInk} text="Stop" />
+          <Key swatch={color.ink} text="Target and the time-limit box" />
+          <Key swatch={color.down} text="Stop" />
           {rule ? (
             <Key swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, computed from CoinGecko history`} />
           ) : null}
           {bandText && overlays?.bandPts ? (
-            <Key swatch={color.amber} text="Shaded band: price after past triggers (label under the chart)" />
+            <Key swatch={color.warn} text="Shaded band: price after past triggers (label under the chart)" />
           ) : ev.isLoading ? (
-            <T variant="micro">Loading the past-trigger band…</T>
+            <T variant="meta">Loading the past-trigger band…</T>
           ) : (
-            <T variant="micro">No past-trigger band is available for this rule.</T>
+            <T variant="meta">No past-trigger band is available for this rule.</T>
           )}
           {markerCount ? (
             <Key
@@ -761,7 +761,7 @@ function SignalChart({
               text={`Dots: ${markerCount} past triggers on these candles by outcome (target first, stop first, timeout).`}
             />
           ) : total ? (
-            <T variant="micro">{noDotsText(total, firstValidPeriod(ev.data?.test_window))}</T>
+            <T variant="meta">{noDotsText(total, firstValidPeriod(ev.data?.test_window))}</T>
           ) : null}
         </View>
       </Disclosure>
@@ -773,7 +773,7 @@ function Key({ swatch, text }: { swatch: string; text: string }) {
   return (
     <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 8 }}>
       <View style={{ backgroundColor: swatch, borderRadius: 3, height: 10, marginTop: 4, width: 10 }} />
-      <T style={{ flex: 1 }} variant="small">
+      <T style={{ flex: 1 }} variant="meta">
         {text}
       </T>
     </View>

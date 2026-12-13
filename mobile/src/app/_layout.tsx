@@ -22,7 +22,7 @@ export default function Layout() {
 
   return (
     <AppProviders>
-      <Stack screenOptions={{ contentStyle: { backgroundColor: color.white }, headerShown: false }}>
+      <Stack screenOptions={{ contentStyle: { backgroundColor: color.paper }, headerShown: false }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="index" />

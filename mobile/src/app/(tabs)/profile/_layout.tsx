@@ -5,14 +5,14 @@ import { color, font } from '@/theme/tokens'
 const header = {
   headerShadowVisible: false,
   headerShown: true,
-  headerStyle: { backgroundColor: color.white },
+  headerStyle: { backgroundColor: color.paper },
   headerTintColor: color.ink,
-  headerTitleStyle: { color: color.ink, fontFamily: font.display, fontSize: 19 },
+  headerTitleStyle: { color: color.ink, fontFamily: font.sansSemibold, fontSize: 16 },
 } as const
 
 export default function ProfileLayout() {
   return (
-    <Stack screenOptions={{ contentStyle: { backgroundColor: color.white }, headerShown: false }}>
+    <Stack screenOptions={{ contentStyle: { backgroundColor: color.paper }, headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="methodology" />
       <Stack.Screen name="futures" />

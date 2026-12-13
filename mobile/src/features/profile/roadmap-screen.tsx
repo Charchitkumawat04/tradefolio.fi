@@ -13,7 +13,7 @@ export function RoadmapScreen() {
       header={
         <View style={{ gap: 14 }}>
           <BackButton />
-          <T accessibilityRole="header" variant="display">
+          <T accessibilityRole="header" variant="screenTitle">
             Roadmap
           </T>
           <T variant="body">
@@ -34,7 +34,7 @@ export function RoadmapScreen() {
                 </T>
                 <Tag label={it.status} tone="grey" />
               </View>
-              <T variant="small">{it.detail}</T>
+              <T variant="meta">{it.detail}</T>
             </View>
           </View>
         ))}

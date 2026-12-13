@@ -34,7 +34,7 @@ export function Sparkline({
     area = `${path} L${x(pts.length - 1).toFixed(1)},${height} L${x(0).toFixed(1)},${height} Z`
     last = { x: x(pts.length - 1), y: y(pts[pts.length - 1]) }
   }
-  const stroke = muted ? color.flat : color.brand600
+  const stroke = muted ? color.flat : color.ink
   return (
     <View
       importantForAccessibility="no-hide-descendants"
@@ -53,8 +53,8 @@ export function Sparkline({
           <Path d={path} fill="none" stroke={stroke} strokeDasharray={muted ? '4 4' : undefined} strokeLinejoin="round" strokeWidth={1.8} />
           {live && !muted ? (
             <>
-              <Circle cx={last.x} cy={last.y} fill={color.liveRing} r={6} />
-              <Circle cx={last.x} cy={last.y} fill={color.live} r={3} />
+              <Circle cx={last.x} cy={last.y} fill={color.line} r={6} />
+              <Circle cx={last.x} cy={last.y} fill={color.ink} r={3} />
             </>
           ) : null}
         </Svg>

@@ -52,23 +52,23 @@ export function FeedStateCard({
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: c.tone === 'amber' ? color.amberTint : color.mint100,
-            borderRadius: radius.tile,
+            backgroundColor: c.tone === 'amber' ? color.warnTint : color.paperSunk,
+            borderRadius: radius.sm,
             height: 40,
             justifyContent: 'center',
             width: 40,
           }}
         >
-          <Icon name={c.icon} size={19} tone={c.tone === 'amber' ? color.amberInk : color.brand} />
+          <Icon name={c.icon} size={19} tone={c.tone === 'amber' ? color.warn : color.ink} />
         </View>
         <View style={{ flex: 1, gap: 4 }}>
-          <T variant="cardTitle">{c.title}</T>
+          <T variant="bodyStrong">{c.title}</T>
         </View>
       </View>
       <T variant="body">{reason ?? c.fallback}</T>
-      {detail ? <T variant="small">{detail}</T> : null}
+      {detail ? <T variant="meta">{detail}</T> : null}
       {state === 'DATA_STALE' ? (
-        <T variant="small">Charts stay visible with a stale label; nothing is presented as current.</T>
+        <T variant="meta">Charts stay visible with a stale label; nothing is presented as current.</T>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="light" />
@@ -95,8 +95,8 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
             >
               <AssetMark asset={s.market_id.split('-')[0] ?? ''} />
               <View style={{ flex: 1, gap: 1 }}>
-                <T variant="small">{`${s.market_id.split('-')[0]} / USD · 1h`}</T>
-                <T variant="cardTitle">{s.name}</T>
+                <T variant="meta">{`${s.market_id.split('-')[0]} / USD · 1h`}</T>
+                <T variant="bodyStrong">{s.name}</T>
               </View>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -107,10 +107,10 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
             {view.kind === 'shown' ? (
               <>
                 <OutcomeBar sl={view.o.sl_first} timeout={view.o.timeout} tp={view.o.tp_first} />
-                <T variant="micro">{view.caption}</T>
+                <T variant="meta">{view.caption}</T>
               </>
             ) : (
-              <T variant="micro">{view.text}</T>
+              <T variant="meta">{view.text}</T>
             )}
           </Card>
         )
@@ -122,9 +122,9 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
 // Target-first / stop-first / timeout mix: historical observed fractions, not a probability.
 // Conveyed by text and icon as well as colour (V4 §9).
 const LEGEND_STYLE = {
-  sl: { icon: 'octagon', tone: color.coralInk },
-  timeout: { icon: 'clock', tone: color.inkMuted },
-  tp: { icon: 'target', tone: color.brand },
+  sl: { icon: 'octagon', tone: color.down },
+  timeout: { icon: 'clock', tone: color.muted },
+  tp: { icon: 'target', tone: color.ink },
 } as const
 
 export function OutcomeBar({ tp, sl, timeout }: { tp: number; sl: number; timeout: number }) {
@@ -136,9 +136,9 @@ export function OutcomeBar({ tp, sl, timeout }: { tp: number; sl: number; timeou
       style={{ gap: 8 }}
     >
       <View style={{ borderRadius: 100, flexDirection: 'row', gap: 3, height: 8, overflow: 'hidden' }}>
-        <View style={{ backgroundColor: color.brand400, flex: tp }} />
-        <View style={{ backgroundColor: color.coral, flex: sl }} />
-        <View style={{ backgroundColor: color.grey100, flex: timeout }} />
+        <View style={{ backgroundColor: color.up, flex: tp }} />
+        <View style={{ backgroundColor: color.down, flex: sl }} />
+        <View style={{ backgroundColor: color.paperSunk, flex: timeout }} />
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         {legend.map((l) => (
@@ -153,7 +153,7 @@ function Legend({ icon, label, tone }: { icon: IconName; label: string; tone: st
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
       <Icon name={icon} size={12} tone={tone} />
-      <T variant="micro" tone={color.ink}>
+      <T variant="meta" tone={color.ink}>
         {label}
       </T>
     </View>

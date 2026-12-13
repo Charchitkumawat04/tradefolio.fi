@@ -20,7 +20,7 @@
       "icon": "./assets/expo.icon"
     },
     "name": "tradefolio.fi",
-    "version": "0.1.4",
+    "version": "0.2.0",
     "orientation": "portrait",
     "plugins": [
       [

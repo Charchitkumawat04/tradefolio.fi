@@ -14,12 +14,12 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor: color.white },
-        tabBarActiveTintColor: color.brand,
+        sceneStyle: { backgroundColor: color.paper },
+        tabBarActiveTintColor: color.ink,
         tabBarHideOnKeyboard: true,
-        tabBarInactiveTintColor: color.inkMuted,
-        tabBarLabelStyle: { fontFamily: font.bodyMedium, fontSize: 11.5 },
-        tabBarStyle: { backgroundColor: color.white, borderTopColor: color.hairline, minHeight: 64, paddingTop: 6 },
+        tabBarInactiveTintColor: color.muted,
+        tabBarLabelStyle: { fontFamily: font.sansMedium, fontSize: 12 },
+        tabBarStyle: { backgroundColor: color.paper, borderTopColor: color.line, minHeight: 64, paddingTop: 6 },
       }}
     >
       <Tabs.Screen

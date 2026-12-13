@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, View, type ViewStyle
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { color, radius, shadow, space } from '@/theme/tokens'
+import { color, radius, space } from '@/theme/tokens'
 import { DISCLOSURE_OPEN_BY_DEFAULT, disclosureA11yState, nextExpanded } from '@/ui/disclosure'
 import { Gradient } from '@/ui/gradient'
 import { MIN_TOUCH, STATUS_SCRIM } from '@/ui/shared-sizes'
@@ -43,15 +43,15 @@ export function Card({
     <View
       style={[
         {
-          backgroundColor: tone === 'white' ? color.white : tone === 'mint' ? color.mint100 : color.page,
-          borderColor: dashed ? 'rgba(196,113,18,0.45)' : color.hairline,
-          borderRadius: radius.card,
+          backgroundColor: tone === 'white' ? color.paper : tone === 'mint' ? color.paperSunk : color.paper,
+          borderColor: dashed ? 'rgba(196,113,18,0.45)' : color.line,
+          borderRadius: radius.lg,
           borderStyle: dashed ? 'dashed' : 'solid',
           borderWidth: 1,
           gap: 12,
-          padding: space.cardPad,
+          padding: space[4],
         },
-        tone === 'white' && !dashed ? shadow.card : null,
+        tone === 'white' && !dashed ? null : null,
         style,
       ]}
     >
@@ -80,7 +80,7 @@ export function PressableCard({
       accessibilityRole="button"
       android_ripple={{ borderless: false, color: 'rgba(14,92,72,0.06)', foreground: true }}
       onPress={onPress}
-      style={({ pressed }) => [{ borderRadius: radius.card, opacity: pressed ? 0.94 : 1, overflow: 'hidden' }]}
+      style={({ pressed }) => [{ borderRadius: radius.lg, opacity: pressed ? 0.94 : 1, overflow: 'hidden' }]}
     >
       <Card style={style}>{children}</Card>
     </Pressable>
@@ -120,11 +120,11 @@ export function Disclosure({
         <T accessibilityRole="header" style={{ flexShrink: 0 }} variant="bodyStrong">
           {title}
         </T>
-        <T style={{ flex: 1, textAlign: 'right' }} variant="small">
+        <T style={{ flex: 1, textAlign: 'right' }} variant="meta">
           {summary ?? ''}
         </T>
         <View style={{ transform: [{ rotate: expanded ? '90deg' : '0deg' }] }}>
-          <Icon name="chevron-right" size={18} tone={color.inkMuted} />
+          <Icon name="chevron-right" size={18} tone={color.muted} />
         </View>
       </Pressable>
       {expanded ? <View style={{ gap: 12, paddingBottom: 12, paddingTop: 4 }}>{children}</View> : null}
@@ -148,7 +148,7 @@ export function IconTile({ label, icon, size = 40 }: { label?: string; icon?: Ic
       {icon ? (
         <Icon name={icon} size={size * 0.48} tone="#fff" />
       ) : (
-        <T variant="cardTitle" style={{ fontSize: size * 0.42, lineHeight: size * 0.5 }} tone="#fff">
+        <T variant="bodyStrong" style={{ fontSize: size * 0.42, lineHeight: size * 0.5 }} tone="#fff">
           {label}
         </T>
       )}
@@ -194,14 +194,14 @@ export function Button({
           // solid base under the gradient so Android elevation draws a proper pill shadow
           backgroundColor:
             variant === 'light'
-              ? color.white
+              ? color.paper
               : variant === 'ghost'
                 ? 'transparent'
                 : variant === 'primary'
-                  ? color.brand700
+                  ? color.pencil
                   : '#0B1A16',
-          borderColor: variant === 'light' ? color.hairlineStrong : 'transparent',
-          borderRadius: radius.pill,
+          borderColor: variant === 'light' ? color.lineStrong : 'transparent',
+          borderRadius: radius.sm,
           borderWidth: variant === 'light' ? 1 : 0,
           flexDirection: 'row',
           gap: 8,
@@ -211,12 +211,12 @@ export function Button({
           paddingHorizontal: 22,
           transform: [{ scale: pressed ? 0.985 : 1 }],
         },
-        variant === 'primary' ? shadow.button : null,
+        variant === 'primary' ? null : null,
         style,
       ]}
     >
-      {variant === 'primary' ? <Gradient name="button" radius={radius.pill} /> : null}
-      {variant === 'dark' ? <Gradient name="buttonDark" radius={radius.pill} /> : null}
+      {variant === 'primary' ? <Gradient name="button" radius={radius.sm} /> : null}
+      {variant === 'dark' ? <Gradient name="buttonDark" radius={radius.sm} /> : null}
       {loading ? <ActivityIndicator color={fg} size="small" /> : icon ? <Icon name={icon} size={17} tone={fg} /> : null}
       <T variant="button" tone={fg}>
         {label}
@@ -248,14 +248,14 @@ export function Chip({
       onPress={onPress}
       style={{
         alignItems: 'center',
-        backgroundColor: selected ? color.ink : color.grey50,
-        borderRadius: radius.pill,
+        backgroundColor: selected ? color.ink : color.paperSunk,
+        borderRadius: radius.sm,
         justifyContent: 'center',
         minHeight: 36,
         paddingHorizontal: 14,
       }}
     >
-      <T variant="small" tone={selected ? '#fff' : color.ink}>
+      <T variant="meta" tone={selected ? '#fff' : color.ink}>
         {label}
       </T>
     </Pressable>
@@ -265,10 +265,10 @@ export function Chip({
 // Amber tag used on the landing for "Illustrative"; here it marks fixture/placeholder content.
 export function Tag({ label, tone = 'amber' }: { label: string; tone?: 'amber' | 'mint' | 'grey' | 'coral' }) {
   const palette = {
-    amber: { bg: color.amberTint, border: 'rgba(196,113,18,0.22)', fg: color.amberInk },
-    coral: { bg: color.coralTint, border: 'rgba(168,50,31,0.18)', fg: color.coralInk },
-    grey: { bg: color.grey50, border: color.hairline, fg: color.inkMuted },
-    mint: { bg: color.mint100, border: 'rgba(14,92,72,0.12)', fg: color.brand },
+    amber: { bg: color.warnTint, border: 'rgba(196,113,18,0.22)', fg: color.warn },
+    coral: { bg: color.dangerTint, border: 'rgba(168,50,31,0.18)', fg: color.down },
+    grey: { bg: color.paperSunk, border: color.line, fg: color.muted },
+    mint: { bg: color.paperSunk, border: 'rgba(14,92,72,0.12)', fg: color.ink },
   }[tone]
   return (
     <View
@@ -276,13 +276,13 @@ export function Tag({ label, tone = 'amber' }: { label: string; tone?: 'amber' |
         alignSelf: 'flex-start',
         backgroundColor: palette.bg,
         borderColor: palette.border,
-        borderRadius: radius.pill,
+        borderRadius: radius.sm,
         borderWidth: 1,
         paddingHorizontal: 8,
         paddingVertical: 3,
       }}
     >
-      <T maxFontSizeMultiplier={1.3} variant="eyebrow" style={{ fontSize: 9.5, lineHeight: 12 }} tone={palette.fg}>
+      <T maxFontSizeMultiplier={1.3} variant="meta" style={{ fontSize: 9.5, lineHeight: 12 }} tone={palette.fg}>
         {label}
       </T>
     </View>
@@ -293,8 +293,8 @@ export function LiveDot({ stale }: { stale?: boolean }) {
   return (
     <View
       style={{
-        backgroundColor: stale ? color.amber : color.live,
-        borderColor: stale ? 'rgba(255,184,107,0.3)' : color.liveRing,
+        backgroundColor: stale ? color.warn : color.ink,
+        borderColor: stale ? 'rgba(255,184,107,0.3)' : color.line,
         borderRadius: 6,
         borderWidth: 3,
         height: 12,
@@ -312,9 +312,9 @@ export function Eyebrow({ label, dot, onDark }: { label: string; dot?: boolean; 
       style={{
         alignItems: 'center',
         alignSelf: 'flex-start',
-        backgroundColor: onDark ? 'rgba(255,255,255,0.12)' : color.white,
+        backgroundColor: onDark ? 'rgba(255,255,255,0.12)' : color.paper,
         borderColor: onDark ? 'rgba(255,255,255,0.18)' : 'rgba(14,92,72,0.08)',
-        borderRadius: radius.pill,
+        borderRadius: radius.sm,
         borderWidth: 1,
         flexDirection: 'row',
         gap: 8,
@@ -323,7 +323,7 @@ export function Eyebrow({ label, dot, onDark }: { label: string; dot?: boolean; 
       }}
     >
       {dot ? <LiveDot /> : null}
-      <T variant="small" tone={onDark ? '#fff' : color.brand}>
+      <T variant="meta" tone={onDark ? '#fff' : color.ink}>
         {label}
       </T>
     </View>
@@ -345,7 +345,7 @@ export function Segmented<K extends string>({
     <View
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="tablist"
-      style={{ backgroundColor: color.grey50, borderRadius: radius.pill, flexDirection: 'row', gap: 4, padding: 4 }}
+      style={{ backgroundColor: color.paperSunk, borderRadius: radius.sm, flexDirection: 'row', gap: 4, padding: 4 }}
     >
       {options.map((o) => {
         const active = o.key === value
@@ -359,17 +359,17 @@ export function Segmented<K extends string>({
             style={[
               {
                 alignItems: 'center',
-                backgroundColor: active ? color.white : 'transparent',
-                borderRadius: radius.pill,
+                backgroundColor: active ? color.paper : 'transparent',
+                borderRadius: radius.sm,
                 flex: 1,
                 justifyContent: 'center',
                 minHeight: MIN_TOUCH,
                 paddingHorizontal: 10,
               },
-              active ? shadow.card : null,
+              active ? null : null,
             ]}
           >
-            <T variant="small" tone={active ? color.ink : color.inkMuted}>
+            <T variant="meta" tone={active ? color.ink : color.muted}>
               {o.label}
             </T>
           </Pressable>
@@ -412,7 +412,7 @@ export function Screen({
     onMetrics?.(m.current)
   }
   return (
-    <View style={{ backgroundColor: color.white, flex: 1 }}>
+    <View style={{ backgroundColor: color.paper, flex: 1 }}>
       {tint ? <Gradient name="page" style={{ bottom: undefined, height: 360 }} /> : null}
       <ScrollView
         contentContainerStyle={{
@@ -473,8 +473,8 @@ export function PageHeader({ kicker, title, right }: { kicker?: string; title: s
   return (
     <View style={{ alignItems: 'flex-end', flexDirection: 'row', gap: 12, justifyContent: 'space-between' }}>
       <View style={{ flex: 1, gap: 2 }}>
-        {kicker ? <T variant="small">{kicker}</T> : null}
-        <T accessibilityRole="header" variant="display">
+        {kicker ? <T variant="meta">{kicker}</T> : null}
+        <T accessibilityRole="header" variant="screenTitle">
           {title}
         </T>
       </View>
@@ -489,7 +489,7 @@ export function SectionHead({ title, accent, right }: { title: string; accent?: 
       style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: 8 }}
     >
       {/* One voice (T-A5-25): the accent is plain continuation text in the same face, size and colour as the title. */}
-      <T accessibilityRole="header" variant="title" style={{ flex: 1, fontSize: 22, lineHeight: 26 }}>
+      <T accessibilityRole="header" variant="screenTitle" style={{ flex: 1, fontSize: 22, lineHeight: 26 }}>
         {title}
         {accent ? ` ${accent}` : null}
       </T>
@@ -516,20 +516,20 @@ export function Row({
       <View
         style={{
           alignItems: 'center',
-          backgroundColor: color.mint100,
-          borderRadius: radius.tile,
+          backgroundColor: color.paperSunk,
+          borderRadius: radius.sm,
           height: 36,
           justifyContent: 'center',
           width: 36,
         }}
       >
-        <Icon name={icon} size={17} tone={color.brand} />
+        <Icon name={icon} size={17} tone={color.ink} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <T variant="bodyStrong">{label}</T>
-        {detail ? <T variant="small">{detail}</T> : null}
+        {detail ? <T variant="meta">{detail}</T> : null}
       </View>
-      {right ?? (onPress ? <Icon name="chevron-right" size={18} tone={color.inkMuted} /> : null)}
+      {right ?? (onPress ? <Icon name="chevron-right" size={18} tone={color.muted} /> : null)}
     </View>
   )
   if (!onPress) return body
@@ -547,7 +547,7 @@ export function Row({
 }
 
 export function Divider() {
-  return <View style={{ backgroundColor: color.hairline, height: 1 }} />
+  return <View style={{ backgroundColor: color.line, height: 1 }} />
 }
 
 // CoinGecko attribution required next to displayed data (attribution guide). Text link, no logo.
@@ -561,10 +561,10 @@ export function Attribution({ text = 'Data provided by CoinGecko', url = 'https:
       onPress={() => void Linking.openURL(url)}
       style={{ alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 6, minHeight: 32 }}
     >
-      <T variant="micro" style={{ textDecorationLine: 'underline' }} tone={color.inkMuted}>
+      <T variant="meta" style={{ textDecorationLine: 'underline' }} tone={color.muted}>
         {text}
       </T>
-      <Icon name="external-link" size={11} tone={color.inkMuted} />
+      <Icon name="external-link" size={11} tone={color.muted} />
     </Pressable>
   )
 }
@@ -583,17 +583,17 @@ export function Notice({
   action?: ReactNode
 }) {
   const p = {
-    danger: { bg: color.coralTint, fg: color.coralInk },
-    neutral: { bg: color.page, fg: color.brand },
-    warning: { bg: color.amberTint, fg: color.amberInk },
+    danger: { bg: color.dangerTint, fg: color.down },
+    neutral: { bg: color.paper, fg: color.ink },
+    warning: { bg: color.warnTint, fg: color.warn },
   }[tone]
   return (
     <View
       accessibilityRole={tone === 'neutral' ? undefined : 'alert'}
       style={{
         backgroundColor: p.bg,
-        borderColor: color.hairline,
-        borderRadius: radius.cardSmall,
+        borderColor: color.line,
+        borderRadius: radius.md,
         borderWidth: 1,
         gap: 10,
         padding: 14,
@@ -607,7 +607,7 @@ export function Notice({
           <T variant="bodyStrong" tone={tone === 'neutral' ? color.ink : p.fg}>
             {title}
           </T>
-          {body ? <T variant="small">{body}</T> : null}
+          {body ? <T variant="meta">{body}</T> : null}
         </View>
       </View>
       {action}
@@ -619,7 +619,7 @@ export function Skeleton({ height, style }: { height: number; style?: ViewStyle 
   return (
     <View
       accessibilityLabel="Loading"
-      style={[{ backgroundColor: color.grey50, borderRadius: radius.cardSmall, height }, style]}
+      style={[{ backgroundColor: color.paperSunk, borderRadius: radius.md, height }, style]}
     />
   )
 }

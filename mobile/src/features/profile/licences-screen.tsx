@@ -17,7 +17,7 @@ export function LicencesScreen() {
       header={
         <View style={{ gap: 14 }}>
           <BackButton />
-          <T accessibilityRole="header" variant="display">
+          <T accessibilityRole="header" variant="screenTitle">
             Licences
           </T>
           <T variant="body">Market data provided by CoinGecko. Third-party software and assets in this app:</T>
@@ -28,7 +28,7 @@ export function LicencesScreen() {
         <T selectable tone={color.ink} variant="bodyStrong">
           {LWC_NOTICE}
         </T>
-        <T variant="small">
+        <T variant="meta">
           Charts are powered by TradingView Lightweight Charts™, licensed under the Apache License 2.0.
         </T>
       </Card>
@@ -40,7 +40,7 @@ export function LicencesScreen() {
               <T tone={color.ink} variant="bodyStrong">
                 {it.name}
               </T>
-              <T variant="small">{`${it.licence} · ${it.note}`}</T>
+              <T variant="meta">{`${it.licence} · ${it.note}`}</T>
               <Pressable
                 accessibilityHint="Opens in the browser"
                 accessibilityLabel={`${it.linkLabel}: ${it.name}`}
@@ -54,10 +54,10 @@ export function LicencesScreen() {
                   minHeight: MIN_TOUCH,
                 }}
               >
-                <T style={{ textDecorationLine: 'underline' }} tone={color.brand} variant="small">
+                <T style={{ textDecorationLine: 'underline' }} tone={color.ink} variant="meta">
                   {it.linkLabel}
                 </T>
-                <Icon name="external-link" size={12} tone={color.brand} />
+                <Icon name="external-link" size={12} tone={color.ink} />
               </Pressable>
             </View>
           </View>

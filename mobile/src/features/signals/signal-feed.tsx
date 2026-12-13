@@ -54,8 +54,8 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
           case 'signals_loading':
             return (
               <View key={section} style={{ gap: 14 }}>
-                <Skeleton height={220} style={{ borderRadius: radius.card }} />
-                <Skeleton height={220} style={{ borderRadius: radius.card }} />
+                <Skeleton height={220} style={{ borderRadius: radius.lg }} />
+                <Skeleton height={220} style={{ borderRadius: radius.lg }} />
               </View>
             )
           case 'signals_error':
@@ -87,7 +87,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
               </View>
             )
           case 'setups_loading':
-            return <Skeleton height={96} key={section} style={{ borderRadius: radius.card }} />
+            return <Skeleton height={96} key={section} style={{ borderRadius: radius.lg }} />
           case 'summary':
           case 'list':
           case 'card':
@@ -107,17 +107,17 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
 function Explainer() {
   return (
     <View style={{ gap: 6 }}>
-      <T variant="small">Triggers appear 5–10 min after the hourly close and are scored later from real candles.</T>
+      <T variant="meta">Triggers appear 5–10 min after the hourly close and are scored later from real candles.</T>
       <T
         accessibilityRole="link"
         onPress={() => router.push('/profile/methodology')}
         style={{ alignSelf: 'flex-start', minHeight: 32, paddingVertical: 6, textDecorationLine: 'underline' }}
-        tone={color.brand}
-        variant="small"
+        tone={color.ink}
+        variant="meta"
       >
         How we test
       </T>
-      <T variant="micro">{SIGNAL_NOTICE}</T>
+      <T variant="meta">{SIGNAL_NOTICE}</T>
     </View>
   )
 }
@@ -168,16 +168,16 @@ function StateCard({ icon, title, body }: { icon: IconName; title: string; body:
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: color.mint100,
-            borderRadius: radius.tile,
+            backgroundColor: color.paperSunk,
+            borderRadius: radius.sm,
             height: 40,
             justifyContent: 'center',
             width: 40,
           }}
         >
-          <Icon name={icon} size={19} tone={color.brand} />
+          <Icon name={icon} size={19} tone={color.ink} />
         </View>
-        <T style={{ flex: 1 }} variant="cardTitle">
+        <T style={{ flex: 1 }} variant="bodyStrong">
           {title}
         </T>
       </View>

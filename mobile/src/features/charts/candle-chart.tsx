@@ -103,13 +103,13 @@ export function CandleChart({
                   <Stop offset="1" stopColor="rgb(22,122,95)" stopOpacity={0.01} />
                 </LinearGradient>
                 <Pattern height={8} id="hatch" patternTransform="rotate(45)" patternUnits="userSpaceOnUse" width={8}>
-                  <Line stroke={color.grey100} strokeWidth={3} x1={0} x2={0} y1={0} y2={8} />
+                  <Line stroke={color.paperSunk} strokeWidth={3} x1={0} x2={0} y1={0} y2={8} />
                 </Pattern>
               </Defs>
               {geo.ticks.map((t) => (
                 <Line
                   key={t}
-                  stroke={color.hairline}
+                  stroke={color.line}
                   strokeDasharray="3 4"
                   x1={0}
                   x2={plotW}
@@ -121,7 +121,7 @@ export function CandleChart({
                 <Rect fill="url(#hatch)" height={plotH} width={plotW - cutX} x={cutX} y={0} />
               ) : null}
               {cutX !== null && future.length ? (
-                <Rect fill={color.mint100} height={plotH} opacity={0.6} width={plotW - cutX} x={cutX} y={0} />
+                <Rect fill={color.paperSunk} height={plotH} opacity={0.6} width={plotW - cutX} x={cutX} y={0} />
               ) : null}
               {asLine ? (
                 <LineSeries candles={all} geo={geo} plotH={plotH} />
@@ -148,7 +148,7 @@ export function CandleChart({
               ) : null}
               {live ? (
                 <Line
-                  stroke={live.stale ? color.amberInk : color.brand}
+                  stroke={live.stale ? color.warn : color.ink}
                   strokeDasharray="5 4"
                   strokeWidth={1.2}
                   x1={0}
@@ -177,8 +177,8 @@ export function CandleChart({
           {live ? (
             <View
               style={{
-                backgroundColor: live.stale ? color.amberInk : color.brand,
-                borderRadius: radius.chip,
+                backgroundColor: live.stale ? color.warn : color.ink,
+                borderRadius: radius.sm,
                 left: plotW + 2,
                 paddingHorizontal: 4,
                 paddingVertical: 2,
@@ -187,14 +187,14 @@ export function CandleChart({
                 width: AXIS_W - 2,
               }}
             >
-              <T maxFontSizeMultiplier={1.2} numberOfLines={1} variant="mono" style={{ fontSize: 10 }} tone="#fff">
+              <T maxFontSizeMultiplier={1.2} numberOfLines={1} variant="mono" style={{ fontSize: 10 }} tone={color.paper}>
                 {usd(live.price)}
               </T>
             </View>
           ) : null}
           {hiddenBars && !future.length && cutX !== null ? (
             <View style={{ alignItems: 'center', left: cutX, position: 'absolute', top: plotH / 2 - 10, width: plotW - cutX }}>
-              <T variant="eyebrow" style={{ fontSize: 10 }} tone={color.inkMuted}>
+              <T variant="meta" style={{ fontSize: 10 }} tone={color.muted}>
                 Hidden
               </T>
             </View>
@@ -264,7 +264,7 @@ function LineSeries({
   return (
     <G>
       <Path d={area} fill="url(#area)" />
-      <Path d={d} fill="none" stroke={color.brand600} strokeLinejoin="round" strokeWidth={1.8} />
+      <Path d={d} fill="none" stroke={color.ink} strokeLinejoin="round" strokeWidth={1.8} />
     </G>
   )
 }
@@ -276,8 +276,8 @@ function ScrubCard({ candle, label }: { candle: Candle; label: string }) {
       pointerEvents="none"
       style={{
         backgroundColor: 'rgba(255,255,255,0.96)',
-        borderColor: color.hairlineStrong,
-        borderRadius: radius.tile,
+        borderColor: color.lineStrong,
+        borderRadius: radius.sm,
         borderWidth: 1,
         gap: 2,
         left: 8,
