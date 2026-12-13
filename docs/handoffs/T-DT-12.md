@@ -1,84 +1,135 @@
-# Handoff: T-DT-12 (simplify the website and the app)
+# Handoff: T-DT-12 (simplify the app; the green look)
 
-- Role: DL (Design Lead). Branch `agent/design`.
-- **Interim handoff: Part A is done and ready to show the founder. Part B is in progress** (A0's instruction of 2026-12-13: do not wait between the parts).
-- Written 2026-12-13 UTC.
+- Role: DL (Design Lead). Branch `agent/design`. Nothing merged, nothing pushed.
+- **Part A and Part B are done, for the app, in the green look.** The website was taken out of this task by the founder.
+- Written 2026-12-13 11:40 UTC. This replaces the interim handoff of Part A.
 
-## Show the founder
+## Summary
 
-`docs/design/SIMPLIFY.md`, and the pictures in `docs/design/evidence/simple/`:
+The founder changed the direction four times on 2026-12-13. The last instruction governs.
 
-| Picture | What it is |
-|---|---|
-| `landing-390.png`, `landing-390-first-view.png`, `landing-1440.png` | The landing page, phone and desktop |
-| `discover-390.png`, `discover-390-full.png` | Discover |
-| `evidence-390.png`, `evidence-390-full.png` | Signal evidence |
-| `challenge-390.png`, `reveal-390.png` | Play: a challenge, and after the answer |
-| `paper-signed-out-390.png`, `paper-signed-in-390.png` | Paper portfolio |
-| `profile-390.png` | Profile |
-
-## The direction in five lines
-
-1. One typeface (Libre Franklin). The serif is dropped.
-2. Blue means "you can tap this" and nothing else. The grade is black and bold with a small sign.
-3. A signal is four lines: coin and time, what the rule saw, the grade, the notice. No bar, no percentages, no chips on the row.
-4. Lists of plain rows; no cards; one filled button on a screen at most.
-5. Everything removed from a row or a section still exists one tap away. Nothing material is hidden.
-
-## Targets (acceptance criterion 3)
-
-| Target | Measured | Met |
+| # | Founder | What I did |
 |---|---|---|
-| Landing at most 5 phone screens, questions closed | 2,815 px = 3.3 screens of 844 | Yes |
-| Landing at most 250 visible words outside notices and the hash block | 238 at 390, 243 at 1440. Today 843 | Yes |
-| One main action per view | Filled buttons on the landing page are 1,520 px apart at 390 and 1,335 px apart at 1440; app mocks have none or one | Yes |
-| Discover row: three text lines and a notice line | Holds at 390. At 360 one of the three rows has five lines | Not yet at 360 |
-| No first view above 60 words | Evidence 60, challenge 36, after the answer 46, paper 59 and 49, Profile 51, **Discover 87** | **Not for Discover** |
+| 1 | The Checked design is cluttered; make it simpler | Part A: `docs/design/SIMPLIFY.md`, six mocks, word counts (blue, one typeface) |
+| 2 | "Bring back the green design which we had previously." | Stopped Part B; made a green skin of the same mocks behind one stylesheet |
+| 3 | "…while keeping the wording and UX intact." | Made the skin as close to version 0.1.4 as the simple screens allow |
+| 4 | Website: "bring back the old website design completely". App: the green mocks are "decent enough"; comments later | Dropped every landing-page design item; finished Part B for the app only |
 
-Discover cannot reach 60 with three signals in view while each keeps its time, its sentence, its grade and its notice (68 words for the three). `SIMPLIFY.md` section 1 explains; the founder is asked to accept it (section 11, item 2).
+**What is ready**
+
+1. **The change list for the Engineering Lead: `docs/design/SIMPLE_CHANGES.md`.** It maps to T-DT-07 (sections 1 and 2), T-DT-08 (section 3) and T-DT-09 (section 4). Section 1.1 gives every colour token with its value, what is built now, where the value comes from on `main`, and its contrast. Section 1.3 gives the fonts. Section 7 lists what could not come back and why.
+2. **The documents:** `DESIGN.md`, `docs/design/BRAND.md`, `docs/design/CONTENT_GUIDELINES.md`, `docs/design/MOBILE_IA.md`, and a note at the top of `docs/design/SIMPLIFY.md`.
+3. **The app icon files, remade in green:** `docs/design/brand-assets/`.
+
+## Which typefaces replaced General Sans, and why
+
+- **Instrument Sans, weight 600, replaces General Sans** for titles, what a rule saw, and figures.
+- **Inter stays** as the body face, as in the green app on `main`. It did not need replacing.
+- **Why:** General Sans is under the ITF Free Font License v2.0, which is not an open licence. It forbids putting the font files in a repository or on a public server, and forbids converting or subsetting them. So the old build downloaded them from `api.fontshare.com` at install time (`mobile/scripts/fetch-general-sans.sh` on `main`). The T-DT-12 packet says "Fonts must be openly licensed and self-hosted." General Sans cannot meet that.
+- **Why Instrument Sans:** it is the face the live website names directly after General Sans, as its fallback (`--f-display`, `web/src/main.css:638` on `main`). It is under the SIL Open Font License 1.1 and can be bundled from `@expo-google-fonts/instrument-sans` 0.4.2. It is a little narrower than General Sans.
+- **A correction to what I wrote in commits `53e19e9` and `aa6f8b4`:** I said Instrument Sans was "the display typeface of the live website". That was wrong. The website shows General Sans, served by Fontshare, with Instrument Sans as the fallback. The documents are corrected in the last commit of this task.
+- If the founder wants General Sans itself in the app, that needs A0 to waive the packet's rule; the install-time download would have to return.
+
+## Other things from the old look that could not come back
+
+| Old look | Hard reason | Used instead |
+|---|---|---|
+| `inkMuted #5F706A` for small text on mint `#E2F1EA` | Contrast 4.49 : 1 | `inkSoft rgba(11,42,34,0.70)`, also from `main`: 5.0 : 1 |
+| `up #1B8F6D`, `down #E0604C`, `flat #8A9893` as text colours | Contrast 4.0, 3.5 and 3.0 : 1 | Kept for candles and chart lines only (`chartUp`, `chartDown`). Text uses `brand600 #17735A` (5.8), `coralInk #A8321F` (6.7) and `inkMuted` (5.2), all from `main`. |
+| `hairlineStrong` as the outline of a control | 1.3 : 1; an outline needs 3 : 1 | `#7F8E88` (3.4 : 1). This is the only colour value that is not from `main`. |
+
+**Gradients.** The app has one: the mint wash at the top of each screen (`gradient.page` on `main`), 200 dp tall. The button gradient and the other six are not used.
+
+**Left out by choice, because the founder kept the simple screens:** cards around signals, the grade pill, the outcome bar on a row, shadows, "Good morning", the pulsing freshness pill, the green "Up" and dark "Down" pair, the mint and coral result panels, the green welcome screen, Geist Mono.
 
 ## Changed files
 
-- New: `docs/design/SIMPLIFY.md`
-- New: `docs/design/mocks/simple.css`, `simple.js`, `simple-render.js`, `simple-landing.html`, `simple-discover.html`, `simple-evidence.html`, `simple-challenge.html`, `simple-reveal.html`, `simple-paper.html`, `simple-profile.html`
-- New: `docs/design/evidence/simple/` (12 PNG files, `words-before.txt`, `words.awk`)
-- New: this file
-- Also on this branch from the paused T-DT-10: commit `c9b60ed` (`MOBILE_IA.md` sections 8 and 9 and its handoff)
+All under `docs/design/`, plus `DESIGN.md` and this handoff. Nothing under `web/`, `mobile/` or an A0-owned path was edited. `git diff --stat 1e00282..HEAD`: 71 files before this handoff's commit.
 
-No file under `web/`, `mobile/` or any A0-owned path was edited. `DESIGN.md` is unchanged so far (Part B).
+| Path | What |
+|---|---|
+| `DESIGN.md` | The app in green. Website sections (3.3, 4.2, 5, 7.19, 12, 13.4) now only say the website keeps its existing design. |
+| `docs/design/SIMPLE_CHANGES.md` | The change list for the build |
+| `docs/design/BRAND.md` | Green colours, two typefaces, the earlier logo, the icon |
+| `docs/design/CONTENT_GUIDELINES.md` | One voice, word budgets, new strings; website wording points to T-DT-13 |
+| `docs/design/MOBILE_IA.md` | A "read this first" section mapping each item to the simple revision; 5.1, 5.2, 5.4 and 7.7 rewritten |
+| `docs/design/SIMPLIFY.md` | Part A, with a note at the top giving the founder's decisions |
+| `docs/design/mocks/simple-*.html`, `simple.css`, `simple.js` | The six mocks |
+| `docs/design/mocks/simple-green.css` | The green skin; a mock shows it when opened with `?theme=green` |
+| `docs/design/mocks/simple-render.js`, `simple-contrast.js` | Capture and word count; contrast of every text node |
+| `docs/design/mocks/fonts/` | Instrument Sans and Inter files with their licence texts; `LICENCES.md` |
+| `docs/design/evidence/simple/`, `docs/design/evidence/simple-green/` | Captures, blue and green |
+| `docs/design/brand-assets/` | Six PNG files, five SVG masters, `make/`, `proof.png`, `README.md` |
 
-## Commands
+## Commits on `agent/design`
+
+`0457c31`, `91b0968` (Part A); `c632329` (blue change list, replaced); `1062d55` (`DESIGN.md`, blue, replaced); `f01358b` (blue mark, replaced); `c95055c` (green skin and captures); `53e19e9` (green change list); `aa6f8b4` (`DESIGN.md`, green); `90a2d63` (icon files, `BRAND.md`); `3aa2e0f` (`CONTENT_GUIDELINES.md`, `MOBILE_IA.md`, `SIMPLIFY.md`); and the commit that carries this handoff.
+
+## Commands and exit status
 
 | Command | Result |
 |---|---|
-| `git merge main` | exit 0, merge commit `1e00282` |
-| `python3 -I -m http.server 4391 --bind 127.0.0.1` in the worktree root | Background; still running for Part B; I will stop it by its task id |
-| Playwright: `docs/design/mocks/simple-render.js` (11 captures and the word counts) | Ran three times; last run: no broken images on any page |
-| Playwright: per-section word count of the landing mock at 390 and 1440; height with every disclosure open (4,929 px); page width at 390 (390, no sideways scroll) | ok |
-| Playwright: line count of each Discover row at 390 and 360 | 390: all rows 1+1+1+1. 360: third row 1+2+2+1 |
-| `awk -f docs/design/evidence/simple/words.awk docs/design/evidence/simple/words-before.txt` | exit 0: Discover 140, evidence 101, challenge 89, reveal 121, paper signed out 129, Profile 89 |
-| `python3 -I -c …` counting `git show agent/eng:web/index.html` (commit `cdc4dd1`) with the same word rule | exit 0: 1,119 words in all; 930 with questions closed; 843 outside notices and hash values |
-| Playwright: read `cds.coinbase.com` (home, Introduction, Theming, Text, ListCell, Button) and `design.duolingo.com` (forwards to `blog.duolingo.com/hub/design/`; two articles) | ok. No account, no form, nothing sent but page requests |
+| `python3 -I -m http.server 4391 --bind 127.0.0.1` in the worktree root | Ran in the background; stopped by its task id when the work ended |
+| `docs/design/mocks/simple-render.js` through Playwright | Wrote 12 blue and 12 green PNG files; no broken image |
+| `docs/design/mocks/simple-contrast.js` through Playwright, on the green mocks with every disclosure open | Run twice; no text under 4.5 : 1 |
+| `python3 -I docs/design/brand-assets/make/build_mark.py docs/design/brand-assets/source` | Exit 0; five SVG files |
+| `docs/design/brand-assets/make/render.js` through Playwright | Six PNG files written |
+| Section and line replacements in the documents, by two small scripts in the session's scratch folder | Each exit 0 on its final run. One run stopped at "35 of 36 replaced" because a heading appeared twice; I fixed the pair and re-ran: "36 of 36". |
+
+## Measured evidence
+
+**Word counts, first view** (the same in blue and in green):
+
+| Screen | Budget | Mock |
+|---|---|---|
+| Discover | 90 | 87 |
+| Signal evidence | 60 | 60 |
+| Play, a challenge | 40 | 36 |
+| Play, after the answer | 50 | 46 |
+| Paper portfolio, signed out | 60 | 59 |
+| Paper portfolio, signed in and new | 50 | 49 |
+| Profile | 55 | 51 |
+
+**Contrast, lowest text in each green app mock:** Discover 4.72, evidence 4.84, challenge 5.07, reveal 5.07, paper 5.18 and 5.08, Profile 5.05.
+
+**Discover row, green, in the HTML mock:** at 390 px every row has one line for each of its four parts. At 360 px the longest grade wraps unless the narrow sizes are used (claim 16 / 22, grade 14); with them it holds. At 320 px it wraps.
+
+**Icon files, from their pixels:** adaptive foreground ink 294 to 729 px across and 383 to 640 px down, furthest ink 243 px from the centre (the safe zone is 313 px); `icon.png` furthest ink 284 px (limit 512); every file centred; background `#0D4F3E`.
+
+**Seen by eye:** `proof.png` once; the green captures of Discover and the reveal after the last render; the other green captures before the last two small colour changes.
 
 ## Limitations
 
-1. Mocks are pictures of one state each. Nothing ran in the app or on a phone.
-2. Each PNG was looked at once. Not checked: large text, dark mode, a screen reader, widths other than 390 and 1440 (360 only for the Discover line count).
-3. The two charts in the mocks are crops of real version 0.1.3 screenshots, in the old colours.
-4. Markets rows show no price: I had no real figure for them.
-5. The evidence mock shows a signal that is over, so the one main button of an open signal ("Paper trade this plan") is described, not drawn.
-6. "Today" counts for the app were typed by hand from screenshots.
-7. Duolingo's brand guide could not be opened. The "one question, then a result panel" pattern is from general knowledge of their app, and `SIMPLIFY.md` says so.
-8. `SIMPLIFY.md` section 9 lists four things that `MOBILE_IA.md` 7.7 said must always be visible and that this revision moves one tap away. A0 and QAS should accept or refuse each.
-9. New wording is listed in `SIMPLIFY.md` section 10 and has not been checked by QAS. Two points go against an earlier QAS note unless accepted: the outcome "neither within 24 hours" and how a paper order fills are now one tap away on the website, not in the visible steps.
+1. **Nothing was seen on a device or an emulator.** Every picture is static HTML in Chromium at 390 px.
+2. **Large text, the screen reader and a 360 dp phone were not tested**, only measured in HTML where stated.
+3. **QAS has not checked the new strings.** They are listed in `docs/design/CONTENT_GUIDELINES.md` section 12.
+4. **The Instrument Sans package was not installed.** Its file path in the change list follows the other `@expo-google-fonts` packages and must be checked in the build.
+5. **The founder has not seen the icon files.**
+6. **Charts in the mocks are crops of real version 0.1.3 screenshots.** This task did not redesign charts.
+7. **Paper order sheet and first run have budgets but no mocks.**
+8. **I missed two lines of the built Discover screen in Part A:** the summary "0 of 24 listed rule–coin pairs are evidence-qualified. Triggers are shown for transparency." and "Triggers appear 5–10 min after the hourly close and are scored later from real candles." The mock the founder saw has neither, and nobody decided to remove them. The change list keeps both at the end of the feed until A0 decides (`SIMPLE_CHANGES.md` 2.1).
+9. **Process slips against the rule "use the edit tools, not heredocs":** one file edit through a heredoc in an earlier session, and one empty heredoc in a shell call in this one (no effect). Every other file change used the edit tools or a script file.
+10. **This file and `DESIGN.md` were written before I saw the T-DT-13 packet.** I then corrected the documents: the website keeps its old design and takes the short messaging, built by the Engineering Lead.
+11. `docs/design/SIMPLIFY.md` still describes the blue look in its body. The note at its top says what to read instead.
 
-## Decisions wanted from the founder (via A0)
+## Open decisions for A0
 
-1. Is this the direction?
-2. Accept Discover at 87 words in the first view, against the target of 60?
-3. Redraw the app icon's "t" in the new typeface (the tick and colours stay)?
-4. No screenshots on the website until the rebuilt app exists?
+| # | Question | My recommendation |
+|---|---|---|
+| 1 | Four things moved from "always visible" to one tap (`MOBILE_IA.md` 7.7): the past-case count on a Discover row; what happened this time on a row; the rule of a challenge; "fees and slippage are modelled" on an empty paper portfolio. Accept or refuse each. | Accept all four. The table gives the words each adds if refused. |
+| 2 | The two Discover lines in limitation 8: keep, move or drop | Keep the summary at the end of the feed. Drop the timing line only if QAS agrees it is not material. |
+| 3 | Discover's first view is 87 words; the founder's first target was 60 | Accept. The difference is the grade and the notice on each of three signals, which rule 11 requires. |
+| 4 | The icon files: wire them in T-DT-09? | Yes. The app's icon files are still the Expo template's. |
+| 5 | The rising line as the logo of a product whose finding is "0 of 24" | Use it, as the founder asked. It appears only in the logo, never as a "price up" or "long" symbol. |
+| 6 | Rename `pencil*` tokens to `brand*`, or keep the built names with new values | Rename if time allows; the old names with new values are acceptable. |
 
-## Next
+## Blockers
 
-Part B, now: `DESIGN.md`, `CONTENT_GUIDELINES.md`, `BRAND.md` and `MOBILE_IA.md` brought to this revision, and a change list for the Engineering Lead mapped to T-DT-07, T-DT-08, T-DT-09 and a landing task. The change list is written first.
+None for the build. T-DT-07 step 3 can start from `SIMPLE_CHANGES.md`.
+
+## Next dependency
+
+- **EL:** rework T-DT-07 steps 1 and 2 to the green tokens and fonts (`SIMPLE_CHANGES.md` section 1), then step 3, then T-DT-08 and T-DT-09.
+- **QAS:** the new strings, and decisions 1 and 2.
+- **Founder:** app comments, when ready; they may change these documents.
+- **DL, when A0 resumes it:** T-DT-10 criterion 3, the design reviews of each build batch.

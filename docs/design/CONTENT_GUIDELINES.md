@@ -2,9 +2,9 @@
 
 Direction: **the simple screens, in the green look. App only.** Owner: DL. Tasks T-DT-03 Part B and T-DT-12 Part B, 2026-12-13.
 
-**What changed in this revision:** section 2 (one voice and the word budgets, in place of "Two voices"), the icons in 3.2, section 11 (the website keeps its wording) and section 12. The founder asked for the green look "while keeping the wording and UX intact", so nothing here changes a word of the simple mocks.
+**What changed in this revision:** section 2 (one voice and the word budgets, in place of "Two voices"), the icons in 3.2, section 11 (the website) and section 12. The founder asked for the green look "while keeping the wording and UX intact", so nothing here changes a word of the simple mocks.
 
-These rules cover every word a user reads in the app. The website keeps its existing wording (section 11). Looks are in `DESIGN.md`. Brand character is in `BRAND.md`. Product facts, and the notices that must appear, are in `PRODUCT.md`, `AGENTS.md` rule 11 and ADR 0003.
+These rules cover every word a user reads in the app. The website's words are handled in task T-DT-13 (section 11). Looks are in `DESIGN.md`. Brand character is in `BRAND.md`. Product facts, and the notices that must appear, are in `PRODUCT.md`, `AGENTS.md` rule 11 and ADR 0003.
 
 Where this file quotes a string that already exists in the code, the file and line are given. Where it proposes a new string, it says "proposed".
 
@@ -249,9 +249,9 @@ Not used with users at all: basis points, "R" without its explanation, "n", "tra
 
 ## 11. The website
 
-**The website keeps its existing design and its existing wording, as on `main`.** The founder decided this on 2026-12-13. The rewrites this section used to carry are withdrawn.
+**The website keeps its existing design, as on `main`, and takes the short messaging of the simple landing mock.** The founder decided this on 2026-12-13: "bring back the old design, but keep the product messaging of the new design." The work is task T-DT-13, owned by the Engineering Lead. Its source for the words is `docs/design/mocks/simple-landing.html`, with `docs/design/SIMPLIFY.md` sections 8 and 10; the packet maps them to the old page's sections.
 
-When the website's text is next changed, for any reason, sections 3, 4, 5 and 13 of this file still apply to it: the fixed strings, the words we do not use, the rules for numbers, and the checklist. The page must not claim more than the app shows.
+Sections 3, 4, 5 and 13 of this file apply to every word of the website: the fixed strings, the words we do not use, the rules for numbers, and the checklist. The page must not claim more than the app shows.
 
 ## 12. Proposed wording changes that need A0's approval
 

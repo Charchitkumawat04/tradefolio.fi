@@ -135,7 +135,7 @@ Coin logos keep their own brand colours (section 6). They are the only other col
 Package names, versions and licences were read from the npm registry on 2026-12-13 (both are listed as "MIT AND OFL-1.1": MIT for the wrapper, OFL for the fonts). Both are bundled by the build; nothing is downloaded at install or run time. The Instrument Sans package was not installed by me, so its file path should be checked in the build.
 
 - **Inter is the body face of the green app on main.** It comes back as it was.
-- **Instrument Sans stands in for General Sans,** the display face of the green app on main. General Sans is under the ITF Free Font License, which is not an open licence: it forbids putting the font files in a repository or on a public server (`mobile/scripts/fetch-general-sans.sh` on main quotes the clauses), so the old build downloaded them from `api.fontshare.com` at install time. The T-DT-12 packet requires fonts to be openly licensed and self-hosted. Instrument Sans is the display face named in the live website's stylesheet (`--f-display` in `web/src/main.css`), it is under the SIL OFL, and it can be bundled. It is a little narrower than General Sans.
+- **Instrument Sans stands in for General Sans,** the display face of the green app on main. General Sans is under the ITF Free Font License, which is not an open licence: it forbids putting the font files in a repository or on a public server (`mobile/scripts/fetch-general-sans.sh` on main quotes the clauses), so the old build downloaded them from `api.fontshare.com` at install time. The T-DT-12 packet requires fonts to be openly licensed and self-hosted. Instrument Sans is the face the live website names directly after General Sans, as its fallback (`--f-display` at `web/src/main.css:638` on main; line 38 names it alone). It is under the SIL OFL and can be bundled. It is a little narrower than General Sans. The website itself still shows General Sans, served by Fontshare, which that licence allows for a website; so the app's titles and the website's titles are close but not the same face.
 - **No italic.**
 - **Fallback.** `'Helvetica Neue', Arial, sans-serif`.
 - **No monospace font is bundled.** A string that a person compares character by character (a SHA-256 value, a wallet address) uses the system monospace.
@@ -240,12 +240,12 @@ The app's `shadow.card`, `shadow.float` and `shadow.button` stay retired. The wa
 
 ## 5. The website
 
-**The website keeps its existing design, as it is on `main`.** The founder decided this on 2026-12-13, after seeing the simpler landing mocks in blue and in green. This document does not specify the website, and no landing-page item of T-DT-12 is to be built.
+**The website keeps its existing design, as it is on `main`.** The founder decided this on 2026-12-13, after seeing the simpler landing mocks in blue and in green. This document does not specify the website, and the landing-page design of T-DT-12 is not to be built. The founder then asked for the website's words to be replaced by the short messaging of the simple landing mock, in the old design: that is task T-DT-13, owned by the Engineering Lead.
 
 - The website's tokens and components are the ones in `web/src/main.css` on `main`.
-- Two earlier specifications of a new landing page are withdrawn: the Checked hero (this file at commit `e0e516a`, built in T-DT-04 and T-DT-06 on `agent/eng` and never merged) and the simpler page (this file at `1062d55`). Their mocks and pictures stay in `docs/design/mocks/` and `docs/design/evidence/` as a record only.
+- Two earlier specifications of a new landing page are withdrawn: the Checked hero (this file at commit `e0e516a`, built in T-DT-04 and T-DT-06 on `agent/eng` and never merged) and the simpler page (this file at `1062d55`). Their mocks and pictures stay in `docs/design/mocks/` and `docs/design/evidence/`. As designs they are a record only; the words of `simple-landing.html` are the source for T-DT-13.
 - What the website must say does not depend on its design: `AGENTS.md` rule 11, `PRODUCT.md` and `docs/design/CONTENT_GUIDELINES.md` still apply to any change of its text.
-- One thing for A0 to know, found while reading `main` for the green tokens: `web/index.html` lines 25 to 27 on `main` ask `api.fontshare.com` for General Sans, so the live page makes a request to a third party. I did not change it; the page is not mine to edit.
+- The live page asks `api.fontshare.com` for General Sans (`web/index.html` lines 25 to 27 on `main`), a request to a third party on every visit. The T-DT-13 packet keeps it on purpose, because the founder asked for the old design completely.
 
 ---
 
