@@ -467,8 +467,143 @@ The signed-in and wallet-connected states cannot be reached on the emulator. A0 
 
 ## 8. Proposals needing founder approval (retention)
 
-Written after the brand assets. **Nothing in section 8 is to be built.**
+**Nothing in section 8 is to be built.** Each proposal needs the founder's approval and then its own task packet. The brief says: do not expand the product's scope with major retention features without documenting why they are needed and getting approval. This section is that documentation.
+
+### 8.1 What "coming back" should mean here
+
+`PRODUCT.md` defines success as users who "leave better calibrated about signals, not trading more". So the goal is not more sessions. It is that a user who does come back understands more than last time. A feature that raises daily use and leaves understanding where it was is a failure by the product's own measure.
+
+**What the app has today:** challenges with a reveal; a paper portfolio saved to a wallet address; the IDs of the last 200 challenges seen, kept on the device so they are not repeated (`local-store.ts`); no points, streaks or rankings, and the app says so on the Play screen; no notifications.
+
+**What is borrowed from Duolingo, as the brief asks, and what is not.**
+
+| Borrowed | How it appears here |
+|---|---|
+| Progression: a short path with a visible end | A finite list of ideas, each done once (R-4) |
+| Meaningful feedback, at once, on the user's own answer | The reveal, which already exists; extended to many answers (R-2) and to paper trades (R-5) |
+| A recognisable personality | The checker's voice: a mark, a verdict, a sentence in pencil blue. No mascot. |
+
+Not borrowed: streaks, daily goals, points, levels, leagues, lives, reminders, celebration.
+
+### 8.2 The tests every proposal must pass
+
+The brief forbids rewarding trading frequency, leverage, losses, impulsive predictions or excessive engagement. These eight tests make that checkable.
+
+| # | Test | A proposal fails if |
+|---|---|---|
+| G-1 | Nothing counts how often | it counts days, sessions, challenges per day or trades as an achievement, or takes anything away for staying away |
+| G-2 | Nothing rewards size or leverage | a larger paper order, or more of them, looks better anywhere. Paper stays at 1×. |
+| G-3 | Right and wrong look the same | a win gets a colour, a sound, an animation or a badge that a loss does not; virtual profit is celebrated |
+| G-4 | Nothing rewards speed | there is a timer, a countdown, or any gain from answering faster. Skipping is always neutral. |
+| G-5 | Everything ends | a set has no visible end, or the app prompts the user to return. No notification is on by default. |
+| G-6 | Numbers are honest | a percentage appears without its count and period, or is called a "win rate", or a small sample is not called small |
+| G-7 | Nobody is ranked | users are compared with each other, or anything about a user leaves the device without sign-in and a stated reason |
+| G-8 | It sounds like the product | feedback is not a Note in the checker's voice |
+
+### 8.3 The proposals
+
+| ID | Proposal | Brief's theme | Size | Needs the backend |
+|---|---|---|---|---|
+| R-1 | What this order can lose, in money, before it is placed | Risk management education | Small | No |
+| R-2 | A record of your reads | Decision-making feedback | Medium | No, in its device-only form |
+| R-3 | Look again: the cases you missed | Personalised review | Medium to large | Probably |
+| R-4 | Six ideas behind the test | Market concept mastery; knowledge progression | Large in writing, small in code | No, in its first form |
+| R-5 | A reveal when a paper trade closes | Decision-making feedback | Small to medium | Not checked |
+| R-6 | A finite weekly set of challenges | Historical learning challenges | Large | Yes |
+| O-1 | A paper trade without signing in | Onboarding, not retention (audit A-04) | Large | Yes |
+
+"Size" is a designer's estimate of effort, not a schedule. The Engineering Lead has not reviewed it.
+
+#### R-1. What this order can lose, in money
+
+- **What.** In the paper order sheet, under the size choice, one sentence that turns the plan's stop from a percentage into money at the chosen size: for example, at a size of $1,000 with a stop 1.5% away, "If the stop is hit first, this order loses about $15 of virtual money, before fees and slippage." The figures in this example are for illustration of the arithmetic only; the app would compute them from the plan and the size.
+- **Why it is needed.** Turning a stop into an amount at a given size is the first skill of risk management, and it is the one thing a paper order can teach that a challenge cannot. Today the user picks a size with nothing to say what it means.
+- **Cost.** One sentence in one sheet. No new screen, storage or API. It is a new number on screen, made from two the app already has, so QAS must check the arithmetic and the rounding against the engine's own fill, and the wording must stay "about" and "before fees and slippage" because the engine's result will differ slightly.
+- **How it stays safe.** It shows a loss before an action, which slows an impulsive one (G-4). It shows no gain beside it, so it cannot become a reason to size up (G-2). It rewards nothing.
+
+#### R-2. A record of your reads
+
+- **What.** In Play, once a user has answered at least 20 challenges, a Note: "You have answered 24 challenges. Your read matched what happened in 13. Guessing would match about half." (Again, illustrative figures.) It updates in steps of 10. Flat and skipped challenges are not counted, and it says so. A Disclosure shows the same split for "you said up" and "you said down".
+- **Why it is needed.** The app tells the user after every challenge that one case says little. This is the many-cases view of the user's own judgement: the product applying its method to the person holding it. It is the most direct route to "better calibrated".
+- **Cost.** One block in Play. It needs the answer and the result of each challenge to be kept, which the app does not do today (it keeps IDs only): a new stored field on the device. A version saved to a wallet address would need a backend change. QAS checks the counts.
+- **How it stays safe.** Always a count, never a bare percentage, never the words "win rate" (G-6). Nothing before 20 answers, because a small sample misleads, and nothing between steps, so there is no number to refresh after each answer (G-1, G-5). No colour, no arrow, no best score, no chart over time (G-3). The comparison is with guessing, which works against overconfidence.
+- **Its risk.** Any count can become a score to chase. If testing shows users answering quickly to move it, it should be removed, not tuned.
+- **A consequence for sign-in.** If this record were saved to a wallet address, there would be progress worth saving after challenges, and the brief's "optional sign-in after feedback" would have a real offer to make (section 6).
+
+#### R-3. Look again: the cases you missed
+
+- **What.** A list in Play of the last challenges where the user's read did not match, or that were skipped. Opening one shows its revealed chart and explanation again. It is for reading; a case cannot be answered a second time for a different result.
+- **Why it is needed.** A reveal disappears at "Next challenge". Going back over the misses is where a mistaken habit gets noticed.
+- **Cost.** One list and the existing reveal. The API has two challenge endpoints, the next one and the reveal (`contracts/openapi.yaml`), and none that returns an old challenge. So either the app keeps the revealed data on the device (storage for the candles of, say, 20 cases), or the contract gains a read endpoint, which is A0's to decide.
+- **How it stays safe.** Capped at 20 and it says so (G-5). No badge on the tab, no "clear your list" (G-1). A miss is shown as calmly as a match (G-3).
+
+#### R-4. Six ideas behind the test
+
+- **What.** Six short pages, each on one idea the app already depends on, each linked from the place the idea appears and gathered in one list under Profile, About:
+  1. What a rule trigger is, and what it is not.
+  2. A plan: target, stop and time limit.
+  3. What "after costs" takes away.
+  4. Sample size: why some verdicts say "Not enough history to judge".
+  5. One case and many cases.
+  6. An index price and a price you could trade at.
+
+  Each page: the idea in a few plain sentences, then one real example taken from the user's own feed at that moment. The list shows which pages have been opened, with a tick. When all six are ticked the list says it is finished. There is nothing to unlock.
+- **Why it is needed.** The audit's largest group of findings is vocabulary (A-10, A-28): the evidence is written in terms the user has not been taught. "How we test" explains them on one page that is two taps from where the question arises.
+- **Cost.** The writing is the cost: six pages that must be correct and must be approved by A0 and whoever owns the research. In code: six static screens, six links, six flags on the device. A later step, a short self-check on real history for each idea, would need challenges tagged by idea, which the backend does not offer.
+- **How it stays safe.** Six, then done (G-5). Nothing in the app is locked behind them. No level, no title, no score (G-1, G-3).
+
+#### R-5. A reveal when a paper trade closes
+
+- **What.** When a paper order closes, its row opens onto a Note in the form of a challenge reveal: what the plan was, what happened (target, stop, time limit, or closed by the user), and what the history said about this rule. If the user closed it by hand, it says so plainly, with no judgement.
+- **Why it is needed.** The paper portfolio shows a result in dollars and nothing else, which invites the reading "I won" or "I lost". The product's point is the other reading: this was one case, and here is what many cases say.
+- **Cost.** One block on a closed order's row. The order already records where it came from and how it ended. Whether it records the signal's verdict at the time it was placed, I did not check; if it does not, the backend would need to supply it.
+- **How it stays safe.** The dollar result is shown as it is today and never dressed up (G-3). No total of wins, no best trade (G-1, G-2).
+
+#### R-6. A finite weekly set
+
+- **What.** Each week, a set of five challenges chosen to differ from each other. After the fifth: "That is this week's set."
+- **Why it might be needed.** It gives practice a size and an end. Today Play offers the next challenge until the server runs out.
+- **Cost.** Large: sets have to be chosen and served, which is backend and research work.
+- **How it stays safe, and where it does not.** It ends (G-5) and counts nothing across weeks (G-1). But a weekly rhythm is still a prompt to return, the mildest kind there is. **I rank this last and would not build it** unless R-2 and R-4 have shown that users want more structure.
+
+#### O-1. A paper trade without signing in
+
+- **What.** Let a guest place a paper order and see it in the portfolio; offer sign-in afterwards to keep it.
+- **Why it is needed.** The audit's A-04: the main practice feature cannot be tried without a wallet. This is the one place where the app breaks the brief's rule not to require sign-in before a feature that could work without it.
+- **Cost.** Large. Paper portfolios live on the server under a wallet address. A guest version needs either a new kind of session or the engine's arithmetic repeated on the device, which would put financial calculations in two places. It is a contract change and needs A0, QAS and the backend owner.
+- **Recommendation.** After the hackathon.
+
+### 8.4 Considered and not proposed
+
+| Idea | Why not |
+|---|---|
+| Streaks, daily goals | G-1. They reward showing up, and they punish a day away. |
+| Points, levels, badges, titles | G-1, G-3. They turn a read into a score. |
+| Leaderboards, sharing a result | G-7. Comparing predictions is what the product exists to question. |
+| Reminders and push notifications | G-5. The app does not send any, and should not start with a nudge to return. A user-chosen alert when a rule triggers is a different thing, already listed in Roadmap. |
+| Confetti, sounds, a haptic for a right answer | G-3. `DESIGN.md` section 10 already rules them out. |
+| Timed challenges | G-4. |
+| A bigger virtual balance as a prize | G-2. |
+| Counting paper trades as a milestone | G-1. It is the brief's "trading frequency" exactly. |
+
+### 8.5 If the founder approves some
+
+My order: **R-1** (small, and the only one about risk in money), **R-5**, **R-2**, **R-4** (the writing can start first), **R-3**, and **R-6** last or never. O-1 is a separate decision.
+
+How to tell whether one works, without counting sessions: ask five people from the audience in `PRODUCT.md` to use the app for ten minutes, then ask them what "No edge after costs" means, why a verdict might say "Not enough history", and what their last answer proved. The proposal works if more of them can answer. This test has not been run, for any proposal or for the app as it is.
+
+---
 
 ## 9. Open questions for A0
 
-Written last.
+| # | Question | My recommendation |
+|---|---|---|
+| 1 | **Is the brand mark approved?** `BRAND.md` section 5 calls it a proposal. T-DT-09 is told to use the files in `docs/design/brand-assets/`. I found no record of the founder's decision. | Ask the founder before T-DT-09 reaches the icon. The files are ready either way. |
+| 2 | **Who rebuilds the coin chart screen?** `/discover/market/[id]` is not named in T-DT-07, T-DT-08 or T-DT-09. It will be in the new colours but in the old layout: a floating back button, cards, a "Stale" tag. | Add it to T-DT-08, which already rebuilds a chart for the challenge. Section 5.3 gives its order. |
+| 3 | **Do D-1 to D-4 (7.2) go to the Engineering Lead as a correction to T-DT-07?** D-1 matters most: `DESIGN.md` wrongly said the signal row replaces the market cards. It is corrected, but T-DT-07 began before the correction. | Yes, now. If Markets has already been removed from Discover, it should come back as three rows. |
+| 4 | **Wording.** Five labels change in section 7: "Go to Discover" on a signal that is over (was "See current signals"); "See your paper portfolio" (was "See it in Play"); "Sign in with wallet" on the connect step too (was "Connect wallet"); "Clear data" in the alert (was "Clear"); "Try again" (was "Retry"). None changes a claim or a number. | Approve, or say which to keep as they are. |
+| 5 | **The swap promise.** 7.2, D-4 removes "Optional spot swap from your own wallet is coming soon" from Discover's footer. The same sentence is in the "Limits" paragraph of "How we test" (`methodology-screen.tsx`). | Remove it there too; Roadmap is the one place that lists what is not in the build. It is a wording change in a methodology text, so it is A0's call. |
+| 6 | **The name "Play".** For a product that must not reward impulsive predictions, "Practise" says more exactly what the tab is, and the app's own kicker there was "Practise without money". The website has a section called "Play", and the submission material uses the name. | Keep "Play" until after the hackathon. Decide then. |
+| 7 | **If the bottom sheet for the paper order cannot be made solid in time** (7.5), the fallback is the panel in the page, restyled. | Accept the fallback without a new round of design. |
+| 8 | **The design reviews** (acceptance criterion 3) need each batch's handoff and its screenshots in `docs/design/evidence/app-checked/`. | Send me each handoff as it lands. |
+
