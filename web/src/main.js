@@ -13,51 +13,47 @@ if (nav && toggle) {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && nav.classList.contains('open')) { setOpen(false); toggle.focus(); }
   });
+  // The open menu closes as soon as focus leaves it (Tab past its last link, or Shift+Tab before the toggle).
+  nav.addEventListener('focusout', (e) => {
+    if (nav.classList.contains('open') && e.relatedTarget && !nav.contains(e.relatedTarget)) setOpen(false);
+  });
 }
 
-// Latest live trigger, read from the landing Worker's /api/latest-signal (a trimmed, cached copy of the
-// production API). Text only (textContent), and the line stays hidden if anything is missing or fails.
-const GRADE_LABEL = {
-  NO_EDGE: 'No edge after costs',
-  INSUFFICIENT_EVIDENCE: 'Insufficient evidence',
-  PENDING: 'Grade pending',
-  EVIDENCE_QUALIFIED: 'Evidence-qualified',
+// No keyboard-focused control may sit under the fixed header, in either Tab direction. The root's scroll-padding-top
+// does this for most; this covers a control the browser counts as already in view while it is still behind the header.
+const header = document.querySelector('.site-header .nav');
+document.addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (!header || !(el instanceof Element) || header.contains(el)) return;
+  const clear = header.getBoundingClientRect().bottom + 12;
+  const top = el.getBoundingClientRect().top;
+  if (top < clear) window.scrollBy({ top: top - clear, behavior: 'instant' });
+});
+
+// A link to a question (for example #pricing, which now lands on "Is it free?") opens its answer.
+const openTarget = () => {
+  const el = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (el && el.tagName === 'DETAILS') el.open = true;
 };
-const RESOLUTION_LABEL = { TP: 'target hit first', SL: 'stop hit first', TIMEOUT: 'timed out', GAP: 'exited on a gap', NO_FILL: 'no fill' };
-const strip = document.getElementById('live-strip');
-if (strip && 'fetch' in window) {
-  fetch('/api/latest-signal', { headers: { accept: 'application/json' } })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((data) => {
-      const s = data && data.signal;
-      if (!s || !s.market_id || !s.trigger_close_ts) return;
-      const asset = s.market_id.split('-')[0];
-      const when = new Date(s.trigger_close_ts * 1000);
-      const day = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-      const time = when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' });
-      const parts = [`${asset} / USD`];
-      if (s.rule_name) parts.push(s.rule_name.split(',')[0]);
-      parts.push(`${day}, ${time} UTC close`);
-      if (GRADE_LABEL[s.evidence_grade]) parts.push(GRADE_LABEL[s.evidence_grade]);
-      parts.push(s.resolution && RESOLUTION_LABEL[s.resolution] ? `Resolved: ${RESOLUTION_LABEL[s.resolution]}` : 'Open, scored later');
-      strip.querySelector('.live-text').textContent = parts.join(' · ');
-      if (s.record_hash) {
-        const h = document.createElement('span');
-        h.className = 'live-hash';
-        h.textContent = `record ${s.record_hash}…`;
-        strip.appendChild(h);
-      }
-      strip.hidden = false;
-    })
-    .catch(() => {});
-}
+openTarget();
+window.addEventListener('hashchange', openTarget);
 
-// Copy-to-clipboard for the checksums. Text only; the status line is announced to screen readers.
+// Copy a SHA-256 value (as at cdc4dd1). Each button has its own accessible name ("Copy APK hash", "Copy certificate
+// hash"); pressing one clears the other's confirmation, so two buttons never claim success at once. If the browser
+// refuses the clipboard, the value is selected and the status line says how to copy it by hand.
 const copyStatus = document.getElementById('copy-status');
-document.querySelectorAll('.copy-btn[data-copy]').forEach((btn) => {
+const copyButtons = [...document.querySelectorAll('.copy-btn[data-copy]')];
+let resetTimer;
+const resetAll = () => {
+  copyButtons.forEach((b) => { b.textContent = 'Copy'; delete b.dataset.state; });
+  if (copyStatus) copyStatus.textContent = '';
+};
+copyButtons.forEach((btn) => {
   btn.addEventListener('click', async () => {
     const src = document.getElementById(btn.dataset.copy);
     if (!src) return;
+    clearTimeout(resetTimer);
+    resetAll();
     let ok = false;
     try {
       await navigator.clipboard.writeText(src.textContent.trim());
@@ -71,8 +67,12 @@ document.querySelectorAll('.copy-btn[data-copy]').forEach((btn) => {
     }
     btn.textContent = ok ? 'Copied' : 'Selected';
     btn.dataset.state = 'done';
-    if (copyStatus) copyStatus.textContent = ok ? 'Copied to clipboard' : 'Selected; press Ctrl or Cmd + C to copy';
-    setTimeout(() => { btn.textContent = 'Copy'; delete btn.dataset.state; }, 2000);
+    if (copyStatus) {
+      copyStatus.textContent = ok
+        ? `${btn.dataset.name} copied.`
+        : `${btn.dataset.name} selected. Copy it with your device’s copy command, or press and hold it.`;
+    }
+    resetTimer = setTimeout(resetAll, 4000);
   });
 });
 
