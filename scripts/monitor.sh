@@ -11,7 +11,7 @@ REFRESH="${1:-10}"
 DEADLINE="2026-12-15 23:59:00"
 FREEZE="2026-12-15 11:59:00"
 T0="2026-12-10 06:48:00"
-WORKERS="design engineering quant-qa"
+WORKERS="design engineering ux-review quant-qa"
 
 epoch() { date -j -u -f "%Y-%m-%d %H:%M:%S" "$1" +%s 2>/dev/null; }
 span()  { local s=$1; [ "$s" -lt 0 ] && { printf "PASSED"; return; }; printf "%dd %02dh %02dm" $((s/86400)) $((s%86400/3600)) $((s%3600/60)); }
@@ -28,7 +28,7 @@ while true; do
     "$(span $((now - $(epoch "$T0"))))" "$(span $(( $(epoch "$FREEZE") - now )))" "$(span $(( $(epoch "$DEADLINE") - now )))"
   rule
 
-  echo "WINDOWS (model sessions = windows running claude or codex; cap is 3 including A0)"
+  echo "WINDOWS (model sessions = windows running claude or codex; cap is 5 active including A0; roles in docs/AGENT_ROLES.md)"
   active=0
   while IFS='|' read -r idx name cmd pid path tty; do
     m=$(ps -t "${tty#/dev/}" -o comm= 2>/dev/null | grep -oE 'codex|claude' | head -1); [ -n "$m" ] && cmd="$m"

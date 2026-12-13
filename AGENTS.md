@@ -2,6 +2,8 @@
 
 Source of truth: `MASTER_WORKFLOW_V4.md`. This file is a short derivation; if they conflict, V4 wins.
 
+**Roles, file ownership and the review lifecycle since 2026-12-13 are in `docs/AGENT_ROLES.md`.** Read it after this file. On roles, the session cap (now five including A0) and who reviews whom, it overrides rules 5 and 10 below: Claude agents design and implement, Codex agents review and never restyle or implement.
+
 ## What we are building
 A native Android (Solana Seeker-compatible) live-signal and research app driven by CoinGecko data, plus a landing page. Users see live signals for SOL, BTC and ETH (triggers of the eight ADR 0002 rules, each with its tested evidence, `docs/ADR/0003-live-signals.md`). They may swap spot from their own connected wallet inside the app via Jupiter, signing every transaction themselves; futures are view-only (`docs/ADR/0004-in-app-swap.md`). tradefolio.fi never holds keys or funds, never signs and never trades automatically. Paper trading stays available. Deterministic maths and conventional statistics; no LLM at runtime.
 
