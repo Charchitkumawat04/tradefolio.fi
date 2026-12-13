@@ -184,6 +184,8 @@ Top to bottom:
 5. The full three-sentence notice, once, in `notice`.
 6. In `meta`: "Prices are a CoinGecko index, not a price you can trade at." and the text link "How we test".
 
+**Two lines of the build that the mock does not show (added 2026-12-13; my Part A list of removed text missed both).** The build has the summary that leads the feed, "0 of 24 listed rule–coin pairs are evidence-qualified. Triggers are shown for transparency." (`features/discover/feed-view.ts:25`, from audit A-14), and "Triggers appear 5–10 min after the hourly close and are scored later from real candles." (`features/signals/signal-feed.tsx:110`). The founder saw the mock without them, but nobody decided to remove them. **Keep both, unchanged, at the end of the feed: the summary in `note`, `muted`, directly above the full notice, and the timing line in `meta` under it.** There they do not count against the first view. Whether either goes is A0's decision.
+
 Loading, empty, offline and stale states: `DESIGN.md` section 9, unchanged, with SignalRow-shaped skeletons in `paperSunk`.
 
 ### 2.2 Evidence screen

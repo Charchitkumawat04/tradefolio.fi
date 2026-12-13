@@ -2,6 +2,13 @@
 
 Task T-DT-12, Part A. Written 2026-12-13 UTC by the Design Lead, for the founder's approval.
 
+**What the founder decided after reading this (2026-12-13). Read this before the rest.**
+
+1. **The app: the screens and the wording below stay; the look is the earlier green design, not the blue one drawn here.** The founder asked for the green design back "while keeping the wording and UX intact", and called the green mocks "decent enough". The green pictures are in `docs/design/evidence/simple-green/`, and each mock shows them when opened with `?theme=green`. Colours, typefaces and shapes are in `DESIGN.md`; the build list is `docs/design/SIMPLE_CHANGES.md`.
+2. **The website keeps its existing design.** Every landing-page item below is withdrawn: its budgets, its table of text in section 8, its mocks and its pictures. They stay here as a record only.
+3. So where this document says "one typeface", "pencil blue" or "Libre Franklin", read `DESIGN.md` sections 2 and 3 instead. The reasons for each screen, the word counts and the tables of text for the app still hold.
+4. Two lines of the built Discover screen are missing from the table in section 8: the summary "0 of 24 listed rule–coin pairs are evidence-qualified. Triggers are shown for transparency." and "Triggers appear 5–10 min after the hourly close and are scored later from real candles." I did not list them, so nobody decided to remove them. `docs/design/SIMPLE_CHANGES.md` 2.1 keeps both at the end of the feed until A0 decides.
+
 The founder saw the Checked landing page and the Discover mock and found them cluttered, and asked for Coinbase's simplicity and Duolingo's warmth, with only the text people respond to. This document says what changes, shows it in mocks, and counts it.
 
 **Look at these first.** All are in `docs/design/evidence/simple/`.

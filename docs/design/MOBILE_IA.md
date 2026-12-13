@@ -4,6 +4,33 @@
 - Written 2026-12-13 UTC, for the Android app as it is on `agent/mobile` at `cd88fdb` (v0.1.4 plus `main`).
 - Companion to `DESIGN.md`. `DESIGN.md` says how each component looks. This document says where things live, what shows first, and how a new user gets to something useful.
 
+## State after T-DT-12: read this first
+
+This document was written for the Checked design. On 2026-12-13 the founder asked for simpler screens (T-DT-12) and then for the earlier green look "while keeping the wording and UX intact". What that means here:
+
+- **Unchanged:** the journeys (section 2), the navigation (sections 3 and 4), first run opening on a challenge (section 6), the names of links (7.8), what waits until after the freeze (7.9), and the retention proposals (section 8), which still need the founder's approval.
+- **Brought to the simple revision in this file:** sections 5.1, 5.2, 5.4 and 7.7.
+- **Changed in section 7; the table below says how.** The rows of 7.2 to 7.6 keep their first wording as a record. **Where a row and `docs/design/SIMPLE_CHANGES.md` differ, `SIMPLE_CHANGES.md` is right.**
+- **Looks** (colours, typefaces, shapes) are in `DESIGN.md`, in green. Where a row below names a style of the Checked design (`says`, the Note's mark, the margin), read the simple equivalent in `DESIGN.md` section 7.
+
+| Item | What the simple revision does | `SIMPLE_CHANGES.md` |
+|---|---|---|
+| D-1 | Holds. The market row has the coin logo at 32 dp, the coin's name with the ticker under it, and a chevron. No sparkline. | 2.1 |
+| D-2 | Holds: the full notice, the line about when triggers appear and the link "How we test" all stay at the end of the feed. | 2.1 |
+| D-3 | Holds. | 2.2 |
+| D-4 | Holds, with a shorter sentence: "Prices are a CoinGecko index, not a price you can trade at." | 2.1 |
+| F-1 to F-9 | Hold. The wordmark in F-2 is the green logo (changed below). | 3.5 |
+| C-5 | The top line is the coin logo, the ticker and "Real history, date hidden". | 3.1 |
+| C-6, C-7, C-11 | The context line, the rule of the question and the method sentence move behind "How it is scored". "No stakes, no points." stays on the screen. **Waits for A0's word (7.7).** | 3.1 |
+| C-8 | Changed below: one panel, no "You said" line, the explanation one tap away. | 3.2 |
+| PP-1 to PP-3 | A lead line, one sentence, the sign-in button with its sentence, then two rows that open: "How a paper trade fills" and "Fees and slippage". **The fees sentence leaving the first view waits for A0's word (7.7).** | 3.3 |
+| PP-4 to PP-11 | Hold, with "Virtual equity" above the figure, the three values as rows, and "Reset portfolio" as a row. | 3.3 |
+| PO-1 to PO-6 | Hold. The button under "This signal is over" is dropped. | 2.2, 3.4 |
+| P-1 | Holds. For a guest the button is Secondary (grey), and "Guest. Data stays on this device." is dropped. | 4 |
+| P-2 | The rows show the coin's name. The sentence "Hourly CoinGecko markets; keep at least one." is dropped; the last switch left on is still disabled. | 4 |
+| P-3 | Four rows with no second line: "How we test", "Roadmap" ("Not in this build" at the right), "Data provided by CoinGecko", "Licences". | 4 |
+| P-4 | One row, "Clear data", which confirms with the system alert. | 4 |
+
 ## Contents
 
 1. What this document is, and how it was made
@@ -22,7 +49,7 @@
 
 **Sources.** `PRODUCT.md` for who the app is for. The app's code on `agent/mobile` (routes in `mobile/src/app/`, screens in `mobile/src/features/`), read with `git show`, not edited. The phone screenshots of v0.1.4 in `docs/design/evidence/app-after-phone/` and of v0.1.3 in `docs/design/evidence/app-before/` and `app-before-phone/`. The audit (`docs/design/UX_AUDIT.md`) and the three independent reviews in `docs/reviews/ux/`.
 
-**What is verified and what is not.** "Today" statements come from the code and the screenshots named beside them. Everything under "proposed" is a specification. No screen in this document has been built or seen running in the Checked design. The design review of each build batch (`docs/design/reviews/`) is where that gets checked.
+**What is verified and what is not.** "Today" statements come from the code and the screenshots named beside them. Everything under "proposed" is a specification. No screen in this document has been built or seen running in the new design. The design review of each build batch (`docs/design/reviews/`) is where that gets checked.
 
 **Words used here.**
 
@@ -159,37 +186,41 @@ Not proposed: a home screen, a search, a drawer, a floating action button, a fou
 
 ### 5.1 Discover
 
+Brought to the simple revision (T-DT-12). Build detail: `docs/design/SIMPLE_CHANGES.md` 2.1.
+
 | | |
 |---|---|
-| First view | The bar: "Discover" and the freshness line. The lead Note: "0 of 24 rule–coin pairs passed the test." with its sentence. The coin filter. The first signal row, whole: claim, what the rule says, the verdict with its sample and years, the short notice. |
-| By scrolling | More rows, best evidence first (the order in `signal-types.ts`). The line about when triggers appear, the link "How we test", and the full notice. Then "Markets": three rows. Then the sentence about index prices and the attribution. |
+| First view | The bar: "Discover" and the freshness line. The coin filter: "All", "SOL", "BTC", "ETH". Then the signal rows, each four lines: coin and time, what the rule saw, the grade, the short notice. At 390 dp wide three whole rows fit. |
+| By scrolling | More rows. Then "Markets": three rows. Then the summary sentence and the line about when triggers appear (see below). Then the full notice, once. Then the sentence about index prices and the link "How we test". |
 | Behind a tap | The evidence (the row is the button). |
-| Not on this screen | R figures, the three outcome percentages, plan counts, rule codes, a greeting, a second section heading above the feed. |
+| Not on this screen | The count of past cases and the years, what happened this time, "Long", R figures, the three outcome percentages, plan counts, rule codes, a greeting. All but the greeting are on the evidence screen. |
 | Empty | "No setups right now. We only show one when a tested condition appears." and "Practise on history". Markets still shows. |
 
-The lead Note is the app's most honest sentence, and it is the first thing read (audit A-14). Its number comes from the feed's data, as it does today; it is never typed in.
+- Word budget for the first view: 90. The mock has 87.
+- The summary sentence that leads the feed in the build ("0 of 24 listed rule–coin pairs are evidence-qualified. Triggers are shown for transparency.") and the line about when triggers appear are not in the simple mock, and nobody decided to remove them. They move to the end of the feed, above the full notice, unchanged. Whether either goes is A0's decision (`docs/design/SIMPLE_CHANGES.md` 2.1).
 
 ### 5.2 Evidence (a signal's detail)
 
-One main action: the paper order. Everything else is reading.
+Brought to the simple revision (T-DT-12). Build detail: `docs/design/SIMPLE_CHANGES.md` 2.2. One main action: the paper order. Everything else is reading.
 
 | Order | Content | Shown |
 |---|---|---|
 | Header | "Evidence", back arrow | Always |
-| 1 | Coin logo, pair, "hourly", and when it triggered, in UTC with the local time | First view |
-| 2 | The claim in `claimLarge`; "The rule says go long." | First view |
-| 3 | The Note: mark, verdict, the sentence with the sample and the years, then the existing explanation of this grade (`GRADE_EXPLAINER`). If the two plans have different grades, the existing sentence saying the more cautious one is shown. | First view |
-| 4 | The plan switch, when there are two plans | First view or just below |
-| 5 | The chart, 280 dp, with the plan's lines labelled on it | By scrolling |
-| 6 | The evidence block for the selected plan (`DESIGN.md` 7.13): the sample in words, three rows, "Not a probability.", the net result after costs | By scrolling. **Out of its Disclosure:** today it is inside "How this plan did before". |
-| 7 | Disclosures, closed: "Plan levels", "Chart key", "Market context", "Live record" | One tap each |
-| 8 | Text links: the coin's chart; "Practise on history" | By scrolling |
-| 9 | The full notice, with the two existing sentences about observed fractions and about tradefolio.fi never placing a trade | By scrolling, never collapsed |
+| 1 | Coin logo, ticker, and when it triggered, in UTC | First view |
+| 2 | What the rule saw, in `claimLarge` | First view |
+| 3 | The grade line. Under it: "Checked on 2,781 past cases, 2020–2025." (the count and period of the selected plan). Then the short notice. | First view |
+| 4 | The plan switch, when there are two plans | First view |
+| 5 | The chart, and under it the band sentence ending "Not a forecast." | First view or just below |
+| 6 | Rows: target, entry, stop, time limit, each with its value; and "What happened" once the signal is over | By scrolling |
+| 7 | Whole and always visible: "Levels are relative to the reference entry, the next hourly open. Your own fill will differ, and acting before that open is not what was tested." | By scrolling |
+| 8 | "More": four rows that open in place: "How this plan did before", "Market context", "Live record", "Chart key" | One tap each |
+| 9 | The full notice; the chart attribution | By scrolling, never collapsed |
 | Bar | One Primary button for the paper order, above the tab bar. It opens the sheet (7.5). No bar when the signal is over. | Always, while the signal is live |
 
-- The verdict is said once, at the top (audit A-09). The disclosures do not repeat it.
-- One name for the rule: the plain sentence. The code ("R72-1") appears only inside "Plan levels" and "Live record".
-- Inside "Plan levels" the labels "Long only · 1×" and "Fees + slippage modelled" are plain text, not pills.
+- The grade is said once, at the top (audit A-09). The disclosures do not repeat it.
+- One name for the rule: the plain sentence. Rule codes are not shown.
+- "How this plan did before" holds the three outcome shares with their count, their period and "Not a probability.", and "Long only · 1×" and "Fees and slippage modelled" as plain text. **The outcome shares are behind one tap in this revision.** No percentage is shown outside that block, so none is shown without its sample.
+- Word budget for the first view: 60, outside the chart. The mock has 60.
 
 ### 5.3 Coin chart
 
@@ -207,16 +238,18 @@ Not assigned to a build batch (section 9). The order it should have when it is r
 
 ### 5.4 The other screens, in one table
 
-| Screen | First view | Behind a Disclosure | Rules |
-|---|---|---|---|
-| First run | Wordmark, Skip, one line, the question, the chart, the rule of the question, two answers | Nothing | 7.3 |
-| Play, Challenges | The switch, the meta line, the question, the chart, the rule of the question; the answers are in view or one short scroll away | Nothing | 7.4 |
-| Reveal | "You said", the Note with the result | Nothing: the explanation and the caution about one case are read by scrolling | 7.4 |
-| Paper portfolio, signed out | What it is, in three sentences; the sign-in block | "How a paper trade works" | 7.5 |
-| Paper portfolio, signed in | Virtual money, the balance, the change since the start, three values, the freshness line, the first order | "Order details" on each order; "How a paper trade works" | 7.5 |
-| Paper order sheet | The plan, the size, the levels, the fill and fees sentence, the button | Nothing | 7.5 |
-| Profile | Account, and the start of Assets on Discover | Nothing | 7.6 |
-| How we test, Licences, Roadmap, Wallet activity | The title and the start of the content | Nothing | 7.6 |
+Brought to the simple revision (T-DT-12). Build detail: `docs/design/SIMPLE_CHANGES.md` sections 3 and 4.
+
+| Screen | First view | One tap away | Budget, words | Rules |
+|---|---|---|---|---|
+| First run | Wordmark, Skip, one line, the question, the chart, two equal answers, "No stakes, no points." | "How it is scored" | 45 | 7.3 |
+| Play, Challenges | The switch, coin and "Real history, date hidden", the question, the chart, two equal answers, "Skip this one", "No stakes, no points." | "How it is scored": the rule of the question, the context line, the method sentence | 40 | 7.4 |
+| Reveal | The cut-off date, the whole chart, one mint panel: the result, the result sentence, "One past case says little about the next one.", "Next challenge" | "More about this case": the explanation lines, the attribution | 50 | 7.4 |
+| Paper portfolio, signed out | "Practise with virtual money", one sentence, the sign-in button with its sentence about funds and the seed phrase | "How a paper trade fills", "Fees and slippage" | 60 | 7.5 |
+| Paper portfolio, signed in | "Virtual equity", the figure, "Virtual money. No deposits, payouts or prizes.", three values, the first order or the empty text | "Order details" on each order; "How a paper trade fills"; "Reset portfolio" | 50 | 7.5 |
+| Paper order sheet | The plan, the size, the levels, the fill and fees paragraph, the button | Nothing | 70 | 7.5 |
+| Profile | The sign-in button with its sentence, Assets on Discover, About, This device | Nothing | 55 | 7.6 |
+| How we test, Licences, Roadmap, Wallet activity | The title and the start of the content | Nothing | none set | 7.6 |
 
 Section 7.7 lists what must stay visible on each of them.
 
@@ -233,10 +266,10 @@ Section 7.7 lists what must stay visible on each of them.
 | Step | What the user sees | What the user does |
 |---|---|---|
 | 1 | "tradefolio.fi" and "Skip" at the top. One line: "A real moment from SOL's history. The next 24 hours stay hidden until you answer." The question from the server, the chart up to the cut-off with the hidden part marked, the rule of the question, and two equal buttons, "Up" and "Down". | Reads a chart and answers. One tap. |
-| 2 | "You said: up." The rest of the chart is drawn. A note in pencil with a tick, a cross or a dash: "Your read matched what happened", "The market went the other way", or "Flat: not scored", and what the price did, with the number and the hours. Then why, in the server's explanation lines. Then: "One past case says little about the next one. The same picture has led both ways before." | Reads. |
+| 2 | The rest of the chart is drawn. One mint panel, the same for every result, with the result as its title: "Your read matched what happened", "The market went the other way", or "Flat: not scored"; then what the price did, with the number and the hours; then "One past case says little about the next one." The server's explanation lines are one tap away, behind "More about this case". | Reads. |
 | 3 | One button: "Go to Discover". | One tap. First run is over and does not come back. |
 
-**Why this is the meaningful value.** In one tap the user has done the thing the product is about: made a claim about a market and had it checked against what really happened. The reveal is the product's own voice (a mark, a verdict, a sentence), so the first screen also teaches how to read every screen after it. The last line of the reveal says the most important thing the app has to say: one case proves little. Discover then shows what many cases say.
+**Why this is the meaningful value.** In one tap the user has done the thing the product is about: made a claim about a market and had it checked against what really happened. The reveal is the product's own voice (a result and a plain sentence), so the first screen also teaches how to read every screen after it. The last line of the reveal says the most important thing the app has to say: one case proves little. Discover then shows what many cases say.
 
 **Why sign-in is not offered here.** The brief suggests offering it after the feedback, "to save progress". In this app there is no progress to save at that point: challenge history is kept on the device, and signing in saves paper trades and nothing else. An offer here would ask for a wallet signature in exchange for nothing, on the first screen, from a user who has known the app for thirty seconds. The brief's own rules settle it: explain the value before asking, and do not require sign-in before a feature that can work without it. So sign-in is offered the first time it has a use: when the user opens the paper portfolio or presses the paper-order bar (7.5). If proposal R-2 or R-3 in section 8 were approved, there would be progress worth saving, and the offer after a challenge would then make sense, after the third or fourth challenge and not the first.
 
@@ -287,8 +320,8 @@ Today it has two steps: a green welcome screen, then one challenge. After this b
 
 | ID | Change | Detail |
 |---|---|---|
-| F-1 | Remove the welcome step | The `welcome` branch, `LivePrices`, `QuoteLine`, the `Wordmark` glyph tile, `WELCOME_FOOTNOTE` and `onboardingStatusBar` go. The screen opens on the challenge. The status bar is dark on `paper`. |
-| F-2 | Top bar | Left: the wordmark as text, "tradefolio.fi", Libre Franklin 700, 22 sp, ink (`BRAND.md` section 4). No glyph, no tile. Right: a Text button "Skip", 48 dp target (it is 44 today), which calls the existing `finish()`. |
+| F-1 | Remove the welcome step | The `welcome` branch, `LivePrices`, `QuoteLine`, the "↗" character and the gradient of the `Wordmark` tile, `WELCOME_FOOTNOTE` and `onboardingStatusBar` go. The screen opens on the challenge. The status bar is dark on `paper`. |
+| F-2 | Top bar | Left: the wordmark (`BRAND.md` section 4): the flat green tile with the white rising line, then "tradefolio" in ink and ".fi" in green, Instrument Sans 600, 22 sp. Right: a Text button "Skip", 48 dp target (it is 44 today), which calls the existing `finish()`. |
 | F-3 | One line under the bar | The existing `CHALLENGE_INTRO.body`, in `body`: "A real moment from SOL's history. The next 24 hours stay hidden until you answer." The heading "A real history challenge" is removed: the challenge's question is the screen's one heading. |
 | F-4 | The challenge | `DESIGN.md` 7.14, with `allowSkip={false}` as today, so the only skip is the one in the bar (audit A-18). |
 | F-5 | After the reveal | One Primary button, "Go to Discover", which calls `finish()`. No "Next challenge" on this screen: more challenges are in Play. |
@@ -314,8 +347,8 @@ Route `/play`, components `features/play/play-screen.tsx` and `challenge-card.ts
 | C-5 | "Real history" | Part of the meta line as text ("SOL / USD, hourly, date hidden, real history"), not a tag. |
 | C-6 | Context labels | The API's context items ("Market: SOL/USD hourly (aggregated index)") are plain `meta` lines under the chart, not pills. An item that only repeats the meta line may be left out. |
 | C-7 | The rule of the question stays visible | The existing sentence, in `notice`, above the buttons: "Up means the close 24 h after the cut-off is higher than the cut-off close; down means lower. A flat result isn't scored. No stakes, no points." It defines what is being asked, so it is not behind a Disclosure. |
-| C-8 | Reveal order | "You said: up." in `says`. Then the Note on `pencilTint` (mark, verdict, the result sentence). Then the cut-off date in `meta`. Then the explanation lines from the API as a plain list in `note`. Then, always visible and last in the list, the existing sentence: "One past case says little about the next one. The same picture has led both ways before." Then the attribution. Then one Primary button, "Next challenge". |
-| C-9 | The reveal is on screen | When the result arrives, scroll so that "You said" and the Note are in view if they are not. The button "Next challenge" has at least 24 dp plus the bottom inset under it (audit A-19). |
+| C-8 | Reveal order | The top line becomes the cut-off date ("Cut-off 23 Nov 2026, 20:00 UTC"). The chart with the hidden part shown. Then one panel on `brandTint`, the same for every result: the result as its title, the result sentence, then, always visible, "One past case says little about the next one.", then the Primary button "Next challenge" inside the panel. Then the text button "More about this case", which opens the explanation lines from the API, "The same picture has led both ways before." and the attribution. There is no separate "You said" line: the result sentence already says what the user chose. |
+| C-9 | The reveal is on screen | When the result arrives, scroll so that the panel is in view if it is not. The button "Next challenge" has at least 24 dp plus the bottom inset under it (audit A-19). |
 | C-10 | States | Loading: skeleton blocks in the shape of the meta line, the question and the chart. Could not load: Error banner with "Try again" (today the button says "Retry"). Reveal failed: Error banner under the buttons, "Your answer was not recorded. Try again.", and the buttons stay enabled. Every challenge seen: plain text, "You have seen every challenge in the current set.", and one Secondary button "Start over" (today's action, kept). |
 | C-11 | The method line | Stays under the challenge, in `notice`: "Challenges use completed CoinGecko hourly history. The part after the cut-off is withheld by the server until you answer. No points, streaks or rankings." |
 
@@ -399,26 +432,36 @@ After this batch: a top app bar titled "Profile", then four groups as lists on t
 
 ### 7.7 What must stay visible
 
-Nothing in this table may be put behind a Disclosure, a sheet, a second tap or a tooltip. A design review will check each against the screenshots.
+Nothing in the first table may be put behind a Disclosure, a sheet, a second tap or a tooltip. A design review will check each against the screenshots.
 
 | What | Where it shows |
 |---|---|
-| The verdict, as a mark and words | On every signal row; at the top of the evidence screen |
-| How many past cases, and which years | In the Note's sentence on every signal row; at the head of the evidence block |
+| The grade, as an icon and words | On every signal row; at the top of the evidence screen |
 | "Historical research, not financial advice." | On every signal row |
 | The full notice (`SIGNAL_NOTICE`) | Once at the end of the Discover feed; once on the evidence screen |
-| "Not a probability." | Beside the outcome percentages, in the same block |
-| "Not a forecast." | In the label of the past-trigger band on a chart |
-| What happened this time, kept apart from what history says | In the Note's sentence ("This time the stop was hit first.") |
+| How many past cases, and which years | Under the grade on the evidence screen. **Moved off the row; see below.** |
+| "Not a probability." | Beside the outcome percentages, in the same block, wherever they are shown |
+| "Not a forecast." | In the sentence about the past-trigger band, under the chart |
+| That levels are relative to the reference entry and a real fill will differ | On the evidence screen, whole |
 | That prices are indices and cannot be traded at | Discover, under Markets; the coin chart screen |
 | Stale or missing data | The freshness line in the top bar turns to a warning; a Warning banner when offline |
-| The rule of a challenge, and "No stakes, no points." | Above the answer buttons |
-| "One past case says little about the next one." | In every reveal |
-| That paper money is virtual, and that fees and slippage are modelled | Paper portfolio, signed out and signed in; the order sheet |
-| "Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase." | In the sign-in block, every time it appears |
+| "No stakes, no points." | Under the answer buttons of every challenge |
+| "One past case says little about the next one." | In every reveal, inside the panel |
+| That paper money is virtual | Paper portfolio, signed out and signed in; the order sheet |
+| That fees and slippage are modelled | The order sheet, before the button; beside any order that shows a result |
+| "Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase." | Under the sign-in button, every time it appears |
 | That swap is off | Roadmap only. No button, link or promise anywhere else. |
 
-What may sit behind a Disclosure: a plan's levels on the evidence screen, the market context values, the live record, rule codes, the method's detail, the chart key, how a paper trade works, and an order's details.
+**Four things the first version of this section kept always visible are one tap away in the simple revision.** The founder has seen the mocks that show this. A0 and QAS have not yet accepted or refused each one; if one is refused it goes back, and the word count of its screen rises by the amount shown.
+
+| Was always visible | Now | Words if it returns | Why it moved |
+|---|---|---|---|
+| The number of past cases and the years, on every Discover row | On the evidence screen, directly under the grade | 5 a row | The grade is the conclusion drawn from that count. No percentage is on the row, so no figure is left without its sample. |
+| What happened this time, on every Discover row | On the evidence screen, as the row "What happened" | 6 a row | One case's result beside the grade invites reading the result as the grade. |
+| The rule of a challenge ("Up means the close 24 h after the cut-off is higher …"), above the answer buttons | Behind "How it is scored", beside "No stakes, no points." | 27 | The question already says "24 hours after this point". The rule settles edge cases, such as a flat result. |
+| "Fees and slippage are modelled", on the paper portfolio when signed out or empty | Behind the rows "How a paper trade fills" and "Fees and slippage" | 14 | With no order on the screen there is no result for a cost to change. |
+
+What may sit behind a Disclosure: the outcome shares of a plan (with their sample and "Not a probability."), the market context values, the live record, the method's detail, the chart key, how a paper trade works, an order's details, and the explanation lines of a challenge.
 
 ### 7.8 Names of links between screens
 
@@ -452,7 +495,7 @@ Each of these needs a new feature, a backend change, or a decision that is not m
 
 ### 7.10 What the design review will look for
 
-For each batch I review the screenshots in `docs/design/evidence/app-checked/` against `DESIGN.md` and this section. To make that possible, the set should include, where the emulator can reach them:
+For each batch I review the build's screenshots (the folder the build task names; `docs/design/evidence/app-checked/` was the name for the Checked design) against `DESIGN.md`, `docs/design/SIMPLE_CHANGES.md` and this section. To make that possible, the set should include, where the emulator can reach them:
 
 - first run: first frame after a fresh install; the challenge answered; the load failure (network off);
 - Play: a challenge before the answer; each of the four results if they can be reached, at least one right and one wrong; every challenge seen; load failure;
@@ -481,7 +524,7 @@ The signed-in and wallet-connected states cannot be reached on the emulator. A0 
 |---|---|
 | Progression: a short path with a visible end | A finite list of ideas, each done once (R-4) |
 | Meaningful feedback, at once, on the user's own answer | The reveal, which already exists; extended to many answers (R-2) and to paper trades (R-5) |
-| A recognisable personality | The checker's voice: a mark, a verdict, a sentence in pencil blue. No mascot. |
+| A recognisable personality | The checker's voice: a grade and a plain sentence. No mascot. |
 
 Not borrowed: streaks, daily goals, points, levels, leagues, lives, reminders, celebration.
 
