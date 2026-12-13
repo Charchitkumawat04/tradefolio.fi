@@ -1,13 +1,22 @@
 // T-DT-12: render the simple mocks to PNG and count their visible words.
 // Run with the Playwright MCP tool (browser_run_code_unsafe, filename = this file) while
 //   python3 -I -m http.server 4391 --bind 127.0.0.1
-// serves the worktree root. PNG files go to docs/design/evidence/simple/.
+// serves the worktree root. PNG files go to docs/design/evidence/simple/ (the blue set) and, for the green skin
+// (the same pages opened with ?theme=green, which adds simple-green.css), to docs/design/evidence/simple-green/.
 //
 // Word rule: a word is a run of non-space characters holding at least one letter or digit. Only text that is
 // rendered (has a box) is counted. The mock's status bar is skipped. Text inside images is not counted.
 async (page) => {
   const base = 'http://127.0.0.1:4391/docs/design/mocks/';
-  const out = 'docs/design/evidence/simple/';
+  // [theme, output folder]
+  const sets = [['', 'docs/design/evidence/simple/'], ['green', 'docs/design/evidence/simple-green/']];
+  const url = (file, theme) => base + file + (theme ? (file.includes('?') ? '&' : '?') + 'theme=' + theme : '');
+  const open = async (file, theme) => {
+    await page.goto(url(file, theme), { waitUntil: 'load' });
+    if (theme) await page.waitForFunction(() => getComputedStyle(document.body).fontFamily.includes('Inter'));
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(250);
+  };
   const count = () => {
     const vh = window.innerHeight;
     const res = { all: 0, notices: 0, hash: 0, firstView: 0, firstViewNotices: 0 };
@@ -57,19 +66,19 @@ async (page) => {
     ['simple-paper.html?in=1', 390, 844, 'paper-signed-in-390', false],
     ['simple-profile.html', 390, 844, 'profile-390', false],
   ];
-  for (const [file, w, h, name, full] of shots) {
-    await page.setViewportSize({ width: w, height: h });
-    await page.goto(base + file, { waitUntil: 'load' });
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(250);
-    const broken = await page.evaluate(() => [...document.images].filter((i) => !i.naturalWidth).map((i) => i.src));
-    report[name] = { ...(await page.evaluate(count)), broken };
-    await page.screenshot({ path: out + name + '.png', fullPage: full });
+  for (const [theme, out] of sets) {
+    const key = theme ? theme + ':' : '';
+    for (const [file, w, h, name, full] of shots) {
+      await page.setViewportSize({ width: w, height: h });
+      await open(file, theme);
+      const broken = await page.evaluate(() => [...document.images].filter((i) => !i.naturalWidth).map((i) => i.src));
+      report[key + name] = { ...(await page.evaluate(count)), broken };
+      await page.screenshot({ path: out + name + '.png', fullPage: full });
+    }
+    // the landing page's first screen at phone size, as the visitor meets it
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open('simple-landing.html', theme);
+    await page.screenshot({ path: out + 'landing-390-first-view.png' });
   }
-  // the landing page's first screen at phone size, as the visitor meets it
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(base + 'simple-landing.html', { waitUntil: 'load' });
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: out + 'landing-390-first-view.png' });
   return report;
 }

@@ -17,6 +17,21 @@ const P = {
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
 };
 const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
+// ?theme=green loads the green skin (simple-green.css) on top of simple.css. It also puts back the earlier
+// logo: the rising-line tile and a green ".fi". The ".fi" span is marked data-nocount so that the name is
+// still counted as one word, as it is without the skin.
+const params = new URLSearchParams(location.search);
+if (params.get('theme') === 'green') {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'simple-green.css';
+  document.head.appendChild(link);
+  document.documentElement.dataset.theme = 'green';
+  P.trend = '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>';
+  document.querySelectorAll('.wm').forEach((wm) => {
+    wm.innerHTML = '<i data-i="trend"></i><span>tradefolio<span class="fi" data-nocount>.fi</span></span>';
+  });
+}
 const st = document.querySelector('.status');
 if (st) { st.setAttribute('data-nocount', ''); st.innerHTML = '<span>9:41</span><span></span>'; }
 const tabs = document.querySelector('.tabs');
@@ -26,4 +41,4 @@ if (tabs) {
     .map(([k, i, l]) => `<a class="${k === on ? 'on' : ''}"><i data-i="${i}"></i>${l}</a>`).join('');
 }
 document.querySelectorAll('i[data-i]').forEach((el) => { el.innerHTML = svg(el.dataset.i); });
-if (new URLSearchParams(location.search).has('full')) document.body.classList.add('full');
+if (params.has('full')) document.body.classList.add('full');
