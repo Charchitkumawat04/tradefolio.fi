@@ -30,14 +30,14 @@ Onboarding is one step (welcome → challenge → reveal), so there is no separa
 | `screenshots/01-welcome.png` | First launch, live CoinGecko prices, headline |
 | `screenshots/02-challenge.png` | History challenge, date and next 24 h hidden |
 | `screenshots/03-challenge-reveal.png` | Reveal with the real outcome and caveat |
-| `screenshots/05-discover.png` | Discover: resolved ETH trigger card ("Stop hit first · −1.35R after costs"), "Plan 1 · 627 past cases · 2020–2025 · not a probability", per-card notice |
-| `screenshots/06-discover-signal-card.png` | Trigger card, count note, one-line explainer, feed notice, market charts |
+| `screenshots/05-discover.png` | Discover filtered to ETH: two resolved triggers ("Stop hit first · −1.35R after costs"), e.g. "Plan 1 · 627 past cases · 2020–2025 · not a probability", per-card notice, evidence-count note |
+| `screenshots/06-discover-signal-card.png` | Discover (all assets) scrolled: ETH and BTC trigger cards with grade, result, outcome mix and sample |
 | `screenshots/07-signal-detail.png` | Signal detail: plain rule name, grade, one-line explainer, plan tabs, chart with band label (sample, dates, "Not a forecast") |
 | `screenshots/08-signal-evidence.png` | Selected plan card with its result, then closed rows: How this plan did before, Market context, Live record |
 | `screenshots/09-signal-paper-cta.png` | "How this plan did before" opened: outcome mix, sample, period, costs |
 | `screenshots/10-signal-actions.png` | Closed rows, paper panel ("This signal is over"), links, one notice line; no sticky bar on an ended signal |
 | `screenshots/11-play.png`, `12-paper-signed-out.png` | Play: challenges; paper portfolio signed out |
-| `screenshots/13-profile.png` | Profile as a guest: optional wallet, settings, Roadmap |
+| `screenshots/13-profile.png` | Profile with a wallet connected but not signed in: optional Sign in with Solana, settings, Roadmap |
 | `../evidence/device/18–21` | Production SIWS: signed in, restart, paper portfolio, sign-out |
 
 ## Before recording
