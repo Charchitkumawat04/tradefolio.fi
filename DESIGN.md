@@ -397,7 +397,7 @@ Rules:
 | `download` | Download the APK (website) | |
 
 - To add to the vendored set: `x`, `arrow-up`, `arrow-down`, `chevron-down`. To add to the website sprite: `download`, `x`.
-- `arrow-up-right` stops being the brand mark, the "price up" symbol and the "long" symbol at once (audit A-18). The brand has no arrow (see `BRAND.md`); direction is written as a word.
+- `arrow-up-right` stops being the brand mark, the "price up" symbol and the "long" symbol at once (audit A-21). The brand has no arrow (see `BRAND.md`); direction is written as a word.
 - Ionicons (`@expo/vector-icons`, in 10 starter-template files) is removed from every screen that ships.
 
 ### 6.2 Coin logos
@@ -603,9 +603,18 @@ Replaces `LiveDot` (`primitives.tsx:291`).
 
 ### 7.17 Attribution
 
-Keeps `Attribution` (`primitives.tsx:553`): "Data from CoinGecko" as a Text button with `external-link`, 48 dp target, at the foot of every screen that shows prices.
+Keeps `Attribution` (`primitives.tsx:553`) and its wording: "Data provided by CoinGecko" as a Text button with `external-link`, 48 dp target, at the foot of every screen that shows prices.
 
-### 7.18 Website components
+### 7.18 First run
+
+Replaces the welcome step in `features/onboarding/onboarding-screen.tsx` (a full-screen gradient with a glass price card).
+
+- **No welcome slide.** The first screen is a real challenge (7.14) under the wordmark and one line in `body`: what this is and that it uses real history. The existing flow already goes welcome, then one challenge, then Discover; this removes the first of the three.
+- One "Skip" only, as a Text button in the top bar, which goes to Discover (audit A-18).
+- After the reveal, one Primary button leads to Discover. Sign-in is not offered here. It is offered later, in the paper portfolio, where it has a use (7.15).
+- No progress dots, no permission requests, no notification prompt.
+
+### 7.19 Website components
 
 | Component | Rule | Replaces |
 |---|---|---|

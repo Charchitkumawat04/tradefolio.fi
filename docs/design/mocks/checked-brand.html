@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>"Checked": wordmark and proposed brand mark (mock)</title>
+<link rel="stylesheet" href="shared.css" />
+<style>
+  /* Proof for docs/design/BRAND.md. The wordmark is in use; the mark and the app icon are proposals that
+     need the founder's approval. Static mock, not a product asset. */
+  :root {
+    --tf-paper: #ffffff;
+    --tf-paper-sunk: #f4f6f8;
+    --tf-ink: #15181c;
+    --tf-muted: #57606a;
+    --tf-line: #e1e5ea;
+    --tf-pencil: #1d3fd0;
+    --tf-serif: 'Literata', Georgia, serif;
+    --tf-sans: 'Libre Franklin', 'Helvetica Neue', Arial, sans-serif;
+  }
+  body { background: var(--tf-paper); font-family: var(--tf-sans); color: var(--tf-ink); }
+  .sheet { width: 390px; margin: 0 auto; padding: 24px 20px 32px; }
+  h1 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.015em; }
+  h2 { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--tf-line); font-size: 16px; line-height: 24px; font-weight: 600; }
+  .cap { margin-top: 6px; font-size: 13px; line-height: 18px; color: var(--tf-muted); }
+
+  .wordmark { font-family: var(--tf-sans); font-weight: 700; letter-spacing: -0.02em; color: var(--tf-ink); line-height: 1; }
+  .wm-row { margin-top: 16px; display: flex; align-items: baseline; gap: 24px; flex-wrap: wrap; }
+  .on-ink { margin-top: 16px; background: var(--tf-ink); padding: 20px; border-radius: 8px; }
+  .on-ink .wordmark { color: #fff; }
+
+  /* The mark: the checker's tick in the margin, then a serif "t". The same left-to-right order as every
+     note in the product: mark first, then the words. */
+  .mark { --s: 96px; width: var(--s); height: var(--s); background: var(--tf-paper); display: grid; grid-template-columns: 0.36fr 0.64fr; align-items: center; padding: 0 calc(var(--s) * 0.15) 0 calc(var(--s) * 0.17); box-sizing: border-box; flex: none; }
+  .mark.small { grid-template-columns: 1fr; padding: 0; justify-items: center; }
+  .mark.small svg { width: calc(var(--s) * 0.7); height: calc(var(--s) * 0.7); margin-top: 0; stroke-width: 3.2; }
+  .mark svg { width: calc(var(--s) * 0.3); height: calc(var(--s) * 0.3); fill: none; stroke: var(--tf-pencil); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; margin-top: calc(var(--s) * 0.1); }
+  .mark b { font-family: var(--tf-serif); font-weight: 500; font-size: calc(var(--s) * 0.74); line-height: 1; color: var(--tf-ink); margin-top: calc(var(--s) * -0.1); justify-self: center; }
+  .mark.framed { outline: 1px solid var(--tf-line); }
+  .mark.round { border-radius: 50%; }
+  .mark.squircle { border-radius: 28%; }
+  .mark.mono { background: var(--tf-ink); }
+  .mark.mono svg { stroke: #fff; }
+  .mark.mono b { color: #fff; }
+  .row { margin-top: 16px; display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+  .row figure { margin: 0; }
+  .row figcaption { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--tf-muted); }
+
+  .launcher { margin-top: 16px; background: #d9dde3; border-radius: 8px; padding: 20px; display: flex; gap: 20px; }
+  .launcher .mark { outline: 0; }
+  .lockup { margin-top: 16px; display: flex; align-items: center; gap: 12px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Lucide "check" (ISC) -->
+  <symbol id="tick" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+</svg>
+
+<main class="sheet">
+  <h1>Wordmark and brand mark</h1>
+  <p class="cap">Proof for docs/design/BRAND.md. The mark and the icon are proposals.</p>
+
+  <h2>Wordmark</h2>
+  <div class="wm-row">
+    <span class="wordmark" style="font-size:34px">tradefolio.fi</span>
+    <span class="wordmark" style="font-size:19px">tradefolio.fi</span>
+    <span class="wordmark" style="font-size:16px">tradefolio.fi</span>
+  </div>
+  <p class="cap">Libre Franklin 700, tracking −0.02 em, ink. Shown at 34, 19 and 16 px (the minimum).</p>
+  <div class="on-ink"><span class="wordmark" style="font-size:19px">tradefolio.fi</span></div>
+  <p class="cap">On ink: white. No other colour.</p>
+
+  <h2>Proposed mark</h2>
+  <div class="row">
+    <figure><div class="mark framed" style="--s:144px"><svg><use href="#tick"/></svg><b>t</b></div><figcaption>144 px</figcaption></figure>
+    <figure><div class="mark framed" style="--s:72px"><svg><use href="#tick"/></svg><b>t</b></div><figcaption>72</figcaption></figure>
+    <figure><div class="mark framed" style="--s:48px"><svg><use href="#tick"/></svg><b>t</b></div><figcaption>48</figcaption></figure>
+    <figure><div class="mark framed" style="--s:32px"><svg><use href="#tick"/></svg><b>t</b></div><figcaption>32</figcaption></figure>
+    <figure><div class="mark framed" style="--s:24px"><svg><use href="#tick"/></svg><b>t</b></div><figcaption>24</figcaption></figure>
+    <figure><div class="mark framed small" style="--s:16px"><svg><use href="#tick"/></svg></div><figcaption>16</figcaption></figure>
+  </div>
+  <p class="cap">The checker’s tick in pencil blue, then a Literata “t” in ink: mark first, then the words, as in every note. Below 24 px the tick stands alone.</p>
+
+  <h2>As an Android icon</h2>
+  <div class="launcher">
+    <div class="mark round" style="--s:72px"><svg><use href="#tick"/></svg><b>t</b></div>
+    <div class="mark squircle" style="--s:72px"><svg><use href="#tick"/></svg><b>t</b></div>
+    <div class="mark mono round" style="--s:72px"><svg><use href="#tick"/></svg><b>t</b></div>
+  </div>
+  <p class="cap">Round mask, rounded-square mask, and the one-colour version for themed icons.</p>
+
+  <h2>Mark with wordmark</h2>
+  <div class="lockup">
+    <div class="mark framed" style="--s:40px"><svg><use href="#tick"/></svg><b>t</b></div>
+    <span class="wordmark" style="font-size:22px">tradefolio.fi</span>
+  </div>
+  <p class="cap">Only where both are needed, such as a social image. In the app and on the website the wordmark stands alone.</p>
+</main>
+</body>
+</html>
