@@ -1,0 +1,56 @@
+# T-DT-02: Discover, each filter, full feed scrolled page by page. Needs onboarding done (run 01 first).
+appId: fi.tradefolio.app
+name: 02-discover
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Filter markets"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*see details.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 10-discover-all-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 10-discover-all-p2
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 10-discover-all-p3
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 10-discover-all-p4
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- tapOn: "SOL only"
+- waitForAnimationToEnd
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- waitForAnimationToEnd
+- takeScreenshot: 11-discover-sol-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 11-discover-sol-p2
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- tapOn: "BTC only"
+- waitForAnimationToEnd
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- waitForAnimationToEnd
+- takeScreenshot: 12-discover-btc-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 12-discover-btc-p2
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- tapOn: "ETH only"
+- waitForAnimationToEnd
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- waitForAnimationToEnd
+- takeScreenshot: 13-discover-eth-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 13-discover-eth-p2
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- tapOn: "All"
