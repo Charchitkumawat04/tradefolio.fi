@@ -1,0 +1,72 @@
+# T-DT-02: signal detail, top to bottom, closed then with every expandable row open; Plan 2; market chart screen.
+# Opens the first signal card under the "All" filter. Needs onboarding done (run 01 first).
+appId: fi.tradefolio.app
+name: 03-signal-detail
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: ".*see details.*"
+    timeout: 30000
+- tapOn:
+    text: ".*see details.*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Plan 1"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 20-signal-closed-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 20-signal-closed-p2
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 20-signal-closed-p3
+# Open every expandable row, bottom one first so the rows above do not move.
+- scrollUntilVisible:
+    element: "Live record"
+    direction: DOWN
+    centerElement: true
+- tapOn: "Live record"
+- scrollUntilVisible:
+    element: "Market context"
+    direction: UP
+    centerElement: true
+- tapOn: "Market context"
+- scrollUntilVisible:
+    element: "How this plan did before"
+    direction: UP
+    centerElement: true
+- tapOn: "How this plan did before"
+- scrollUntilVisible:
+    element: "Chart key"
+    direction: UP
+    centerElement: true
+- tapOn: "Chart key"
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- waitForAnimationToEnd
+- takeScreenshot: 21-signal-open-p01
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 21-signal-open-p02
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 21-signal-open-p03
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 21-signal-open-p04
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 21-signal-open-p05
+# Second plan tab.
+- scrollUntilVisible:
+    element: "Plan 2"
+    direction: UP
+- tapOn: "Plan 2"
+- waitForAnimationToEnd
+- takeScreenshot: 22-signal-plan2-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 22-signal-plan2-p2

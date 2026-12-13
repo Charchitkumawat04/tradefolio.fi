@@ -1,0 +1,91 @@
+# T-DT-02: a "No edge after costs" signal (first ETH card), its market chart screen, and a market screen opened from Discover.
+# Needs onboarding done (run 01 first).
+appId: fi.tradefolio.app
+name: 04-signal-noedge-market
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "ETH only"
+    timeout: 30000
+- tapOn: "ETH only"
+- extendedWaitUntil:
+    visible: ".*see details.*"
+    timeout: 30000
+- tapOn:
+    text: ".*see details.*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Plan 1"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 23-signal-noedge-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 23-signal-noedge-p2
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 23-signal-noedge-p3
+- scrollUntilVisible:
+    element: "ETH chart"
+    direction: DOWN
+- tapOn: "ETH chart"
+- extendedWaitUntil:
+    visible: "Back to Discover"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 30-market-eth-p1
+- swipe: { start: "50%, 85%", end: "50%, 35%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 30-market-eth-p2
+# Chart ranges and rule-line overlays (chart and overlay row both on screen at the top).
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- waitForAnimationToEnd
+- tapOn: "1D"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 32-market-eth-range-1d
+- tapOn: "1W"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 32-market-eth-range-1w
+- tapOn: "3W"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 32-market-eth-range-3w
+- tapOn: "3D"
+- tapOn: "24h high"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 33-market-eth-overlay-24h-high
+- tapOn: "72h high"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 33-market-eth-overlay-72h-high
+- tapOn: "72h mean"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 33-market-eth-overlay-72h-mean
+- swipe:
+    from: "72h mean"
+    direction: LEFT
+- tapOn: "168h mean"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 33-market-eth-overlay-168h-mean
+- back
+- back
+- waitForAnimationToEnd
+- tapOn: "All"
+- scrollUntilVisible:
+    element: "Solana"
+    direction: DOWN
+- tapOn: "Solana"
+- extendedWaitUntil:
+    visible: "Back to Discover"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 31-market-sol-p1
