@@ -37,23 +37,216 @@
 
 ## 2. The journeys the app serves
 
-Written in section order after section 7. See the commit that follows this one.
+`PRODUCT.md` names one kind of user: a curious retail crypto user on Android, in short sessions, who sees trading "signals" everywhere and wants to check on real price history whether a rule has any edge after costs, without risking money. Success is that they "leave better calibrated about signals, not trading more".
+
+From that, and from what the app can do today, there are seven journeys. Taps are counted from the code, from the moment the app is open on its first screen. Nothing was timed.
+
+| # | Journey | The user's question | Where it runs | Taps today | Taps proposed |
+|---|---|---|---|---|---|
+| J0 | First run | "What is this, and is it worth a minute?" | First run, then Discover | 2 to a result: "Try a real history challenge", then an answer. Two screens. | 1: an answer. One screen. |
+| J1 | Check a signal | "A rule just triggered. Does it have an edge after costs?" | Discover, then the evidence screen | 0 for the verdict (it is on the card); 1 for the evidence | The same. The verdict moves to the top of the row and is said once. |
+| J2 | Test my own read | "Could I have called it?" | Play, Challenges | 2: the Play tab, then an answer | The same |
+| J3 | Practise a plan without money | "What would have happened if I had followed this?" | Evidence screen, then the paper order, then Play, Paper portfolio | At least 3 when signed in: the row, the bar, "Place"; plus 2 presses and 2 visits to the wallet app the first time | The same count. The order opens in a sheet over the evidence, so the chart stays in view. |
+| J4 | Look at a coin | "What is the price doing, and where are the rule's levels?" | Discover, Markets, then the coin chart | 1, after scrolling past the feed | The same. Three rows in place of three cards, so less scrolling. |
+| J5 | Trust the method | "Who says so, and how was it tested?" | "How we test", from the end of the feed or from Profile | 1 from the feed's end; 2 from anywhere else | The same. The Profile row takes the screen's name. |
+| J6 | Keep my paper trades and manage the app | "Is this saved? How do I sign out or start again?" | Profile; the sign-in block where a paper trade needs it | 1 to Profile, where the account is spread over up to three blocks | 1. One account block. |
+
+What the journeys say about the structure:
+
+- **J1 is the product.** It needs no navigation at all: the answer is on the first screen a returning user sees. That is why Discover is the first tab and why the verdict is the first thing in a row.
+- **J2 and J3 are practice.** They share one tab because both answer "what if", neither involves money, and neither should be the first thing a returning user sees.
+- **J3 is the only journey that needs an account.** So sign-in belongs to J3 and to Profile, and to nothing else.
+- **J4 and J5 are support.** They must be reachable in one tap from where the question arises, and they do not need a tab.
+
+---
 
 ## 3. Navigation today
 
-Written after section 7.
+From `mobile/src/app/`. "Release" means a release build; development-only routes redirect to Profile in release (`features/profile/dev-only.tsx`).
+
+```
+/                      redirects to /onboarding (first run) or /discover
+/onboarding            welcome  ->  one challenge  ->  /discover
+
+(tabs)                 bottom navigation: Discover, Play, Profile
+  Discover   /discover                 signal feed, then three market cards
+               /discover/signal/[id]   signal detail (evidence, chart, paper order panel)
+               /discover/market/[id]   coin chart
+               /discover/swap          swap; switched off, and not linked while it is off
+  Play       /play                     switch: Challenges | Paper portfolio   (?view=portfolio)
+  Profile    /profile                  wallet, session, asset chips, Roadmap, About rows
+               /profile/methodology    "How we test"
+               /profile/licences
+               /profile/roadmap
+               /profile/activity       wallet activity, read-only (needs a connected wallet)
+               /profile/futures        behind a flag that is off; redirects to Roadmap
+               /profile/wallet-actions development only
+               /profile/cluster        development only
+```
+
+What works in this structure, and is kept:
+
+- Three tabs, one per kind of activity: look, practise, manage.
+- Every screen is at most two levels deep.
+- Nothing asks for an account until a paper trade does.
+- Features that do not work are not linked; one Roadmap screen lists them.
+
+What does not work, with its source:
+
+| Problem | Source |
+|---|---|
+| First run opens on a welcome screen before anything real | Audit A-20; the brief asks for no unnecessary welcome slides |
+| Nested screens have no top bar. A floating back button and a title inside the scrolling content, so a long screen loses its name. | Audit A-23 |
+| The evidence screen's heading is the rule's whole sentence, which is also the claim; the screen has no short name | `signal-screen.tsx:203` |
+| A kicker above each tab title carries unrelated things: a greeting, a slogan, the account state | Audit A-32; `PageHeader` |
+| Profile mixes account, settings, links and a destructive action in look-alike cards | Audit A-25 |
+| The row "Methodology & limitations" opens a screen called "How we test" | Audit A-25 |
+| Three entry points to signing in, with two labels for neighbouring steps | Audit A-04, A-06, A-28 |
+| The paper order is a panel far down a long screen; a sticky bar scrolls to it | `signal-screen.tsx:141-175` |
+| Links to the same place have different names: "Browse signals", "See current signals", "Go to Discover" | Section 7.8 |
+| The coin chart screen is not named in T-DT-07, T-DT-08 or T-DT-09 | Section 9 |
+
+---
 
 ## 4. Navigation proposed
 
-Written after section 7. The decisions it reaches are already stated in section 7.
+The structure stays. The frame around it changes.
+
+```
+/                      redirects to /onboarding (first run) or /discover
+/onboarding            one challenge  ->  /discover                    (no welcome)
+
+(tabs)                 bottom navigation: Discover, Play, Profile       (unchanged)
+  Discover   /discover                 top bar "Discover" + freshness
+                                       lead note, coin filter, signal rows, full notice,
+                                       then Markets: three rows
+               /discover/signal/[id]   header "Evidence"; the paper order opens as a sheet
+               /discover/market/[id]   header: the coin's name
+  Play       /play                     top bar "Play"; switch: Challenges | Paper portfolio
+  Profile    /profile                  top bar "Profile"; Account, Assets on Discover, About, This device
+               /profile/methodology    header "How we test"
+               /profile/licences       header "Licences"
+               /profile/roadmap        header "Roadmap"
+               /profile/activity       header "Wallet activity"
+```
+
+| Decision | Change or keep | Reason |
+|---|---|---|
+| Three tabs: Discover, Play, Profile | **Keep** | They match the three kinds of journey (section 2). It is A0's decision (V4 section 9, decision 7), and T-DT-07 rules out new destinations. A fourth tab for the paper portfolio would give an account-only feature the same weight as the product's main screen. |
+| Discover is the first tab and the start screen | **Keep** | J1 needs zero taps this way. |
+| The name "Play" | **Keep for now** | See section 9. "Practise" would be more exact, but the website and the submission material use "Play". |
+| Challenges and Paper portfolio share a tab, with a switch | **Keep** | Both are practice without money. The switch is the app's only in-screen tab set (`DESIGN.md` 7.5). |
+| First run | **Change:** the welcome screen is removed | Section 6 |
+| Tab roots get a top app bar with a title and nothing else above it | **Change** | `DESIGN.md` 7.8. The greeting goes (A-32). Discover's freshness moves into the bar. |
+| Nested screens get the native header with a title and the system back arrow | **Change** | `DESIGN.md` 7.8, audit A-23. The title stays while the content scrolls. |
+| The evidence screen is titled "Evidence"; the coin chart keeps the coin's name | **Change** and **keep** | 7.2, D-3 |
+| The paper order opens as a bottom sheet from the evidence screen | **Change** | `DESIGN.md` 7.11. The user decides with the chart and the verdict still in view, and the page loses its longest section. |
+| The three market cards become three rows under "Markets" | **Change** | 7.2, D-1. Same content, same place, a third of the height. |
+| Profile is grouped: Account, Assets on Discover, About, This device | **Change** | Section 7.6. One account block; the destructive action is on its own. |
+| One sign-in block, in the paper portfolio, in the order sheet and in Profile | **Change** | `DESIGN.md` 7.15. Nowhere else. |
+| Swap, futures, alerts and app connections stay unlinked, listed once in Roadmap | **Keep** | ADR 0004; `features/profile/roadmap.ts` |
+| The tab bar stays visible on nested screens | **Keep** | A user two levels deep can still change activity in one tap. The paper bar sits above it. |
+| Back | **Keep the behaviour, change the control** | The system back gesture and the header arrow. When a screen was opened from outside the app and there is nothing to go back to, back leads to the tab's root, as `BackButton` does today (`market-screen.tsx:46`). This needs checking on the emulator after the change. |
+| Links between screens are named for where they go | **Change** | Section 7.8 |
+
+Not proposed: a home screen, a search, a drawer, a floating action button, a fourth tab, badges on tabs. None of the seven journeys needs one.
+
+---
 
 ## 5. Screen by screen: what shows first
 
-Written after section 7.
+"First view" means a 360 × 640 dp screen before any scrolling. The build rules for Play, the paper portfolio, Profile and first run are in section 7; this section adds the screens T-DT-07 covers and gives one summary for all.
+
+### 5.1 Discover
+
+| | |
+|---|---|
+| First view | The bar: "Discover" and the freshness line. The lead Note: "0 of 24 rule–coin pairs passed the test." with its sentence. The coin filter. The first signal row, whole: claim, what the rule says, the verdict with its sample and years, the short notice. |
+| By scrolling | More rows, best evidence first (the order in `signal-types.ts`). The line about when triggers appear, the link "How we test", and the full notice. Then "Markets": three rows. Then the sentence about index prices and the attribution. |
+| Behind a tap | The evidence (the row is the button). |
+| Not on this screen | R figures, the three outcome percentages, plan counts, rule codes, a greeting, a second section heading above the feed. |
+| Empty | "No setups right now. We only show one when a tested condition appears." and "Practise on history". Markets still shows. |
+
+The lead Note is the app's most honest sentence, and it is the first thing read (audit A-14). Its number comes from the feed's data, as it does today; it is never typed in.
+
+### 5.2 Evidence (a signal's detail)
+
+One main action: the paper order. Everything else is reading.
+
+| Order | Content | Shown |
+|---|---|---|
+| Header | "Evidence", back arrow | Always |
+| 1 | Coin logo, pair, "hourly", and when it triggered, in UTC with the local time | First view |
+| 2 | The claim in `claimLarge`; "The rule says go long." | First view |
+| 3 | The Note: mark, verdict, the sentence with the sample and the years, then the existing explanation of this grade (`GRADE_EXPLAINER`). If the two plans have different grades, the existing sentence saying the more cautious one is shown. | First view |
+| 4 | The plan switch, when there are two plans | First view or just below |
+| 5 | The chart, 280 dp, with the plan's lines labelled on it | By scrolling |
+| 6 | The evidence block for the selected plan (`DESIGN.md` 7.13): the sample in words, three rows, "Not a probability.", the net result after costs | By scrolling. **Out of its Disclosure:** today it is inside "How this plan did before". |
+| 7 | Disclosures, closed: "Plan levels", "Chart key", "Market context", "Live record" | One tap each |
+| 8 | Text links: the coin's chart; "Practise on history" | By scrolling |
+| 9 | The full notice, with the two existing sentences about observed fractions and about tradefolio.fi never placing a trade | By scrolling, never collapsed |
+| Bar | One Primary button for the paper order, above the tab bar. It opens the sheet (7.5). No bar when the signal is over. | Always, while the signal is live |
+
+- The verdict is said once, at the top (audit A-09). The disclosures do not repeat it.
+- One name for the rule: the plain sentence. The code ("R72-1") appears only inside "Plan levels" and "Live record".
+- Inside "Plan levels" the labels "Long only · 1×" and "Fees + slippage modelled" are plain text, not pills.
+
+### 5.3 Coin chart
+
+Not assigned to a build batch (section 9). The order it should have when it is rebuilt:
+
+| Order | Content | Shown |
+|---|---|---|
+| Header | The coin's name, back arrow | Always |
+| 1 | Coin logo, pair, "hourly". The price in `figure`. The 24-hour change with its sign. The freshness line; a Warning banner when the data is stale (today a "Stale" tag). | First view |
+| 2 | The chart, 280 dp, and the range switch | First view |
+| 3 | The rule-level filter chips ("None" and one per rule level): these are controls, so they stay chips | By scrolling |
+| 4 | The figures for the range shown (open, close, high, low, change, range) | Behind a Disclosure, "Figures for this range" |
+| 5 | "Data and freshness": last completed bar, stored history, missing bars | Behind a Disclosure with today's heading |
+| 6 | That the price is an aggregated index and cannot be traded at (today the last fact in "Data and freshness": "Price kind: Aggregated index, not executable"); the attribution | By scrolling, never collapsed |
+
+### 5.4 The other screens, in one table
+
+| Screen | First view | Behind a Disclosure | Rules |
+|---|---|---|---|
+| First run | Wordmark, Skip, one line, the question, the chart, the rule of the question, two answers | Nothing | 7.3 |
+| Play, Challenges | The switch, the meta line, the question, the chart, the rule of the question; the answers are in view or one short scroll away | Nothing | 7.4 |
+| Reveal | "You said", the Note with the result | Nothing: the explanation and the caution about one case are read by scrolling | 7.4 |
+| Paper portfolio, signed out | What it is, in three sentences; the sign-in block | "How a paper trade works" | 7.5 |
+| Paper portfolio, signed in | Virtual money, the balance, the change since the start, three values, the freshness line, the first order | "Order details" on each order; "How a paper trade works" | 7.5 |
+| Paper order sheet | The plan, the size, the levels, the fill and fees sentence, the button | Nothing | 7.5 |
+| Profile | Account, and the start of Assets on Discover | Nothing | 7.6 |
+| How we test, Licences, Roadmap, Wallet activity | The title and the start of the content | Nothing | 7.6 |
+
+Section 7.7 lists what must stay visible on each of them.
+
+---
 
 ## 6. First run
 
-Written after section 7. The build rules are in 7.3.
+**The brief asks for** the shortest time to meaningful value: a user opens the app, experiences a real historical challenge, receives useful feedback, and is then offered optional wallet sign-in to save progress, with no unnecessary welcome slides.
+
+**Today:** a green welcome screen with a headline, live prices and a button; then one challenge; then Discover. Two taps and two screens to a result.
+
+**Proposed:** the app opens on the challenge.
+
+| Step | What the user sees | What the user does |
+|---|---|---|
+| 1 | "tradefolio.fi" and "Skip" at the top. One line: "A real moment from SOL's history. The next 24 hours stay hidden until you answer." The question from the server, the chart up to the cut-off with the hidden part marked, the rule of the question, and two equal buttons, "Up" and "Down". | Reads a chart and answers. One tap. |
+| 2 | "You said: up." The rest of the chart is drawn. A note in pencil with a tick, a cross or a dash: "Your read matched what happened", "The market went the other way", or "Flat: not scored", and what the price did, with the number and the hours. Then why, in the server's explanation lines. Then: "One past case says little about the next one. The same picture has led both ways before." | Reads. |
+| 3 | One button: "Go to Discover". | One tap. First run is over and does not come back. |
+
+**Why this is the meaningful value.** In one tap the user has done the thing the product is about: made a claim about a market and had it checked against what really happened. The reveal is the product's own voice (a mark, a verdict, a sentence), so the first screen also teaches how to read every screen after it. The last line of the reveal says the most important thing the app has to say: one case proves little. Discover then shows what many cases say.
+
+**Why sign-in is not offered here.** The brief suggests offering it after the feedback, "to save progress". In this app there is no progress to save at that point: challenge history is kept on the device, and signing in saves paper trades and nothing else. An offer here would ask for a wallet signature in exchange for nothing, on the first screen, from a user who has known the app for thirty seconds. The brief's own rules settle it: explain the value before asking, and do not require sign-in before a feature that can work without it. So sign-in is offered the first time it has a use: when the user opens the paper portfolio or presses the paper-order bar (7.5). If proposal R-2 or R-3 in section 8 were approved, there would be progress worth saving, and the offer after a challenge would then make sense, after the third or fourth challenge and not the first.
+
+**What is deliberately absent:** a welcome slide, a carousel, progress dots, a choice of coins (all three are on; the choice is in Profile), a permission request, a notification prompt, an account, a tutorial overlay, a celebration.
+
+**Skip** goes straight to Discover and ends first run. A user who skips loses nothing: challenges are in Play.
+
+**If the first challenge cannot load** (a new user offline), the screen says so and offers "Try again" and "Go to Discover" (7.3, F-7).
+
+**Limits of this section.** It is a specification. The count of taps is from the code. How long the first screen takes to read and answer was not measured, and no user has been watched doing it. The first challenge's question and explanation come from the server and are not reworded here; the audit found some of that wording technical (A-19).
 
 ---
 
@@ -83,7 +276,7 @@ These are not new work for T-DT-08. They settle three things `DESIGN.md` left op
 |---|---|---|---|
 | D-1 | **The three market cards become three list rows, in a group headed "Markets", below the signal feed.** Each row: coin logo 24, the pair in `bodyStrong`, the price in `figureSmall` at the right, and under the price the 24-hour change in `meta` with its sign and the `up` or `down` colour. The row opens the coin's chart screen, as the card does today. The sparkline is optional: `ink`, 1.5 dp, no fill, between the pair and the price, and dropped when the system font scale is above 1.3. | `DESIGN.md` 7.2 said the signal row replaces `market-card.tsx`. A signal row has no price, so that would have removed the only way to see prices and the only entry to the coin chart from Discover. Corrected in `DESIGN.md` 7.2 and 13.3. | 7.6, 8 |
 | D-2 | **The full notice stays once at the end of the feed**, in `notice`: "Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps." (`SIGNAL_NOTICE`, `signal-types.ts:13`). Each row keeps its short notice. The two lines above it today also stay, as text: "Triggers appear 5–10 min after the hourly close and are scored later from real candles." and the link "How we test" (48 dp target; it is 32 today). | This is A0's placement decision for the app (T-A5-20, TXT03), which QAS checked in T-DT-05. `DESIGN.md` 7.2 named the row's short notice and did not mention the full one. Added to 7.2. | 7.2 |
-| D-3 | **Nested screen titles** in the native header: the evidence screen is titled "Evidence"; the coin chart screen is titled with the coin's name ("Bitcoin", from `assetName()`). The pair and "hourly" sit in the first line of the content, in `meta`. | Both screens show "BTC / USD" at the top today, so two different screens would have had the same title. | 7.8 |
+| D-3 | **Nested screen titles** in the native header: the evidence screen is titled "Evidence"; the coin chart screen keeps the coin's name ("Bitcoin", from `assetName()`), which is its heading today. The pair and "hourly" sit in the first line of the content, in `meta`. | The evidence screen's heading today is the rule's plain name. That sentence becomes the claim in the content (`DESIGN.md` 7.2), so the header needs a short title of its own, and "BTC / USD" would not tell it apart from the coin chart. | 7.8 |
 | D-4 | Below Markets, the existing sentence stays visible in `notice`: "Prices are CoinGecko aggregated indices across venues, not prices you could trade at. Hourly bars are shown only once complete." Then the attribution (7.17). The part "Paper trading by default. Optional spot swap from your own wallet is coming soon." is removed from this footer: swap is listed once, in Roadmap. | A price that cannot be traded at is material. A swap promise on the main screen is not (audit A-20 removed the same promise from the welcome screen). | 7.17 |
 
 ### 7.3 First run (T-DT-08)
@@ -158,8 +351,8 @@ Components `features/paper/paper-screen.tsx`, `paper-order-card.tsx`, `order-res
 | ID | Change | Detail |
 |---|---|---|
 | PO-1 | The order opens as a bottom sheet | The sticky bar's button opens a native bottom sheet (`DESIGN.md` 7.11) with the order panel's content. The panel is no longer in the page. The scroll-to-panel logic and the rule that hides the bar while the panel is on screen (`bar-visibility.ts`) are no longer needed; the bar's states from `paperCta` stay. |
-| PO-2 | In the sheet, visible without scrolling on a 360 × 640 dp screen | Title "Paper order". Which plan ("Plan 1 of 2"). The size choices as a Segmented control or chips (the existing amounts). In `note`: the entry reference, target, stop and time limit of this plan. In `notice`: "Fills at the next hourly open plus modelled slippage. Fees are charged on both sides. Virtual money." One Primary button, "Place paper order". |
-| PO-3 | Signed out | The sheet shows the sign-in block (`DESIGN.md` 7.15) in place of the size choice and the button. After signing in, the same sheet shows the order. The existing `afterSignIn` behaviour is the model. |
+| PO-2 | In the sheet, visible without scrolling on a 360 × 640 dp screen | Title: the panel's existing heading, "Paper trade this plan". Which plan, when there are two ("Plan 1"). The size choices as chips, with the existing amounts (they are controls, so they stay chips). In `note`: this plan's target, stop and time limit, as the evidence screen already shows them. In `notice`, the panel's existing paragraph, unchanged: "Virtual money only. The order stays pending until the next hourly bar opens, then fills at that open plus modelled slippage, with fees on both sides. Stop and target are this plan's percentages applied to the latest close at the moment you tap. 1×, long." One Primary button with the existing label, "Place paper order · $1,000" (the chosen size), and its existing waiting labels. |
+| PO-3 | Signed out | The sheet shows the sign-in block (`DESIGN.md` 7.15) in place of the size choice and the button, with the panel's existing sentence: "To place a paper trade from this plan, sign in so it is saved to your wallet address." After signing in, the same sheet shows the order. The existing `afterSignIn` behaviour is the model. |
 | PO-4 | The result is in the page | After placing, the sheet closes and the result shows in the evidence page where the bar was: a `check` in ink and the existing words ("Paper order placed. It is pending until the next hourly open. You can cancel it in Play before then."), with a Text button to the paper portfolio. Not a dialog, not a toast. A refusal or an error shows in the sheet, as an Error or Warning banner above the button, and the sheet stays open. |
 | PO-5 | When the signal is over | No bar and no sheet (as today, T-A5-19). The page says "This signal is over" with the existing explanation and one Secondary button to Discover. Its label becomes "Go to Discover". Today it is "See current signals", and the reviewer found that Discover's list also holds signals that are over (UXR T-DT-05, P2). |
 | PO-6 | One open position | The existing guard and its words stay ("You already have a paper order open. Close or cancel it in Play first. One paper position at a time."), as a Warning banner in the sheet. |
