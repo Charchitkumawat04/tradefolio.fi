@@ -1,0 +1,19 @@
+# T-DT-02: loading states. run.sh slows the emulator network (GPRS delay, GSM speed) before this flow and restores it
+# after, so the skeletons stay on screen long enough to capture. Needs onboarding done (run 01 first).
+appId: fi.tradefolio.app
+name: 07-loading
+---
+- launchApp:
+    stopApp: true
+# If an earlier run left the app on the swap screen, step back to Discover first.
+- runFlow:
+    when:
+      visible: "Swap unavailable"
+    commands:
+      - back
+- takeScreenshot: 60-loading-discover
+- extendedWaitUntil:
+    visible: "Play"
+    timeout: 30000
+- tapOn: "Play"
+- takeScreenshot: 61-loading-play-challenge

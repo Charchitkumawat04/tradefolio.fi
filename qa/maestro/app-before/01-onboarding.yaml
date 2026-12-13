@@ -32,3 +32,8 @@ name: 01-onboarding
     direction: DOWN
 - waitForAnimationToEnd
 - takeScreenshot: 04-reveal-bottom
+# Finish onboarding: this is what marks the app as onboarded for every later flow.
+- tapOn: "Go to Discover"
+- extendedWaitUntil:
+    visible: "Filter markets"
+    timeout: 30000

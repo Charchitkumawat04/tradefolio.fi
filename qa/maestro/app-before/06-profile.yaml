@@ -74,3 +74,5 @@ name: 06-profile
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: 56-swap-unavailable
+# Leave the app on Discover so the next flow does not relaunch into the swap screen.
+- back
