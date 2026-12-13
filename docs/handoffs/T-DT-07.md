@@ -9,7 +9,7 @@ This handoff covers A0's instruction of 13 Dec: sections 1 and 2 of `.worktrees/
 | Commit | Section | What |
 |---|---|---|
 | `9cc35e2` | 1 | Green tokens, Instrument Sans and Inter, pill controls, the wash, the primitives of §1.6 |
-| (this commit) | 2 | Discover (§2.1) and the evidence screen (§2.2), the batch-a screenshots, this handoff |
+| `b5091d7` | 2 | Discover (§2.1) and the evidence screen (§2.2), the batch-a screenshots, this handoff |
 
 The earlier blue commits (`1f32cd6`, `94b8aef`) stay in history. Section 1 reworked their tokens and primitives back to green rather than reverting them.
 
@@ -43,7 +43,7 @@ The earlier blue commits (`1f32cd6`, `94b8aef`) stay in history. Section 1 rewor
   - The chart's live, target and label colours are brand.
   - HeroUI's values in `global.css` are mapped to green until T-DT-09 removes HeroUI.
 
-## Section 2: Discover and the evidence screen (this commit)
+## Section 2: Discover and the evidence screen (`b5091d7`)
 
 **Discover** (`discover-screen.tsx`, `signal-feed.tsx`, `signal-card.tsx`, `market-card.tsx`, `setup-feed.tsx`, `feed-view.ts`, `group.ts`)
 1. AppBar "Discover" with the freshness line ("Hourly close 11:00 UTC") at the right.
