@@ -213,7 +213,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
         <GradeBadge grade={grade} size="large" />
         <T variant="title">
           {`${g.kind} · long`}
-          <T style={{ fontSize: 26 }} variant="serif">{` on ${assetName(baseAsset)}`}</T>
+          {` on ${assetName(baseAsset)}`}
         </T>
         <T variant="small">{`Triggered at the ${utcShort(trig)} UTC close (${localTime} your time)`}</T>
         <T variant="body">{GRADE_EXPLAINER[grade]}</T>
