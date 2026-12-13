@@ -22,7 +22,7 @@
 | Swap | — | kill switch OFF, "Coming soon" | PARKED (founder decision) |
 | P0 release: merge, APK + checksum, README, screenshots, demo plan | 13 Dec 06:48 | README with screenshots + install; `docs/submission/DEMO_PLAN.md`; 12 release screenshots | DONE (re-shot from `2e4956c`) |
 | Public repo | — | github.com/Charchitkumawat04/tradefolio.fi, filtered history (raw API responses, serial, paths removed; scan counts all 0) | DONE |
-| Demo video | 15 Dec 11:59 | needs founder at the phone (one Phantom approval; app is signed out after the fresh install) | NEXT |
+| Demo video | 15 Dec 11:59 | clips recorded 11–13 Dec (demo1, demo1b, demo2b, demo2c); founder records voice-over and edits | CLIPS DONE |
 | Freeze / submission | 15 Dec 11:59 / 23:59 | — | margin intact |
 
 ## Test results (latest)
