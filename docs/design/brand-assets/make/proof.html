@@ -37,7 +37,7 @@
   /* The safe zone is 66 of the 72 visible units. */
   .adaptive .zone { position: absolute; inset: calc(var(--d) * 0.0417); border: 1px dashed #d1242f; border-radius: 50%; }
   /* The splash screen on a 360 x 640 dp phone, at half scale. */
-  .phone { width: 180px; height: 320px; border: 1px solid #858f9b; border-radius: 14px; background: #fff;
+  .phone { width: 180px; height: 320px; border: 1px solid #858f9b; border-radius: 14px; background: #0b4134;
            display: grid; place-items: center; position: relative; }
   .phone img { display: block; }
   .phone .ring { position: absolute; border: 1px dashed #d1242f; border-radius: 50%; }
@@ -88,10 +88,10 @@
   </div>
 
   <h2>Splash screen</h2>
-  <p>A 360 × 640 dp screen at half scale, white, with <code>splash-icon.png</code> at an image width of 144 dp. Expo centres the image on a 288 dp canvas; the dashed circle is the 192 dp area Android 12 and later keeps.</p>
+  <p>A 360 × 640 dp screen at half scale, in the splash green <code>mobile/app.json</code> already has (<code>#0B4134</code>), with <code>splash-icon.png</code> at the image width it already has, 76 dp. Expo centres the image on a 288 dp canvas; the dashed circle is the 192 dp area Android 12 and later keeps.</p>
   <div class="row">
-    <div class="phone"><img src="../splash-icon.png" width="72" height="72" alt=""><span class="ring" style="width:96px;height:96px"></span></div>
-    <div class="phone"><img src="../splash-icon.png" width="72" height="72" alt=""></div>
+    <div class="phone"><img src="../splash-icon.png" width="38" height="38" alt=""><span class="ring" style="width:96px;height:96px"></span></div>
+    <div class="phone"><img src="../splash-icon.png" width="38" height="38" alt=""></div>
   </div>
 </body>
 </html>

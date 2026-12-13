@@ -294,7 +294,7 @@ Picture: `profile-390.png`. `MOBILE_IA.md` 7.6 holds, with these changes.
 - A 28 dp tile, radius 9, `brand` fill, with the Lucide `trending-up` icon in white, 16 dp, stroke 2.5. It replaces the "↗" character on a gradient tile (`gradient.tile` on main).
 - Then "tradefolio" in `ink` and ".fi" in `brand`, in `display`, 19 sp (22 sp on first run), tracking −0.03 em. One accessible string: "tradefolio.fi".
 
-**The app icon.** Not ready. The files in `docs/design/brand-assets/` are the blue tick-and-"t" of the Checked direction and **must not be wired**. I am remaking them from the live site's own mark (`web/public/favicon.svg` on main: a white rising line on green) and will say in my handoff when they are ready. `mobile/app.json` already has the green backgrounds (`#0D4F3E` for the adaptive icon, `#0B4134` for the splash), so only the image files will change.
+**The app icon.** Ready in `docs/design/brand-assets/`: six PNG files, remade in green from the live site's own mark (`web/public/favicon.svg` on main: a white rising line on green). Its `README.md` names each file and gives the measurements. Copy the six into `mobile/assets/images/` under the same names. **`mobile/app.json` needs no change:** it already has the green backgrounds (`#0D4F3E` for the adaptive icon, `#0B4134` for the splash). Optional: `imageWidth` 76 to 120, so that the line on the splash is not small. The founder has not seen these files; A0 decides whether they go in with T-DT-09. Nobody has seen them on a device.
 
 **Budget:** 55 words in the first view. The mock has 51.
 

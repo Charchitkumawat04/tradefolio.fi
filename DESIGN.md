@@ -287,8 +287,6 @@ Rules:
 | `external-link` | Leaves the app | |
 
 - To add to the vendored set if they are missing: `x`, `arrow-up`, `arrow-down`, `chevron-down`, `trending-up`, `circle-minus`, `circle-check`.
-
-- To add to the vendored set: `x`, `arrow-up`, `arrow-down`, `chevron-down`. To add to the website sprite: `download`, `x`.
 - `arrow-up-right` stops being the brand mark, the "price up" symbol and the "long" symbol at once (audit A-21). The logo's rising line is back, as `trending-up` in the logo's tile and nowhere else; direction is written as a word.
 - Ionicons (`@expo/vector-icons`, in 10 starter-template files) is removed from every screen that ships.
 
