@@ -1,10 +1,10 @@
 // Renders the SVG masters in ../source to the PNG files Expo needs, in Chromium.
 //
-// Run with Playwright, with docs/design/brand-assets served on http://127.0.0.1:4391
-// (python3 -I -m http.server 4391 --bind 127.0.0.1, started in that folder).
+// Run with Playwright, with the repository root served on http://127.0.0.1:4391
+// (python3 -I -m http.server 4391 --bind 127.0.0.1, started in the root).
 // Output paths are relative to the repository root.
 async (page) => {
-  const base = 'http://127.0.0.1:4391/source/'
+  const base = 'http://127.0.0.1:4391/docs/design/brand-assets/source/'
   const out = 'docs/design/brand-assets/'
   // [master, output file, side in px, keep transparency]
   const jobs = [

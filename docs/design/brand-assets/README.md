@@ -3,6 +3,8 @@
 - Task: T-DT-10. Made 2026-12-13 UTC by DL (Design Lead). For T-DT-09, which puts them in the app.
 - They follow `docs/design/BRAND.md` section 5: a pencil-blue tick, then a serif "t" in ink, on white.
 
+**Work in progress, 2026-12-13 (T-DT-12). Do not copy these files into the app yet.** The PNG files, the masters in `source/` and `proof.png` were re-made with the "t" from Libre Franklin at weight 700 and a slightly larger tick, for the simpler revision. The rest of this README still describes the serif version (commit `4714875`): the "Measured" table, the command and the licence note are out of date. Measured on the new files: adaptive foreground ink 280 to 743 px across and 312 to 707 px down, furthest ink 295 px from the centre (limit 313); `icon.png` and `splash-icon.png` ink 196 to 827 px across, 240 to 778 px down, furthest 402 px. The work was stopped here because the founder asked for the earlier green design back, so the colour of this mark is open again.
+
 **Status of the mark.** `BRAND.md` calls the mark a proposal that needs the founder's approval. I found no record of that approval in the repository. A0 asked for these files in the T-DT-10 packet, so they are made and ready; whether they ship is A0's and the founder's call. If the mark is refused, see "If the mark is refused" at the end.
 
 **Not seen on a device.** Every check below was made on the files or in a browser. Nobody has seen this icon in a launcher, as a themed icon, or on a splash screen. That check belongs to the build (T-DT-09) and to A0 on the physical phone.

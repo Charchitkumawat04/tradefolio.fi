@@ -1,12 +1,15 @@
 """Draws the tradefolio.fi brand mark (BRAND.md section 5) as SVG masters.
 
-The mark is a pencil-blue tick, then a lower-case "t" from Literata at weight 500, converted to an outline.
-Literata is under the SIL Open Font License 1.1, which permits this. The tick is the Lucide "check" path (ISC).
+The mark is a pencil-blue tick, then a lower-case "t" converted to an outline. Since T-DT-12 the "t" is from
+Libre Franklin at weight 700, the product's one typeface. It was from Literata at weight 500 (commit 4714875).
+Both are under the SIL Open Font License 1.1, which permits this. The tick is the Lucide "check" path (ISC).
 
-Usage (from the repository root, with fontTools and brotli installed):
+Usage (from the repository root, with fontTools and brotli installed). The third argument is the weight:
 
     python3 -I docs/design/brand-assets/make/build_mark.py \
-        docs/design/mocks/fonts/literata-latin.woff2 docs/design/brand-assets/source
+        docs/design/mocks/fonts/libre-franklin-latin.woff2 docs/design/brand-assets/source 700
+
+The earlier mark: the same command with docs/design/mocks/fonts/literata-latin.woff2 and 500.
 
 Geometry is given in "s" units, where s is the side of the square a user sees:
 the whole icon for icon.svg, and the central 72 of 108 units for an Android adaptive layer.
@@ -26,9 +29,11 @@ INK = "#15181C"
 PAPER = "#FFFFFF"
 
 # Proportions, as fractions of s. Taken from docs/design/mocks/checked-brand.html, then centred by measurement.
-TICK_BOX = 0.30  # side of the tick's 24-unit drawing box
-TICK_TOP = 0.425  # top of that box; puts the tick's middle on the middle of the "t"'s x-height
-TICK_STROKE = 3.6  # in the tick's own 24-unit grid
+# With the weight-700 "t" (T-DT-12) the tick is a little larger and heavier than it was beside the serif
+# (it was 0.30, 0.425 and 3.6), so that the two strokes look like one hand.
+TICK_BOX = 0.33  # side of the tick's 24-unit drawing box
+TICK_TOP = 0.41  # top of that box; puts the tick's middle on the middle of the "t"'s x-height
+TICK_STROKE = 4.2  # in the tick's own 24-unit grid
 T_EM = 0.74  # font size of the "t"
 T_BASELINE = 0.76  # baseline of the "t"
 GAP = 0.055  # clear space between the tick's ink and the "t"'s ink
@@ -41,7 +46,7 @@ def num(v: float) -> str:
 def load_t(font_path: str):
     font = TTFont(font_path)
     if "fvar" in font:
-        font = instancer.instantiateVariableFont(font, {"wght": 500})
+        font = instancer.instantiateVariableFont(font, {"wght": WEIGHT})
     glyphs = font.getGlyphSet()
     name = font.getBestCmap()[ord("t")]
     bounds = BoundsPen(glyphs)
@@ -115,8 +120,14 @@ def tick_only(s: float, colour: str) -> str:
     )
 
 
+WEIGHT = 500  # set from the third argument in main()
+
+
 def main() -> None:
+    global WEIGHT
     font_path, out = sys.argv[1], Path(sys.argv[2])
+    if len(sys.argv) > 3:
+        WEIGHT = int(sys.argv[3])
     out.mkdir(parents=True, exist_ok=True)
     white = f'<rect width="100%" height="100%" fill="{PAPER}"/>'
 
