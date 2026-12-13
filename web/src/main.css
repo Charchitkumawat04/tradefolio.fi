@@ -828,3 +828,38 @@ a { color: inherit; text-decoration: none; }
   a[href^='http']::after { content: ' (' attr(href) ')'; font-size: 11px; }
   section { break-inside: avoid-page; }
 }
+
+/* ============ T-DT-13: the same design, shorter content ============
+   Only what removing or shortening content needs. No new colour, font, radius or shadow. */
+
+/* Hero: one dated example signal beside the phone, in the first float card's place. */
+.fc-example { margin: 0; width: 310px; }
+.fc-meta { margin-top: 10px; font: 500 13px/18px var(--f-body); color: var(--ink-muted); }
+.fc-meta b { font-weight: 600; color: var(--ink); }
+.fc-grade { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 5px 10px; border-radius: 100px; background: var(--grey-50); font: 500 12px/16px var(--f-body); color: var(--ink); }
+.fc-grade .ic { width: 13px; height: 13px; }
+.fc-notice { margin-top: 10px; font: 400 12px/17px var(--f-body); color: var(--ink-muted); }
+
+/* How it works: three steps instead of four. */
+.method-cards-3 { grid-template-columns: repeat(3, 1fr); max-width: 880px; }
+@media (max-width: 1199.98px) { .method-cards-3 { grid-template-columns: repeat(3, 1fr); max-width: 880px; } }
+@media (max-width: 809.98px) { .method-cards-3 { grid-template-columns: 1fr; max-width: 360px; } }
+
+/* Discover: the screenshot's caption carries the full notice. */
+.media-figure { margin: 0; }
+.media-caption { margin-top: 12px; padding: 0 8px; font: 400 13px/19.5px var(--f-body); color: var(--ink-muted); }
+.feature-card .h2:first-child { margin-top: 0; }
+
+/* Play: the screenshot alone, centred. */
+.play-grid.play-grid-single { grid-template-columns: minmax(0, 480px); justify-content: center; }
+
+/* FAQ: an answer can be a list. */
+.faq-list details ul { padding: 0 4px 24px 22px; max-width: 68ch; font: 400 16px/1.6 var(--f-body); color: var(--ink-muted); }
+.faq-list details ul li + li { margin-top: 6px; }
+.faq-list details p + p { margin-top: -8px; }
+
+/* Footer: the CoinGecko attribution link keeps the old footer-note link style. */
+.footer-text a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+
+/* #pricing now lands on the "Is it free?" question: clear the fixed header, as .faq-section does. */
+.faq-list details[id] { scroll-margin-top: 100px; }
