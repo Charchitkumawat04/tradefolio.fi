@@ -1,0 +1,59 @@
+# T-DT-05 after: signal detail (A-12 header mark, A-24 plan tabs, A-11 order panel), Play (A-24, A-04), Profile (A-02),
+# Licences (A-34). Needs 01 first (onboarded). Never taps Connect wallet or Sign in. Emulator only.
+appId: fi.tradefolio.app
+name: after-02-signal-play-profile
+---
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- swipe: { start: "50%, 30%", end: "50%, 85%", duration: 400 }
+- tapOn:
+    text: ".*see details.*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Plan 1"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: after-20-signal-top
+- scrollUntilVisible:
+    element: "Practise on history"
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: after-21-signal-order-panel
+- back
+- extendedWaitUntil:
+    visible: "Filter markets"
+    timeout: 30000
+- tapOn: "Play"
+- extendedWaitUntil:
+    visible: "Down"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: after-40-play-challenge
+- tapOn: "Paper portfolio"
+- extendedWaitUntil:
+    visible: "Sign in with wallet"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: after-43-paper-signed-out-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: after-43-paper-signed-out-p2
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Your settings"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "tradefolio.fi v.*"
+    direction: DOWN
+- waitForAnimationToEnd
+- takeScreenshot: after-50-profile-footer
+- tapOn: "Licences"
+- extendedWaitUntil:
+    visible: "Licences"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: after-54-licences-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: after-54-licences-p2
+- back
