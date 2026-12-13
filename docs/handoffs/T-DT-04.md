@@ -148,6 +148,20 @@ Left as they are:
 - **No font preload.** Vite hashes the file names, so a preload link would need a build plugin. `font-display: swap` is in place.
 - **Hard-coded date "12 Dec, 15:00 UTC".** It is static copy with a machine-readable `<time datetime>`, not a value rendered at run time.
 
+## Impeccable design hook
+
+At the end of the session the hook reported `flat-type-hierarchy` on `web/index.html`: "heading and body roles separated by less than 1.25× at every step". The hook reads `index.html` alone, but all sizes live in `src/main.css`. The rendered sizes at 390 px are:
+
+| Step | Sizes | Ratio |
+|---|---|---|
+| hero `h1` → example claim | 45 → 25 px | 1.8× |
+| example claim → hero lead | 25 → 17.5 px | 1.43× |
+| section `h2` → lead | 34 → 16 px | 2.1× |
+
+At 1440 px the steps are wider: `h1` 72 px, `h2` 52 px. The only step under 1.25× is the card `h3` against card text (17 → 15 px), which predates this task.
+
+I left it as is and did not register an exception with `impeccable hooks ignore-value`, because that writes Impeccable configuration outside the paths this packet allows. This is the same handling as in T-DT-03.
+
 ## Not done (outside batch 1)
 
 - UXR M4: both copy buttons are still labelled "Copy".
