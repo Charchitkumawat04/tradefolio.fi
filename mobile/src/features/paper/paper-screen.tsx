@@ -17,8 +17,7 @@ import { orderOrigin } from '@/features/signals/plain-names'
 import { PendingOrderNotice } from '@/features/paper/order-result'
 import { useClosePosition, useCooldownSeconds, usePortfolio, useResetPaper } from '@/features/paper/use-paper'
 import { color, radius } from '@/theme/tokens'
-import { Gradient } from '@/ui/gradient'
-import { Button, Card, Eyebrow, Icon, Notice, Skeleton } from '@/ui/primitives'
+import { Button, Icon, Notice, Section, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // Paper portfolio (Play tab). Virtual money only. Equity, cash and P&L are the server's integers, formatted exactly;
@@ -57,7 +56,7 @@ export function PaperPortfolio() {
               icon="refresh-cw"
               label={waiting > 0 ? `Retry in ${waiting}s` : 'Retry'}
               onPress={() => void portfolio.refetch()}
-              variant="light"
+              variant="secondary"
             />
           }
           body={plainApiError(portfolio.error)}
@@ -80,8 +79,7 @@ export function PaperPortfolio() {
 function PaperIntro() {
   return (
     <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
-      <Gradient glow name="cta" radius={radius.lg} />
-      <Eyebrow label="Paper portfolio" onDark />
+      <T variant="meta">Paper portfolio</T>
       <T variant="screenTitle" tone={color.ink}>
         Practise with virtual money.
       </T>
@@ -95,7 +93,7 @@ function PaperIntro() {
 
 function HowItMoves() {
   return (
-    <Card>
+    <Section>
       <T accessibilityRole="header" variant="bodyStrong">
         How a paper trade moves
       </T>
@@ -107,7 +105,7 @@ function HowItMoves() {
       <Step icon="activity" text="Open with your stop, target and time limit" title="Open" />
       <Step icon="flag" text="Closed by target, stop, timeout or by you; net of fees on both sides" title="Closed" />
       <T variant="meta">Resetting the portfolio will always ask you to confirm first.</T>
-    </Card>
+    </Section>
   )
 }
 
@@ -153,8 +151,7 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
   return (
     <View style={{ gap: 14 }}>
       <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
-        <Gradient glow name="cta" radius={radius.lg} />
-        <Eyebrow label="Paper portfolio · virtual" onDark />
+        <T variant="meta">Paper portfolio · virtual</T>
         <T accessibilityLabel={`Equity ${microUsd(portfolio.equity_micro_usd)}`} variant="figure" tone={color.ink}>
           {microUsd(portfolio.equity_micro_usd)}
         </T>
@@ -178,33 +175,33 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
       {orders.length ? (
         orders.map((o) => <OrderRow key={o.id} order={o} waiting={waiting} />)
       ) : (
-        <Card>
+        <Section>
           <T variant="bodyStrong">No paper trades yet.</T>
           <T variant="body">
             Open a signal on Discover and use &ldquo;Paper trade this plan&rdquo;. It stays pending until the next
             hourly bar opens.
           </T>
-          <Button icon="compass" label="Browse signals" onPress={() => router.push('/discover')} variant="light" />
-        </Card>
+          <Button icon="compass" label="Browse signals" onPress={() => router.push('/discover')} variant="secondary" />
+        </Section>
       )}
 
       {!orders.length ? <HowItMoves /> : null}
 
       {/* Who is signed in, and Sign out, are in Profile (T-A5-12 item 23). */}
-      <Card>
+      <Section>
         <Button
           disabled={waiting > 0}
           icon="rotate-ccw"
           label={waiting > 0 ? `Reset portfolio · wait ${waiting}s` : 'Reset portfolio'}
           loading={reset.isPending}
           onPress={confirmReset}
-          variant="light"
+          variant="secondary"
         />
         <T variant="meta">
           Paper trading is virtual: orders fill at the next hourly open plus modelled slippage, and fees are charged on
           both sides. Historical research, not financial advice.
         </T>
-      </Card>
+      </Section>
     </View>
   )
 }
@@ -249,7 +246,7 @@ function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
   }
 
   return (
-    <Card>
+    <Section>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' }}>
         <T accessibilityRole="header" variant="bodyStrong">{`${o.direction === 'LONG' ? 'Long' : 'Short'} ${base}`}</T>
         {pnl !== null && pnl !== undefined ? (
@@ -301,10 +298,10 @@ function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
           label={waiting > 0 ? `Wait ${waiting}s` : o.status === 'PENDING' ? 'Cancel order' : 'Close at next open'}
           loading={close.isPending}
           onPress={confirmClose}
-          variant="light"
+          variant="secondary"
         />
       ) : null}
-    </Card>
+    </Section>
   )
 }
 

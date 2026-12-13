@@ -11,13 +11,9 @@ import { MarketCard } from '@/features/discover/market-card'
 import { type AssetId, useLocal } from '@/features/local/local-store'
 import { SignalFeed } from '@/features/signals/signal-feed'
 import { color, radius } from '@/theme/tokens'
-import { Attribution, Button, Chip, LiveDot, Notice, PageHeader, Screen, SectionHead, Skeleton } from '@/ui/primitives'
+import { AppBar, Attribution, Button, Chip, Notice, Screen, SectionHead, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-function greeting() {
-  const h = new Date().getHours()
-  return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
-}
 
 export function FreshnessPill({ markets }: { markets: Market[] }) {
   const now = useNow()
@@ -41,7 +37,6 @@ export function FreshnessPill({ markets }: { markets: Market[] }) {
         paddingVertical: 6,
       }}
     >
-      <LiveDot stale={stale} />
       <View>
         <T variant="meta" style={{ fontSize: 11 }} tone={stale ? color.warn : color.ink}>
           {text.title}
@@ -76,8 +71,7 @@ export function DiscoverScreen() {
   return (
     <Screen
       header={
-        <PageHeader
-          kicker={greeting()}
+        <AppBar
           right={markets.data ? <FreshnessPill markets={markets.data} /> : null}
           title="Discover"
         />
@@ -117,7 +111,7 @@ export function DiscoverScreen() {
         </>
       ) : markets.isError ? (
         <Notice
-          action={<Button icon="refresh-cw" label="Retry" onPress={() => void markets.refetch()} variant="light" />}
+          action={<Button icon="refresh-cw" label="Retry" onPress={() => void markets.refetch()} variant="secondary" />}
           body={
             markets.error instanceof ApiError && markets.error.code === 'NETWORK'
               ? 'You may be offline, or the tradefolio.fi server is not running. Nothing shown here is cached as current.'

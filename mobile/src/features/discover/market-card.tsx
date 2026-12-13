@@ -7,8 +7,8 @@ import type { Market } from '@/features/data/api'
 import { assetName, bpToPct, usd, utcTime } from '@/features/data/format'
 import { useCandles, useQuote } from '@/features/data/hooks'
 import { color } from '@/theme/tokens'
-import { AssetMark } from '@/ui/coin'
-import { Icon, PressableCard, Skeleton, Tag } from '@/ui/primitives'
+import { CoinMark } from '@/ui/coin'
+import { Icon, PressableRow, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 export function ChangeBadge({ bp, size = 'small' }: { bp: number | null; size?: 'small' | 'large' }) {
@@ -59,13 +59,13 @@ export function MarketCard({ market }: { market: Market }) {
   ].join(' ')
 
   return (
-    <PressableCard
+    <PressableRow
       accessibilityHint="Opens the full hourly chart"
       accessibilityLabel={label}
       onPress={() => router.push({ params: { id: market.id }, pathname: '/discover/market/[id]' })}
     >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <AssetMark asset={market.base} />
+        <CoinMark asset={market.base} />
         <View style={{ flex: 1, gap: 1 }}>
           <T variant="meta">{`${pair} · 1h`}</T>
           <T variant="bodyStrong">{assetName(market.base)}</T>
@@ -92,8 +92,8 @@ export function MarketCard({ market }: { market: Market }) {
         <T variant="meta">
           {last ? `48h · last bar closed ${utcTime(last.close_ts)}` : candles.isError ? 'Candles unavailable' : ' '}
         </T>
-        {stale ? <Tag label="Stale" tone="amber" /> : <Tag label="Aggregated index" tone="grey" />}
+        {stale ? <T variant="meta">Stale</T> : <T variant="meta">Aggregated index</T>}
       </View>
-    </PressableCard>
+    </PressableRow>
   )
 }

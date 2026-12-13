@@ -7,7 +7,7 @@ import { pct, utcDate, utcShort, utcTime } from '@/features/data/format'
 import { newAttemptId, useNextChallenge, useReveal } from '@/features/data/hooks'
 import { getLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { color, radius } from '@/theme/tokens'
-import { Attribution, Button, Card, Icon, type IconName, Notice, Skeleton, Tag } from '@/ui/primitives'
+import { Attribution, Button, Icon, Notice, Section, Skeleton, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // Historical challenge (V4 §9 Play): real completed history, future withheld by the API until reveal,
@@ -65,11 +65,11 @@ export function ChallengeCard({
 
   if (challenge.isLoading) {
     return (
-      <Card>
+      <Section>
         <Skeleton height={18} style={{ width: 160 }} />
         <Skeleton height={48} />
         <Skeleton height={chartHeight} />
-      </Card>
+      </Section>
     )
   }
 
@@ -86,10 +86,10 @@ export function ChallengeCard({
                 setLocal({ seenChallenges: [] })
                 setExclude([])
               }}
-              variant="light"
+              variant="secondary"
             />
           ) : (
-            <Button icon="refresh-cw" label="Retry" onPress={() => void challenge.refetch()} variant="light" />
+            <Button icon="refresh-cw" label="Retry" onPress={() => void challenge.refetch()} variant="secondary" />
           )
         }
         body={
@@ -108,7 +108,7 @@ export function ChallengeCard({
   const contextItems = (c.context ?? []).filter((x) => x.label.toLowerCase() !== 'time axis')
 
   return (
-    <Card style={{ gap: 14 }}>
+    <Section style={{ gap: 14 }}>
       <View
         style={{
           alignItems: 'center',
@@ -121,7 +121,7 @@ export function ChallengeCard({
         <T variant="meta" style={{ fontSize: 10.5 }} tone={color.muted}>
           {result ? `${pair} · 1h · cut-off ${utcDate(result.cutoff_ts)}` : `${pair} · 1h · date hidden`}
         </T>
-        <Tag label="Real history" tone="mint" />
+        <T variant="meta">Real history</T>
       </View>
       <T accessibilityRole="header" variant="bodyStrong" style={{ fontSize: 21, lineHeight: 26 }}>
         {c.question}
@@ -147,7 +147,7 @@ export function ChallengeCard({
       {contextItems.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {contextItems.map((x) => (
-            <Tag key={x.label} label={`${x.label}: ${x.value}`} tone="grey" />
+            <T key={x.label} variant="meta">{`${x.label}: ${x.value}`}</T>
           ))}
         </View>
       ) : null}
@@ -172,7 +172,7 @@ export function ChallengeCard({
               label="Down"
               onPress={() => void choose('DOWN')}
               style={{ flex: 1 }}
-              variant="dark"
+              variant="primary"
             />
           </View>
           {allowSkip ? (
@@ -182,7 +182,7 @@ export function ChallengeCard({
               label="Skip this one"
               loading={reveal.isPending}
               onPress={() => void choose('SKIP')}
-              variant="ghost"
+              variant="text"
             />
           ) : null}
           {reveal.isError ? (
@@ -197,7 +197,7 @@ export function ChallengeCard({
       ) : (
         <RevealPanel onNext={next} pair={pair} result={result} />
       )}
-    </Card>
+    </Section>
   )
 }
 
@@ -254,7 +254,7 @@ function RevealPanel({ result, pair, onNext }: { result: ChallengeReveal; pair: 
         </View>
       </View>
       <Attribution text={result.source.attribution} url={result.source.attribution_url} />
-      <Button icon="arrow-right" label="Next challenge" onPress={onNext} variant="light" />
+      <Button icon="arrow-right" label="Next challenge" onPress={onNext} variant="secondary" />
     </View>
   )
 }

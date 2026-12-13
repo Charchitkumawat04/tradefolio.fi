@@ -1,13 +1,23 @@
 import { Redirect } from 'expo-router'
 import { Tabs } from 'expo-router/js-tabs'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useLocal } from '@/features/local/local-store'
 import { color, font } from '@/theme/tokens'
-import { Icon } from '@/ui/primitives'
+import { Icon, type IconName } from '@/ui/primitives'
+import { T } from '@/ui/text'
 
-// Exactly three tabs (V4 §9 decision 7). Market chart, evidence, wallet tools and methodology are nested screens.
+const TABS: { name: string; title: string; icon: IconName }[] = [
+  { icon: 'compass', name: 'discover', title: 'Discover' },
+  { icon: 'circle-play', name: 'play', title: 'Play' },
+  { icon: 'user', name: 'profile', title: 'Profile' },
+]
+
+// Exactly three tabs (V4 §9 decision 7); bottom navigation per DESIGN.md §7.9. Market chart, evidence, wallet tools
+// and methodology are nested screens.
 export default function TabsLayout() {
   const { onboarded } = useLocal()
+  const insets = useSafeAreaInsets()
   if (!onboarded) return <Redirect href="/onboarding" />
 
   return (
@@ -18,22 +28,40 @@ export default function TabsLayout() {
         tabBarActiveTintColor: color.ink,
         tabBarHideOnKeyboard: true,
         tabBarInactiveTintColor: color.muted,
-        tabBarLabelStyle: { fontFamily: font.sansMedium, fontSize: 12 },
-        tabBarStyle: { backgroundColor: color.paper, borderTopColor: color.line, minHeight: 64, paddingTop: 6 },
+        tabBarStyle: {
+          backgroundColor: color.paper,
+          borderTopColor: color.line,
+          borderTopWidth: 1,
+          elevation: 0,
+          height: 64 + insets.bottom,
+          paddingBottom: insets.bottom,
+          paddingTop: 8,
+        },
       }}
     >
-      <Tabs.Screen
-        name="discover"
-        options={{ tabBarIcon: ({ color: c }) => <Icon name="compass" size={22} tone={c as string} />, tabBarAccessibilityLabel: 'Discover', title: 'Discover' }}
-      />
-      <Tabs.Screen
-        name="play"
-        options={{ tabBarIcon: ({ color: c }) => <Icon name="circle-play" size={22} tone={c as string} />, tabBarAccessibilityLabel: 'Play', title: 'Play' }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{ tabBarIcon: ({ color: c }) => <Icon name="user" size={22} tone={c as string} />, tabBarAccessibilityLabel: 'Profile', title: 'Profile' }}
-      />
+      {TABS.map((t) => (
+        <Tabs.Screen
+          key={t.name}
+          name={t.name}
+          options={{
+            tabBarAccessibilityLabel: t.title,
+            tabBarIcon: ({ focused }) => (
+              <Icon name={t.icon} size={24} stroke={focused ? 2.5 : 2} tone={focused ? color.ink : color.muted} />
+            ),
+            // Active and inactive differ in weight and stroke as well as colour (§7.9).
+            tabBarLabel: ({ focused }) => (
+              <T
+                style={{ fontFamily: focused ? font.sansBold : font.sansMedium }}
+                tone={focused ? color.ink : color.muted}
+                variant="label"
+              >
+                {t.title}
+              </T>
+            ),
+            title: t.title,
+          }}
+        />
+      ))}
     </Tabs>
   )
 }

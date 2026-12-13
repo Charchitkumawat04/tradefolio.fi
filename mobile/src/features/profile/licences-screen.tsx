@@ -1,10 +1,9 @@
 import { Linking, Pressable, View } from 'react-native'
 
 import { LWC_NOTICE, LWC_VERSION } from '@/features/charts/tv/chart-assets.generated'
-import { BackButton } from '@/features/discover/market-screen'
 import { licenceItems } from '@/features/profile/licences'
 import { color } from '@/theme/tokens'
-import { Card, Divider, Icon, Screen } from '@/ui/primitives'
+import { Divider, Icon, Screen, Section } from '@/ui/primitives'
 import { MIN_TOUCH } from '@/ui/shared-sizes'
 import { T } from '@/ui/text'
 
@@ -16,23 +15,19 @@ export function LicencesScreen() {
     <Screen
       header={
         <View style={{ gap: 14 }}>
-          <BackButton />
-          <T accessibilityRole="header" variant="screenTitle">
-            Licences
-          </T>
           <T variant="body">Market data provided by CoinGecko. Third-party software and assets in this app:</T>
         </View>
       }
     >
-      <Card>
+      <Section>
         <T selectable tone={color.ink} variant="bodyStrong">
           {LWC_NOTICE}
         </T>
         <T variant="meta">
           Charts are powered by TradingView Lightweight Charts™, licensed under the Apache License 2.0.
         </T>
-      </Card>
-      <Card style={{ gap: 0, paddingVertical: 6 }}>
+      </Section>
+      <Section style={{ gap: 0, paddingVertical: 6 }}>
         {LICENCES.map((it, i) => (
           <View key={it.name}>
             {i > 0 ? <Divider /> : null}
@@ -62,7 +57,7 @@ export function LicencesScreen() {
             </View>
           </View>
         ))}
-      </Card>
+      </Section>
     </Screen>
   )
 }

@@ -4,14 +4,17 @@ export const LUCIDE = {
   'activity': "<path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\" />",
   'arrow-down-right': "<path d=\"m7 7 10 10\" /> <path d=\"M17 7v10H7\" />",
   'arrow-down-up': "<path d=\"m3 16 4 4 4-4\" /> <path d=\"M7 20V4\" /> <path d=\"m21 8-4-4-4 4\" /> <path d=\"M17 4v16\" />",
+  'arrow-down': "<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />",
   'arrow-left': "<path d=\"m12 19-7-7 7-7\" /> <path d=\"M19 12H5\" />",
   'arrow-right': "<path d=\"M5 12h14\" /> <path d=\"m12 5 7 7-7 7\" />",
   'arrow-up-right': "<path d=\"M7 7h10v10\" /> <path d=\"M7 17 17 7\" />",
+  'arrow-up': "<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />",
   'ban': "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M4.929 4.929 19.07 19.071\" />",
   'book-open': "<path d=\"M12 5v16\" /> <path d=\"M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z\" />",
   'briefcase': "<path d=\"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16\" /> <rect width=\"20\" height=\"14\" x=\"2\" y=\"6\" rx=\"2\" />",
   'chart-candlestick': "<path d=\"M9 5v4\" /> <rect width=\"4\" height=\"6\" x=\"7\" y=\"9\" rx=\"1\" /> <path d=\"M9 15v2\" /> <path d=\"M17 3v2\" /> <rect width=\"4\" height=\"8\" x=\"15\" y=\"5\" rx=\"1\" /> <path d=\"M17 13v3\" /> <path d=\"M3 3v16a2 2 0 0 0 2 2h16\" />",
   'check': "<path d=\"M20 6 9 17l-5-5\" />",
+  'chevron-down': "<path d=\"m6 9 6 6 6-6\" />",
   'chevron-right': "<path d=\"m9 18 6-6-6-6\" />",
   'circle-alert': "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\" /> <line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\" />",
   'circle-check': "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m16 9-5.5 5.5L8 12\" />",
@@ -60,6 +63,7 @@ export const LUCIDE = {
   'user': "<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\" /> <circle cx=\"12\" cy=\"7\" r=\"4\" />",
   'wallet': "<path d=\"M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1\" /> <path d=\"M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4\" />",
   'wifi-off': "<path d=\"M12 20h.01\" /> <path d=\"M8.5 16.429a5 5 0 0 1 7 0\" /> <path d=\"M5 12.859a10 10 0 0 1 5.17-2.69\" /> <path d=\"M19 12.859a10 10 0 0 0-2.007-1.523\" /> <path d=\"M2 8.82a15 15 0 0 1 4.177-2.643\" /> <path d=\"M22 8.82a15 15 0 0 0-11.288-3.764\" /> <path d=\"m2 2 20 20\" />",
+  'x': "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />",
 } as const
 
 export type LucideName = keyof typeof LUCIDE

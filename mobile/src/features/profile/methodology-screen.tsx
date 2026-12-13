@@ -1,8 +1,7 @@
 import { View } from 'react-native'
 
-import { BackButton } from '@/features/discover/market-screen'
 import { color } from '@/theme/tokens'
-import { Attribution, Card, Icon, type IconName, Screen } from '@/ui/primitives'
+import { Attribution, Icon, Screen, Section, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 const POINTS: { icon: IconName; title: string; body: string }[] = [
@@ -43,22 +42,18 @@ export function MethodologyScreen() {
     <Screen
       header={
         <View style={{ gap: 14 }}>
-          <BackButton />
-          <T accessibilityRole="header" variant="screenTitle">
-            How we test
-          </T>
           <T variant="body">Plain rules, real history, costs included, and an honest answer when there is no edge.</T>
         </View>
       }
     >
       {POINTS.map((p) => (
-        <Card key={p.title}>
+        <Section key={p.title}>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
             <Icon name={p.icon} size={18} tone={color.ink} />
             <T variant="bodyStrong">{p.title}</T>
           </View>
           <T variant="body">{p.body}</T>
-        </Card>
+        </Section>
       ))}
       <T variant="meta">
         The full protocol is fixed in the project&apos;s research record before any result is published.

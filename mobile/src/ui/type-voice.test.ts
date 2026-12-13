@@ -49,7 +49,8 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
   it('the accent words and their positions are kept at every call site', () => {
     expect(read('features/signals/signal-screen.tsx')).toContain('` on ${assetName(baseAsset)}`')
     expect(read('features/profile/profile-screen.tsx')).toContain('when you want to.')
-    expect(read('features/profile/methodology-screen.tsx')).toMatch(/How we\s+test|How we[\s\S]{0,40}test/)
+    // T-DT-07: nested screens take their title from the native stack header (DESIGN.md §7.8), not from the content.
+    expect(read('app/(tabs)/profile/_layout.tsx')).toContain("title: 'How we test'")
     const onboarding = read('features/onboarding/onboarding-screen.tsx')
     expect(onboarding).toContain('trading edge.')
     // T-DT-05 A-18: the challenge step no longer asks "Up or down? You decide." above the card's own question; its

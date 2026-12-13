@@ -12,11 +12,10 @@ import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-s
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { color, radius } from '@/theme/tokens'
-import { Gradient } from '@/ui/gradient'
 import { aboutLine } from '@/features/profile/about-line'
 import { walletRows, type WalletRowId } from '@/features/profile/profile-routes'
 import { NOT_IN_BUILD, PROFILE_FEATURES } from '@/features/profile/roadmap'
-import { Card, Chip, Divider, type IconName, PageHeader, Row, Screen, SectionHead, Tag } from '@/ui/primitives'
+import { AppBar, Chip, Divider, Row, Screen, Section, SectionHead, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 const WALLET_ROW_ICON: Record<WalletRowId, IconName> = {
@@ -62,8 +61,7 @@ export function ProfileScreen() {
   return (
     <Screen
       header={
-        <PageHeader
-          kicker={wallet.account ? 'Wallet connected' : 'Guest · data stays on this device'}
+        <AppBar
           title="Profile"
         />
       }
@@ -73,7 +71,7 @@ export function ProfileScreen() {
         <View style={{ gap: 10 }}>
           <WalletFeatureAccount account={wallet.account} disconnect={wallet.disconnect} />
           {/* Release: the read-only row only. The signing and network tools are development-only (profile-routes.ts). */}
-          <Card style={{ gap: 0, paddingVertical: 6 }}>
+          <Section style={{ gap: 0, paddingVertical: 6 }}>
             {walletRows(__DEV__).map((row, i) => (
               <Fragment key={row.id}>
                 {i > 0 ? <Divider /> : null}
@@ -85,19 +83,18 @@ export function ProfileScreen() {
                 />
               </Fragment>
             ))}
-          </Card>
+          </Section>
           <SignInPanel hideSignOutNotice why="Sign in to save paper trades to your address. Optional." />
         </View>
       ) : (
         <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
-          <Gradient glow name="cta" radius={radius.lg} />
           <T variant="screenTitle" tone={color.ink}>
             Connect a Solana wallet when you want to.
           </T>
           <T variant="body" tone={color.ink}>
             A wallet only saves your paper trades: no seed phrase, and signing in moves no funds.
           </T>
-          <WalletUiConnectButton connect={wallet.connect} variant="light" />
+          <WalletUiConnectButton connect={wallet.connect} variant="secondary" />
           {networkRow ? (
             <T
               accessibilityRole="link"
@@ -115,9 +112,9 @@ export function ProfileScreen() {
       {/* Who is signed in, and Sign out (moved here from Play, T-A5-12 item 23). Shown whenever there is a session, even if
           the wallet app is no longer connected. */}
       {session ? (
-        <Card>
+        <Section>
           <SessionRow />
-        </Card>
+        </Section>
       ) : null}
 
       {/* What happened to the session after the last sign-out (failed revoke, failed secure delete). Outside the wallet
@@ -126,7 +123,7 @@ export function ProfileScreen() {
 
       {/* Preferences */}
       <SectionHead accent="settings" title="Your" />
-      <Card>
+      <Section>
         <T variant="bodyStrong">Assets on Discover</T>
         <T variant="meta">Hourly CoinGecko markets; keep at least one.</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -162,28 +159,28 @@ export function ProfileScreen() {
             ) : null}
           </>
         ) : null}
-      </Card>
+      </Section>
 
       {PROFILE_FEATURES.futuresRow ? (
-        <Card style={{ gap: 0, paddingVertical: 6 }}>
+        <Section style={{ gap: 0, paddingVertical: 6 }}>
           <Row
             detail="Open perp positions in your wallet, read-only"
             icon="eye"
             label="Futures positions"
             onPress={() => router.push('/profile/futures')}
-            right={<Tag label="View only" tone="grey" />}
+            right={<T variant="meta">View only</T>}
           />
-        </Card>
+        </Section>
       ) : null}
 
       {/* Trading-app connections: ADR 0003 §6. Disabled, generic categories, no brand names or logos. */}
       {PROFILE_FEATURES.connectApps ? (
-        <Card>
+        <Section>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
             <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
               Connect your trading apps
             </T>
-            <Tag label="Coming soon" tone="grey" />
+            <T variant="meta">Coming soon</T>
           </View>
           <T variant="meta">
             Later: a read-only import of your positions, to compare them with signals. Nothing can be connected yet.
@@ -195,23 +192,23 @@ export function ProfileScreen() {
             <Divider />
             <Row detail="Coming soon" icon="briefcase" label="Brokers" />
           </View>
-        </Card>
+        </Section>
       ) : null}
 
       {/* The one place the not-working features are listed. */}
-      <Card style={{ gap: 0, paddingVertical: 6 }}>
+      <Section style={{ gap: 0, paddingVertical: 6 }}>
         <Row
           detail="Signal alerts, futures view, connect apps, in-app swap"
           icon="route"
           label="Roadmap"
           onPress={() => router.push('/profile/roadmap')}
-          right={<Tag label={NOT_IN_BUILD} tone="grey" />}
+          right={<T variant="meta">{NOT_IN_BUILD}</T>}
         />
-      </Card>
+      </Section>
 
       {/* About */}
       <SectionHead accent="data" title="About the" />
-      <Card style={{ gap: 0, paddingVertical: 6 }}>
+      <Section style={{ gap: 0, paddingVertical: 6 }}>
         <Row
           detail="How setups are tested, and what we don't claim"
           icon="book-open"
@@ -240,7 +237,7 @@ export function ProfileScreen() {
           label="Clear local data"
           onPress={confirmClear}
         />
-      </Card>
+      </Section>
 
       <T variant="meta" style={{ textAlign: 'center' }}>
         {aboutLine(Constants.expoConfig?.name, Constants.expoConfig?.version)}

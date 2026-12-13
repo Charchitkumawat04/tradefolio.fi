@@ -10,8 +10,7 @@ import { type AssetId, setLocal } from '@/features/local/local-store'
 import { CHALLENGE_INTRO, onboardingStatusBar, pricesAsOf, WELCOME_FOOTNOTE } from '@/features/onboarding/welcome'
 import { ChallengeCard } from '@/features/play/challenge-card'
 import { color, radius, space } from '@/theme/tokens'
-import { Gradient } from '@/ui/gradient'
-import { Button, Eyebrow, Icon, LiveDot } from '@/ui/primitives'
+import { Button, Icon } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 type Step = 'welcome' | 'challenge'
@@ -48,7 +47,6 @@ export function OnboardingScreen() {
     return (
       <View style={{ backgroundColor: color.ink, flex: 1 }}>
         <StatusBar animated style={onboardingStatusBar(step)} />
-        <Gradient glow name="welcome" />
         <ScrollView
           contentContainerStyle={{
             flexGrow: 1,
@@ -64,7 +62,7 @@ export function OnboardingScreen() {
           </View>
           <View style={{ flex: 1, gap: 18, paddingTop: 12 }}>
             <LivePrices />
-            <Eyebrow dot label="Live signals · real history" onDark />
+            <T variant="meta">Live signals · real history</T>
             <T
               accessibilityRole="header"
               variant="screenTitle"
@@ -86,7 +84,7 @@ export function OnboardingScreen() {
                 icon="play"
                 label="Try a real history challenge"
                 onPress={() => setStep('challenge')}
-                variant="light"
+                variant="secondary"
               />
             </View>
             {/* Plain small text, not a pill: it must not look like a button. */}
@@ -102,7 +100,6 @@ export function OnboardingScreen() {
   return (
     <View style={{ backgroundColor: color.paper, flex: 1 }}>
       <StatusBar animated style={onboardingStatusBar(step)} />
-      <Gradient name="page" style={{ bottom: undefined, height: 320 }} />
       <ScrollView
         contentContainerStyle={{
           gap: 16,
@@ -139,7 +136,6 @@ export function Wordmark({ onDark = true }: { onDark?: boolean }) {
           width: 30,
         }}
       >
-        <Gradient name="tile" radius={9} />
         <T variant="bodyStrong" style={{ fontSize: 15 }} tone={color.ink}>
           ↗
         </T>
@@ -177,7 +173,6 @@ function LivePrices() {
       }}
     >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-        <LiveDot />
         <T variant="meta" style={{ fontSize: 10.5 }} tone={color.ink}>
           {asOf ? `Live prices · ${asOf}` : 'Live prices'}
         </T>

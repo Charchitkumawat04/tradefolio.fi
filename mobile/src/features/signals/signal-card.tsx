@@ -21,8 +21,8 @@ import {
 } from '@/features/signals/signal-types'
 import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
 import { color, radius } from '@/theme/tokens'
-import { AssetMark } from '@/ui/coin'
-import { Button, Icon, PressableCard } from '@/ui/primitives'
+import { CoinMark } from '@/ui/coin'
+import { Button, Icon, PressableRow } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // The grade, once. On the feed card (`withKind`) an unqualified grade carries the noun, "Rule triggered · No edge after
@@ -111,14 +111,14 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
   })
 
   return (
-    <PressableCard
+    <PressableRow
       accessibilityHint="Opens the evidence, indicator context and forward record"
       accessibilityLabel={a11y}
       onPress={() => router.push({ params: { id: first.id }, pathname: '/discover/signal/[id]' })}
       style={{ borderColor: qualified ? 'rgba(14,92,72,0.22)' : color.line, gap: 12 }}
     >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <AssetMark asset={base} />
+        <CoinMark asset={base} />
         <View style={{ flex: 1, gap: 1 }}>
           <T variant="meta">{`${base} / USD · 1h`}</T>
           <T variant="bodyStrong">{plainRuleName(first)}</T>
@@ -166,7 +166,7 @@ export function SignalCard({ group, setups }: { group: SignalGroup; setups?: Set
           {CARD_NOTICE}
         </T>
       </View>
-    </PressableCard>
+    </PressableRow>
   )
 }
 
@@ -200,7 +200,7 @@ export function SwapEntry({ base, signalId, market }: { base: string; signalId?:
           pathname: '/discover/swap',
         })
       }
-      variant="light"
+      variant="secondary"
     />
   )
 }

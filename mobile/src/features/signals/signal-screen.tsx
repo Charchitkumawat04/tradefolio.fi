@@ -26,7 +26,6 @@ import {
   useSignalGroup,
 } from '@/features/data/hooks'
 import { type SignInFlow, useSignedIn, useSignInFlow } from '@/features/auth/sign-in-panel'
-import { BackButton } from '@/features/discover/market-screen'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { PaperOrderCard } from '@/features/paper/paper-order-card'
 import { barHidden, guardedBarPress, panelOnScreen, showStickyBar } from '@/features/paper/bar-visibility'
@@ -57,20 +56,8 @@ import {
   SIGNAL_NOTICE,
 } from '@/features/signals/signal-types'
 import { color, space } from '@/theme/tokens'
-import { AssetMark } from '@/ui/coin'
-import {
-  Button,
-  Card,
-  Disclosure,
-  Divider,
-  Icon,
-  type IconName,
-  Notice,
-  Screen,
-  type ScrollHandle,
-  Segmented,
-  Skeleton,
-} from '@/ui/primitives'
+import { CoinMark } from '@/ui/coin'
+import { Button, Disclosure, Divider, Icon, Notice, Screen, Section, Segmented, Skeleton, type IconName, type ScrollHandle } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 export function SignalScreen() {
@@ -79,7 +66,7 @@ export function SignalScreen() {
 
   if (q.isLoading) {
     return (
-      <Screen header={<BackButton label="Back to Discover" />}>
+      <Screen>
         <Skeleton height={28} style={{ width: 220 }} />
         <Skeleton height={320} />
         <Skeleton height={160} />
@@ -88,9 +75,9 @@ export function SignalScreen() {
   }
   if (q.isError && !q.group) {
     return (
-      <Screen header={<BackButton label="Back to Discover" />}>
+      <Screen>
         <Notice
-          action={<Button icon="refresh-cw" label="Retry" onPress={() => void q.refetch()} variant="light" />}
+          action={<Button icon="refresh-cw" label="Retry" onPress={() => void q.refetch()} variant="secondary" />}
           body={plainApiError(q.error)}
           icon="wifi-off"
           title="Signal unavailable"
@@ -101,7 +88,7 @@ export function SignalScreen() {
   }
   if (!q.group) {
     return (
-      <Screen header={<BackButton label="Back to Discover" />}>
+      <Screen>
         <Notice
           body="It may be older than the latest 200 signals the app loads. Open Discover for the current feed."
           icon="circle-alert"
@@ -196,8 +183,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
       }}
       header={
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-          <BackButton label="Back to Discover" />
-          <AssetMark asset={baseAsset} size={36} />
+          <CoinMark asset={baseAsset} size={36} />
           <View style={{ flex: 1 }}>
             <T variant="meta">{`${baseAsset} / USD · 1h`}</T>
             <T accessibilityRole="header" variant="bodyStrong">
@@ -286,9 +272,9 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
           icon="chart-candlestick"
           label={`${baseAsset} chart`}
           onPress={() => router.push({ params: { id: group.market_id }, pathname: '/discover/market/[id]' })}
-          variant="light"
+          variant="secondary"
         />
-        <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="light" />
+        <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="secondary" />
       </View>
 
       {/* The one notice on this screen (T-A5-18 item 4.11); it replaces the old notice card. */}
@@ -371,7 +357,7 @@ function PaperBar({
             cta.action === 'sign_in' ? onSignIn() : cta.action === 'open_order' ? onOpenOrder() : undefined,
           )
         }
-        variant={cta.kind === 'pending' ? 'light' : 'primary'}
+        variant={cta.kind === 'pending' ? 'secondary' : 'primary'}
       />
     </View>
   )
@@ -402,7 +388,7 @@ function PlanCard({
   nowSec: number
 }) {
   return (
-    <Card>
+    <Section>
       <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 8 }}>
         <T accessibilityRole="header" variant="bodyStrong">
           {count > 1 ? `Plan ${number}` : 'The tested plan'}
@@ -425,7 +411,7 @@ function PlanCard({
         Levels are relative to the reference entry, the next hourly open. Your own fill will differ, and acting before
         that open is not what was tested.
       </T>
-    </Card>
+    </Section>
   )
 }
 
@@ -702,7 +688,7 @@ function SignalChart({
   const markerCount = overlays?.markers.length ?? 0
 
   return (
-    <Card style={{ paddingHorizontal: 12, paddingTop: 16 }}>
+    <Section style={{ paddingHorizontal: 12, paddingTop: 16 }}>
       <View style={{ paddingHorizontal: 4 }}>
         <T accessibilityRole="header" variant="bodyStrong">
           On the chart
@@ -765,7 +751,7 @@ function SignalChart({
           ) : null}
         </View>
       </Disclosure>
-    </Card>
+    </Section>
   )
 }
 

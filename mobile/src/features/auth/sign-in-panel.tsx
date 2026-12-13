@@ -16,7 +16,7 @@ import {
 import { plainWalletError } from '@/features/wallet/util/wallet-error-text'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { color } from '@/theme/tokens'
-import { Button, Card, Icon, Notice } from '@/ui/primitives'
+import { Button, Icon, Notice, Section } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 /**
@@ -91,7 +91,7 @@ export function SignInPanel({
   const declined = !!err && isSignInDecline(err)
 
   return (
-    <Card>
+    <Section>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
         <Icon name={SIGN_IN_COPY.icon} size={20} tone={color.ink} />
         <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
@@ -129,7 +129,7 @@ export function SignInPanel({
           tone={declined ? 'neutral' : 'warning'}
         />
       ) : null}
-    </Card>
+    </Section>
   )
 }
 
@@ -155,7 +155,7 @@ export function SessionRow() {
         <T variant="bodyStrong">Signed in</T>
         <T variant="mono">{ellipsify(session.address, 5)}</T>
       </View>
-      <Button label="Sign out" loading={signOut.isPending} onPress={() => signOut.mutate()} variant="light" />
+      <Button label="Sign out" loading={signOut.isPending} onPress={() => signOut.mutate()} variant="secondary" />
     </View>
   )
 }

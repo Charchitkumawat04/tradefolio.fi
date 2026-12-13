@@ -1,6 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 
 import { computeRuleLine, RULE_LINES, type RuleLineKey } from '@/features/charts/rule-lines'
 import { toChartCandles } from '@/features/charts/tv/overlays'
@@ -12,21 +12,8 @@ import { useCandles, useMarkets, useNow, useQuote } from '@/features/data/hooks'
 import { ChangeBadge } from '@/features/discover/market-card'
 import { SwapEntry } from '@/features/signals/signal-card'
 import { color } from '@/theme/tokens'
-import { AssetMark } from '@/ui/coin'
-import {
-  Attribution,
-  Button,
-  Card,
-  Chip,
-  Divider,
-  Icon,
-  LiveDot,
-  Notice,
-  Screen,
-  Segmented,
-  Skeleton,
-  Tag,
-} from '@/ui/primitives'
+import { CoinMark } from '@/ui/coin'
+import { Attribution, Button, Chip, Divider, Notice, Screen, Section, Segmented, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 const RANGES = [
@@ -36,29 +23,6 @@ const RANGES = [
   { bars: 500, key: '3W', label: '3W' },
 ] as const
 type RangeKey = (typeof RANGES)[number]['key']
-
-export function BackButton({ label = 'Back' }: { label?: string }) {
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      hitSlop={8}
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}
-      style={{
-        alignItems: 'center',
-        backgroundColor: color.paper,
-        borderColor: color.line,
-        borderRadius: 100,
-        borderWidth: 1,
-        height: 44,
-        justifyContent: 'center',
-        width: 44,
-      }}
-    >
-      <Icon name="arrow-left" size={20} />
-    </Pressable>
-  )
-}
 
 export function MarketScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -96,15 +60,14 @@ export function MarketScreen() {
     <Screen
       header={
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-          <BackButton label="Back to Discover" />
-          <AssetMark asset={base} size={36} />
+          <CoinMark asset={base} size={36} />
           <View style={{ flex: 1 }}>
             <T variant="meta">{`${pair} · hourly`}</T>
             <T accessibilityRole="header" variant="bodyStrong">
               {assetName(base)}
             </T>
           </View>
-          {stale ? <Tag label="Stale" /> : null}
+          {stale ? <T variant="meta">Stale</T> : null}
         </View>
       }
     >
@@ -122,7 +85,6 @@ export function MarketScreen() {
           {quote.data ? <ChangeBadge bp={quote.data.change_24h_bp} size="large" /> : null}
           {quote.data ? (
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-              <LiveDot stale={quote.data.stale} />
               <T variant="meta" tone={quote.data.stale ? color.warn : color.muted}>
                 {quote.data.stale
                   ? `Quote stale · source updated ${ago(now - quote.data.source_updated_ts)}`
@@ -146,12 +108,12 @@ export function MarketScreen() {
         value={range}
       />
 
-      <Card style={{ paddingHorizontal: 12, paddingTop: 16 }}>
+      <Section style={{ paddingHorizontal: 12, paddingTop: 16 }}>
         {candles.isLoading ? (
           <Skeleton height={260} />
         ) : candles.isError ? (
           <Notice
-            action={<Button icon="refresh-cw" label="Retry" onPress={() => void candles.refetch()} variant="light" />}
+            action={<Button icon="refresh-cw" label="Retry" onPress={() => void candles.refetch()} variant="secondary" />}
             body={plainApiError(candles.error)}
             icon="wifi-off"
             title="Candles unavailable"
@@ -182,10 +144,10 @@ export function MarketScreen() {
         <T style={{ paddingHorizontal: 4 }} variant="meta">
           Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.
         </T>
-      </Card>
+      </Section>
 
       {stats ? (
-        <Card>
+        <Section>
           <T accessibilityRole="header" variant="bodyStrong">
             {`Last ${series.length} hours`}
           </T>
@@ -199,10 +161,10 @@ export function MarketScreen() {
           </View>
           <Divider />
           <T variant="meta">{summary}</T>
-        </Card>
+        </Section>
       ) : null}
 
-      <Card tone="tint">
+      <Section>
         <T accessibilityRole="header" variant="bodyStrong">
           Data and freshness
         </T>
@@ -225,7 +187,7 @@ export function MarketScreen() {
           text={market?.source.attribution ?? 'Data provided by CoinGecko'}
           url={market?.source.attribution_url}
         />
-      </Card>
+      </Section>
     </Screen>
   )
 }

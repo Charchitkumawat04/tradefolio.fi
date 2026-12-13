@@ -9,7 +9,7 @@ import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
 import { DISCONNECT_LABEL, walletDisplayName } from '@/features/wallet/wallet-name'
 import { color } from '@/theme/tokens'
-import { Button, Card, Icon, Tag } from '@/ui/primitives'
+import { Button, Icon, Section } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 const WALLET_DISCONNECT_TOAST_ID = 'wallet-disconnect-error'
@@ -47,7 +47,7 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
   }
 
   return (
-    <Card>
+    <Section>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
         <Icon name="wallet" size={22} tone={color.ink} />
         <View style={{ flex: 1, gap: 2 }}>
@@ -59,14 +59,14 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
           </T>
         </View>
       </View>
-      {isSeekerVerified ? <Tag label="Seeker verified" tone="mint" /> : null}
+      {isSeekerVerified ? <T variant="meta">Seeker verified</T> : null}
       <Button
         accessibilityHint={`Disconnects ${name} from this app`}
         label={DISCONNECT_LABEL}
         loading={isDisconnecting}
         onPress={() => void handleDisconnect()}
-        variant="light"
+        variant="secondary"
       />
-    </Card>
+    </Section>
   )
 }

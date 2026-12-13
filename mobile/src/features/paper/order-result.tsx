@@ -33,7 +33,7 @@ export function OrderResultNotice({ result }: { result: FlowResult | undefined }
             <Button
               label="See it in Play"
               onPress={() => router.push({ params: { view: 'portfolio' }, pathname: '/play' })}
-              variant="light"
+              variant="secondary"
             />
           }
           body={
@@ -119,7 +119,7 @@ export function PendingOrderNotice() {
     // Fail closed: a saved order might exist, so no new order is allowed until storage can be read.
     return (
       <Notice
-        action={<Button icon="refresh-cw" label="Try again" onPress={() => retryPendingRead(wallet)} variant="light" />}
+        action={<Button icon="refresh-cw" label="Try again" onPress={() => retryPendingRead(wallet)} variant="secondary" />}
         body="Saved orders could not be read from this device, so new orders are paused. This protects an order that may already exist."
         icon="circle-alert"
         title="Could not read saved orders"
@@ -139,13 +139,13 @@ export function PendingOrderNotice() {
               label={waiting > 0 ? `Check order · ${waiting}s` : 'Check order'}
               loading={check.isPending}
               onPress={() => check.mutate()}
-              variant="light"
+              variant="secondary"
             />
             <Button
               disabled={check.isPending || stop.isPending}
               label="Stop tracking"
               onPress={() => confirmStopTracking(() => stop.mutate(pending.key))}
-              variant="ghost"
+              variant="text"
             />
           </View>
         }

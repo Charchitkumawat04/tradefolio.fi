@@ -11,7 +11,7 @@ import type { AssetId } from '@/features/local/local-store'
 import { SignalCard } from '@/features/signals/signal-card'
 import { EMPTY_FEED_TEXT, SIGNAL_NOTICE } from '@/features/signals/signal-types'
 import { color, radius } from '@/theme/tokens'
-import { Button, Card, Icon, type IconName, Notice, Skeleton } from '@/ui/primitives'
+import { Button, Icon, Notice, Section, Skeleton, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 const PAGE = 12
@@ -42,7 +42,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
             return (
               <Notice
                 action={
-                  <Button icon="refresh-cw" label="Retry" onPress={() => void setups.refetch()} variant="light" />
+                  <Button icon="refresh-cw" label="Retry" onPress={() => void setups.refetch()} variant="secondary" />
                 }
                 body="The tested-rule summary could not be loaded, so the cards below are shown without it. Their evidence grades are unaffected."
                 icon="circle-alert"
@@ -62,7 +62,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
             return (
               <Notice
                 action={
-                  <Button icon="refresh-cw" label="Retry" onPress={() => void signals.refetch()} variant="light" />
+                  <Button icon="refresh-cw" label="Retry" onPress={() => void signals.refetch()} variant="secondary" />
                 }
                 body={
                   signals.error instanceof ApiError && signals.error.code === 'NETWORK'
@@ -82,7 +82,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
                   <SignalCard group={g} key={g.key} setups={feed?.setups} />
                 ))}
                 {signals.groups.length > shown ? (
-                  <Button label="Show earlier signals" onPress={() => setShown((n) => n + PAGE)} variant="light" />
+                  <Button label="Show earlier signals" onPress={() => setShown((n) => n + PAGE)} variant="secondary" />
                 ) : null}
               </View>
             )
@@ -163,7 +163,7 @@ function SetupsState({ feed, hasTriggers }: { feed: SetupFeed; hasTriggers: bool
 
 function StateCard({ icon, title, body }: { icon: IconName; title: string; body: string }) {
   return (
-    <Card>
+    <Section>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
         <View
           style={{
@@ -183,8 +183,8 @@ function StateCard({ icon, title, body }: { icon: IconName; title: string; body:
       </View>
       <T variant="body">{body}</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="light" />
+        <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="secondary" />
       </View>
-    </Card>
+    </Section>
   )
 }

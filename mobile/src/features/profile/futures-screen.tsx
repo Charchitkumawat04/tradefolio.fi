@@ -3,10 +3,9 @@ import { router } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 
-import { BackButton } from '@/features/discover/market-screen'
 import { color, radius } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
-import { Button, Card, Divider, Icon, Notice, Screen, Segmented, Tag } from '@/ui/primitives'
+import { Button, Divider, Icon, Notice, Screen, Section, Segmented } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // Futures, view-only (ADR 0004 §1, P1). Design only: the read-only data source is chosen in T-A5-04.
@@ -19,13 +18,7 @@ export function FuturesScreen() {
     <Screen
       header={
         <View style={{ gap: 14 }}>
-          <BackButton />
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' }}>
-            <T accessibilityRole="header" variant="screenTitle">
-              Futures
-            </T>
-            <Tag label="View only" tone="grey" />
-          </View>
+          <T variant="meta">View only</T>
           <T variant="body">
             Open perpetual positions held by your connected wallet, shown read-only. You cannot trade futures or use leverage in
             tradefolio.fi.
@@ -35,7 +28,7 @@ export function FuturesScreen() {
     >
       {!wallet.account ? (
         <Notice
-          action={<Button icon="wallet" label="Go to Profile" onPress={() => router.back()} variant="light" />}
+          action={<Button icon="wallet" label="Go to Profile" onPress={() => router.back()} variant="secondary" />}
           body="Connect a wallet in Profile to look up its open positions."
           icon="wallet"
           title="No wallet connected"
@@ -45,7 +38,7 @@ export function FuturesScreen() {
       <View style={{ gap: 8 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
           <T variant="meta">Preview state</T>
-          <Tag label="Fixture" />
+          <T variant="meta">Fixture</T>
         </View>
         <Segmented
           accessibilityLabel="Preview state"
@@ -59,7 +52,7 @@ export function FuturesScreen() {
       </View>
 
       {preview === 'empty' ? (
-        <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 30 }} tone="tint">
+        <Section style={{ alignItems: 'center', gap: 12, paddingVertical: 30 }}>
           <View style={{ alignItems: 'center', backgroundColor: color.paperSunk, borderRadius: radius.sm, height: 48, justifyContent: 'center', width: 48 }}>
             <Icon name="layers" size={22} tone={color.ink} />
           </View>
@@ -69,16 +62,16 @@ export function FuturesScreen() {
           <T style={{ textAlign: 'center' }} variant="meta">
             Design preview: the read-only lookup is not connected yet, so nothing was checked. Positions opened in other apps will appear here once it is.
           </T>
-        </Card>
+        </Section>
       ) : (
-        <Card dashed>
+        <Section>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
             <CoinMark asset="SOL" size={36} />
             <View style={{ flex: 1 }}>
               <T variant="bodyStrong">SOL-PERP · Long</T>
               <T variant="meta">Example layout, placeholder values</T>
             </View>
-            <Tag label="Fixture" />
+            <T variant="meta">Fixture</T>
           </View>
           <Divider />
           <Field k="Size" v="1.00 SOL" />
@@ -92,7 +85,7 @@ export function FuturesScreen() {
             <Icon name="eye" size={14} tone={color.muted} />
             <T variant="meta">Read-only. Manage this position in the app where you opened it.</T>
           </View>
-        </Card>
+        </Section>
       )}
     </Screen>
   )

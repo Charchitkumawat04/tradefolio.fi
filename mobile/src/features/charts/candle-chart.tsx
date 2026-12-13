@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { type GestureResponderEvent, View } from 'react-native'
-import Svg, { Defs, G, Line, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg'
+import Svg, { Defs, G, Line, Path, Pattern, Rect } from 'react-native-svg'
 
 import type { Candle } from '@/features/data/api'
 import { usd, utcShort } from '@/features/data/format'
@@ -98,10 +98,6 @@ export function CandleChart({
           >
             <Svg height={plotH} width={plotW}>
               <Defs>
-                <LinearGradient id="area" x1="0" x2="0" y1="0" y2="1">
-                  <Stop offset="0" stopColor="rgb(22,122,95)" stopOpacity={0.28} />
-                  <Stop offset="1" stopColor="rgb(22,122,95)" stopOpacity={0.01} />
-                </LinearGradient>
                 <Pattern height={8} id="hatch" patternTransform="rotate(45)" patternUnits="userSpaceOnUse" width={8}>
                   <Line stroke={color.paperSunk} strokeWidth={3} x1={0} x2={0} y1={0} y2={8} />
                 </Pattern>
@@ -260,10 +256,8 @@ function LineSeries({
   plotH: number
 }) {
   const d = candles.map((c, i) => `${i ? 'L' : 'M'}${geo.x(i).toFixed(1)},${geo.y(c.c).toFixed(1)}`).join(' ')
-  const area = `${d} L${geo.x(candles.length - 1).toFixed(1)},${plotH} L${geo.x(0).toFixed(1)},${plotH} Z`
   return (
     <G>
-      <Path d={area} fill="url(#area)" />
       <Path d={d} fill="none" stroke={color.ink} strokeLinejoin="round" strokeWidth={1.8} />
     </G>
   )

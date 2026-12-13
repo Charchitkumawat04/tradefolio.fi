@@ -10,7 +10,7 @@ import { unavailablePanel } from '@/features/paper/unavailable-panel'
 import { hasActiveOrder, microUsd, ORDER_SIZES_USD, usdToMicro } from '@/features/paper/paper-format'
 import { useCooldownSeconds, usePendingOrder, usePlaceOrder, usePortfolio } from '@/features/paper/use-paper'
 import { color } from '@/theme/tokens'
-import { Button, Card, Chip, Icon, Notice } from '@/ui/primitives'
+import { Button, Chip, Icon, Notice, Section } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 /**
@@ -43,7 +43,7 @@ export function PaperOrderCard({
     return (
       <View style={{ gap: 14 }}>
         <PendingOrderNotice />
-        <Card>
+        <Section>
           <T accessibilityRole="header" variant="bodyStrong">
             {panel.title}
           </T>
@@ -53,10 +53,10 @@ export function PaperOrderCard({
               icon="compass"
               label="See current signals"
               onPress={() => router.push('/discover')}
-              variant="light"
+              variant="secondary"
             />
           ) : null}
-        </Card>
+        </Section>
       </View>
     )
   }
@@ -76,7 +76,7 @@ export function PaperOrderCard({
   const result = place.data
 
   return (
-    <Card>
+    <Section>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
         <Icon name="receipt" size={18} tone={color.ink} />
         <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
@@ -130,6 +130,6 @@ export function PaperOrderCard({
         onPress={() => place.mutate({ signalId: signal.id, sizeUsd })}
         variant="primary"
       />
-    </Card>
+    </Section>
   )
 }

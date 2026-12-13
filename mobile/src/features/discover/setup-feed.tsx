@@ -4,8 +4,8 @@ import { View } from 'react-native'
 import type { SetupCard, SetupFeedState } from '@/features/data/api'
 import { GRADE, outcomeLegend, setupCardView } from '@/features/signals/signal-types'
 import { color, radius } from '@/theme/tokens'
-import { AssetMark } from '@/ui/coin'
-import { Button, Card, Icon, type IconName, Tag } from '@/ui/primitives'
+import { CoinMark } from '@/ui/coin'
+import { Button, Icon, Section, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // The tested-rule feed (GET /v1/setups, contract v0.5.0). The state is shown as the server states it, with its reason;
@@ -47,7 +47,7 @@ export function FeedStateCard({
 }) {
   const c = STATE_CARD[state]
   return (
-    <Card>
+    <Section>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
         <View
           style={{
@@ -71,10 +71,10 @@ export function FeedStateCard({
         <T variant="meta">Charts stay visible with a stale label; nothing is presented as current.</T>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="light" />
+          <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="secondary" />
         </View>
       )}
-    </Card>
+    </Section>
   )
 }
 
@@ -87,22 +87,22 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
         // Percentages only with a usable dated period (T-A5-23); the gate formats the dates.
         const view = setupCardView(s)
         return (
-          <Card key={s.id} style={{ gap: 12 }}>
+          <Section key={s.id} style={{ gap: 12 }}>
             <View
               accessibilityLabel={`${s.market_id.split('-')[0]} ${s.name}, ${g.text}.`}
               accessible
               style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
             >
-              <AssetMark asset={s.market_id.split('-')[0] ?? ''} />
+              <CoinMark asset={s.market_id.split('-')[0] ?? ''} />
               <View style={{ flex: 1, gap: 1 }}>
                 <T variant="meta">{`${s.market_id.split('-')[0]} / USD · 1h`}</T>
                 <T variant="bodyStrong">{s.name}</T>
               </View>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Tag label={g.text} tone={s.evidence_grade === 'EVIDENCE_QUALIFIED' ? 'mint' : 'grey'} />
-              <Tag label={`${s.direction === 'LONG' ? 'Long' : 'Short'} idea · hypothesis`} tone="grey" />
-              <Tag label={`Horizon ${s.horizon_bars}h`} tone="grey" />
+              <T variant="meta">{g.text}</T>
+              <T variant="meta">{`${s.direction === 'LONG' ? 'Long' : 'Short'} idea · hypothesis`}</T>
+              <T variant="meta">{`Horizon ${s.horizon_bars}h`}</T>
             </View>
             {view.kind === 'shown' ? (
               <>
@@ -112,7 +112,7 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
             ) : (
               <T variant="meta">{view.text}</T>
             )}
-          </Card>
+          </Section>
         )
       })}
     </View>
