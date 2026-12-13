@@ -268,8 +268,8 @@ function ToggleRow({
       <Switch
         accessibilityLabel={a11y}
         onValueChange={onChange}
-        thumbColor={value ? color.ink : color.paper}
-        trackColor={{ false: color.paperSunk, true: color.lineStrong }}
+        thumbColor={value ? color.brand : color.paper}
+        trackColor={{ false: color.lineStrong, true: color.brandTint }}
         value={value}
       />
     </View>

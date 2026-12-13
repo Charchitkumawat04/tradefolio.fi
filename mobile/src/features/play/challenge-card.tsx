@@ -203,9 +203,9 @@ export function ChallengeCard({
 
 function RevealPanel({ result, pair, onNext }: { result: ChallengeReveal; pair: string; onNext: () => void }) {
   const cfg: Record<ChallengeReveal['result'], { icon: IconName; title: string; bg: string; fg: string }> = {
-    CORRECT: { bg: color.pencilTint, fg: color.pencil, icon: 'circle-check', title: 'Your read matched what happened' },
-    FLAT_NO_SCORE: { bg: color.pencilTint, fg: color.pencil, icon: 'circle-minus', title: 'Flat: not scored' },
-    INCORRECT: { bg: color.pencilTint, fg: color.pencil, icon: 'circle-x', title: 'The market went the other way' },
+    CORRECT: { bg: color.brandTint, fg: color.brand, icon: 'circle-check', title: 'Your read matched what happened' },
+    FLAT_NO_SCORE: { bg: color.brandTint, fg: color.brand, icon: 'circle-minus', title: 'Flat: not scored' },
+    INCORRECT: { bg: color.brandTint, fg: color.brand, icon: 'circle-x', title: 'The market went the other way' },
     SKIPPED: { bg: color.paperSunk, fg: color.muted, icon: 'skip-forward', title: 'Skipped. Here is what happened' },
   }
   const r = cfg[result.result]

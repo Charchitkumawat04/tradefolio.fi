@@ -21,7 +21,7 @@ export const GRADE: Record<
 > = {
   EVIDENCE_QUALIFIED: {
     bg: color.paper,
-    fg: color.pencil,
+    fg: color.brand,
     icon: 'circle-check',
     kind: 'Signal',
     label: 'Evidence-qualified',
@@ -30,7 +30,7 @@ export const GRADE: Record<
   },
   INSUFFICIENT_EVIDENCE: {
     bg: color.paper,
-    fg: color.pencil,
+    fg: color.brand,
     icon: 'layers',
     kind: 'Rule triggered',
     label: 'Not enough history to judge',
@@ -39,7 +39,7 @@ export const GRADE: Record<
   },
   NO_EDGE: {
     bg: color.paper,
-    fg: color.pencil,
+    fg: color.brand,
     icon: 'circle-minus',
     kind: 'Rule triggered',
     label: 'No edge after costs',
@@ -48,7 +48,7 @@ export const GRADE: Record<
   },
   PENDING: {
     bg: color.paper,
-    fg: color.pencil,
+    fg: color.brand,
     icon: 'clock',
     kind: 'Rule triggered',
     label: 'Evaluation pending',

@@ -1,10 +1,9 @@
-import { Text, type TextProps, type TextStyle } from 'react-native'
+import { Text, type TextProps, type TextStyle, useWindowDimensions } from 'react-native'
 
 import { color, font } from '@/theme/tokens'
 
-// Type roles, DESIGN.md §3.2. Sizes are sp and follow the system font size. Serif means "this is a claim": Literata is
-// used only for the rule's statement, the user's answer and the brand's own headline (`claimLarge`, `claim`, `says`).
-// Everything else is Libre Franklin. No text is smaller than 12 sp; notices are 13.
+// Type roles (SIMPLE_CHANGES.md §1.4). Sizes are sp and follow the system font size. `display` (Instrument Sans 600)
+// sets titles, claims and figures; Inter sets everything else. No italic anywhere. No text is smaller than 12 sp.
 export type TypeRole =
   | 'screenTitle'
   | 'claimLarge'
@@ -24,53 +23,65 @@ export type TypeRole =
   | 'label'
   | 'mono'
 
+/** Below this width (dp) `claim` and the grade line step down one size (§1.4, "Narrow phones"). */
+export const NARROW_DP = 380
+
 export const typeScale: Record<TypeRole, TextStyle> = {
-  /** Title in the top app bar. */
-  screenTitle: { fontFamily: font.sansBold, fontSize: 22, letterSpacing: -0.33, lineHeight: 28, color: color.ink },
-  /** The rule's statement on a detail screen; the challenge question. */
-  claimLarge: { fontFamily: font.serif, fontSize: 25, letterSpacing: -0.375, lineHeight: 31, color: color.ink },
-  /** The rule's statement in a list row. */
-  claim: { fontFamily: font.serif, fontSize: 21, letterSpacing: -0.21, lineHeight: 27, color: color.ink },
-  /** "The rule says go long." "You said: up." */
-  says: { fontFamily: font.serifItalic, fontSize: 16, lineHeight: 23, color: color.muted },
-  /** The one summary line that opens a screen ("0 of 24 …"). At most one per screen. */
-  lead: { fontFamily: font.sansBold, fontSize: 21, letterSpacing: -0.315, lineHeight: 27, color: color.ink },
-  /** Our verdict. Pencil when it is ours (the Note sets it). */
-  verdict: { fontFamily: font.sansBold, fontSize: 17, letterSpacing: -0.085, lineHeight: 24, color: color.ink },
-  /** Our sentence under the verdict; a row's second line (muted). */
-  note: { fontFamily: font.sans, fontSize: 15, lineHeight: 21, color: color.ink2 },
-  /** "Rule triggered" above the verdict; a list group heading. */
-  noteStrong: { fontFamily: font.sansMedium, fontSize: 15, lineHeight: 21, color: color.ink },
+  /** The title of a tab's root screen. */
+  screenTitle: { fontFamily: font.display, fontSize: 28, letterSpacing: -0.98, lineHeight: 34, color: color.ink },
+  /** What the rule saw, on the evidence screen; the challenge question. */
+  claimLarge: { fontFamily: font.display, fontSize: 22, letterSpacing: -0.66, lineHeight: 28, color: color.ink },
+  /** What the rule saw, in a Discover row. 16 / 22 below 380 dp. */
+  claim: { fontFamily: font.display, fontSize: 17, letterSpacing: -0.34, lineHeight: 24, color: color.ink },
+  /** Retired (no italic in the green look). Renders as `body` until its call sites are gone. */
+  says: { fontFamily: font.sans, fontSize: 16, lineHeight: 24, color: color.ink },
+  /** The one line that opens a screen. */
+  lead: { fontFamily: font.display, fontSize: 22, letterSpacing: -0.66, lineHeight: 28, color: color.ink },
+  /** The title of the panel after a challenge answer (coloured `brand` there). */
+  verdict: { fontFamily: font.display, fontSize: 17, letterSpacing: -0.34, lineHeight: 24, color: color.ink },
+  /** A row's second line; a short explanation. */
+  note: { fontFamily: font.sans, fontSize: 15, lineHeight: 21, color: color.ink },
+  /** The grade line. 14 / 20 below 380 dp (GradeLine sets it). */
+  noteStrong: { fontFamily: font.sansSemibold, fontSize: 15, lineHeight: 20, color: color.ink },
   /** Explanations, settings descriptions. */
-  body: { fontFamily: font.sans, fontSize: 16, lineHeight: 24, color: color.ink2 },
-  /** List row titles, emphasised body. */
+  body: { fontFamily: font.sans, fontSize: 16, lineHeight: 24, color: color.ink },
+  /** Row titles, emphasised body. */
   bodyStrong: { fontFamily: font.sansSemibold, fontSize: 16, lineHeight: 24, color: color.ink },
-  /** The current price on a chart screen; a paper balance. At most one per screen. */
-  figure: { fontFamily: font.sansSemibold, fontSize: 34, letterSpacing: -0.68, lineHeight: 40, color: color.ink },
+  /** A price on a chart screen; the paper balance. At most one per screen. */
+  figure: { fontFamily: font.display, fontSize: 34, letterSpacing: -0.68, lineHeight: 40, color: color.ink },
   /** A figure in a row. */
-  figureSmall: { fontFamily: font.sansSemibold, fontSize: 21, letterSpacing: -0.21, lineHeight: 27, color: color.ink },
+  figureSmall: { fontFamily: font.display, fontSize: 21, letterSpacing: -0.42, lineHeight: 27, color: color.ink },
   /** Button labels. */
   button: { fontFamily: font.sansSemibold, fontSize: 16, lineHeight: 20 },
-  /** Pair, time frame, timestamp. The pair itself is set in sansSemibold, ink. */
+  /** Ticker, time frame, timestamp; small print. */
   meta: { fontFamily: font.sans, fontSize: 13, lineHeight: 18, color: color.muted },
   /** Required notices. Never smaller than this. */
   notice: { fontFamily: font.sans, fontSize: 13, lineHeight: 18, color: color.muted },
-  /** Bottom navigation labels and chart axis labels only. The smallest size in the app. */
+  /** Tab labels and chart axis labels only. The smallest size in the app. */
   label: { fontFamily: font.sansMedium, fontSize: 12, lineHeight: 16, color: color.muted },
   /** A hash or wallet address, compared character by character. System monospace. */
   mono: { fontFamily: font.mono, fontSize: 13, lineHeight: 18, color: color.ink },
 }
 
+const CLAIM_NARROW: TextStyle = { fontSize: 16, lineHeight: 22 }
+
 /**
  * Text in one of the roles. Font scaling stays on and text wraps; only `figure` is capped (at 1.4), because a clipped
- * price is worse than a smaller one (DESIGN.md §3.2).
+ * price is worse than a smaller one.
  */
 export function T({ variant = 'body', style, tone, ...rest }: TextProps & { variant?: TypeRole; tone?: string }) {
+  const { width } = useWindowDimensions()
   return (
     <Text
       maxFontSizeMultiplier={variant === 'figure' ? 1.4 : undefined}
       {...rest}
-      style={[typeScale[variant], { fontVariant: ['tabular-nums'] }, tone ? { color: tone } : null, style]}
+      style={[
+        typeScale[variant],
+        variant === 'claim' && width < NARROW_DP ? CLAIM_NARROW : null,
+        { fontVariant: ['tabular-nums'] },
+        tone ? { color: tone } : null,
+        style,
+      ]}
     />
   )
 }

@@ -7,8 +7,8 @@ import { color } from '@/theme/tokens'
 export type Theme = 'dark' | 'light' | 'system'
 export type ThemeOption = { label: string; name: Theme }
 
-// The app is light only (DESIGN.md §11); light values come from the Checked tokens. Selection is ink (§2.2).
-const ACTIVE_TINT = color.ink
+// The app is light only; light values come from the green tokens. The active item is brand (SIMPLE_CHANGES.md §1.6).
+const ACTIVE_TINT = color.brand
 const BG_DARK = '#000000'
 const BG_LIGHT = color.paper
 const FG_DARK = '#FAFAFA'

@@ -21,8 +21,8 @@ export function licenceItems(lightweightChartsVersion: string): LicenceItem[] {
     {
       licence: 'SIL Open Font Licence 1.1',
       linkLabel: 'Licence text',
-      name: 'Literata, Libre Franklin',
-      note: 'Literata for each rule’s claim; Libre Franklin for the interface and our notes.',
+      name: 'Instrument Sans, Inter',
+      note: 'Instrument Sans for titles, claims and figures; Inter for everything else.',
       url: 'https://openfontlicense.org',
     },
     {

@@ -25,7 +25,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: color.paper },
-        tabBarActiveTintColor: color.ink,
+        tabBarActiveTintColor: color.brand,
         tabBarHideOnKeyboard: true,
         tabBarInactiveTintColor: color.muted,
         tabBarStyle: {
@@ -46,13 +46,14 @@ export default function TabsLayout() {
           options={{
             tabBarAccessibilityLabel: t.title,
             tabBarIcon: ({ focused }) => (
-              <Icon name={t.icon} size={24} stroke={focused ? 2.5 : 2} tone={focused ? color.ink : color.muted} />
+              <Icon name={t.icon} size={24} stroke={focused ? 2.5 : 2} tone={focused ? color.brand : color.muted} />
             ),
-            // Active and inactive differ in weight and stroke as well as colour (§7.9).
+            // Active: icon and label in `brand`, label 600 (SIMPLE_CHANGES.md §1.6). Active and inactive also differ in weight
+            // and stroke, not in colour alone.
             tabBarLabel: ({ focused }) => (
               <T
-                style={{ fontFamily: focused ? font.sansBold : font.sansMedium }}
-                tone={focused ? color.ink : color.muted}
+                style={{ fontFamily: focused ? font.sansSemibold : font.sansMedium }}
+                tone={focused ? color.brand : color.muted}
                 variant="label"
               >
                 {t.title}

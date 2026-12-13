@@ -28,13 +28,14 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
     expect(hits.map(rel)).toEqual([])
   })
 
-  it('the old Instrument Serif accent is gone; Literata is used only through the claim roles', () => {
-    // T-DT-07: DESIGN.md §1 rule 1 brings a serif back, Literata, for the rule's claim only. It is reached through the
-    // `claimLarge`, `claim` and `says` roles; no screen sets the serif font itself.
+  it('no serif and no italic: the display face is reached only through the type roles', () => {
+    // T-DT-07 (green, SIMPLE_CHANGES.md §1.3): Instrument Sans 600 for titles, claims and figures, Inter for the rest.
+    // No serif face is loaded and no screen sets the display font itself.
     expect(read('ui/text.tsx')).not.toMatch(/\bserif: \{/)
-    expect(read('theme/tokens.ts')).not.toMatch(/InstrumentSerif/)
-    expect(read('theme/fonts.ts')).not.toMatch(/instrument-serif|InstrumentSerif/)
-    expect(files.filter((f) => /font\.serif/.test(fs.readFileSync(f, 'utf8'))).map(rel)).toEqual(['ui/text.tsx'])
+    expect(read('theme/tokens.ts')).not.toMatch(/InstrumentSerif|Literata|serif:/)
+    expect(read('theme/fonts.ts')).not.toMatch(/instrument-serif|InstrumentSerif|literata/i)
+    expect(files.filter((f) => /font\.serif/.test(fs.readFileSync(f, 'utf8'))).map(rel)).toEqual([])
+    expect(files.filter((f) => /fontStyle:\s*['"]italic/.test(fs.readFileSync(f, 'utf8'))).map(rel)).toEqual([])
   })
 
   it('SectionHead is one ink-coloured line; the accent is plain continuation text', () => {

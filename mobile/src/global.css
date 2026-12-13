@@ -5,83 +5,83 @@
 @source '../node_modules/heroui-native/lib';
 
 /*
- * HeroUI Native theme, mapped to the "Checked" tokens (DESIGN.md §2, src/theme/tokens.ts). HeroUI is used only by
+ * HeroUI Native theme, mapped to the green tokens (SIMPLE_CHANGES.md §1, src/theme/tokens.ts). HeroUI is used only by
  * the starter's wallet tools and toasts until T-DT-09 removes it; product screens use src/theme/tokens.ts.
- * The app is light only (DESIGN.md §11), so the dark variant carries the same values. No shadows (§4.4).
+ * The app is light only so the dark variant carries the same values. No shadows.
  */
 @theme {
-  --radius: 0.5rem; /* radius.sm 8 */
-  --field-radius: 0.5rem;
+  --radius: 0.75rem; /* radius.sm 12 */
+  --field-radius: 0.75rem;
 }
 
 @layer theme {
   :root {
     @variant light {
       --background: #ffffff; /* paper */
-      --foreground: #15181c; /* ink */
+      --foreground: #0b2a22; /* ink */
       --surface: #ffffff;
-      --surface-foreground: #15181c;
-      --surface-secondary: #f4f6f8; /* paperSunk */
-      --surface-secondary-foreground: #15181c;
-      --surface-tertiary: #f4f6f8;
-      --surface-tertiary-foreground: #15181c;
+      --surface-foreground: #0b2a22;
+      --surface-secondary: #edf0ef; /* paperSunk */
+      --surface-secondary-foreground: #0b2a22;
+      --surface-tertiary: #edf0ef;
+      --surface-tertiary-foreground: #0b2a22;
       --overlay: #ffffff;
-      --overlay-foreground: #15181c;
-      --muted: #57606a; /* muted */
-      --default: #f4f6f8;
-      --default-foreground: #15181c;
-      --accent: #1d3fd0; /* pencil: the one action */
+      --overlay-foreground: #0b2a22;
+      --muted: #5f706a; /* muted */
+      --default: #edf0ef;
+      --default-foreground: #0b2a22;
+      --accent: #0e5c48; /* brand: the one action */
       --accent-foreground: #ffffff;
       --field-background: #ffffff;
-      --field-foreground: #15181c;
-      --field-border: #858f9b; /* lineStrong */
-      --success: #0b7a58; /* up */
+      --field-foreground: #0b2a22;
+      --field-border: #7f8e88; /* lineStrong */
+      --success: #17735a; /* up */
       --success-foreground: #ffffff;
       --warning: #8a4b00; /* warn */
       --warning-foreground: #ffffff;
-      --danger: #b93a22; /* down */
+      --danger: #a8321f; /* down */
       --danger-foreground: #ffffff;
-      --segment: #15181c; /* selection is ink */
+      --segment: #0b2a22; /* selection is ink */
       --segment-foreground: #ffffff;
-      --border: #e1e5ea; /* line */
-      --separator: #e1e5ea;
-      --focus: #1d3fd0;
-      --link: #15181c; /* links are ink, underlined */
+      --border: rgba(11, 42, 34, 0.08); /* line */
+      --separator: rgba(11, 42, 34, 0.08);
+      --focus: #0e5c48;
+      --link: #0e5c48; /* links are brand */
       --surface-shadow: none;
       --field-shadow: none;
     }
 
     @variant dark {
       --background: #ffffff; /* paper */
-      --foreground: #15181c; /* ink */
+      --foreground: #0b2a22; /* ink */
       --surface: #ffffff;
-      --surface-foreground: #15181c;
-      --surface-secondary: #f4f6f8; /* paperSunk */
-      --surface-secondary-foreground: #15181c;
-      --surface-tertiary: #f4f6f8;
-      --surface-tertiary-foreground: #15181c;
+      --surface-foreground: #0b2a22;
+      --surface-secondary: #edf0ef; /* paperSunk */
+      --surface-secondary-foreground: #0b2a22;
+      --surface-tertiary: #edf0ef;
+      --surface-tertiary-foreground: #0b2a22;
       --overlay: #ffffff;
-      --overlay-foreground: #15181c;
-      --muted: #57606a; /* muted */
-      --default: #f4f6f8;
-      --default-foreground: #15181c;
-      --accent: #1d3fd0; /* pencil: the one action */
+      --overlay-foreground: #0b2a22;
+      --muted: #5f706a; /* muted */
+      --default: #edf0ef;
+      --default-foreground: #0b2a22;
+      --accent: #0e5c48; /* brand: the one action */
       --accent-foreground: #ffffff;
       --field-background: #ffffff;
-      --field-foreground: #15181c;
-      --field-border: #858f9b; /* lineStrong */
-      --success: #0b7a58; /* up */
+      --field-foreground: #0b2a22;
+      --field-border: #7f8e88; /* lineStrong */
+      --success: #17735a; /* up */
       --success-foreground: #ffffff;
       --warning: #8a4b00; /* warn */
       --warning-foreground: #ffffff;
-      --danger: #b93a22; /* down */
+      --danger: #a8321f; /* down */
       --danger-foreground: #ffffff;
-      --segment: #15181c; /* selection is ink */
+      --segment: #0b2a22; /* selection is ink */
       --segment-foreground: #ffffff;
-      --border: #e1e5ea; /* line */
-      --separator: #e1e5ea;
-      --focus: #1d3fd0;
-      --link: #15181c; /* links are ink, underlined */
+      --border: rgba(11, 42, 34, 0.08); /* line */
+      --separator: rgba(11, 42, 34, 0.08);
+      --focus: #0e5c48;
+      --link: #0e5c48; /* links are brand */
       --surface-shadow: none;
       --field-shadow: none;
     }

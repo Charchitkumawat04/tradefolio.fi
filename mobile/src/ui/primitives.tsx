@@ -1,17 +1,19 @@
 import { HeaderShownContext } from 'expo-router/react-navigation'
 import { type ComponentProps, type ComponentRef, type ReactNode, type RefObject, useContext, useRef, useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, ScrollView, View, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Linking, Pressable, ScrollView, useWindowDimensions, View, type ViewStyle } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { color, font, radius, space } from '@/theme/tokens'
 import { DISCLOSURE_OPEN_BY_DEFAULT, disclosureA11yState, nextExpanded } from '@/ui/disclosure'
+import { Wash } from '@/ui/gradient'
 import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { MIN_TOUCH, STATUS_SCRIM } from '@/ui/shared-sizes'
-import { T } from '@/ui/text'
+import { NARROW_DP, T } from '@/ui/text'
 
-// The "Checked" primitives (DESIGN.md §7). There is no card: content is a row or a section on the page, separated by
-// space or one `line` hairline. No gradient, shadow, translucent layer or pill anywhere in this file.
+// The primitives of the simple screens in the green look (SIMPLE_CHANGES.md §1.6). There is no card: content is a row or
+// a section on the page, separated by space or one `line` hairline. Controls (buttons, chips, the segmented control) are
+// pills. The one gradient is the wash at the top of `Screen`; there are no shadows.
 
 export type IconName = LucideName
 /** What a ref to the screen's scroll view holds (scrollTo and friends). */
@@ -23,8 +25,7 @@ const RIPPLE = { borderless: false, color: color.line, foreground: true } as con
 // ---------- icons (DESIGN.md §6.1) ----------
 
 /**
- * A Lucide icon (ISC, vendored). Sizes 16, 20 and 24; stroke 2. The margin mark uses 2.6 (`Note`), the active
- * navigation item 2.5. Icons take the colour of the text beside them and are hidden from screen readers: the words
+ * A Lucide icon (ISC, vendored). Sizes 16, 18, 20 and 24; stroke 2; the active navigation item 2.5. Icons take the colour of the text beside them and are hidden from screen readers: the words
  * next to them carry the meaning.
  */
 export function Icon({
@@ -46,80 +47,61 @@ export function Icon({
   )
 }
 
-// ---------- our voice: the Note (DESIGN.md §1, §7.1) ----------
-
-/** The four marks of the margin column: the claim did not hold up, cannot be judged, held up, not checked yet. */
-export type Mark = 'cross' | 'dash' | 'tick' | 'clock'
-const MARK_ICON: Record<Mark, IconName> = { clock: 'clock', cross: 'x', dash: 'minus', tick: 'check' }
+// ---------- the panel after a challenge answer, and the grade line ----------
 
 /**
- * tradefolio.fi's note under a claim. A 36 dp margin column holds the mark (24 dp, stroke 2.6, pencil); the optional
- * kind ("Rule triggered"), the verdict and the sentence are pencil; an optional notice sits below in muted, on the
- * same left edge. Kind and verdict are read as one phrase, "Rule triggered · No edge after costs" (ADR 0003).
- * On paper by default; on `pencilTint` only for the challenge reveal.
+ * The Note keeps one use: the panel after a challenge answer (SIMPLE_CHANGES.md §1.6, §3.2). `brandTint` fill,
+ * `radius.lg`, 20 dp padding, no mark. Title in `verdict`, coloured `brand`; one sentence in `body`, `ink`; an optional
+ * second in `note`, `inkSoft`; then the optional action (the Primary button). It looks the same whatever the result.
  */
 export function Note({
-  mark,
-  kind,
-  verdict,
-  verdictStyle = 'verdict',
+  title,
   children,
-  notice,
-  tint,
-  accessible = true,
+  aside,
+  action,
 }: {
-  mark?: Mark
-  kind?: string
-  verdict?: string
-  /** `lead` for the one summary line that opens a screen ("0 of 24 …"). */
-  verdictStyle?: 'verdict' | 'lead'
-  /** The sentence(s) under the verdict, in pencil. */
+  title: string
+  /** The one sentence, in `body`. */
   children?: ReactNode
-  notice?: string
-  tint?: boolean
-  /** False when a parent (a pressable row) already reads the whole thing as one element. */
-  accessible?: boolean
+  /** One more sentence, in `note`, `inkSoft`. */
+  aside?: string
+  action?: ReactNode
 }) {
-  const sentence =
-    typeof children === 'string' ? (
-      <T style={{ marginTop: 2 }} tone={color.pencil} variant="note">
-        {children}
-      </T>
-    ) : (
-      children
-    )
-  const label = [kind && verdict ? `${kind} · ${verdict}` : (kind ?? verdict), typeof children === 'string' ? children : null, notice]
-    .filter(Boolean)
-    .join('. ')
   return (
-    <View
-      accessibilityLabel={accessible ? `tradefolio.fi’s check: ${label}` : undefined}
-      accessible={accessible}
-      style={tint ? { backgroundColor: color.pencilTint, borderRadius: radius.md, padding: space[4] } : undefined}
-    >
-      <View style={{ flexDirection: 'row' }}>
-        <View style={{ paddingTop: verdictStyle === 'lead' ? 2 : 0, width: space.margin }}>
-          {mark ? <Icon name={MARK_ICON[mark]} size={24} stroke={2.6} tone={color.pencil} /> : null}
-        </View>
-        <View style={{ flex: 1 }}>
-          {kind ? (
-            <T tone={color.pencil} variant="noteStrong">
-              {kind}
-            </T>
-          ) : null}
-          {verdict ? (
-            <T tone={color.pencil} variant={verdictStyle}>
-              {verdict}
-            </T>
-          ) : null}
-          {sentence}
-        </View>
-      </View>
-      {notice ? (
-        <T style={{ marginLeft: space.margin, marginTop: 10 }} variant="notice">
-          {notice}
+    <View style={{ backgroundColor: color.brandTint, borderRadius: radius.lg, gap: space[2], padding: space[5] }}>
+      <T accessibilityRole="header" tone={color.brand} variant="verdict">
+        {title}
+      </T>
+      {typeof children === 'string' ? <T variant="body">{children}</T> : children}
+      {aside ? (
+        <T tone={color.inkSoft} variant="note">
+          {aside}
         </T>
       ) : null}
+      {action ? <View style={{ marginTop: space[2] }}>{action}</View> : null}
+    </View>
+  )
+}
+
+/**
+ * The grade, as one line (SIMPLE_CHANGES.md §1.6): an 18 dp icon, 6 dp, then the words in `noteStrong`. Both `ink`.
+ * No fill, outline or pill. The words are one accessible string. 14 / 20 below 380 dp; where it wraps, it wraps.
+ */
+export function GradeLine({ icon, text, style }: { icon: IconName; text: string; style?: ViewStyle }) {
+  const { width } = useWindowDimensions()
+  const narrow = width < NARROW_DP
+  return (
+    <View
+      accessibilityLabel={`Evidence grade: ${text}`}
+      accessible
+      style={[{ alignItems: 'flex-start', flexDirection: 'row', gap: 6 }, style]}
+    >
+      <View style={{ paddingTop: 1 }}>
+        <Icon name={icon} size={18} tone={color.ink} />
+      </View>
+      <T style={[{ flexShrink: 1 }, narrow ? { fontSize: 14, lineHeight: 20 } : null]} variant="noteStrong">
+        {text}
+      </T>
     </View>
   )
 }
@@ -145,8 +127,8 @@ export function Section({ children, style, divided = true }: { children: ReactNo
 }
 
 /**
- * A full-width pressable row on the page (the signal row, DESIGN.md §7.2): padding 20 top, 16 bottom, 20 at the
- * sides, one hairline under it, `paperSunk` and the ripple when pressed. Place it with `bleed` inside a Screen so the
+ * A full-width pressable row on the page (the signal row, SIMPLE_CHANGES.md §2.1): 16 dp above and below, 20 at the
+ * sides, one hairline under it, transparent over the wash, `paperSunk` and the ripple when pressed. Place it with `bleed` inside a Screen so the
  * hairline runs the full width.
  */
 export function PressableRow({
@@ -173,12 +155,12 @@ export function PressableRow({
       onPress={onPress}
       style={({ pressed }) => [
         {
-          backgroundColor: pressed ? color.paperSunk : color.paper,
+          backgroundColor: pressed ? color.paperSunk : 'transparent',
           borderBottomColor: color.line,
           borderBottomWidth: 1,
           paddingBottom: space[4],
           paddingHorizontal: space.gutter,
-          paddingTop: space[5],
+          paddingTop: space[4],
         },
         bleed ? { marginHorizontal: -space.gutter } : null,
         style,
@@ -230,7 +212,7 @@ export function Disclosure({
           {summary ?? ''}
         </T>
         <View style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }}>
-          <Icon name="chevron-down" size={20} tone={color.muted} />
+          <Icon name="chevron-down" size={20} tone={color.lineStrong} />
         </View>
       </Pressable>
       {expanded ? <View style={{ gap: space[3], paddingBottom: space[4], paddingTop: space[1] }}>{children}</View> : null}
@@ -240,11 +222,13 @@ export function Disclosure({
 
 // ---------- buttons (DESIGN.md §7.3) ----------
 
-type ButtonVariant = 'primary' | 'secondary' | 'text' | 'destructive'
+type ButtonVariant = 'primary' | 'secondary' | 'choice' | 'text' | 'destructive'
 
 /**
- * Primary (pencil; at most one per screen), Secondary (ink on paper, `lineStrong` outline), Text (ink, underlined),
- * Destructive (Secondary with a `down` label and outline). 48 dp tall, 56 for a screen's one main action. Radius md.
+ * Pills, flat, no shadow (SIMPLE_CHANGES.md §1.6). Primary: `brand` fill, `onBrand` label, at most one on screen.
+ * Secondary: `paperSunk` fill, `ink` label, no outline. Choice: `paper` fill, 2 dp `lineStrong` outline, `ink` label,
+ * only for "Up" and "Down", which must look equal. Text: `brand` label, weight 600, no underline. Destructive: a
+ * `down` label and outline. 48 dp tall, 56 for a screen's one main action.
  * Loading keeps the label and width; a spinner replaces the icon and the button is disabled and announced as busy.
  */
 export function Button({
@@ -272,10 +256,12 @@ export function Button({
   const fg = off
     ? color.muted
     : variant === 'primary'
-      ? color.onPencil
+      ? color.onBrand
       : variant === 'destructive'
         ? color.down
-        : color.ink
+        : variant === 'text'
+          ? color.brand
+          : color.ink
   return (
     <Pressable
       accessibilityHint={accessibilityHint}
@@ -292,19 +278,23 @@ export function Button({
               ? off
                 ? color.paperSunk
                 : pressed
-                  ? color.pencilPressed
-                  : color.pencil
+                  ? color.brandPressed
+                  : color.brand
               : pressed
                 ? variant === 'destructive'
                   ? color.dangerTint
-                  : color.paperSunk
+                  : variant === 'secondary'
+                    ? color.line
+                    : color.paperSunk
                 : variant === 'text'
                   ? 'transparent'
-                  : color.paper,
+                  : variant === 'secondary'
+                    ? color.paperSunk
+                    : color.paper,
           borderColor:
-            variant === 'secondary' ? (off ? color.line : color.lineStrong) : variant === 'destructive' ? (off ? color.line : color.down) : 'transparent',
-          borderRadius: radius.md,
-          borderWidth: variant === 'secondary' || variant === 'destructive' ? 1 : 0,
+            variant === 'choice' ? (off ? color.line : color.lineStrong) : variant === 'destructive' ? (off ? color.line : color.down) : 'transparent',
+          borderRadius: radius.full,
+          borderWidth: variant === 'choice' ? 2 : variant === 'destructive' ? 1 : 0,
           flexDirection: 'row',
           gap: 10,
           justifyContent: 'center',
@@ -315,11 +305,7 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator color={fg} size={20} /> : icon ? <Icon name={icon} size={20} tone={fg} /> : null}
-      <T
-        style={variant === 'text' && !off ? { textDecorationLine: 'underline' } : undefined}
-        tone={fg}
-        variant="button"
-      >
+      <T tone={fg} variant="button">
         {label}
       </T>
     </Pressable>
@@ -329,8 +315,8 @@ export function Button({
 // ---------- controls (DESIGN.md §7.4, §7.5) ----------
 
 /**
- * A filter chip. Always a control: a label that cannot be pressed is plain `meta` text. 36 dp visual inside a 48 dp
- * target, radius sm. Unselected: paper with a `lineStrong` outline. Selected: ink fill, paper label, weight 600.
+ * A filter chip. Always a control: a label that cannot be pressed is plain `meta` text. A 36 dp pill inside a 48 dp
+ * target. Unselected: `paperSunk` fill, no outline, `ink` label 500. Selected: `ink` fill, `paper` label.
  */
 export function Chip({
   label,
@@ -355,17 +341,15 @@ export function Chip({
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: selected ? color.ink : pressed ? color.paperSunk : color.paper,
-            borderColor: selected ? color.ink : color.lineStrong,
-            borderRadius: radius.sm,
-            borderWidth: 1,
+            backgroundColor: selected ? color.ink : pressed ? color.line : color.paperSunk,
+            borderRadius: radius.full,
             height: 36,
             justifyContent: 'center',
-            paddingHorizontal: 14,
+            paddingHorizontal: space[4],
           }}
         >
           <T
-            style={{ fontFamily: selected ? font.sansSemibold : font.sansMedium, fontSize: 14, lineHeight: 20 }}
+            style={{ fontFamily: font.sansMedium, fontSize: 15, lineHeight: 20 }}
             tone={selected ? color.paper : color.ink}
           >
             {label}
@@ -376,7 +360,10 @@ export function Chip({
   )
 }
 
-/** Two or three views of the same thing. 48 dp, `lineStrong` outline, radius sm; the selected segment is ink. */
+/**
+ * Two or three views of the same thing. A pill track in `paperSunk`, 4 dp padding, 48 dp tall. The selected segment is
+ * a `paper` pill with an `ink` label 600; the others have an `inkSoft` label 500. No outline, no shadow.
+ */
 export function Segmented<K extends string>({
   options,
   value,
@@ -393,11 +380,11 @@ export function Segmented<K extends string>({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="tablist"
       style={{
-        borderColor: color.lineStrong,
-        borderRadius: radius.sm,
-        borderWidth: 1,
+        backgroundColor: color.paperSunk,
+        borderRadius: radius.full,
         flexDirection: 'row',
-        overflow: 'hidden',
+        minHeight: MIN_TOUCH,
+        padding: space[1],
       }}
     >
       {options.map((o) => {
@@ -411,17 +398,18 @@ export function Segmented<K extends string>({
             onPress={() => onChange(o.key)}
             style={({ pressed }) => ({
               alignItems: 'center',
-              backgroundColor: active ? color.ink : pressed ? color.paperSunk : color.paper,
+              backgroundColor: active ? color.paper : pressed ? color.line : 'transparent',
+              borderRadius: radius.full,
               flex: 1,
               justifyContent: 'center',
-              // The outline's 1 dp on each side is inside the 48 dp target.
-              minHeight: MIN_TOUCH - 2,
+              // The track's 4 dp padding on each side is inside the 48 dp target.
+              minHeight: MIN_TOUCH - 2 * space[1],
               paddingHorizontal: 10,
             })}
           >
             <T
               style={{ fontFamily: active ? font.sansSemibold : font.sansMedium, fontSize: 15, lineHeight: 20 }}
-              tone={active ? color.paper : color.ink}
+              tone={active ? color.ink : color.inkSoft}
             >
               {o.label}
             </T>
@@ -435,14 +423,14 @@ export function Segmented<K extends string>({
 // ---------- status (DESIGN.md §7.12, §7.16, §9) ----------
 
 /**
- * When the data is from. `clock` and "Hourly close 05:00 UTC" in muted meta; when stale, `triangle-alert` in warn and
- * words that say so. No pulsing dot.
+ * When the data is from: plain `meta` text, "Hourly close 06:00 UTC". Not a pill, no dot. When stale, `triangle-alert`
+ * in warn and words that say so (unchanged).
  */
 export function Freshness({ text, stale }: { text: string; stale?: boolean }) {
   const tone = stale ? color.warn : color.muted
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-      <Icon name={stale ? 'triangle-alert' : 'clock'} size={16} tone={tone} />
+      {stale ? <Icon name="triangle-alert" size={16} tone={tone} /> : null}
       <T tone={tone} variant="meta">
         {text}
       </T>
@@ -452,7 +440,7 @@ export function Freshness({ text, stale }: { text: string; stale?: boolean }) {
 
 /**
  * The system speaking: a warning (stale data, offline, a feature that is off) or an error (something failed). Never
- * pencil. Radius md, 16 dp padding, icon 20, text in `note` with the first sentence in weight 600. Optional one Text
+ * brand. Radius md, 16 dp padding, icon 20, text in `note` with the first sentence in weight 600. Optional one Text
  * button below.
  */
 export function Banner({
@@ -534,8 +522,8 @@ export function Skeleton({ height, style }: { height: number; style?: ViewStyle 
 // ---------- layout (DESIGN.md §7.8) ----------
 
 /**
- * The top app bar of a tab root: 56 dp, the title in `screenTitle` at the gutter, an optional status at the right
- * (for example the freshness line). Paper, no hairline, no gradient.
+ * The top app bar of a tab root: 56 dp, the title in `screenTitle` at the gutter, one optional slot at the right (for
+ * Discover's freshness line). Transparent over the wash, no hairline.
  */
 export function AppBar({ title, right }: { title: string; right?: ReactNode }) {
   return (
@@ -556,11 +544,15 @@ export function AppBar({ title, right }: { title: string; right?: ReactNode }) {
   )
 }
 
-/** A heading inside a screen. One ink line in `bodyStrong`; an accent is plain continuation text. */
+/**
+ * A section heading ("Markets", "More", "About"): `meta`, weight 600, `muted`; 24 dp above, 4 dp below (SIMPLE_CHANGES.md
+ * §1.6). The 24 above is this 4 plus the Screen's 20 dp gap; the 4 below is the gap of the View that groups the heading
+ * with its rows. An accent is plain continuation text.
+ */
 export function SectionHead({ title, accent, right }: { title: string; accent?: string; right?: ReactNode }) {
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: 8 }}>
-      <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: space[1] }}>
+      <T accessibilityRole="header" style={{ flex: 1, fontFamily: font.sansSemibold }} variant="meta">
         {title}
         {accent ? ` ${accent}` : null}
       </T>
@@ -605,6 +597,9 @@ export function Screen({
   }
   return (
     <View style={{ backgroundColor: color.paper, flex: 1 }}>
+      {/* The wash (SIMPLE_CHANGES.md §1.2): under the status bar, behind the content. Under a native header it starts at
+          the header's own colour, the wash's first stop (ui/stack-header.ts), so the two join without an edge. */}
+      <Wash top={top} />
       <ScrollView
         contentContainerStyle={{
           gap,
@@ -654,21 +649,30 @@ export function Screen({
 }
 
 /**
- * A list row (DESIGN.md §7.6): at least 56 dp, an optional 24 dp ink icon with no tile, the title in `bodyStrong`, an
- * optional second line in muted `note`, and at the right a value, a chevron or a switch. Pressed: `paperSunk`.
+ * A list row: at least 56 dp, an optional 24 dp ink icon (or any `lead`, such as a coin logo) with no tile, the title in
+ * `bodyStrong`, an optional second line in `meta`, an optional end text in `note` `muted`, and at the right a value, a
+ * `lineStrong` chevron or a switch. Pressed: `paperSunk`.
  */
 export function Row({
   icon,
+  lead,
   label,
   detail,
+  end,
   onPress,
   right,
+  accessibilityLabel,
+  accessibilityHint,
 }: {
   icon?: IconName
+  lead?: ReactNode
   label: string
   detail?: string
+  end?: string
   onPress?: () => void
   right?: ReactNode
+  accessibilityLabel?: string
+  accessibilityHint?: string
 }) {
   const body = (pressed: boolean) => (
     <View
@@ -681,23 +685,24 @@ export function Row({
         paddingVertical: space[2],
       }}
     >
-      {icon ? <Icon name={icon} size={24} tone={color.ink} /> : null}
-      <View style={{ flex: 1, gap: 2 }}>
+      {lead ?? (icon ? <Icon name={icon} size={24} tone={color.ink} /> : null)}
+      <View style={{ flex: 1 }}>
         <T variant="bodyStrong">{label}</T>
-        {detail ? (
-          <T tone={color.muted} variant="note">
-            {detail}
-          </T>
-        ) : null}
+        {detail ? <T variant="meta">{detail}</T> : null}
       </View>
-      {right ?? (onPress ? <Icon name="chevron-right" size={20} tone={color.muted} /> : null)}
+      {end ? (
+        <T tone={color.muted} variant="note">
+          {end}
+        </T>
+      ) : null}
+      {right ?? (onPress ? <Icon name="chevron-right" size={20} tone={color.lineStrong} /> : null)}
     </View>
   )
   if (!onPress) return body(false)
   return (
     <Pressable
-      accessibilityHint={detail}
-      accessibilityLabel={label}
+      accessibilityHint={accessibilityHint ?? detail}
+      accessibilityLabel={accessibilityLabel ?? [label, end].filter(Boolean).join(', ')}
       accessibilityRole="button"
       android_ripple={RIPPLE}
       onPress={onPress}
@@ -713,8 +718,8 @@ export function Divider() {
 }
 
 /**
- * CoinGecko attribution at the foot of every screen that shows prices (DESIGN.md §7.17): "Data provided by CoinGecko"
- * as a Text button with `external-link`, 48 dp target.
+ * CoinGecko attribution at the foot of every screen that shows prices: "Data provided by CoinGecko" as a `brand` text
+ * link with `external-link`, 48 dp target.
  */
 export function Attribution({ text = 'Data provided by CoinGecko', url = 'https://www.coingecko.com/en/api' }) {
   return (
@@ -726,10 +731,10 @@ export function Attribution({ text = 'Data provided by CoinGecko', url = 'https:
       onPress={() => void Linking.openURL(url)}
       style={{ alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 6, minHeight: MIN_TOUCH }}
     >
-      <T style={{ textDecorationLine: 'underline' }} tone={color.ink} variant="meta">
+      <T style={{ fontFamily: font.sansSemibold }} tone={color.brand} variant="meta">
         {text}
       </T>
-      <Icon name="external-link" size={16} tone={color.ink} />
+      <Icon name="external-link" size={16} tone={color.brand} />
     </Pressable>
   )
 }

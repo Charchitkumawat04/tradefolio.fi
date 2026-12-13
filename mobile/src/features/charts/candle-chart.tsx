@@ -125,7 +125,7 @@ export function CandleChart({
                 <G>
                   {all.map((c, i) => {
                     const up = c.c >= c.o
-                    const fill = up ? color.up : color.down
+                    const fill = up ? color.chartUp : color.chartDown
                     const bw = Math.max(1, geo.slot * 0.64)
                     const top = geo.y(Math.max(c.o, c.c))
                     const bh = Math.max(1, Math.abs(geo.y(c.o) - geo.y(c.c)))
