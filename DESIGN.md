@@ -436,7 +436,9 @@ The block that carries a verdict. New primitive `Note` in `mobile/src/ui/`.
 
 ### 7.2 Signal row
 
-The main object of the app. Replaces the cards in `features/signals/signal-card.tsx` and `features/discover/market-card.tsx`, and one feed replaces `signal-feed.tsx` and `setup-feed.tsx`.
+The main object of the app. Replaces the cards in `features/signals/signal-card.tsx`, and one feed replaces `signal-feed.tsx` and `setup-feed.tsx`.
+
+The three market cards (`features/discover/market-card.tsx`) are not signal rows: they show a price and open the coin's chart. They become list rows (7.6) in a group headed "Markets" below the feed, with the price in `figureSmall` and the 24-hour change in `meta` (`docs/design/MOBILE_IA.md` 7.2, D-1). An earlier version of this section said the signal row replaced them, which would have removed prices from Discover.
 
 Order, top to bottom:
 
@@ -445,6 +447,8 @@ Order, top to bottom:
 3. **Says.** "The rule says go long." `says`, muted.
 4. **Note** (7.1).
 5. **Notice.** "Historical research, not financial advice." `notice`.
+
+The full three-sentence notice (`SIGNAL_NOTICE`, `signal-types.ts:13`) is shown once at the end of the feed and once on the evidence screen, in `notice`, as it is today (A0's placement decision, T-A5-20 TXT03). The row's short notice does not replace it.
 
 - Padding 20 top, 16 bottom, 20 at the sides. One `line` hairline under each row, full width.
 - The whole row is one button and opens the signal's evidence. Pressed state: `paperSunk` background, plus the Android ripple.
@@ -840,7 +844,8 @@ One page, in this order. Every section is white, left-aligned, in the 1152 px co
 | `LivePrices` (glass card) | Retire | |
 | `SignInPanel` and two other entries | One sign-in block | 7.15 |
 | `ChallengeCard` | Rebuild as the challenge | 7.14 |
-| `signal-card.tsx`, `market-card.tsx`, two feeds | One signal row, one feed | 7.2 |
+| `signal-card.tsx`, two feeds | One signal row, one feed | 7.2 |
+| `market-card.tsx` | A list row with the price, in a "Markets" group below the feed | 7.6, 7.2 |
 | HeroUI Native and `className` files (16 files) | Remove from every screen that ships; rebuild the wallet block and Activity with the primitives | 7.6, 7.15 |
 | Ionicons | Replace with Lucide | 6.1 |
 | Missing: text field, bottom sheet, destructive button, empty and error components | Add | 7.10, 7.11, 7.3, 9 |
