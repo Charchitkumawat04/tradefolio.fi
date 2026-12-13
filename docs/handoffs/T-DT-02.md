@@ -1,65 +1,78 @@
-# Handoff T-DT-02 (EL): app "before" screenshots — BLOCKED
+# Handoff T-DT-02 (EL): app "before" screenshots on the emulator
 
-Agent EL · branch `agent/eng` · base `701d55a` · 2026-12-13 UTC.
-Status: **blocked at step 1**. The emulator `tradefolio-seeker` shuts itself down gracefully within about 20 seconds of finishing boot, so the release APK could not be installed. No screenshots and no Maestro flows exist. Nothing under `mobile/` was changed and nothing was built.
+Agent EL · branch `agent/eng` · 2026-12-13 UTC. Not merged.
+Status: **done**. 60 screenshots, an index, and 8 Maestro flows that reproduce every capture in one run.
+Next: UXR uses the screenshots (with DL's audit, T-DT-01); QAS checks screenshots and flow files for secrets.
 
-## What was done
+## Summary
 
-| # | Command (all adb calls name `-s emulator-5554`; the physical phone was attached and never targeted) | Exit | Result |
-|---|---|---|---|
-| 1 | `shasum -a 256 dist/tradefolio-fi-5a56520-signed.apk` (main checkout) | 0 | `ad80a110c9291e27fcfb325f1dd021a65b0773e0bf7fe728885d226356320dc8`, matches the packet |
-| 2 | `emulator -avd tradefolio-seeker -port 5554 -no-snapshot-save -no-boot-anim -netdelay none -netspeed full` (background) | 0 | booted ("Boot completed in 13960 ms"), then shut down gracefully on its own |
-| 3 | `adb -s emulator-5554 shell getprop sys.boot_completed` loop | 0 | `1` after about 14 s |
-| 4 | `adb -s emulator-5554 shell dumpsys package fi.tradefolio.app` | 0 | an older build was installed: `versionName=0.0.0`, `lastUpdateTime=2026-12-10 14:06:00` |
-| 5 | `adb -s emulator-5554 uninstall fi.tradefolio.app` | 0 | `Success` (removed the old build so the release APK installs clean) |
-| 6 | `adb -s emulator-5554 install dist/tradefolio-fi-5a56520-signed.apk` | 1 | `adb: device offline`: the emulator was shutting down during the install |
-| 7 | Repair: `nohup emulator -avd tradefolio-seeker -port 5554 -no-snapshot-save -no-boot-anim &` (detached from the agent shell) | — | booted ("Boot completed in 14792 ms"), then shut down gracefully again |
-| 8 | `adb -s emulator-5554 install dist/tradefolio-fi-5a56520-signed.apk` | 1 | `adb: device offline` |
-| 9 | `adb devices` | 0 | only the physical phone listed; no emulator process left |
+Release APK `5a56520` is installed on the `tradefolio-seeker` emulator. Every screen and state reachable signed out is captured: welcome, challenge, reveal, Discover with all four filters, signal detail top to bottom with every expandable row opened (plus Plan 2 and a no-edge case), the market chart with every range and overlay, the Play tabs, the paper portfolio signed out, Profile and its sub-screens, the one release dialog reachable signed out, the swap-unavailable screen, loading skeletons, and offline states plus recovery. States that need a wallet are listed with reasons in `docs/design/evidence/app-before/INDEX.md`.
 
-## Evidence of the failure
+The first attempt was blocked: the windowed emulator was stopped from outside about 20 s after each boot. The rerun used `-no-window`, as the founder instructed, and the emulator stayed up for the whole task.
 
-Both emulator logs end with the emulator's own graceful-shutdown line, not a crash:
+## Changed files
 
-```
-INFO | Wait for emulator (pid 42955) 20 seconds to shutdown gracefully before kill; ...
-INFO | Saving snapshot 'default_boot' took 0 ms
-```
+| Path | What |
+|---|---|
+| `docs/design/evidence/app-before/*.png` | 60 screenshots, 1344 × 2992 |
+| `docs/design/evidence/app-before/INDEX.md` | each file, its screen and state, how it was reached; reproduce steps; states not captured, with reasons |
+| `qa/maestro/app-before/01-onboarding.yaml` … `08-offline.yaml` | the eight capture flows |
+| `qa/maestro/app-before/run.sh` | runner: pins `emulator-5554`, slows the network for the loading flow, copies screenshots into the evidence folder, exits non-zero if any flow fails |
+| `docs/handoffs/T-DT-02.md` | this file |
 
-Something sent the emulator a stop request each time; it did not crash, and there is no crash or out-of-memory line. In the second run, the line just before shutdown is a mouse release on the emulator window with no target:
+Nothing under `mobile/` was changed and nothing was built.
 
-```
-INFO | Warning: skipping QEventPoint(id=1 ... gbl=528.592,110.833 Released ...) : no target window
-```
+## Commits
 
-That is consistent with the emulator window being closed from the desktop (a click on its title bar or close control), but I could not prove it. The first run's log has no such line.
+| Commit | Content |
+|---|---|
+| `b8be4ce` | first attempt: blocked handoff |
+| `c9d046c` | removed the physical phone's serial from that handoff (founder instruction) |
+| `4f67f01` | batch 1: onboarding, Discover, runner |
+| `8baefb1` | batch 2: signal detail, market chart |
+| `647b96b` | batch 3: Play, Profile, dialog, swap screen |
+| `a6be616` | batch 4: loading, offline, INDEX; all 60 captures re-taken in one clean run |
+| this commit | handoff |
 
-What I ruled out:
+## Commands (repo root unless noted; every adb and Maestro call names `-s` / `--device emulator-5554`)
 
-- No script in `scripts/` contains `emu kill`, `pkill`/`killall` of `emulator` or `qemu`, or any emulator-stop command (`grep -rnE`).
-- Not tied to my shell: the second run was `nohup` plus `disown` and still stopped.
-- Running at the same time: `scripts/supervise.sh`, `scripts/monitor.sh 10`, and two Maestro MCP Java processes, which belong to other sessions' MCP servers. I did not start a Maestro run.
-
-Logs: the second run's log is at `<local-file>` (my session scratchpad; it may be cleared).
-
-## State left behind
-
-- The emulator has **no** tradefolio.fi app installed now. Step 5 removed the old 2026-12-10 build, and the release APK never installed.
-- No emulator is running.
-- No file was written under `docs/design/evidence/app-before/` or `qa/maestro/`.
-
-## Acceptance criteria
-
-| # | Criterion | State |
+| Command | Exit | Result |
 |---|---|---|
-| 1 | Release APK `ad80a110…` installed on the emulator | not met: hash verified, install failed (device offline) |
-| 2 | Screenshots and `INDEX.md` under `docs/design/evidence/app-before/` | not started |
-| 3 | Coverage list | not started |
-| 4 | Maestro flows under `qa/maestro/` | not started; I did not write unrun flows, since they would not prove they reproduce anything |
-| 5 | Unreachable states listed | partly known from source: the paper-order dialogs ("Reset paper portfolio?", "Cancel this paper order?" / "Close this paper position?", "Stop tracking this order?") need a signed-in wallet session; "Clear local data?" on Profile should be reachable signed out. Unverified on device. |
+| `shasum -a 256 dist/tradefolio-fi-5a56520-signed.apk` (main checkout) | 0 | `ad80a110c9291e27fcfb325f1dd021a65b0773e0bf7fe728885d226356320dc8` |
+| `nohup emulator -avd tradefolio-seeker -port 5554 -no-window -no-snapshot-save -no-boot-anim &` | — | booted in about 22 s; stayed up for the whole task |
+| `adb -s emulator-5554 install dist/tradefolio-fi-5a56520-signed.apk` | 0 | `Success`; `lastUpdateTime=2026-12-13 11:11:09` (emulator clock, IST) |
+| `adb -s emulator-5554 pull <installed base.apk>` then `shasum -a 256` | 0 | `ad80a110…6320dc8`, identical to the release file |
+| `adb -s emulator-5554 shell pm list packages -3` | 0 | `fi.tradefolio.app` and `com.solana.mobilewalletadapter.fakewallet` (a test wallet, so "Connect wallet" was never pressed) |
+| `bash qa/maestro/app-before/run.sh` (first full clean run) | 0 | flows 02–08 failed: flow 01 did not finish onboarding (see below); the runner wrongly reported 0 |
+| Fixes: flow 01 taps "Go to Discover"; `run.sh` exits non-zero on any failed flow | — | — |
+| `rm docs/design/evidence/app-before/*.png && bash qa/maestro/app-before/run.sh` (second full clean run) | 0 | `flows failed: 0`; each flow exit 0; screenshots 4 + 10 + 10 + 13 + 5 + 10 + 2 + 6 = 60 |
+| `diff` of the `takeScreenshot` names in the flows against the PNG names in the folder | 0 | identical: 60 = 60 |
+| `md5 -r *.png`, duplicates | 0 | one byte-identical pair, `03-reveal-top` = `04-reveal-bottom` (explained in INDEX) |
+| `adb -s emulator-5554 shell settings get global airplane_mode_on` after the run | 0 | `0` (airplane mode is off again) |
+| Physical phone serial (read from `adb devices` at run time) checked against `git grep --cached` before each commit | 1 | no match in any committed file |
+| `git grep --cached -nE "CG-[A-Za-z0-9]{16,}"` before each commit | 1 | no match |
 
-## Blocker and next step
+## Measured evidence
 
-Blocker: the emulator does not stay up. Something outside this session stops it about 20 s after boot.
+- The full set comes from one clean run (2026-12-13 about 06:00–06:12 UTC), so the flows demonstrably reproduce it. Data is live, so prices and triggers will differ on the next run.
+- I checked these files visually against their INDEX descriptions: `02`, `03`, `10-p4`, `11-sol-p1`, `12-btc-p1`, `20-p1`, `21-p02`…`p05`, `23-p1`, `30-p1`, `30-p2`, `33-168h-mean`, `42`, `43-p2`, `55`, `56`, `60`, `61`, `70-p1`, `70-p2`, `71`, `73`. The rest were judged by flow success and their position in the scroll sequence.
 
-To unblock: the founder or A0 confirms nothing is closing the emulator window (or stops whatever is), then re-dispatches. The rerun starts at step 6. Boot `tradefolio-seeker`, run `adb -s emulator-5554 install` on the release APK, then capture.
+## Observations for DL and UXR (seen during capture, not investigated)
+
+- With the network slowed to GSM speed and GPRS delay, the Play challenge stayed on its skeleton for over 90 s.
+- On reconnect, Discover refetched by itself; "Retry" was not needed.
+- Relaunching the app (`stopApp` then launch) after the swap deep link reopened the swap screen rather than Discover. The flows work around it.
+- The Profile footer shows the build as `v0.0.0`, although this is the v0.1.3 release APK.
+- In the onboarding reveal, "Go to Discover" sits at the bottom edge and the page could not scroll it fully into view on this run (`03` = `04`).
+
+## Limitations
+
+- Signed-in states are not captured: wallet rows, Activity, the signed-in paper portfolio, three paper dialogs, and the live paper order panel. The packet forbids connecting a wallet. Details are in INDEX.
+- Development-only routes and the futures view are not in this build; error states that need a server fault were not forced.
+- The emulator only, at one size (1344 × 2992 px, 480 dpi). Not checked on the Seeker or the Samsung.
+- One locale (en-US), light theme only.
+- The emulator was left running headless for UXR. Stop it with `adb -s emulator-5554 emu kill`.
+
+## Blockers
+
+None.
