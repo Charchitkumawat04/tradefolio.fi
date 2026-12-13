@@ -863,3 +863,12 @@ a { color: inherit; text-decoration: none; }
 
 /* #pricing now lands on the "Is it free?" question: clear the fixed header, as .faq-section does. */
 .faq-list details[id] { scroll-margin-top: 100px; }
+
+/* T-DT-13 fix: the hero phone's own caption with the full notice. Discover caption type, on the hero-note's dark
+   backing so it reads on the green. Absolutely placed inside the stage, so nothing else moves. */
+.hero-shot { margin: 0; }
+.hero-shot-caption { position: absolute; z-index: 3; right: max(0px, calc(50% - 420px)); top: 300px; width: 240px; padding: 10px 14px; border-radius: 16px; background: rgba(7, 43, 34, 0.9); font: 400 13px/19.5px var(--f-body); color: #fff; }
+@media (max-width: 809.98px) {
+  .hero-shot-caption { top: auto; bottom: 10px; left: max(6px, calc(50% - 262px)); right: max(6px, calc(50% - 262px)); width: auto; }
+  .fc-example { bottom: 122px; }
+}

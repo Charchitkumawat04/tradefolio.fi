@@ -108,3 +108,6 @@ npx vite preview --port 4340 --strictPort    # running
 ```
 
 Not tested: a screen reader, a real phone, widths other than 390 and 1440.
+
+**Fix after QAS (criterion 4):** the hero phone (`detail.png`, the 11 Dec 72h-average trigger) is now its own `<figure>` with a `figcaption` holding the full three-sentence notice, in the Discover caption type on a 90 % dark-green backing. It is absolutely placed inside the hero stage: right of the phone at 1440 and 1024; across the stage foot at 390 and 360, with the example card raised above it (its own notice kept). Page heights are unchanged (6,551 at 390, 7,109 at 1440). At 820 it overlaps the phone edge by 10 px, like the old float cards.
+**Checked:** `npm run build` exit 0; preview on 4340 restarted; new `hero-390.png` (scrolled to the stage foot) and `hero-1440.png`, both looked at; no overlap between the caption and the example card at 360 or 390.
