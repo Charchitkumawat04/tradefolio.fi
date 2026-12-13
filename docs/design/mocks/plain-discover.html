@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction 3 "Plain": Discover (mock)</title>
+<link rel="stylesheet" href="shared.css" />
+<style>
+  /* Direction 3, "Plain". The category standard played straight: Material 3 structure, the system typeface,
+     neutral surfaces and the existing green as the only accent. */
+  :root {
+    --surface: #ffffff;
+    --container: #f2f4f3;
+    --on-surface: #191c1b;
+    --on-variant: #414846;   /* 9.4:1 on surface */
+    --outline: #c3c8c5;
+    --primary: #0e5c48;
+    --primary-container: #d5e8e0;
+    --target: #0b7a58;       /* data only, always with a text label */
+    --stop: #b93a22;
+    --timeout: #8b9692;
+    --stroke: 2;
+    --focus: #0e5c48;
+  }
+  body { background: #d9dddb; font-family: 'Roboto', system-ui, sans-serif; color: var(--on-surface); }
+  .screen { background: var(--surface); }
+
+  .appbar { height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+  .appbar h1 { font-size: 22px; line-height: 28px; font-weight: 400; }
+  .fresh { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.03em; color: var(--on-variant); }
+
+  .banner { margin: 0 16px; padding: 12px 16px; border-radius: 12px; background: var(--container); display: flex; gap: 12px; }
+  .banner .ic { width: 20px; height: 20px; margin-top: 2px; color: var(--on-variant); }
+  .banner strong { display: block; font-size: 16px; line-height: 24px; font-weight: 500; }
+  .banner span { display: block; font-size: 14px; line-height: 20px; color: var(--on-variant); }
+
+  .filters { display: flex; gap: 8px; padding: 8px 16px 4px; }
+  .chip { height: 48px; display: flex; align-items: center; }
+  .chip span { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--outline); font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0.006em; color: var(--on-variant); }
+  .chip[aria-pressed="true"] span { padding-left: 8px; border-color: transparent; background: var(--primary-container); color: #0b2a22; }
+  .chip .ic { width: 18px; height: 18px; }
+
+  .section { padding: 12px 16px 8px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0.006em; color: var(--on-variant); }
+
+  /* Material 3 outlined card: one outline, no shadow. */
+  .signal { display: block; margin: 0 16px 8px; padding: 16px; border: 1px solid var(--outline); border-radius: 12px; text-decoration: none; color: inherit; }
+  .head { display: flex; gap: 16px; align-items: center; }
+  .head .coin { width: 40px; height: 40px; }
+  .head h2 { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: 0.009em; }
+  .head p { font-size: 14px; line-height: 20px; color: var(--on-variant); }
+
+  .verdict { margin-top: 14px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; font-weight: 500; }
+  .verdict .ic { width: 18px; height: 18px; color: var(--on-variant); }
+  .verdict { flex-wrap: wrap; }
+  .verdict .this { flex-basis: 100%; margin-left: 26px; font-weight: 400; color: var(--on-variant); }
+
+  .bar { margin-top: 12px; display: flex; gap: 2px; height: 6px; }
+  .bar i { display: block; border-radius: 3px; }
+  .bar .t { background: var(--target); } .bar .s { background: var(--stop); } .bar .o { background: var(--timeout); }
+  .legend { margin-top: 8px; display: flex; gap: 14px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.03em; color: var(--on-variant); }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend span::before { content: ''; width: 8px; height: 8px; border-radius: 2px; }
+  .legend .t::before { background: var(--target); } .legend .s::before { background: var(--stop); } .legend .o::before { background: var(--timeout); }
+  .base { margin-top: 8px; font-size: 12px; line-height: 16px; letter-spacing: 0.03em; color: var(--on-variant); }
+
+  .nav { background: var(--container); }
+  .nav a { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.03em; color: var(--on-variant); }
+  .nav a .pill { display: flex; align-items: center; justify-content: center; width: 64px; height: 32px; border-radius: 16px; }
+  .nav a[aria-current="page"] { color: var(--on-surface); font-weight: 700; }
+  .nav a[aria-current="page"] .pill { background: var(--primary-container); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Lucide (ISC) -->
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z"/><circle cx="12" cy="12" r="10"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+  <symbol id="i-cminus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></symbol>
+  <!-- cryptocurrency-icons 0.18.1 (CC0-1.0), unmodified paths -->
+  <symbol id="c-btc" viewBox="0 0 32 32"><g fill="none" fill-rule="evenodd"><circle cx="16" cy="16" r="16" fill="#F7931A"/><path fill="#FFF" fill-rule="nonzero" d="M23.189 14.02c.314-2.096-1.283-3.223-3.465-3.975l.708-2.84-1.728-.43-.69 2.765c-.454-.114-.92-.22-1.385-.326l.695-2.783L15.596 6l-.708 2.839c-.376-.086-.746-.17-1.104-.26l.002-.009-2.384-.595-.46 1.846s1.283.294 1.256.312c.7.175.826.638.805 1.006l-.806 3.235c.048.012.11.03.18.057l-.183-.045-1.13 4.532c-.086.212-.303.531-.793.41.018.025-1.256-.313-1.256-.313l-.858 1.978 2.25.561c.418.105.828.215 1.231.318l-.715 2.872 1.727.43.708-2.84c.472.127.93.245 1.378.357l-.706 2.828 1.728.43.715-2.866c2.948.558 5.164.333 6.097-2.333.752-2.146-.037-3.385-1.588-4.192 1.13-.26 1.98-1.003 2.207-2.538zm-3.95 5.538c-.533 2.147-4.148.986-5.32.695l.95-3.805c1.172.293 4.929.872 4.37 3.11zm.535-5.569c-.487 1.953-3.495.96-4.47.717l.86-3.45c.975.243 4.118.696 3.61 2.733z"/></g></symbol>
+  <symbol id="c-eth" viewBox="0 0 32 32"><g fill="none" fill-rule="evenodd"><circle cx="16" cy="16" r="16" fill="#627EEA"/><g fill="#FFF" fill-rule="nonzero"><path fill-opacity=".602" d="M16.498 4v8.87l7.497 3.35z"/><path d="M16.498 4L9 16.22l7.498-3.35z"/><path fill-opacity=".602" d="M16.498 21.968v6.027L24 17.616z"/><path d="M16.498 27.995v-6.028L9 17.616z"/><path fill-opacity=".2" d="M16.498 20.573l7.497-4.353-7.497-3.348z"/><path fill-opacity=".602" d="M9 16.22l7.498 4.353v-7.701z"/></g></g></symbol>
+</svg>
+
+<div class="screen">
+  <div class="statusbar" aria-hidden="true"><span>11:09</span><span></span></div>
+  <header class="appbar">
+    <h1>Discover</h1>
+    <p class="fresh">Hourly close 05:00 UTC</p>
+  </header>
+
+  <div class="banner">
+    <svg class="ic"><use href="#i-info"/></svg>
+    <div><strong>0 of 24 rule–coin pairs passed the test</strong><span>Signals are shown with their 2020–2025 record, after costs.</span></div>
+  </div>
+
+  <div class="filters" role="group" aria-label="Filter by coin">
+    <button class="chip" aria-pressed="true"><span><svg class="ic"><use href="#i-check"/></svg>All</span></button>
+    <button class="chip" aria-pressed="false"><span>SOL</span></button>
+    <button class="chip" aria-pressed="false"><span>BTC</span></button>
+    <button class="chip" aria-pressed="false"><span>ETH</span></button>
+  </div>
+
+  <h2 class="section">Live signals</h2>
+
+  <a class="signal" href="#">
+    <div class="head"><svg class="coin"><use href="#c-btc"/></svg><div><h2>Price moved back above its 168h average</h2><p>BTC / USD, hourly, 11 Dec 23:00 UTC</p></div></div>
+    <p class="verdict"><svg class="ic"><use href="#i-layers"/></svg>Rule triggered · Not enough history to judge<span class="this">This time the target was hit first.</span></p>
+    <div class="bar" aria-hidden="true"><i class="t" style="flex:30"></i><i class="s" style="flex:57"></i><i class="o" style="flex:13"></i></div>
+    <p class="legend"><span class="t">Target first 30%</span><span class="s">Stop first 57%</span><span class="o">Timeout 13%</span></p>
+    <p class="base">353 past cases, 2020–2025. Not a probability.</p>
+    <p class="base">Historical research, not financial advice.</p>
+  </a>
+
+  <a class="signal" href="#">
+    <div class="head"><svg class="coin"><use href="#c-eth"/></svg><div><h2>Price broke above its 24h high</h2><p>ETH / USD, hourly, 12 Dec 15:00 UTC</p></div></div>
+    <p class="verdict"><svg class="ic"><use href="#i-cminus"/></svg>Rule triggered · No edge after costs<span class="this">This time the stop was hit first.</span></p>
+    <div class="bar" aria-hidden="true"><i class="t" style="flex:34"></i><i class="s" style="flex:62"></i><i class="o" style="flex:4"></i></div>
+    <p class="legend"><span class="t">Target first 34%</span><span class="s">Stop first 62%</span><span class="o">Timeout 4%</span></p>
+    <p class="base">2,781 past cases, 2020–2025. Not a probability.</p>
+    <p class="base">Historical research, not financial advice.</p>
+  </a>
+
+  <a class="signal" href="#">
+    <div class="head"><svg class="coin"><use href="#c-btc"/></svg><div><h2>Price broke above its 24h high</h2><p>BTC / USD, hourly, 12 Dec 02:00 UTC</p></div></div>
+    <p class="verdict"><svg class="ic"><use href="#i-cminus"/></svg>Rule triggered · No edge after costs<span class="this">This time the target was hit first.</span></p>
+    <div class="bar" aria-hidden="true"><i class="t" style="flex:31"></i><i class="s" style="flex:59"></i><i class="o" style="flex:9"></i></div>
+    <p class="legend"><span class="t">Target first 31%</span><span class="s">Stop first 59%</span><span class="o">Timeout 9%</span></p>
+    <p class="base">2,461 past cases, 2020–2025. Not a probability.</p>
+    <p class="base">Historical research, not financial advice.</p>
+  </a>
+
+  <nav class="nav" aria-label="Main">
+    <a href="#" aria-current="page"><span class="pill"><svg class="ic"><use href="#i-compass"/></svg></span>Discover</a>
+    <a href="#"><span class="pill"><svg class="ic"><use href="#i-play"/></svg></span>Play</a>
+    <a href="#"><span class="pill"><svg class="ic"><use href="#i-user"/></svg></span>Profile</a>
+  </nav>
+</div>
+</body>
+</html>

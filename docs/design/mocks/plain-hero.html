@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction 3 "Plain": landing hero (mock)</title>
+<link rel="stylesheet" href="shared.css" />
+<style>
+  /* Direction 3, "Plain": the landing hero. White page, system typeface, one green button, one outlined card. */
+  :root {
+    --surface: #ffffff;
+    --container: #f2f4f3;
+    --on-surface: #191c1b;
+    --on-variant: #414846;
+    --outline: #c3c8c5;
+    --primary: #0e5c48;
+    --target: #0b7a58;
+    --stop: #b93a22;
+    --timeout: #8b9692;
+    --stroke: 2;
+    --focus: #0e5c48;
+  }
+  body { background: var(--surface); font-family: 'Roboto', system-ui, sans-serif; color: var(--on-surface); }
+  .wrap { max-width: 1152px; margin: 0 auto; padding: 0 20px; }
+
+  .top { height: 64px; display: flex; align-items: center; justify-content: space-between; }
+  .wordmark { display: flex; align-items: center; height: 44px; font-size: 19px; font-weight: 700; text-decoration: none; }
+  .top .dl { display: flex; align-items: center; height: 44px; padding: 0 4px; font-size: 15px; font-weight: 500; color: var(--primary); text-decoration: none; }
+
+  .hero { padding: 28px 0 40px; }
+  .hero h1 { font-size: 42px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+  .hero .lead { margin-top: 16px; font-size: 17px; line-height: 26px; color: var(--on-variant); max-width: 34em; text-wrap: pretty; }
+
+  .cta { margin-top: 24px; display: flex; align-items: center; justify-content: center; gap: 8px; height: 56px; border-radius: 28px; background: var(--primary); color: #fff; font-size: 16px; font-weight: 500; letter-spacing: 0.006em; text-decoration: none; }
+  .cta .ic { width: 20px; height: 20px; }
+  .small { margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--on-variant); text-wrap: pretty; }
+
+  .latest { margin-top: 32px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--on-variant); }
+  .signal { margin-top: 8px; padding: 16px; border: 1px solid var(--outline); border-radius: 12px; }
+  .head { display: flex; gap: 16px; align-items: center; }
+  .head .coin { width: 40px; height: 40px; }
+  .head h2 { font-size: 16px; line-height: 24px; font-weight: 500; }
+  .head p { font-size: 14px; line-height: 20px; color: var(--on-variant); }
+  .verdict { margin-top: 14px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; font-weight: 500; }
+  .verdict .ic { width: 18px; height: 18px; color: var(--on-variant); }
+  .verdict { flex-wrap: wrap; }
+  .verdict .this { flex-basis: 100%; margin-left: 26px; font-weight: 400; color: var(--on-variant); }
+  .bar { margin-top: 12px; display: flex; gap: 2px; height: 6px; }
+  .bar i { display: block; border-radius: 3px; }
+  .bar .t { background: var(--target); } .bar .s { background: var(--stop); } .bar .o { background: var(--timeout); }
+  .legend { margin-top: 8px; display: flex; gap: 14px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.03em; color: var(--on-variant); }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend span::before { content: ''; width: 8px; height: 8px; border-radius: 2px; }
+  .legend .t::before { background: var(--target); } .legend .s::before { background: var(--stop); } .legend .o::before { background: var(--timeout); }
+  .base { margin-top: 8px; font-size: 12px; line-height: 16px; letter-spacing: 0.03em; color: var(--on-variant); }
+  .notice { margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--on-variant); }
+
+  @media (min-width: 900px) {
+    .hero { display: grid; grid-template-columns: 1.1fr 0.9fr; column-gap: 72px; align-items: start; padding: 72px 0 96px; }
+    .hero h1 { font-size: 64px; line-height: 70px; }
+    .cta { display: inline-flex; justify-self: start; padding: 0 28px; }
+    .side { grid-column: 2; grid-row: 1 / span 5; }
+    .latest { margin-top: 8px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Lucide (ISC) -->
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-cminus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></symbol>
+  <!-- cryptocurrency-icons 0.18.1 (CC0-1.0) -->
+  <symbol id="c-eth" viewBox="0 0 32 32"><g fill="none" fill-rule="evenodd"><circle cx="16" cy="16" r="16" fill="#627EEA"/><g fill="#FFF" fill-rule="nonzero"><path fill-opacity=".602" d="M16.498 4v8.87l7.497 3.35z"/><path d="M16.498 4L9 16.22l7.498-3.35z"/><path fill-opacity=".602" d="M16.498 21.968v6.027L24 17.616z"/><path d="M16.498 27.995v-6.028L9 17.616z"/><path fill-opacity=".2" d="M16.498 20.573l7.497-4.353-7.497-3.348z"/><path fill-opacity=".602" d="M9 16.22l7.498 4.353v-7.701z"/></g></g></symbol>
+</svg>
+
+<div class="wrap">
+  <header class="top">
+    <a class="wordmark" href="#">tradefolio.fi</a>
+    <a class="dl" href="#how">How it works</a>
+  </header>
+
+  <main class="hero">
+    <h1>Question every trading edge.</h1>
+    <p class="lead">Live signals for SOL, BTC and ETH, each shown next to how the same rule did on five years of hourly prices, after costs.</p>
+    <a class="cta" href="#"><svg class="ic"><use href="#i-download"/></svg>Download for Android</a>
+    <p class="small">Free APK for Android and the Solana Seeker. Paper trading only: no deposits, no custody.</p>
+
+    <div class="side">
+      <p class="latest">Latest live signal</p>
+      <div class="signal">
+        <div class="head"><svg class="coin"><use href="#c-eth"/></svg><div><h2>Price broke above its 24h high</h2><p>ETH / USD, hourly, 12 Dec 15:00 UTC</p></div></div>
+        <p class="verdict"><svg class="ic"><use href="#i-cminus"/></svg>Rule triggered · No edge after costs<span class="this">This time the stop was hit first.</span></p>
+        <div class="bar" aria-hidden="true"><i class="t" style="flex:34"></i><i class="s" style="flex:62"></i><i class="o" style="flex:4"></i></div>
+        <p class="legend"><span class="t">Target first 34%</span><span class="s">Stop first 62%</span><span class="o">Timeout 4%</span></p>
+        <p class="base">2,781 past cases, 2020–2025. Not a probability.</p>
+      </div>
+      <p class="notice">Past results don’t guarantee future results.</p>
+    </div>
+  </main>
+</div>
+</body>
+</html>

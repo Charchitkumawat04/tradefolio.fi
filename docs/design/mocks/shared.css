@@ -1,0 +1,33 @@
+/* Shared by the six direction mocks (T-DT-03 Part A). Static design mocks, not product code.
+   Fonts: variable WOFF2 files fetched from Google Fonts, latin subset. Licences in fonts/LICENCES.md. */
+
+@font-face { font-family: 'Overpass'; font-style: normal; font-weight: 100 900; font-display: block; src: url('fonts/overpass-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Libre Franklin'; font-style: normal; font-weight: 100 900; font-display: block; src: url('fonts/libre-franklin-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Literata'; font-style: normal; font-weight: 200 900; font-display: block; src: url('fonts/literata-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Literata'; font-style: italic; font-weight: 200 900; font-display: block; src: url('fonts/literata-italic-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: block; src: url('fonts/roboto-latin.woff2') format('woff2'); }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+a { color: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg { display: block; flex: none; }
+
+/* Lucide icons (ISC). One family, one stroke weight per direction, set with --stroke. */
+.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: var(--stroke, 2); stroke-linecap: round; stroke-linejoin: round; }
+.coin { width: 28px; height: 28px; border-radius: 50%; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The app mocks draw one phone screen: 390 x 844 CSS px, with the Android status bar, the screen content, and the
+   three-destination bottom navigation the app already has. */
+.screen { width: 390px; min-height: 844px; margin: 0 auto; position: relative; padding-bottom: 80px; }
+.statusbar { height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 13px; font-weight: 600; }
+.nav { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: 390px; height: 80px; display: grid; grid-template-columns: repeat(3, 1fr); }
+.nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; min-height: 48px; }
+.nav .ic { width: 24px; height: 24px; }
+
+:focus-visible { outline: 3px solid var(--focus, currentColor); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
