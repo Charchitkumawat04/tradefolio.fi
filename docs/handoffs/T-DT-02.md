@@ -5,7 +5,7 @@ Status: **blocked at step 1**. The emulator `tradefolio-seeker` shuts itself dow
 
 ## What was done
 
-| # | Command (all adb calls name `-s emulator-5554`; the founder's phone `<device-serial>` was attached and never targeted) | Exit | Result |
+| # | Command (all adb calls name `-s emulator-5554`; the physical phone was attached and never targeted) | Exit | Result |
 |---|---|---|---|
 | 1 | `shasum -a 256 dist/tradefolio-fi-5a56520-signed.apk` (main checkout) | 0 | `ad80a110c9291e27fcfb325f1dd021a65b0773e0bf7fe728885d226356320dc8`, matches the packet |
 | 2 | `emulator -avd tradefolio-seeker -port 5554 -no-snapshot-save -no-boot-anim -netdelay none -netspeed full` (background) | 0 | booted ("Boot completed in 13960 ms"), then shut down gracefully on its own |
@@ -15,7 +15,7 @@ Status: **blocked at step 1**. The emulator `tradefolio-seeker` shuts itself dow
 | 6 | `adb -s emulator-5554 install dist/tradefolio-fi-5a56520-signed.apk` | 1 | `adb: device offline`: the emulator was shutting down during the install |
 | 7 | Repair: `nohup emulator -avd tradefolio-seeker -port 5554 -no-snapshot-save -no-boot-anim &` (detached from the agent shell) | — | booted ("Boot completed in 14792 ms"), then shut down gracefully again |
 | 8 | `adb -s emulator-5554 install dist/tradefolio-fi-5a56520-signed.apk` | 1 | `adb: device offline` |
-| 9 | `adb devices` | 0 | only `<device-serial>` listed; no emulator process left |
+| 9 | `adb devices` | 0 | only the physical phone listed; no emulator process left |
 
 ## Evidence of the failure
 
