@@ -33,7 +33,7 @@
 | Landing at most 250 visible words outside notices and the hash block | 238 at 390, 243 at 1440. Today 843 | Yes |
 | One main action per view | Filled buttons on the landing page are 1,520 px apart at 390 and 1,335 px apart at 1440; app mocks have none or one | Yes |
 | Discover row: three text lines and a notice line | Holds at 390. At 360 one of the three rows has five lines | Not yet at 360 |
-| No first view above 60 words | Evidence 55, challenge 36, after the answer 46, paper 59 and 49, Profile 51, **Discover 87** | **Not for Discover** |
+| No first view above 60 words | Evidence 60, challenge 36, after the answer 46, paper 59 and 49, Profile 51, **Discover 87** | **Not for Discover** |
 
 Discover cannot reach 60 with three signals in view while each keeps its time, its sentence, its grade and its notice (68 words for the three). `SIMPLIFY.md` section 1 explains; the founder is asked to accept it (section 11, item 2).
 

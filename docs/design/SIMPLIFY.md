@@ -26,7 +26,7 @@ The founder saw the Checked landing page and the Discover mock and found them cl
 | Landing page at most 250 visible words outside the notices and the hash block | 238 at 390 wide, 243 at 1440 wide (the desktop bar shows three more links). Today: 843 | Yes |
 | One main action per view | At most one filled blue button is on screen at a time, on every mock. Details in section 6 | Yes |
 | A Discover row of at most three text lines plus one notice line | Three lines and the notice line on all three rows at 390 wide. At 360 wide, measured: two rows hold, and the row with the longest sentence and the longest grade ("Not enough history to judge") wraps both, so it has five lines. Part B sets a smaller size below 380 wide so it holds at three | Yes at 390, not yet at 360 |
-| No screen's first view above 60 words | Evidence 55, challenge 36, after the answer 46, paper 59 and 49, Profile 51. **Discover 87** | **No, for Discover** |
+| No screen's first view above 60 words | Evidence 60, challenge 36, after the answer 46, paper 59 and 49, Profile 51. **Discover 87** | **No, for Discover** |
 
 **Why Discover misses.** Each signal must show its time, what the rule saw, its grade and the notice. That is 22 to 24 words a signal, of which the grade and the notice alone are 11 or 12. Three signals are 68 words before the screen has a title. The only ways under 60 are to show two signals on a screen, or to drop the notice from each signal, which the task and `AGENTS.md` rule 11 forbid. I kept three whole signals in view and the notice on each. Today's Discover shows two and a part of a third in 140 words.
 
@@ -62,7 +62,7 @@ The address forwards to `blog.duolingo.com/hub/design/`, a list of design articl
 | Pattern | From | Where it is in the mocks |
 |---|---|---|
 | One typeface for everything | Coinbase, Theming | Libre Franklin only. The serif is gone (section 5). |
-| Few type styles, two weights | Coinbase, Text; Duolingo, tabs article | Seven styles, down from fifteen in `DESIGN.md`: display, title, second title, headline, body, label, caption. Weights 400 and 600, with 650 for titles. |
+| Few type styles | Coinbase, Text; Duolingo, tabs article | In the app: seven text sizes (28, 22, 17, 16, 15, 13 and 12 for navigation labels) and one figure size, in one family with no italic. Checked had eight text sizes in two families with an italic, so the count of sizes barely moves. The gain is elsewhere: a Discover row uses three text styles where it used five, and nobody has to learn what a second typeface means. |
 | Spacing on a scale of 8 | Coinbase, Theming | 8, 16, 24, 32, 40, 48, 64. |
 | The list row | Coinbase, ListCell | Markets, every row in Profile, the "More" rows on the evidence screen: picture, title, end detail, arrow. |
 | One main button a screen, full width on a phone | Coinbase, Button | Section 6. |
@@ -150,7 +150,7 @@ With every disclosure open the phone page is 4,929 px. Nothing was deleted from 
 | Screen | Today | Proposed | Budget |
 |---|---|---|---|
 | Discover | 140 | 87, of which 15 are the notice on three signals | 60. Not met, see section 1 |
-| Signal evidence | 101 | 55 | 60 |
+| Signal evidence | 101 | 60 | 60 |
 | Play, a challenge | 89 | 36 | 40 |
 | Play, after the answer | 121 | 46 | 50 |
 | Paper portfolio, signed out | 129 | 59 | 60 |
