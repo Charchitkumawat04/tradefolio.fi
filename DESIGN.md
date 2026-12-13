@@ -450,7 +450,8 @@ Order, top to bottom:
 - The whole row is one button and opens the signal's evidence. Pressed state: `paperSunk` background, plus the Android ripple.
 - Not on the row: R figures, the three outcome percentages, plan counts, rule codes such as "R72". They are on the evidence screen.
 - Evidence-qualified signals sort first, then pending, then not enough history, then no edge (the order already in `signal-types.ts`).
-- Measured in the HTML mock at 390 px: 245 px tall with a one-line claim, 272 px with two lines.
+- Measured in the HTML mock at 390 px: 246 px tall with a one-line claim, 273 px with two lines. The first row starts at 269 px, so one whole row and most of a second fit on an 844 px screen. Showing two whole rows is a goal for the build: the lead's second sentence can collapse once the user has scrolled.
+- Verified in HTML: `docs/design/mocks/checked-discover.html`, renders `docs/design/evidence/directions/checked-discover-390.png` and `-390-full.png`. Lowest text contrast 6.4 : 1, smallest text 12 px (navigation labels), smallest target 48 px.
 
 ### 7.3 Buttons
 

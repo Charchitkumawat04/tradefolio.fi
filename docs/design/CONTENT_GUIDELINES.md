@@ -57,7 +57,8 @@ From ADR 0003 §2 and `mobile/src/features/signals/signal-types.ts:22-58`.
 | `INSUFFICIENT_EVIDENCE` | Rule triggered | Not enough history to judge | "Rule triggered · Not enough history to judge" | Dash |
 | `NO_EDGE` | Rule triggered | No edge after costs | "Rule triggered · No edge after costs" | Cross |
 
-- **Only an evidence-qualified rule is called a "signal".** The other three are "Rule triggered". This is the product's central honesty rule: a rule that failed the test is never presented as a plain signal.
+- **Only an evidence-qualified rule carries the label "Signal".** The other three are labelled "Rule triggered". This is the product's central honesty rule: a rule that failed the test is never presented as a plain signal.
+- In running text the feed as a whole may be called "signals", as ADR 0003 and the landing page do, but only when the same sentence says they are checked: "Live signals for SOL, BTC and ETH, each checked against five years of hourly prices, after costs." Never "signals" alone as a promise.
 - The first line and the verdict are one phrase with the " · " separator for a screen reader, even where they are set on two lines.
 - "Not enough history" and "No edge" are different findings. One means we could not judge; the other means we judged and it failed. Never merge them, and never write that "every" card says one of them (reviewer note M1, `docs/reviews/ux/T-DT-01.md`).
 
@@ -93,7 +94,7 @@ From ADR 0003 §2 and `mobile/src/features/signals/signal-types.ts:22-58`.
 | prediction, predict, forecast (except in "Not a forecast") | AGENTS.md rule 11. We have no forecast. | "what happened after past triggers" |
 | guaranteed, sure, safe, proven | Rule 11. Nothing here is. | State the record |
 | win rate, accuracy, success rate | Rule 11: never without the sample and the interval, and "win" frames it as a game | "Target hit first in 34% of 2,781 past cases" |
-| signal, for a rule that did not qualify | ADR 0003 | "Rule triggered" |
+| "Signal" as the label of a rule that did not qualify | ADR 0003 | "Rule triggered" |
 | probability, chance, odds, likely | The figures are observed shares of the past | "share of past cases" |
 | buy, sell, enter now, as an instruction from us | We never advise | "The rule says go long." |
 | alpha, edge (as a promise), smart money, beat the market, profit | Hype | Say what was tested |
