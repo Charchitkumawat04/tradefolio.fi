@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tradefolio.fi brand assets: proof</title>
+<!-- Shows the PNG files in this folder the way Android uses them. Static proof, not product code.
+     Serve docs/design/brand-assets and open /make/proof.html. -->
+<style>
+  :root { --ink: #15181c; --muted: #57606a; --line: #e1e5ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 20px 32px; width: 720px; background: #fff; color: var(--ink);
+         font: 15px/21px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { margin: 0; font-size: 22px; line-height: 28px; }
+  h2 { margin: 28px 0 0; padding-top: 20px; border-top: 1px solid var(--line); font-size: 16px; line-height: 24px; }
+  p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 18px; }
+  .row { margin-top: 16px; display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
+  figure { margin: 0; }
+  figcaption { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--muted); }
+  .home { margin-top: 16px; padding: 24px; border-radius: 8px; display: flex; gap: 24px; align-items: flex-end; }
+  .home.light { background: #d9dde3; }
+  .home.dark { background: #1f2937; }
+  .home.wall { background: #7a4b2a; }
+  /* An adaptive icon: a 108-unit canvas of which the launcher shows the central 72, cut to its own mask. */
+  .adaptive { --d: 96px; width: var(--d); height: var(--d); overflow: hidden; position: relative; flex: none; }
+  .adaptive img { position: absolute; width: calc(var(--d) * 1.5); height: calc(var(--d) * 1.5);
+                  left: calc(var(--d) * -0.25); top: calc(var(--d) * -0.25); }
+  .circle { border-radius: 50%; }
+  .squircle { border-radius: 28%; }
+  .square { border-radius: 12%; }
+  .teardrop { border-radius: 50% 50% 12% 50%; }
+  /* A themed icon: the launcher fills the monochrome layer's shape with one colour on another. */
+  .themed { background: #dbe4ff; }
+  .themed img { filter: url(#tint-light); }
+  .themed.night { background: #1b2540; }
+  .themed.night img { filter: url(#tint-dark); }
+  /* The safe zone is 66 of the 72 visible units. */
+  .adaptive .zone { position: absolute; inset: calc(var(--d) * 0.0417); border: 1px dashed #d1242f; border-radius: 50%; }
+  /* The splash screen on a 360 x 640 dp phone, at half scale. */
+  .phone { width: 180px; height: 320px; border: 1px solid #858f9b; border-radius: 14px; background: #fff;
+           display: grid; place-items: center; position: relative; }
+  .phone img { display: block; }
+  .phone .ring { position: absolute; border: 1px dashed #d1242f; border-radius: 50%; }
+  .frame { outline: 1px solid var(--line); display: block; }
+</style>
+</head>
+<body>
+  <!-- Fills the monochrome layer's shape with one colour, as a themed launcher does. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="tint-light" color-interpolation-filters="sRGB"><feFlood flood-color="#1b2f6b"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+    <filter id="tint-dark" color-interpolation-filters="sRGB"><feFlood flood-color="#c9d6ff"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+  </svg>
+  <h1>Brand assets: proof</h1>
+  <p>Each picture below is one of the PNG files in <code>docs/design/brand-assets/</code>, placed the way Android places it. Nothing here was captured from a device.</p>
+
+  <h2>Launcher icon, from the adaptive layers</h2>
+  <p>Background and foreground layers, cut to four launcher masks at 96 px. The dashed red line on the first is Android's 66 dp safe zone.</p>
+  <div class="home light">
+    <figure><div class="adaptive circle"><img src="../android-icon-background.png" alt=""><img src="../android-icon-foreground.png" alt=""><span class="zone"></span></div><figcaption>Circle, safe zone</figcaption></figure>
+    <figure><div class="adaptive circle"><img src="../android-icon-background.png" alt=""><img src="../android-icon-foreground.png" alt=""></div><figcaption>Circle</figcaption></figure>
+    <figure><div class="adaptive squircle"><img src="../android-icon-background.png" alt=""><img src="../android-icon-foreground.png" alt=""></div><figcaption>Rounded square</figcaption></figure>
+    <figure><div class="adaptive square"><img src="../android-icon-background.png" alt=""><img src="../android-icon-foreground.png" alt=""></div><figcaption>Square</figcaption></figure>
+    <figure><div class="adaptive teardrop"><img src="../android-icon-background.png" alt=""><img src="../android-icon-foreground.png" alt=""></div><figcaption>Teardrop</figcaption></figure>
+  </div>
+  <div class="home wall">
+    <figure><div class="adaptive circle" style="--d:48px"><img src="../android-icon-background.png" alt=""><img src="../android-icon-foreground.png" alt=""></div><figcaption style="color:#fff">48 px</figcaption></figure>
+    <figure><div class="adaptive squircle" style="--d:48px"><img src="../android-icon-background.png" alt=""><img src="../android-icon-foreground.png" alt=""></div><figcaption style="color:#fff">48</figcaption></figure>
+    <figure><div class="adaptive circle" style="--d:36px"><img src="../android-icon-background.png" alt=""><img src="../android-icon-foreground.png" alt=""></div><figcaption style="color:#fff">36</figcaption></figure>
+    <figure><div class="adaptive circle" style="--d:24px"><img src="../android-icon-background.png" alt=""><img src="../android-icon-foreground.png" alt=""></div><figcaption style="color:#fff">24</figcaption></figure>
+  </div>
+
+  <h2>Themed icon, from the monochrome layer</h2>
+  <p>Android 13 and later can tint the icon with the wallpaper's colours. It uses only the shape of the monochrome layer.</p>
+  <div class="home light">
+    <figure><div class="adaptive circle themed"><img src="../android-icon-monochrome.png" alt=""></div><figcaption>Light theme</figcaption></figure>
+    <figure><div class="adaptive circle themed night"><img src="../android-icon-monochrome.png" alt=""></div><figcaption>Dark theme</figcaption></figure>
+    <figure><div class="adaptive circle themed" style="--d:48px"><img src="../android-icon-monochrome.png" alt=""></div><figcaption>48 px</figcaption></figure>
+  </div>
+
+  <h2>Square icon and small sizes</h2>
+  <p><code>icon.png</code> scaled down, and <code>favicon.png</code> at its own size.</p>
+  <div class="row">
+    <figure><img class="frame" src="../icon.png" width="192" height="192" alt=""><figcaption>icon.png at 192</figcaption></figure>
+    <figure><img class="frame" src="../icon.png" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+    <figure><img class="frame" src="../icon.png" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="frame" src="../favicon.png" width="48" height="48" alt=""><figcaption>favicon.png, 48</figcaption></figure>
+    <figure><img class="frame" src="../favicon.png" width="24" height="24" alt=""><figcaption>at 24</figcaption></figure>
+  </div>
+
+  <h2>Splash screen</h2>
+  <p>A 360 × 640 dp screen at half scale, white, with <code>splash-icon.png</code> at an image width of 144 dp. Expo centres the image on a 288 dp canvas; the dashed circle is the 192 dp area Android 12 and later keeps.</p>
+  <div class="row">
+    <div class="phone"><img src="../splash-icon.png" width="72" height="72" alt=""><span class="ring" style="width:96px;height:96px"></span></div>
+    <div class="phone"><img src="../splash-icon.png" width="72" height="72" alt=""></div>
+  </div>
+</body>
+</html>

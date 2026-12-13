@@ -48,23 +48,25 @@ From the pixels of the PNG files, in Chromium (the script is in "How they were m
 
 ## How they were made
 
-1. **The vector masters** in `source/` are written by `build/build_mark.py`. It reads the "t" from Literata at weight 500 (`docs/design/mocks/fonts/literata-latin.woff2`), converts it to an outline, places the Lucide "check" path beside it, and centres the pair by its ink.
+1. **The vector masters** in `source/` are written by `make/build_mark.py`. It reads the "t" from Literata at weight 500 (`docs/design/mocks/fonts/literata-latin.woff2`), converts it to an outline, places the Lucide "check" path beside it, and centres the pair by its ink.
 
    ```
-   python3 -I docs/design/brand-assets/build/build_mark.py docs/design/mocks/fonts/literata-latin.woff2 docs/design/brand-assets/source
+   python3 -I docs/design/brand-assets/make/build_mark.py docs/design/mocks/fonts/literata-latin.woff2 docs/design/brand-assets/source
    ```
 
    It needs the Python packages `fonttools` and `brotli`. I ran it from a throwaway virtual environment outside the repository. Exit status 0.
 
-2. **The PNG files** are rendered from the masters in Chromium by `build/render.js`, a Playwright function, with this folder served locally:
+2. **The PNG files** are rendered from the masters in Chromium by `make/render.js`, a Playwright function, with this folder served locally:
 
    ```
    python3 -I -m http.server 4391 --bind 127.0.0.1      (run in docs/design/brand-assets)
    ```
 
-   then `build/render.js` run through Playwright. It reported six files written.
+   then `make/render.js` run through Playwright. It reported six files written.
 
-3. **The proof** is `build/proof.html`, captured to `proof.png` at 720 px wide.
+3. **The proof** is `make/proof.html`, captured to `proof.png` at 720 px wide.
+
+The folder is called `make` because the repository's `.gitignore` ignores any folder named `build`. The scripts were run from a folder of that name before it was renamed; only the folder's name changed afterwards, and the masters and PNG files were not re-made.
 
 The mark's proportions are constants at the top of `build_mark.py`. They started from `docs/design/mocks/checked-brand.html` and changed in two ways after I looked at the first render: the tick sits a little lower, so that its middle is level with the middle of the "t"'s x-height, and on the adaptive layers the mark is 10% larger, so that it holds up at small sizes.
 
