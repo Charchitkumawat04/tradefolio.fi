@@ -52,19 +52,12 @@ if (strip && 'fetch' in window) {
     .catch(() => {});
 }
 
-// Scroll reveals (skipped entirely when the user prefers reduced motion)
+// One orchestrated moment: the hero plays in on load. Everything below it is shown as-is, with no
+// per-section scroll entrances. Reduced motion skips the hero sequence too.
 const items = document.querySelectorAll('.reveal, .reveal-phone');
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-if (reduce || !('IntersectionObserver' in window)) {
-  items.forEach((el) => el.classList.add('in'));
-} else {
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (entry.isIntersecting) { entry.target.classList.add('in'); io.unobserve(entry.target); }
-    });
-  }, { rootMargin: '0px 0px -8% 0px', threshold: 0 });
-  // Hero content plays on load (like the reference's appear animations); the rest reveals on scroll.
+items.forEach((el) => { if (reduce || !el.closest('.hero')) el.classList.add('in'); });
+if (!reduce) {
   const onLoad = document.querySelectorAll('.hero .reveal, .hero .reveal-phone');
   requestAnimationFrame(() => requestAnimationFrame(() => onLoad.forEach((el) => el.classList.add('in'))));
-  items.forEach((el) => { if (!el.closest('.hero')) io.observe(el); });
 }
