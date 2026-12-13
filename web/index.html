@@ -104,7 +104,7 @@
         </h1>
         <p class="lead lead-light reveal" style="--d:0.4s">Live signals for SOL, BTC and ETH, each checked against five years of hourly prices, after costs.</p>
         <div class="hero-ctas reveal" style="--d:0.55s">
-          <a class="btn btn-light" href="https://github.com/Charchitkumawat04/tradefolio.fi/releases/latest" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-download" /></svg>Download for Android</a>
+          <a class="btn btn-light" href="https://github.com/Charchitkumawat04/tradefolio.fi/releases/download/v0.1.3-hackathon/tradefolio-fi.apk" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-download" /></svg>Download for Android</a>
         </div>
         <p class="hero-note reveal" style="--d:0.65s">Free. No trading happens in the app. Paper trades are virtual.</p>
       </div>
@@ -113,7 +113,7 @@
         <figure class="hero-shot">
           <div class="phone phone-hero reveal-phone">
             <div class="phone-screen has-shot">
-              <img class="shot" src="/screens/detail.png" width="600" height="1238" alt="tradefolio.fi app screen: a live ETH trigger graded No edge after costs, with its target, stop and reference entry on the chart and the range of past outcomes labelled Not a forecast." />
+              <img class="shot" src="/screens/discover.png" width="600" height="1238" alt="Discover screen in the app, opening on the example beside it: ETH, price broke above its 24h high, triggered 12 Dec 15:00 UTC, graded Rule triggered · No edge after costs, stop hit first." />
             </div>
           </div>
           <figcaption class="hero-shot-caption notice reveal" style="--d:1s">Historical research, not financial advice. Past results don’t guarantee future results. You decide and trade at your own risk in other apps.</figcaption>
@@ -161,7 +161,7 @@
           <div class="media-panel">
             <div class="phone phone-media">
               <div class="phone-screen has-shot">
-                <img class="shot" src="/screens/discover.png" width="600" height="1238" loading="lazy" alt="Discover screen in the app: a live ETH trigger card graded No edge after costs, showing how often the target, the stop or the time limit came first after past triggers of the same rule." />
+                <img class="shot" src="/screens/detail.png" width="600" height="1238" loading="lazy" alt="A signal screen in the app: an ETH trigger of 11 Dec, price moved back above its 72h average, graded No edge after costs, with its target, stop and reference entry on the chart and the range of past outcomes labelled Not a forecast." />
               </div>
             </div>
           </div>
@@ -249,21 +249,33 @@
       <div class="cta-panel">
         <div class="cta-arc" aria-hidden="true"></div>
         <h2 id="status-title" class="h2 h2-cta reveal">Get the app</h2>
-        <p class="lead lead-light reveal">Free APK for Android phones and the Solana Seeker. Version 0.1.3, 48.6 MB. The first time, Android asks you to allow installs from your browser.</p>
+        <p class="lead lead-light reveal">Free APK for Android phones and the Solana Seeker. Version 0.1.3, 48.6 MB.</p>
         <div class="hero-ctas reveal">
-          <a class="btn btn-light" href="https://github.com/Charchitkumawat04/tradefolio.fi/releases/latest" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-download" /></svg>Download for Android</a>
+          <a class="btn btn-light" href="https://github.com/Charchitkumawat04/tradefolio.fi/releases/download/v0.1.3-hackathon/tradefolio-fi.apk" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-download" /></svg>Download for Android</a>
         </div>
         <dl class="verify reveal">
           <div class="verify-row">
             <dt>APK SHA-256 (v0.1.3)</dt>
-            <dd><code id="apk-sha">ad80a110c9291e27fcfb325f1dd021a65b0773e0bf7fe728885d226356320dc8</code><button class="copy-btn" type="button" data-copy="apk-sha">Copy</button></dd>
+            <dd><code id="apk-sha">ad80a110c9291e27fcfb325f1dd021a65b0773e0bf7fe728885d226356320dc8</code><button class="copy-btn" type="button" data-copy="apk-sha" data-name="APK hash" aria-label="Copy APK hash">Copy</button></dd>
           </div>
           <div class="verify-row">
             <dt>Signing certificate SHA-256</dt>
-            <dd><code id="cert-sha">fbad4bb13ed6b3bf3366b9f527d5474b771fb8650dad306050e91f3555ad60ca</code><button class="copy-btn" type="button" data-copy="cert-sha">Copy</button></dd>
+            <dd><code id="cert-sha">fbad4bb13ed6b3bf3366b9f527d5474b771fb8650dad306050e91f3555ad60ca</code><button class="copy-btn" type="button" data-copy="cert-sha" data-name="Certificate hash" aria-label="Copy certificate hash">Copy</button></dd>
           </div>
         </dl>
         <p class="visually-hidden" id="copy-status" role="status" aria-live="polite"></p>
+        <details class="verify-how reveal">
+          <summary>Check the file before you install</summary>
+          <div class="verify-how-body">
+            <p>The button downloads <code class="inline-code">tradefolio-fi.apk</code> from the project’s GitHub release. Checking its hash needs a computer.</p>
+            <ol>
+              <li>On a computer, run <code class="inline-code">shasum -a 256 tradefolio-fi.apk</code> on macOS or Linux, or <code class="inline-code">certutil -hashfile tradefolio-fi.apk SHA256</code> on Windows.</li>
+              <li>Compare the result with the APK hash above, character by character. If it differs, delete the file and don’t install it.</li>
+              <li>Optional: <code class="inline-code">apksigner verify --print-certs tradefolio-fi.apk</code> prints the signing certificate hash to compare with the second value.</li>
+            </ol>
+            <p>The first time, Android asks you to allow installs from your browser.</p>
+          </div>
+        </details>
         <div class="cta-phone" aria-hidden="true">
           <div class="phone phone-peek"><div class="phone-screen"><div class="ph-status"><span>9:41</span><span class="ph-island"></span><span class="ph-sys"><i></i><i></i><i></i></span></div><div class="peek-mark"><svg class="ic"><use href="#i-mark" /></svg></div><p class="peek-word">tradefolio.fi</p><p class="peek-sub">Android · Seeker</p></div></div>
         </div>
