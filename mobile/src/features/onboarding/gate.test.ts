@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest'
+
+import { entryRoute, FINISHED } from './gate'
+
+// T-PD-19: the mascot onboarding (/welcome) shows once, before the tabs, on a device that has not finished it; that
+// includes a device that finished the earlier onboarding. Finishing it (Start or Skip) also finishes the earlier one.
+describe('T-PD-19 first-run gate', () => {
+  it('not finished: /welcome first, whatever the earlier onboarding says', () => {
+    expect(entryRoute({ onboarded: false, onboardingV1Done: false })).toBe('/welcome')
+    expect(entryRoute({ onboarded: true, onboardingV1Done: false })).toBe('/welcome')
+  })
+
+  it('finished: straight to Discover', () => {
+    expect(entryRoute({ onboarded: true, onboardingV1Done: true })).toBe('/discover')
+  })
+
+  it('finishing sets both flags, so the earlier onboarding does not follow it', () => {
+    expect(FINISHED).toEqual({ onboarded: true, onboardingV1Done: true })
+    expect(entryRoute(FINISHED)).toBe('/discover')
+  })
+
+  it('an older store without the earlier flag set still reaches the earlier onboarding last', () => {
+    expect(entryRoute({ onboarded: false, onboardingV1Done: true })).toBe('/onboarding')
+  })
+})

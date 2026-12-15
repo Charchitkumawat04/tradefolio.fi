@@ -12,6 +12,7 @@ import { clearDiscipline } from '@/features/discipline/store'
 import { clearSeenBlocks } from '@/features/discipline/summary-seen'
 import { PAYWALL } from '@/features/discipline/use-access'
 import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
+import { PARADOX_ROW } from '@/features/onboarding/copy'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { color, radius } from '@/theme/tokens'
@@ -215,6 +216,9 @@ export function ProfileScreen() {
       {/* About */}
       <SectionHead accent="data" title="About the" />
       <Section style={{ gap: 0, paddingVertical: 6 }}>
+        {/* T-PD-19: replay the mascot onboarding. */}
+        <Row icon="circle-play" label={PARADOX_ROW} onPress={() => router.push('/welcome?replay=1')} />
+        <Divider />
         <Row
           detail="How setups are tested, and what we don't claim"
           icon="book-open"
