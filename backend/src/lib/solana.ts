@@ -8,6 +8,8 @@ export const MEMO_PROGRAMS: ReadonlySet<string> = new Set(["MemoSq4gqABAXKb96qnH
 export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+/** Native USDC on Solana mainnet (Circle). The T-PD-13 restart fee is paid in it; fixed in code, not configurable. */
+export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 /**
  * Lighthouse (T-PD-12): a program of runtime assertions that Phantom may add to a transaction before signing (docs.phantom.com,
  * "Lighthouse"). Id from the Lighthouse README (github.com/jac0xb/lighthouse, "Addresses": the same on devnet and mainnet-beta).
@@ -178,7 +180,8 @@ async function callOnce(rpc: Rpc, method: string, params: unknown[]): Promise<un
 }
 
 export interface TokenBalance { index: number; mint: string; owner: string | null; amount: bigint; programId: string | null; decimals: number | null }
-export interface Instruction { programId: string; parsed: unknown }
+/** `parent`: for an inner instruction, the index of the top-level instruction that invoked it. */
+export interface Instruction { programId: string; parsed: unknown; parent?: number }
 export interface Tx {
   slot: number;
   blockTime: number;
@@ -238,8 +241,11 @@ export function parseTx(raw: any, signature: string): Tx | null {
   const innerGroups = meta.innerInstructions;
   const inner: (Instruction | null)[] = [];
   for (const g of innerGroups) {
-    if (!g || !Array.isArray(g.instructions)) return null;
-    for (const i of g.instructions) inner.push(instr(i));
+    if (!g || !Array.isArray(g.instructions) || !Number.isSafeInteger(g.index) || g.index < 0 || g.index >= msg.instructions.length) return null;
+    for (const i of g.instructions) {
+      const x = instr(i);
+      inner.push(x && { ...x, parent: g.index });
+    }
   }
   const fee = big(meta.fee);
   if (fee === null) return null;

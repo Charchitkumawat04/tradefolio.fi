@@ -1,9 +1,10 @@
 // T-PD-03 part A: paper capital committed by the wallet, one commitment per numbered journey.
 // The backend issues a human-readable message (wallet, journey, amount, nonce, time); the wallet proves it in an on-chain memo
 // transaction (the production form) or, in test configuration only, by signing the message. Nothing here signs or moves funds.
+import { validAddress } from "../lib/auth.ts";
 import { ApiError } from "../lib/errors.ts";
 import { base58Decode, base64Decode, bytesEqual, randomBytes, sha256Hex, toHex } from "../lib/encoding.ts";
-import { CHAIN_CLOCK_SKEW_S, COMPUTE_BUDGET_PROGRAM, LIGHTHOUSE_PROGRAM, MEMO_PROGRAMS, recordedTransaction, type Rpc, type Tx, validTxSignature } from "../lib/solana.ts";
+import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, CHAIN_CLOCK_SKEW_S, COMPUTE_BUDGET_PROGRAM, LIGHTHOUSE_PROGRAM, MEMO_PROGRAMS, recordedTransaction, type Rpc, TOKEN_PROGRAM, type Tx, USDC_MINT, validTxSignature } from "../lib/solana.ts";
 import { type Clock, completeTransition, latestCommitment } from "./paper.ts";
 
 export const CAPITAL_NONCE_TTL_S = 900; // time to approve and land the memo transaction
@@ -17,6 +18,38 @@ export interface CapitalEnv {
   CAPITAL_MIN_MICRO_USD?: string;
   CAPITAL_MAX_MICRO_USD?: string;
   SIWS_CHAIN_ID: string;
+  RESTART_FEE_USDC_BASE_UNITS?: string; // T-PD-13: "0" switches the restart fee off
+  PAYMENT_RECIPIENT?: string;
+}
+
+// ---- T-PD-13: the restart fee ---------------------------------------------------------------------------------------------------
+const USDC_DECIMALS = 6;
+/** Rent-exempt minimum of a 165-byte token account. The most a restart may pay to create the recipient's USDC account. */
+export const TOKEN_ACCOUNT_RENT_MAX = 2_039_280n;
+
+export interface RestartFee { baseUnits: bigint; recipient: string; tokenAccount: string }
+
+/** The fee for a restart, null when switched off ("0"). Anything missing or malformed fails closed: no restart without the fee. */
+async function restartFeeConfig(env: CapitalEnv): Promise<RestartFee | null> {
+  const units = env.RESTART_FEE_USDC_BASE_UNITS;
+  if (units === "0") return null;
+  const bad = () => new ApiError(503, "RESTART_FEE_MISCONFIGURED", "A restart is not available right now.");
+  if (typeof units !== "string" || !/^[1-9]\d{0,11}$/.test(units) || !validAddress(env.PAYMENT_RECIPIENT)) throw bad();
+  return { baseUnits: BigInt(units), recipient: env.PAYMENT_RECIPIENT, tokenAccount: await associatedTokenAddress(env.PAYMENT_RECIPIENT, USDC_MINT) };
+}
+
+/** 5000000 -> "5.00": USDC with at least two decimals, never rounded. */
+export function usdcText(baseUnits: bigint | string): string {
+  const b = BigInt(baseUnits);
+  const frac = (b % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "").padEnd(2, "0");
+  return `${b / 1_000_000n}.${frac}`;
+}
+
+function restartFeeView(f: RestartFee | null) {
+  return f === null ? null : {
+    amount: usdcText(f.baseUnits), currency: "USDC", base_units: f.baseUnits.toString(), mint: USDC_MINT, decimals: USDC_DECIMALS,
+    recipient: f.recipient, recipient_token_account: f.tokenAccount,
+  };
 }
 
 export type CapitalForm = "memo_tx" | "message";
@@ -88,9 +121,15 @@ export async function issueCapitalChallenge(db: D1Database, env: CapitalEnv, add
   const nonce = toHex(randomBytes(16));
   const expires = now + CAPITAL_NONCE_TTL_S;
   const message = commitmentMessage(env, address, journey, amount, nonce, now, expires);
-  await db.prepare("INSERT INTO capital_nonces (nonce, address, journey, amount_micro_usd, message, issued_ts, expires_ts) VALUES (?1,?2,?3,?4,?5,?6,?7)")
-    .bind(nonce, address, journey, amount, message, now, expires).run();
-  return { nonce, journey, ends_journey: journey > 1 ? journey - 1 : null, amount_micro_usd: amount, message, memo: message, message_sha256: await sha256Hex(message), expires_ts: expires, form: policy.form };
+  // T-PD-13: journey 2 and later pay the restart fee. Its terms are fixed on the nonce now, so a later config change cannot alter them.
+  const fee = journey > 1 ? await restartFeeConfig(env) : null;
+  await db.prepare(`INSERT INTO capital_nonces (nonce, address, journey, amount_micro_usd, message, issued_ts, expires_ts, restart_fee_base_units, restart_fee_recipient, restart_fee_token_account)
+                    VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`)
+    .bind(nonce, address, journey, amount, message, now, expires, fee?.baseUnits.toString() ?? null, fee?.recipient ?? null, fee?.tokenAccount ?? null).run();
+  return {
+    nonce, journey, ends_journey: journey > 1 ? journey - 1 : null, amount_micro_usd: amount, message, memo: message, message_sha256: await sha256Hex(message),
+    expires_ts: expires, form: policy.form, restart_fee: restartFeeView(fee),
+  };
 }
 
 async function ed25519Verify(pub: Uint8Array, sig: Uint8Array, msg: Uint8Array): Promise<boolean> {
@@ -134,7 +173,67 @@ function tokensMoved(tx: Tx): boolean {
   return false;
 }
 
-interface NonceRow { address: string; journey: number; amount_micro_usd: number; message: string; issued_ts: number; expires_ts: number; used_ts: number | null }
+interface NonceRow {
+  address: string; journey: number; amount_micro_usd: number; message: string; issued_ts: number; expires_ts: number; used_ts: number | null;
+  restart_fee_base_units: string | null; restart_fee_recipient: string | null; restart_fee_token_account: string | null;
+}
+
+const feeOf = (row: NonceRow): RestartFee | null =>
+  row.restart_fee_base_units && row.restart_fee_recipient && row.restart_fee_token_account
+    ? { baseUnits: BigInt(row.restart_fee_base_units), recipient: row.restart_fee_recipient, tokenAccount: row.restart_fee_token_account }
+    : null;
+
+/**
+ * T-PD-13: a restart that pays the fee. Besides ComputeBudget and Lighthouse, the top level is exactly: ATA createIdempotent for the
+ * recipient's USDC account, a classic Token transferChecked of exactly the fee in native USDC from the wallet, and the one memo.
+ * The effects are read from the meta: the recipient's balance rose by exactly the fee and the wallet's source fell by exactly it,
+ * nothing else in tokens moved, and lamports moved only for the network fee and, when this transaction created the recipient's
+ * account, that account's rent (paid by the fee payer). Fee mistakes are RESTART_FEE_INVALID; anything else that moves or any
+ * other program is TX_EXTRA_INSTRUCTION. Nothing is written on a refusal.
+ */
+function checkRestartFeeTx(tx: Tx, address: string, message: string, issuedTs: number, fee: RestartFee): void {
+  if (tx.failed) throw new ApiError(422, "TX_FAILED", "That transaction failed on chain.");
+  const invalid = (why: string) => new ApiError(422, "RESTART_FEE_INVALID", `The restart fee payment is not valid (${why}). Nothing was recorded.`);
+  const extra = () => new ApiError(422, "TX_EXTRA_INSTRUCTION", "The restart transaction must hold the fee, one memo and nothing else that moves funds.");
+  const core = tx.instructions.map((ix, index) => ({ ix, index })).filter(({ ix }) => !MEMO_TX_COMPANIONS.has(ix.programId));
+  if (core.some(({ ix }) => ix.programId !== ASSOCIATED_TOKEN_PROGRAM && ix.programId !== TOKEN_PROGRAM && !MEMO_PROGRAMS.has(ix.programId))) throw extra();
+  if (core.filter(({ ix }) => MEMO_PROGRAMS.has(ix.programId)).length !== 1) throw extra();
+  if (core.length !== 3) throw invalid("expected the account create, one USDC transfer and the memo");
+  const [create, transfer, memo] = core as [typeof core[0], typeof core[0], typeof core[0]];
+  const ci = (create.ix.parsed as any)?.info;
+  if (create.ix.programId !== ASSOCIATED_TOKEN_PROGRAM || (create.ix.parsed as any)?.type !== "createIdempotent" || !ci || ci.account !== fee.tokenAccount
+    || ci.wallet !== fee.recipient || ci.mint !== USDC_MINT || ci.tokenProgram !== TOKEN_PROGRAM) throw invalid("the recipient account create");
+  const ti = (transfer.ix.parsed as any)?.info;
+  if (transfer.ix.programId !== TOKEN_PROGRAM || (transfer.ix.parsed as any)?.type !== "transferChecked" || !ti || ti.destination !== fee.tokenAccount
+    || ti.mint !== USDC_MINT || ti.authority !== address || ti.multisigAuthority !== undefined || ti.tokenAmount?.amount !== fee.baseUnits.toString()
+    || ti.tokenAmount?.decimals !== USDC_DECIMALS || typeof ti.source !== "string" || ti.source === fee.tokenAccount) throw invalid("the USDC transfer");
+  if (!MEMO_PROGRAMS.has(memo.ix.programId)) throw invalid("the order of instructions");
+  if (tx.inner.some((i) => i.programId !== LIGHTHOUSE_PROGRAM && i.parent !== create.index)) throw extra();
+  if (!tx.keys.some((k) => k.pubkey === address && k.signer)) throw new ApiError(422, "TX_WRONG_SIGNER", "The transaction was not signed by this wallet.");
+  if (memo.ix.parsed !== message) throw new ApiError(422, "MEMO_MISMATCH", "The memo does not match the issued commitment message.");
+  if (tx.blockTime < issuedTs - CHAIN_CLOCK_SKEW_S) throw new ApiError(422, "TX_TOO_OLD", "The transaction is older than the commitment message.");
+
+  // Token effects, from the meta.
+  const dstIdx = tx.keys.findIndex((k) => k.pubkey === fee.tokenAccount);
+  const srcIdx = tx.keys.findIndex((k) => k.pubkey === ti.source);
+  if (dstIdx < 0 || srcIdx < 0) throw invalid("the accounts are not in the transaction");
+  const entry = (l: Tx["preTokens"], i: number) => l.filter((b) => b.index === i);
+  for (const l of [tx.preTokens, tx.postTokens]) if (new Set(l.map((b) => b.index)).size !== l.length) throw invalid("duplicate balance records");
+  const [dPre, dPost, sPre, sPost] = [entry(tx.preTokens, dstIdx)[0], entry(tx.postTokens, dstIdx)[0], entry(tx.preTokens, srcIdx)[0], entry(tx.postTokens, srcIdx)[0]];
+  const usdcOf = (b: Tx["preTokens"][number] | undefined, owner: string) => b === undefined || (b.mint === USDC_MINT && b.owner === owner && (b.programId === null || b.programId === TOKEN_PROGRAM));
+  if (!dPost || !sPre || !sPost || !usdcOf(dPre, fee.recipient) || !usdcOf(dPost, fee.recipient) || !usdcOf(sPre, address) || !usdcOf(sPost, address)) throw invalid("the balance records");
+  const created = dPre === undefined;
+  if (dPost.amount - (dPre?.amount ?? 0n) !== fee.baseUnits || sPre.amount - sPost.amount !== fee.baseUnits) throw invalid("the balances do not show exactly the fee");
+  const others = (l: Tx["preTokens"]) => new Map(l.filter((b) => b.index !== dstIdx && b.index !== srcIdx).map((b) => [`${b.index}:${b.mint}`, b.amount]));
+  const [oPre, oPost] = [others(tx.preTokens), others(tx.postTokens)];
+  if (oPre.size !== oPost.size || [...oPre].some(([k, v]) => oPost.get(k) !== v)) throw extra();
+
+  // Lamports: the fee payer pays the network fee and, when the account was created here, its rent; nothing else moves.
+  const rent = tx.postLamports[dstIdx]! - tx.preLamports[dstIdx]!;
+  if (created ? !(tx.preLamports[dstIdx] === 0n && rent > 0n && rent <= TOKEN_ACCOUNT_RENT_MAX) : rent !== 0n) throw extra();
+  const moved = tx.preLamports.some((pre, i) => i !== dstIdx && tx.postLamports[i] !== pre - (i === 0 ? tx.fee + rent : 0n));
+  if (moved || dstIdx === 0) throw extra();
+}
 
 /**
  * Verify the proof(s) for an issued message and record the commitment. Whatever proof is sent is verified; the configured form says
@@ -150,7 +249,8 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   const sigB64 = typeof body.signature === "string" && body.signature.length <= 256 ? body.signature : null;
 
   const now = clock();
-  const row = nonce ? await db.prepare("SELECT address, journey, amount_micro_usd, message, issued_ts, expires_ts, used_ts FROM capital_nonces WHERE nonce = ?1").bind(nonce).first<NonceRow>() : null;
+  const row = nonce ? await db.prepare(`SELECT address, journey, amount_micro_usd, message, issued_ts, expires_ts, used_ts, restart_fee_base_units, restart_fee_recipient,
+                                               restart_fee_token_account FROM capital_nonces WHERE nonce = ?1`).bind(nonce).first<NonceRow>() : null;
   if (!row || row.address !== address) throw new ApiError(422, "CAPITAL_NONCE_UNKNOWN", "Unknown commitment request. Ask for a new one.");
   // T-PD-05 finding 6: a retry of the same commit (same nonce, same transaction) is idempotent: it completes the journey transition
   // if that is still pending and answers as the first time did.
@@ -170,7 +270,9 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   const deadline = row.expires_ts + (lateMemo ? CAPITAL_LATE_REPORT_S : 0);
   if (now >= deadline) throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
 
-  if (policy.form === "message" && txSig !== undefined) throw new ApiError(422, "TX_NOT_ACCEPTED", "This server is configured for a signed message, not a transaction.");
+  const fee = feeOf(row);
+  if (fee && txSig === undefined) throw new ApiError(422, "RESTART_FEE_INVALID", "This restart costs a fee, paid in the commitment transaction. Nothing was recorded.");
+  if (policy.form === "message" && txSig !== undefined && !fee) throw new ApiError(422, "TX_NOT_ACCEPTED", "This server is configured for a signed message, not a transaction.");
   if (policy.form === "memo_tx" && txSig === undefined) throw new ApiError(422, "TX_REQUIRED", "Commit with the on-chain memo transaction.");
   if (policy.form === "message" && (!signedB64 || !sigB64)) throw new ApiError(422, "SIGNATURE_REQUIRED", "signed_message and signature are required.");
 
@@ -192,7 +294,8 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
     const found = await recordedTransaction(db, rpc, txSig, now, "capital", address);
     if (found.kind === "not_found") throw new ApiError(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
     if (found.kind === "not_finalized") throw new ApiError(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
-    checkMemoTx(found.tx, address, row.message, row.issued_ts);
+    if (fee) checkRestartFeeTx(found.tx, address, row.message, row.issued_ts, fee);
+    else checkMemoTx(found.tx, address, row.message, row.issued_ts);
     const landed = found.tx.blockTime;
     if (landed > row.expires_ts) {
       throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
@@ -206,8 +309,8 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   try {
     results = await db.batch([
       db.prepare("UPDATE capital_nonces SET used_ts = ?1 WHERE nonce = ?2 AND address = ?3 AND used_ts IS NULL AND expires_ts + ?4 > max(?1, unixepoch())").bind(ts, nonce, address, deadline - row.expires_ts),
-      db.prepare(`INSERT INTO capital_commitments (address, journey, amount_micro_usd, committed_ts, nonce, message, signature, tx_signature, legacy)
-                  SELECT ?1,?2,?3,?4,?5,?6,?7,?8,0 WHERE changes() = 1`).bind(address, row.journey, row.amount_micro_usd, ts, nonce, row.message, signature, txSig ?? null),
+      db.prepare(`INSERT INTO capital_commitments (address, journey, amount_micro_usd, committed_ts, nonce, message, signature, tx_signature, legacy, restart_fee_base_units)
+                  SELECT ?1,?2,?3,?4,?5,?6,?7,?8,0,?9 WHERE changes() = 1`).bind(address, row.journey, row.amount_micro_usd, ts, nonce, row.message, signature, txSig ?? null, fee?.baseUnits.toString() ?? null),
       db.prepare(`INSERT OR IGNORE INTO journey_summaries (address, journey, epoch, capital_micro_usd, started_ts, ended_ts, final_cash_micro_usd, final_equity_micro_usd,
                     realized_pnl_micro_usd, fees_paid_micro_usd, orders_total, orders_open_at_end)
                   SELECT c.address, c.journey, NULL, c.amount_micro_usd, c.committed_ts, ?3, c.amount_micro_usd, c.amount_micro_usd, 0, 0, 0, 0
@@ -237,8 +340,12 @@ export async function journeyHistory(db: D1Database, address: string, clock: Clo
   await completeTransition(db, address, clock); // T-PD-05 finding 6: history never skips a pending transition
   const current = await latestCommitment(db, address);
   const rows = await db.prepare(
-    `SELECT journey, capital_micro_usd, started_ts, ended_ts, final_cash_micro_usd, final_equity_micro_usd, realized_pnl_micro_usd, fees_paid_micro_usd,
-            orders_total, orders_open_at_end FROM journey_summaries WHERE address = ?1 ORDER BY journey DESC LIMIT 200`,
-  ).bind(address).all<Record<string, number>>();
-  return { address, current_journey: current?.journey ?? null, journeys: rows.results };
+    `SELECT s.journey, s.capital_micro_usd, s.started_ts, s.ended_ts, s.final_cash_micro_usd, s.final_equity_micro_usd, s.realized_pnl_micro_usd, s.fees_paid_micro_usd,
+            s.orders_total, s.orders_open_at_end, c.restart_fee_base_units
+     FROM journey_summaries s LEFT JOIN capital_commitments c ON c.address = s.address AND c.journey = s.journey
+     WHERE s.address = ?1 ORDER BY s.journey DESC LIMIT 200`,
+  ).bind(address).all<Record<string, number> & { restart_fee_base_units: string | null }>();
+  // T-PD-13: what each journey's start paid, "5.00", or null (journey 1, legacy, fee off).
+  const journeys = rows.results.map(({ restart_fee_base_units: f, ...j }) => ({ ...j, restart_fee: f ? usdcText(f) : null }));
+  return { address, current_journey: current?.journey ?? null, journeys };
 }
