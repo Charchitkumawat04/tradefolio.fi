@@ -23,6 +23,8 @@ import {
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { bellLabel } from '@/features/notifications/events'
+import { useUnreadNotices } from '@/features/notifications/store'
 import { color, font, radius, space } from '@/theme/tokens'
 import { DISCLOSURE_OPEN_BY_DEFAULT, disclosureA11yState, nextExpanded } from '@/ui/disclosure'
 import { Wash } from '@/ui/gradient'
@@ -615,6 +617,53 @@ export function ProfileButton() {
 }
 
 /**
+ * T-PD-26: the bell left of the profile button on each tab root, in the same green circle, with an unread dot. Opens
+ * /notifications. The count is read from the notification store (no React Native UI there, so no import cycle).
+ */
+export function NotificationsButton() {
+  const unread = useUnreadNotices()
+  return (
+    <Pressable
+      accessibilityLabel={bellLabel(unread)}
+      accessibilityRole="button"
+      onPress={() => router.push('/notifications')}
+      style={{ alignItems: 'center', height: MIN_TOUCH, justifyContent: 'center', width: MIN_TOUCH }}
+      testID="notifications-button"
+    >
+      {({ pressed }) => (
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: pressed ? color.brandPressed : color.brand,
+            borderRadius: radius.full,
+            height: PROFILE_BUTTON_DP,
+            justifyContent: 'center',
+            width: PROFILE_BUTTON_DP,
+          }}
+        >
+          <Icon name="bell" size={22} tone={color.onBrand} />
+          {unread > 0 ? (
+            <View
+              style={{
+                backgroundColor: color.down,
+                borderColor: color.paper,
+                borderRadius: radius.full,
+                borderWidth: 2,
+                height: 12,
+                position: 'absolute',
+                right: 8,
+                top: 8,
+                width: 12,
+              }}
+            />
+          ) : null}
+        </View>
+      )}
+    </Pressable>
+  )
+}
+
+/**
  * The back arrow of Profile's root, which has no native header: 48 dp target, `arrow-left` in ink. Back goes to the
  * tab Profile was opened from; opened with nothing behind it (a link), it goes to Discover.
  */
@@ -656,6 +705,7 @@ export function AppBar({
         <T accessibilityRole="header" style={{ flex: 1 }} variant="screenTitle">
           {title}
         </T>
+        {profile ? <NotificationsButton /> : null}
         {profile ? <ProfileButton /> : null}
       </View>
       {meta}
