@@ -137,8 +137,10 @@ describe('floating tab bar (T-PD-11, T-PD-23)', () => {
   it('gives every tab screen room below its content, and lifts a pinned footer above the bar', () => {
     const prim = read('ui/primitives.tsx')
     expect(prim).toContain('useTabBarSpace()')
-    expect(prim).toMatch(/paddingBottom: 32 \+ \(footer \? footerH : 0\) \+ bar/)
-    expect(prim).toContain('bottom: bar,')
+    // T-PD-35: above the bar when the keyboard is closed; directly above the keyboard while it is open.
+    expect(prim).toContain('const lift = keyboardH > 0 ? keyboardH : bar')
+    expect(prim).toMatch(/paddingBottom: 32 \+ \(footer \? footerH : 0\) \+ lift/)
+    expect(prim).toContain('bottom: lift,')
     expect(layout).toContain('<TabBarSpace.Provider value={keyboard ? 0 : insets.bottom + BAR_LIFT + barH}>')
   })
 
