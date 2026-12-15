@@ -205,6 +205,50 @@ export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
   return out
 }
 
+// ---- summaries and earlier journeys (T-PD-08 B8) -----------------------------------------------------------------------
+
+/** A summary block's key within one wallet: its journey and its first trade. */
+export const blockKey = (journey: number, from: number) => `${journey}:${from}`
+
+/** The blocks of this journey not yet opened. Each is marked seen only when it is itself opened. */
+export function unopenedBlocks(blocks: BreakSummary[], journey: number, seen: readonly string[]): BreakSummary[] {
+  return blocks.filter((b) => !seen.includes(blockKey(journey, b.from)))
+}
+
+export interface EarlierJourney {
+  journey: number
+  /** From the server's journey list; null when it is not known on this phone. */
+  capitalMicro: number | null
+  finalEquityMicro: number | null
+  /** This journey's own count from the diary on this phone. */
+  followed: number
+  closed: number
+}
+
+/** Journeys before the current one, newest first: the server's record joined with this phone's diary. Read-only. */
+export function earlierJourneys(
+  entries: DiaryEntry[],
+  current: number,
+  server: readonly { journey: number; capitalMicroUsd: number; finalEquityMicroUsd: number }[] = [],
+): EarlierJourney[] {
+  const numbers = new Set<number>()
+  for (const j of server) if (j.journey < current) numbers.add(j.journey)
+  for (const e of entries) if ((e.journey ?? 1) < current) numbers.add(e.journey ?? 1)
+  return [...numbers]
+    .sort((a, b) => b - a)
+    .map((journey) => {
+      const s = server.find((j) => j.journey === journey)
+      const score = processScore(forJourney(entries, journey))
+      return {
+        capitalMicro: s?.capitalMicroUsd ?? null,
+        closed: score.closed,
+        finalEquityMicro: s?.finalEquityMicroUsd ?? null,
+        followed: score.followed,
+        journey,
+      }
+    })
+}
+
 /**
  * (d).2 after T-PD-08 B4: the entry leads with two separate rows, Process ("Followed the plan") and Result (after
  * costs); a trade is never called good or bad. This is the one line under them: what broke, or null.

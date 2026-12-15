@@ -9,6 +9,7 @@ import { SessionRow, SignInPanel, SignOutNotices } from '@/features/auth/sign-in
 import { useSession } from '@/features/auth/session-store'
 import { useSignOut } from '@/features/auth/use-auth'
 import { clearDiscipline } from '@/features/discipline/store'
+import { clearSeenBlocks } from '@/features/discipline/summary-seen'
 import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
@@ -51,6 +52,7 @@ export function ProfileScreen() {
           onPress: () => {
             clearLocal()
             clearDiscipline()
+            clearSeenBlocks()
             signOut.mutate()
             qc.clear()
             router.replace('/onboarding')

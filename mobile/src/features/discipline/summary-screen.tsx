@@ -1,38 +1,49 @@
+import { router } from 'expo-router'
+import { useEffect } from 'react'
 import { View } from 'react-native'
 
+import { useSignedIn } from '@/features/auth/sign-in-panel'
 import { signedMicroUsd } from '@/features/paper/paper-format'
 import { color, space } from '@/theme/tokens'
-import { Screen, SectionHead } from '@/ui/primitives'
+import { Chip, Screen, SectionHead } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import { BLOCK, breakSummaries } from './diary'
+import { BLOCK, blockKey, breakSummaries, forJourney } from './diary'
 import { Grid, shortDate } from './diary-screen'
 import { KeyValue } from './entry-screen'
 import { DiaryLocked } from './paywall'
-import { dateLabel } from './plan'
-import { markSummarySeen } from './store'
+import { dateLabel, deviceTz } from './plan'
+import { useJourney } from './seams'
+import { useDiscipline } from './store'
+import { markBlockSeen, useSeenBlocks } from './summary-seen'
 import { useDiaryAccess } from './use-access'
-import { useDisciplineNow } from './use-discipline'
-import { useEffect } from 'react'
 
-// The 20-trade summary (T-PD-01 P3, PLAN_DIARY.md (d).3). Counted on the phone from the current journey's diary; no
-// model call (criterion 9). The result comes last and small on purpose.
+// The 20-trade summary (T-PD-01 P3, PLAN_DIARY.md (d).3). Counted on the phone from one journey's diary; no model call
+// (criterion 9). The result comes last and small on purpose. T-PD-08 B8: any block of any journey can be opened, it is
+// labelled by its exact range, and only the block shown is marked seen.
 
-export function SummaryScreen() {
+export function SummaryScreen({ journey, from }: { journey?: number; from?: number }) {
   const access = useDiaryAccess()
   if (access !== 'open') return <DiaryLocked access={access} />
-  return <SummaryOpen />
+  return <SummaryOpen from={from} journey={journey} />
 }
 
-function SummaryOpen() {
-  const s = useDisciplineNow()
-  const all = breakSummaries(s.diary)
-  const count = all.length
+function SummaryOpen({ journey: asked, from }: { journey?: number; from?: number }) {
+  const d = useDiscipline()
+  const current = useJourney()
+  const journey = asked ?? current
+  const tz = deviceTz()
+  const { session } = useSignedIn()
+  const wallet = session?.address ?? null
+  const seen = useSeenBlocks(wallet)
+  const all = breakSummaries(forJourney(d.diary, journey))
+  // The block asked for; else the first not yet opened; else the latest.
+  const b = all.find((x) => x.from === from) ?? all.find((x) => !seen.includes(blockKey(journey, x.from))) ?? all.at(-1)
+  const key = b ? blockKey(journey, b.from) : null
   useEffect(() => {
-    if (count > 0) markSummarySeen(count)
-  }, [count])
+    if (key) markBlockSeen(wallet, key)
+  }, [wallet, key])
 
-  const b = all.at(-1)
   if (!b) {
     return (
       <Screen>
@@ -44,9 +55,22 @@ function SummaryOpen() {
   return (
     <Screen gap={space[4]}>
       <View style={{ gap: space[1] }}>
-        <T accessibilityRole="header" variant="claim">{`Journey ${s.journey}, trades ${b.from} to ${b.to}`}</T>
-        <T tone={color.muted} variant="meta">{`${shortDate(b.firstTs, s.tz)} to ${dateLabel(b.lastTs, s.tz)}`}</T>
+        <T accessibilityRole="header" variant="claim">{`Journey ${journey}, trades ${b.from} to ${b.to}`}</T>
+        <T tone={color.muted} variant="meta">{`${shortDate(b.firstTs, tz)} to ${dateLabel(b.lastTs, tz)}`}</T>
       </View>
+      {all.length > 1 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+          {all.map((x) => (
+            <Chip
+              accessibilityLabel={`Trades ${x.from} to ${x.to}${seen.includes(blockKey(journey, x.from)) ? '' : ', not opened yet'}`}
+              key={x.from}
+              label={`${x.from}–${x.to}`}
+              onPress={() => router.setParams({ from: String(x.from), journey: String(journey) })}
+              selected={x.from === b.from}
+            />
+          ))}
+        </View>
+      ) : null}
       <View style={{ gap: 2 }}>
         <T variant="figure">{`${b.followed} of ${BLOCK}`}</T>
         <T tone={color.ink2} variant="note">

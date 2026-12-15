@@ -1,6 +1,8 @@
 import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
 
+import { useSignedIn } from '@/features/auth/sign-in-panel'
+import { useJourneys } from '@/features/capital/use-capital'
 import { EndingSoonLine } from '@/features/subscription/paywall-offer'
 import { color, radius, space } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
@@ -20,7 +22,6 @@ import {
 import { T } from '@/ui/text'
 
 import {
-  BLOCK,
   breakSummaries,
   type DiaryEntry,
   fourCell,
@@ -33,9 +34,15 @@ import {
   resultText,
   scoreView,
   summaryProgress,
+  unopenedBlocks,
+  earlierJourneys,
+  type EarlierJourney,
 } from './diary'
 import { DiaryLocked } from './paywall'
 import { timeLabel } from './plan'
+import { useJourney } from './seams'
+import { useDiscipline } from './store'
+import { useSeenBlocks } from './summary-seen'
 import { useDiaryAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
 
@@ -60,8 +67,27 @@ export function DiaryScreen() {
   return <DiaryOpen />
 }
 
+/** The earlier journeys of this wallet (T-PD-08 B8): the server's record joined with this phone's diary. */
+export function useEarlierJourneys(): EarlierJourney[] {
+  const d = useDiscipline()
+  const current = useJourney()
+  const server = useJourneys().data?.journeys ?? []
+  return earlierJourneys(d.diary, current, server)
+}
+
+const openSummary = (journey: number, from: number) =>
+  router.push({ params: { from: String(from), journey: String(journey) }, pathname: '/diary/summary' })
+
 function DiaryOpen() {
   const s = useDisciplineNow()
+  const { session } = useSignedIn()
+  const seen = useSeenBlocks(session?.address ?? null)
+  const earlier = useEarlierJourneys()
+  // Read-only, below the current journey (T-PD-08 B8, PLAN_DIARY.md (j).5).
+  const earlierRow =
+    earlier.length > 0 ? (
+      <Row end={`${earlier.length}`} label="Earlier journeys" onPress={() => router.push('/diary/journeys')} />
+    ) : null
   const journeyTag = <T tone={color.muted} variant="meta">{`Journey ${s.journey}`}</T>
 
   if (s.readFailed) {
@@ -136,6 +162,7 @@ function DiaryOpen() {
           </T>
         </View>
         <Button label="Browse signals" onPress={() => router.push('/discover')} />
+        {earlierRow}
       </Screen>
     )
   }
@@ -144,7 +171,7 @@ function DiaryOpen() {
   const view = scoreView(score)
   const cells = fourCell(s.diary)
   const summaries = breakSummaries(s.diary)
-  const unopened = summaries.length > s.summariesSeen
+  const unopened = unopenedBlocks(summaries, s.journey, seen)
   const noPlan = noPlanCount(s.diary)
 
   return (
@@ -164,21 +191,33 @@ function DiaryOpen() {
         <T variant="meta">{`${noPlan} ${noPlan === 1 ? 'trade was' : 'trades were'} placed without a plan. ${noPlan === 1 ? 'It is' : 'They are'} not counted.`}</T>
       ) : null}
 
-      {unopened ? (
+      {/* One row per block, by its exact range; a block is marked seen only when it is opened (T-PD-08 B8). */}
+      {unopened.length > 0 ? (
         <Note
-          action={<Button label="Open summary" onPress={() => router.push('/diary/summary')} />}
-          title={`${summaries.length * BLOCK} trades closed`}
+          action={
+            <Button
+              label={`Open trades ${unopened[0]!.from} to ${unopened[0]!.to}`}
+              onPress={() => openSummary(s.journey, unopened[0]!.from)}
+            />
+          }
+          title={`${unopened[0]!.to} trades closed`}
         >
           See which checks you kept and which you broke.
         </Note>
-      ) : summaries.length > 0 ? (
-        <Row
-          end={`Trades ${summaries.at(-1)!.from} to ${summaries.at(-1)!.to}`}
-          label={`Last ${BLOCK} trades`}
-          onPress={() => router.push('/diary/summary')}
-        />
       ) : null}
-      {!unopened ? <T variant="meta">{summaryProgress(score.closed)}</T> : null}
+      {summaries.length > 0 ? (
+        <View>
+          {summaries.map((b) => (
+            <Row
+              end={unopened.includes(b) ? 'Not opened' : undefined}
+              key={b.from}
+              label={`Summary, trades ${b.from} to ${b.to}`}
+              onPress={() => openSummary(s.journey, b.from)}
+            />
+          ))}
+        </View>
+      ) : null}
+      <T variant="meta">{summaryProgress(score.closed)}</T>
 
       <SectionHead title="Trades" />
       <View>
@@ -186,12 +225,13 @@ function DiaryOpen() {
           <TradeRow e={e} key={e.id} tz={s.tz} />
         ))}
       </View>
+      {earlierRow}
       <T variant="meta">Kept on this phone. Paper trades are virtual.</T>
     </Screen>
   )
 }
 
-function TradeRow({ e, tz }: { e: DiaryEntry; tz: number }) {
+export function TradeRow({ e, tz }: { e: DiaryEntry; tz: number }) {
   const p = processLabel(e)
   const when = `${e.asset} · ${shortDate(e.createdTs, tz)}, ${timeLabel(e.createdTs, tz)}`
   const result = resultText(e)

@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest'
 import type { CheckRow } from './check'
 import {
   applyOrder,
+  blockKey,
   buildEntry,
   breakSummaries,
+  earlierJourneys,
+  unopenedBlocks,
   type DiaryEntry,
   entryNote,
   forJourney,
@@ -178,6 +181,51 @@ describe('breakSummaries (d).3: every 20 closed trades with a plan', () => {
       to: 20,
     })
     expect(s!.cells).toEqual({ brokeLoss: 3, brokeProfit: 2, followedLoss: 3, followedProfit: 12 })
+  })
+})
+
+describe('B8: summaries per journey and block; earlier journeys stay readable (T-PD-08)', () => {
+  const forty = (journey: number) => Array.from({ length: 40 }, (_, i) => closed(entry({ journey }), 1, 100 + i))
+
+  it('with 40 closes before the first open, both blocks can be opened and neither is marked seen by the other', () => {
+    const blocks = breakSummaries(forty(1))
+    expect(blocks.map((b) => [b.from, b.to])).toEqual([
+      [1, 20],
+      [21, 40],
+    ])
+    expect(unopenedBlocks(blocks, 1, []).map((b) => b.from)).toEqual([1, 21])
+    // Opening 21 to 40 leaves 1 to 20 unopened.
+    expect(unopenedBlocks(blocks, 1, [blockKey(1, 21)]).map((b) => b.from)).toEqual([1])
+  })
+
+  it('a block seen in journey 1 is not seen in journey 2', () => {
+    const blocks = breakSummaries(forty(2))
+    expect(unopenedBlocks(blocks, 2, [blockKey(1, 1), blockKey(1, 21)]).map((b) => b.from)).toEqual([1, 21])
+  })
+
+  it('earlier journeys: number, capital, final equity and their own followed count, newest first', () => {
+    const diary = [
+      ...Array.from({ length: 3 }, () => closed(entry({ journey: 1 }), 1)),
+      closed({ ...broke(['size']), journey: 1 }, -1),
+      closed(entry({ journey: 2 }), 1),
+      closed(entry({ journey: 3 }), 1),
+    ]
+    const server = [
+      {
+        capitalMicroUsd: 10_000_000_000,
+        endedTs: 20,
+        finalEquityMicroUsd: 9_500_000_000,
+        journey: 1,
+        ordersOpenAtEnd: 0,
+        ordersTotal: 4,
+        startedTs: 10,
+      },
+    ]
+    expect(earlierJourneys(diary, 3, server)).toEqual([
+      { capitalMicro: null, closed: 1, finalEquityMicro: null, followed: 1, journey: 2 },
+      { capitalMicro: 10_000_000_000, closed: 4, finalEquityMicro: 9_500_000_000, followed: 3, journey: 1 },
+    ])
+    expect(earlierJourneys(diary, 1, server)).toEqual([])
   })
 })
 
