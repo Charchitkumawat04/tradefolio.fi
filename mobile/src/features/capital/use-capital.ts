@@ -22,6 +22,7 @@ import {
   type CapitalState,
   type Challenge,
 } from './capital-api'
+import { COMMIT_UNIT_LIMIT, feeLamports } from './compute-budget'
 import { buildCommitmentTransaction } from './memo-tx'
 import { createKvPendingTxStore } from './pending-tx'
 import { createTxRpc } from './solana-rpc'
@@ -30,7 +31,8 @@ import type { Transaction } from '@solana/kit'
 
 export const CAPITAL_KEY = ['capital'] as const
 /** Solana's base fee for one signature, in lamports. Neither transaction sets a priority fee. */
-export const FEE_LAMPORTS = 5_000n
+/** The commitment's whole fee: the base fee plus our priority fee (T-PD-12). */
+export const FEE_LAMPORTS = feeLamports(COMMIT_UNIT_LIMIT)
 
 // Its own MMKV instance, so "Clear local data" in Profile cannot erase a note or a payment that may be on Solana.
 const storage = createMMKV({ id: 'tradefolio-wallet-tx' })

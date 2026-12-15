@@ -4,7 +4,8 @@
 //
 //   prepare (backend instructions, checked; a fresh blockhash; the built transaction, checked)
 //   → the wallet signs (Mobile Wallet Adapter signTransactions; the app never holds a key)
-//   → the returned bytes must equal what was built, with one 64-byte signature by the wallet that verifies (Ed25519)
+//   → the returned bytes must be ours unchanged plus at most a compute budget or Lighthouse (T-PD-12), with one 64-byte
+//     signature by the wallet over them that verifies (Ed25519)
 //   → the signature (= the transaction id) is saved on the phone BEFORE sending
 //   → sent once to Solana; never re-sent
 //   → wait for finality of that signature, or for its blockhash to expire
@@ -22,7 +23,7 @@ import { mapWalletError } from '@/features/swap/wallet-errors'
 import type { BuiltTransaction } from './memo-tx'
 import type { CapitalDetail, PaymentDetail, PendingTx, PendingTxStore, TxKind } from './pending-tx'
 import type { TxRpc } from './solana-rpc'
-import { bytesEqual } from './tx-shape'
+import { checkWalletReturn } from './wallet-return'
 
 export type FlowStatus =
   | 'idle'
@@ -59,6 +60,8 @@ export interface FlowState<R> {
   pending: PendingTx | null
   refusedCode: string | null
   notSent: NotSentReason | null
+  /** T-PD-12: with 'discarded', what the wallet changed, in plain words (e.g. the program it added); null if not known. */
+  walletChange: string | null
   prepareError: unknown
   result: R | null
 }
@@ -128,6 +131,7 @@ const INITIAL = {
   result: null,
   signature: null,
   status: 'idle' as FlowStatus,
+  walletChange: null,
 }
 
 export type Finality = 'final' | 'failed' | 'expired' | 'pending'
@@ -271,18 +275,21 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         return
       }
 
-      // The wallet returned bytes. Nothing leaves the phone unless they are exactly what was built and signed by it.
+      // The wallet returned bytes. T-PD-12: nothing leaves the phone unless they are ours, unchanged, plus at most what
+      // a wallet may add (wallet-return.ts), and signed by the wallet over exactly those bytes.
+      const returned = new Uint8Array(signed.messageBytes)
+      const walletChange = checkWalletReturn(built.messageBytes, returned, wallet)
       const sig = signed.signatures?.[wallet as Address]
       const slots = Object.keys(signed.signatures ?? {})
       const ok =
-        bytesEqual(new Uint8Array(signed.messageBytes), built.messageBytes) &&
+        walletChange === null &&
         slots.length === 1 &&
         slots[0] === wallet &&
         sig instanceof Uint8Array &&
         sig.length === 64 &&
-        (await verifySig(wallet, built.messageBytes, sig))
+        (await verifySig(wallet, returned, sig))
       if (!ok) {
-        set({ notSent: 'discarded', status: 'not-sent' })
+        set({ notSent: 'discarded', status: 'not-sent', walletChange })
         return
       }
       if (deps.wallet() !== wallet) {

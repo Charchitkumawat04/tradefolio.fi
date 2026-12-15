@@ -199,3 +199,12 @@ describe('a refusal is always plain words, never the backend code (T-PD-07 part 
     )
   })
 })
+
+describe('T-PD-12: a wallet that changed the payment is named in plain words', () => {
+  it('says which program the wallet added', () => {
+    const v = payView(st('not-sent', { notSent: 'discarded', walletChange: 'it added an instruction for the Token Program' }), ctx)
+    expect(JSON.stringify(v)).toContain(
+      'Your wallet changed this payment before signing: it added an instruction for the Token Program. It was not sent. Nothing was sent and nothing was charged.',
+    )
+  })
+})

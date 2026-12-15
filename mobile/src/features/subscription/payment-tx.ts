@@ -1,4 +1,5 @@
-// The 12 USDC payment (T-PD-04 criterion 3), built from checked instructions only (instructions.ts): an idempotent
+// The 12 USDC payment (T-PD-04 criterion 3), built from checked instructions only (instructions.ts): our compute budget
+// (T-PD-12), an idempotent
 // create of the recipient's USDC account, one transferChecked of exactly the instructed amount of the pinned mint
 // (6 decimals) from the wallet's own USDC account to the recipient's, and a memo carrying the one-time reference.
 // Nothing else: no System transfer, no other program, no lookup table. The fee payer and only signer is the wallet.
@@ -19,7 +20,8 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit'
 
-import { MEMO_PROGRAM, type BuiltTransaction, type Lifetime } from '@/features/capital/memo-tx'
+import { computeBudgetInstructions, PAY_UNIT_LIMIT } from '@/features/capital/compute-budget'
+import { assertOwnComputeBudget, MEMO_PROGRAM, type BuiltTransaction, type Lifetime } from '@/features/capital/memo-tx'
 import { bytesEqual, decodeMessage, type PlainAccount, TxShapeError } from '@/features/capital/tx-shape'
 import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
 
@@ -48,6 +50,8 @@ export async function buildPaymentTransaction(input: {
   const { wallet, instructions: i } = input
   const source = await deriveAssociatedTokenAddress(wallet, i.mint)
   const ixs: Instruction[] = [
+    // T-PD-12: our own unit limit and price first, so a wallet has less reason to add its own.
+    ...computeBudgetInstructions(PAY_UNIT_LIMIT),
     {
       accounts: [
         { address: address(wallet), role: AccountRole.WRITABLE_SIGNER },
@@ -98,7 +102,7 @@ const sameAccounts = (got: PlainAccount[], want: [string, boolean, boolean][]) =
   got.length === want.length &&
   got.every((a, k) => a.address === want[k]![0] && a.writable === want[k]![1] && a.signer === want[k]![2])
 
-/** Exactly the three instructions above, in order, for these instructions and this wallet. Throws TxShapeError. */
+/** Exactly our compute budget (T-PD-12), then the three instructions above, in order, for these instructions and this wallet. Throws TxShapeError. */
 export function assertPaymentShape(
   messageBytes: Uint8Array,
   expect: { wallet: string; source: string; instructions: PaymentInstructions },
@@ -107,8 +111,9 @@ export function assertPaymentShape(
   const msg = decodeMessage(messageBytes)
   if (msg.feePayer !== expect.wallet) throw new TxShapeError('fee payer is not the wallet')
   if (msg.signers.length !== 1) throw new TxShapeError('more than one signer')
-  if (msg.instructions.length !== 3) throw new TxShapeError('not exactly three instructions')
-  const [create, transfer, memo] = msg.instructions as [
+  if (msg.instructions.length !== 5) throw new TxShapeError('not exactly three instructions')
+  assertOwnComputeBudget(msg.instructions, PAY_UNIT_LIMIT)
+  const [create, transfer, memo] = msg.instructions.slice(2) as [
     (typeof msg.instructions)[0],
     (typeof msg.instructions)[0],
     (typeof msg.instructions)[0],

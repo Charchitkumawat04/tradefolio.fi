@@ -16,6 +16,7 @@ import {
   MEMO_PROGRAM,
   parseUsdText,
 } from './memo-tx'
+import { COMMIT_UNIT_LIMIT, COMPUTE_BUDGET_PROGRAM, unitLimitData, unitPriceData, UNIT_PRICE_MICROLAMPORTS } from './compute-budget'
 import { labelAddress, labelBlockhash } from './test-keys'
 import { decodeMessage, TxShapeError } from './tx-shape'
 
@@ -117,7 +118,7 @@ describe('the commitment message the backend issued', () => {
 describe('the commitment transaction (criterion 1)', () => {
   const memo = message()
 
-  it('decodes to exactly one instruction: the Memo program with the issued message, paid and signed by the wallet', () => {
+  it('decodes to our unit limit and price (T-PD-12), then exactly one instruction: the Memo program with the issued message, paid and signed by the wallet', () => {
     const built = buildCommitmentTransaction({ lifetime: LIFETIME, memo, wallet: WALLET })
     // Decoded independently of tx-shape.ts, straight from the bytes the wallet will sign.
     const raw = getCompiledTransactionMessageDecoder().decode(built.messageBytes) as unknown as {
@@ -129,12 +130,18 @@ describe('the commitment transaction (criterion 1)', () => {
       addressTableLookups?: unknown[]
     }
     expect(raw.version).toBe(0)
-    expect(raw.staticAccounts).toEqual([WALLET, 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'])
-    expect(raw.header).toEqual({ numReadonlyNonSignerAccounts: 1, numReadonlySignerAccounts: 0, numSignerAccounts: 1 })
+    // T-PD-12: plus the Compute Budget program, for our own unit limit and price.
+    expect(raw.staticAccounts[0]).toBe(WALLET)
+    expect(new Set(raw.staticAccounts)).toEqual(new Set([WALLET, 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', COMPUTE_BUDGET_PROGRAM]))
+    expect(raw.header).toEqual({ numReadonlyNonSignerAccounts: 2, numReadonlySignerAccounts: 0, numSignerAccounts: 1 })
     expect(raw.lifetimeToken).toBe(LIFETIME.blockhash)
     expect(raw.addressTableLookups ?? []).toEqual([])
-    expect(raw.instructions).toHaveLength(1)
-    const ix = raw.instructions[0]!
+    expect(raw.instructions).toHaveLength(3)
+    const [limit, price, ix] = raw.instructions as [(typeof raw.instructions)[0], (typeof raw.instructions)[0], (typeof raw.instructions)[0]]
+    expect(raw.staticAccounts[limit.programAddressIndex]).toBe(COMPUTE_BUDGET_PROGRAM)
+    expect(limit.data).toEqual(unitLimitData(COMMIT_UNIT_LIMIT))
+    expect(raw.staticAccounts[price.programAddressIndex]).toBe(COMPUTE_BUDGET_PROGRAM)
+    expect(price.data).toEqual(unitPriceData(UNIT_PRICE_MICROLAMPORTS))
     expect(raw.staticAccounts[ix.programAddressIndex]).toBe(MEMO_PROGRAM)
     expect(ix.accountIndices ?? []).toEqual([])
     expect(getUtf8Decoder().decode(ix.data!)).toBe(memo)
@@ -163,12 +170,12 @@ describe('the commitment transaction (criterion 1)', () => {
         m.header.numReadonlyNonSignerAccounts = 2
         m.instructions.push({ accountIndices: [0, 0], data: new Uint8Array([2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]), programAddressIndex: 2 })
       },
-      'not exactly one instruction',
+      'not exactly the compute budget and one memo',
     ],
     [
       'another program',
-      (m: { staticAccounts: string[] }) => {
-        m.staticAccounts[1] = labelAddress('evil program')
+      (m: { staticAccounts: string[]; instructions: { programAddressIndex: number }[] }) => {
+        m.staticAccounts[m.instructions[2]!.programAddressIndex] = labelAddress('evil program')
       },
       'the instruction is not the Memo program',
     ],
@@ -182,7 +189,7 @@ describe('the commitment transaction (criterion 1)', () => {
     [
       'other memo text',
       (m: { instructions: { data?: Uint8Array }[] }) => {
-        m.instructions[0]!.data = new TextEncoder().encode(message({ capital: '1.00' }))
+        m.instructions[2]!.data = new TextEncoder().encode(message({ capital: '1.00' }))
       },
       'the memo text differs from the issued message',
     ],

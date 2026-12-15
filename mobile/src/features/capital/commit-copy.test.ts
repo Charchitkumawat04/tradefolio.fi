@@ -85,3 +85,15 @@ describe('the commitment screen states, (f).3 and (j).3', () => {
       expect(JSON.stringify(commitView({ ...st('refused'), refusedCode: code }, kill))).not.toContain(code)
   })
 })
+
+describe('T-PD-12: a wallet that changed the note is named in plain words', () => {
+  it('says which program the wallet added, so it can be diagnosed on the phone', () => {
+    const v = commitView({ ...st('not-sent', 'discarded'), walletChange: 'it added an instruction for the System Program' }, first)
+    expect(v.banner?.body).toBe(
+      'Your wallet changed this note before signing: it added an instruction for the System Program. It was not sent. Nothing was written and your paper capital is not set.',
+    )
+  })
+  it('without a known change, the earlier sentence stays', () => {
+    expect(commitView(st('not-sent', 'discarded'), first).banner?.body).toMatch(/^Your wallet returned something other than this note/)
+  })
+})

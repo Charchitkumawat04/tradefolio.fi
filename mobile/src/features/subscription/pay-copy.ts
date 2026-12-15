@@ -91,6 +91,8 @@ export function payView(
   s: {
     status: FlowStatus
     notSent: NotSentReason | null
+    /** T-PD-12: with 'discarded', what the wallet changed, in plain words. */
+    walletChange?: string | null
     refusedCode: string | null
     prepareFailed: boolean
     /** T-PD-10 F5: the instructions on screen had to be renewed before signing; they are shown again first. */
@@ -123,7 +125,12 @@ export function payView(
     case 'no-answer':
       return notSent('Your wallet did not answer.')
     case 'not-sent':
-      if (s.notSent === 'discarded') return notSent('Your wallet returned something other than this payment, so it was not sent.') // NEW
+      if (s.notSent === 'discarded')
+        return notSent(
+          s.walletChange // T-PD-12
+            ? `Your wallet changed this payment before signing: ${s.walletChange}. It was not sent.`
+            : 'Your wallet returned something other than this payment, so it was not sent.',
+        ) // NEW
       if (s.notSent === 'wallet-changed') return notSent('Your wallet changed while it was open, so the payment was not sent.') // NEW
       if (s.notSent === 'expiring') return notSent('The payment request was about to expire, so the payment was not sent.') // NEW, T-PD-10 F3
       return notSent('The payment could not be saved safely on this phone, so it was not sent.') // NEW

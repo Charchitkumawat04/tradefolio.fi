@@ -10,7 +10,8 @@ import { createMMKV } from 'react-native-mmkv'
 
 import { useActiveSession } from '@/features/auth/active-session'
 import { sessionStore } from '@/features/auth/session-store'
-import { FEE_LAMPORTS, pendingTxStore, sessionWallet, txRpc } from '@/features/capital/use-capital'
+import { feeLamports, PAY_UNIT_LIMIT } from '@/features/capital/compute-budget'
+import { pendingTxStore, sessionWallet, txRpc } from '@/features/capital/use-capital'
 import { assertShownIsUsable, createWalletTxFlow, type FlowState } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 import type { Entitlement } from '@/features/discipline/access'
@@ -184,7 +185,7 @@ export function usePayBalances(wallet: string | null, i: PaymentInstructions | u
       ])
       const usdc = acct === null ? 0n : acct.mint === PINNED_MINT && acct.owner === w ? acct.amount : null
       const depositLamports = recipientExists ? 0n : TOKEN_ACCOUNT_RENT_LAMPORTS
-      return { depositLamports, lamports, needLamports: FEE_LAMPORTS + depositLamports, usdc }
+      return { depositLamports, lamports, needLamports: feeLamports(PAY_UNIT_LIMIT) + depositLamports, usdc }
     },
     queryKey: ['pay-balances', wallet ?? 'none', i?.recipientTokenAccount ?? 'none'],
     retry: 1,
