@@ -18,7 +18,7 @@ export type Status = "finalized" | "confirmed" | "processed" | null;
 /** `version1`: getTransaction answers JSON-RPC error -32015 (version 1 is above maxSupportedTransactionVersion 0). */
 export interface Entry { status: Status; tx?: unknown; statusOver?: Record<string, unknown>; version1?: boolean }
 /** `limited`: the next N calls are rate-limited, as HTTP 429 or as JSON-RPC error -32005 (`limitKind`, default "http"). */
-export interface RpcControl { fail: null | "throw" | "http" | "rpc-error" | "garbage"; genesis?: string; limited?: number; limitKind?: "http" | "rpc" }
+export interface RpcControl { fail: null | "throw" | "http" | "rpc-error" | "garbage" | "redirect"; genesis?: string; limited?: number; limitKind?: "http" | "rpc" }
 /** Solana mainnet-beta's genesis hash (public). */
 export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 
@@ -26,10 +26,11 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 
 /** A fake Solana JSON-RPC: answers getSignatureStatuses and getTransaction from `entries`; `control.fail` simulates outages. */
 export function fakeRpc(entries: Map<string, Entry>, control: RpcControl = { fail: null }) {
-  const calls: { url: string; method: string; params: any[] }[] = [];
+  const calls: { url: string; method: string; params: any[]; redirect?: string }[] = [];
   const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? "{}"));
-    calls.push({ url: String(input), method: body.method, params: body.params });
+    calls.push({ url: String(input), method: body.method, params: body.params, redirect: init?.redirect });
+    if (control.fail === "redirect") return new Response(null, { status: 307, headers: { location: "https://elsewhere.rpc.invalid/" } });
     if (control.limited && control.limited > 0) {
       control.limited -= 1;
       return control.limitKind === "rpc"

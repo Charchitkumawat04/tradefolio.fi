@@ -104,7 +104,8 @@ describe("RPC trust (T-PD-05 finding 3)", () => {
   });
 
   it("a second endpoint must be https and differ from the first, or payments fail closed", async () => {
-    for (const bad of ["http://second.rpc.invalid", FAKE_RPC_URL, "not a url"]) {
+    // QAS recheck P2: compared by parsed origin, so a trailing slash, a path, a query or letter case is the same endpoint
+    for (const bad of ["http://second.rpc.invalid", FAKE_RPC_URL, "not a url", `${FAKE_RPC_URL}/`, `${FAKE_RPC_URL}/v1?key=x`, FAKE_RPC_URL.toUpperCase().replace("HTTPS", "https"), "https://user:pw@rpc.fixture.invalid"]) {
       const r = appWith({ SOLANA_RPC_URL_2: bad });
       const u = await session(r);
       const res = await instructions(r, u);
@@ -261,6 +262,91 @@ describe("T-PD-10 F2: a real payment is never refused for good without a record"
   });
 });
 
+describe("QAS recheck P1.1: a refusal reconciles against the intent's own terms across a change of recipient", () => {
+  for (const form of ["memo", "reference"] as const) {
+    it(`found by ${form}: a late payment to the old recipient is recorded once and grants nothing`, async () => {
+      const r = appWith(); // recipient A
+      const u = await session(r);
+      const p = await payment(r, u, { blockTime: T.now + DAY + 1 }); // lands one second after the intent expired
+      T.now += DAY + 60;
+      const r2 = appWith({ PAYMENT_RECIPIENT: OTHER.owner }); // the configuration now names recipient B
+      const s = await session(r2, u);
+      const send = () => (form === "memo" ? verify(r2, s, p.sig) : r2.post("/v1/subscription/verify", { signature: p.sig, reference: p.ins.reference }, s.auth));
+      for (let i = 0; i < 2; i++) {
+        const v = await send();
+        expect([v.status, v.json.code]).toEqual([422, "REFERENCE_EXPIRED"]);
+      }
+      const rows = (await env.DB.prepare("SELECT signature, address, reference, reason, amount FROM payment_reconciliation").all()).results;
+      expect(rows).toEqual([{ signature: p.sig, address: u.address, reference: p.ins.reference, reason: "REFERENCE_EXPIRED", amount: "12000000" }]);
+      expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(0);
+    });
+
+    it(`found by ${form}: an in-window payment to the old recipient still grants after the change`, async () => {
+      const r = appWith();
+      const u = await session(r);
+      const p = await payment(r, u);
+      const r2 = appWith({ PAYMENT_RECIPIENT: OTHER.owner });
+      const v = form === "memo" ? await verify(r2, u, p.sig) : await r2.post("/v1/subscription/verify", { signature: p.sig, reference: p.ins.reference }, u.auth);
+      expect(v.status).toBe(200);
+      expect(await count("SELECT COUNT(*) AS n FROM payment_reconciliation")).toBe(0);
+    });
+  }
+});
+
+describe("QAS recheck P1.2: the payment window, both boundaries", () => {
+  it("a block time ahead of the backend clock is retryable and consumes nothing; it grants once backend time catches up", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u, { blockTime: T.now + 1 });
+    const v = await verify(r, u, p.sig);
+    expect([v.status, v.json.code]).toEqual([409, "TX_NOT_FINALIZED"]);
+    expect(await count("SELECT COUNT(*) AS n FROM payment_references WHERE used_signature IS NOT NULL")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM payment_reconciliation")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(0);
+    T.now += 1; // block time == backend time: accepted
+    expect((await verify(r, u, p.sig)).status).toBe(200);
+  });
+
+  it("lower bound: issue time minus 120 s is accepted, one second earlier is TX_TOO_OLD", async () => {
+    const r = appWith();
+    for (const [skew, status] of [[120, 200], [121, 422]] as const) {
+      const u = await session(r);
+      const p = await payment(r, u, { blockTime: T.now - skew }); // the intent is issued at T.now
+      const v = await verify(r, u, p.sig);
+      expect(v.status, `-${skew}`).toBe(status);
+      if (status === 422) expect(v.json.code).toBe("TX_TOO_OLD");
+    }
+  });
+
+  it("upper bound: exactly the intent's expiry is accepted, one second later is REFERENCE_EXPIRED", async () => {
+    for (const [late, status] of [[0, 200], [1, 422]] as const) {
+      T.now = H + 600;
+      const r = appWith();
+      let u = await session(r);
+      const p = await payment(r, u, { blockTime: p0(T.now) + late });
+      T.now += DAY + 5;
+      u = await session(r, u);
+      const v = await verify(r, u, p.sig);
+      expect(v.status, `+${late}`).toBe(status);
+      if (status === 422) expect(v.json.code).toBe("REFERENCE_EXPIRED");
+    }
+    function p0(issued: number) { return issued + DAY; } // expires_ts = issue + PAYMENT_MAX_AGE_S
+  });
+
+  it("no RPC call follows a redirect (QAS recheck P2), and a redirect answer is a retryable 503", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    control.fail = "redirect";
+    const v = await verify(r, u, p.sig);
+    expect([v.status, v.json.code]).toEqual([503, "RPC_UNAVAILABLE"]);
+    control.fail = null;
+    expect((await verify(r, u, p.sig)).status).toBe(200);
+    expect(rpc.calls.length).toBeGreaterThan(0);
+    expect(rpc.calls.every((c) => c.redirect === "manual")).toBe(true);
+  });
+});
+
 describe("separate verify and read budgets (T-PD-05, review P2)", () => {
   it("an exhausted instructions budget never delays verifying a payment already made", async () => {
     const r = appWith();
@@ -289,9 +375,13 @@ describe("associated token account derivation", () => {
     expect(await fixtureAddress("recipient")).toBe(REC.owner);
   });
 
-  it("matches a real mainnet USDC account (the swap's recorded Jupiter taker, public data)", async () => {
-    // Anchors the program ids to the chain, not to this file: a wrong ATA program id still derives "consistent" vectors.
-    expect(await associatedTokenAddress("H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS", USDC_MINT)).toBe("7dQmths1cyCQ4xaC5KcVfXz4BvVWtnHc3hcgnfnE1PBx");
+  it("matches synthetic vectors for the classic token and Token-2022 programs (QAS recheck P2: no real wallet in this file)", async () => {
+    // Computed independently with @solana/kit getProgramDerivedAddress, owner fixtureAddress("synthetic-taker"). The program ids
+    // themselves are pinned against the app's swap code in "uses the real Memo and associated-token program ids".
+    const owner = await fixtureAddress("synthetic-taker");
+    expect(owner).toBe("FZ7VBqtrGE9hPeBJhDU79C2Ndz5onWvxJR64krZDGJSM");
+    expect(await associatedTokenAddress(owner, USDC_MINT)).toBe("GxJ8hohg54juS9b2Nj4zK88bJGQA8xm82Qk8RBkY8Kx8");
+    expect(await associatedTokenAddress(owner, USDC_MINT, TOKEN_2022)).toBe("Fa3XJfMDgTp9oZ7sPZKVDz6WTMcxwc1JikCeAq9XyKnv");
   });
 
   it("uses the real program ids (Memo v1 and v2, Associated Token Account)", async () => {

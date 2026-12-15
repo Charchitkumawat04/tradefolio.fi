@@ -4,11 +4,10 @@
 import { validAddress } from "../lib/auth.ts";
 import { base58Encode, randomBytes } from "../lib/encoding.ts";
 import { ApiError } from "../lib/errors.ts";
-import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, type Instruction, MEMO_PROGRAMS, recordedTransaction, type Rpc, rpcFrom, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type TokenBalance, tokenDelta, type Tx, TxVersionUnsupported, validTxSignature } from "../lib/solana.ts";
+import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, CHAIN_CLOCK_SKEW_S, type Instruction, MEMO_PROGRAMS, recordedTransaction, type Rpc, rpcFrom, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type TokenBalance, tokenDelta, type Tx, TxVersionUnsupported, validTxSignature } from "../lib/solana.ts";
 
 export const PERIOD_DAYS = 30;
 const PERIOD_S = PERIOD_DAYS * 86_400;
-const CLOCK_SKEW_S = 120;
 export const REFERENCE_RETENTION_S = 7 * 86_400; // housekeeping; above the largest allowed PAYMENT_MAX_AGE_S
 const LABEL = "tradefolio.fi";
 const PAY_MESSAGE = `tradefolio.fi plan and diary, ${PERIOD_DAYS} days`;
@@ -282,10 +281,20 @@ export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof
     return await grant(db, env, cfg, address, signature, tx, named, clock, noRef, redeemed);
   } catch (e) {
     if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.code !== "SIGNATURE_ALREADY_REDEEMED") {
-      // A failed transaction is reverted on chain: it moved nothing, whatever its balance lists say.
-      const credit = tx.failed ? 0n : tokenDelta(tx, (b) => b.mint === cfg.mint && tx.keys[b.index]?.pubkey === cfg.recipientAta);
+      // QAS recheck P1.1: the credit is measured against the terms of every intent of this wallet the request or the transaction
+      // names (the recipient account and mint they were issued with) as well as the current configuration, so a change of
+      // recipient cannot hide a real payment. A failed transaction is reverted on chain: it moved nothing.
+      const refs = [...new Set([...(named ? [named.reference] : []), ...namedReferences(tx)])];
+      const intents = refs.length === 0 ? [] : (await db.prepare(`SELECT reference, recipient_ata, mint FROM payment_references WHERE address = ?1 AND reference IN (${refs.map((_, i) => `?${i + 2}`).join(",")})`)
+        .bind(address, ...refs).all<{ reference: string; recipient_ata: string | null; mint: string | null }>()).results;
+      const places = [{ mint: cfg.mint, ata: cfg.recipientAta }, ...intents.filter((i) => i.recipient_ata && i.mint).map((i) => ({ mint: i.mint!, ata: i.recipient_ata! }))];
+      const unique = [...new Map(places.map((p) => [`${p.mint}:${p.ata}`, p])).values()];
+      const credit = tx.failed ? 0n : unique.reduce((best, p) => {
+        const d = tokenDelta(tx, (b) => b.mint === p.mint && tx.keys[b.index]?.pubkey === p.ata);
+        return d > best ? d : best;
+      }, 0n);
       if (credit > 0n) {
-        const ref = named?.reference ?? namedReferences(tx)[0] ?? "unknown";
+        const ref = named?.reference ?? intents[0]?.reference ?? namedReferences(tx)[0] ?? "unknown";
         await db.prepare("INSERT OR IGNORE INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts) VALUES (?1,?2,?3,?4,?5,?6,?7)")
           .bind(signature, address, ref, credit.toString(), tx.blockTime, e.code, clock()).run();
       }
@@ -311,7 +320,7 @@ async function grant(
   if (!terms) throw refuse(422, "REFERENCE_EXPIRED", "That payment reference has expired. Nothing was granted.");
 
   const received = attributePayment(tx, terms, address);
-  if (tx.blockTime < intent.created_ts - CLOCK_SKEW_S) throw refuse(422, "TX_TOO_OLD", "That transaction is older than its payment reference.");
+  if (tx.blockTime < intent.created_ts - CHAIN_CLOCK_SKEW_S) throw refuse(422, "TX_TOO_OLD", "That transaction is older than its payment reference.");
   if (tx.blockTime > terms.expiresTs) throw refuse(422, "REFERENCE_EXPIRED", "The payment landed after its payment reference expired. Nothing was granted.");
 
   const alreadyPaid = async () => {

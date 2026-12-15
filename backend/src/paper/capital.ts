@@ -3,7 +3,7 @@
 // transaction (the production form) or, in test configuration only, by signing the message. Nothing here signs or moves funds.
 import { ApiError } from "../lib/errors.ts";
 import { base58Decode, base64Decode, bytesEqual, randomBytes, sha256Hex, toHex } from "../lib/encoding.ts";
-import { COMPUTE_BUDGET_PROGRAM, MEMO_PROGRAMS, recordedTransaction, type Rpc, type Tx, validTxSignature } from "../lib/solana.ts";
+import { CHAIN_CLOCK_SKEW_S, COMPUTE_BUDGET_PROGRAM, MEMO_PROGRAMS, recordedTransaction, type Rpc, type Tx, validTxSignature } from "../lib/solana.ts";
 import { type Clock, completeTransition, latestCommitment } from "./paper.ts";
 
 export const CAPITAL_NONCE_TTL_S = 900; // time to approve and land the memo transaction
@@ -112,7 +112,7 @@ export function checkMemoTx(tx: Tx, address: string, message: string, issuedTs: 
   }
   if (!tx.keys.some((k) => k.pubkey === address && k.signer)) throw new ApiError(422, "TX_WRONG_SIGNER", "The transaction was not signed by this wallet.");
   if (memos[0]!.parsed !== message) throw new ApiError(422, "MEMO_MISMATCH", "The memo does not match the issued commitment message.");
-  if (tx.blockTime < issuedTs - 60) throw new ApiError(422, "TX_TOO_OLD", "The transaction is older than the commitment message.");
+  if (tx.blockTime < issuedTs - CHAIN_CLOCK_SKEW_S) throw new ApiError(422, "TX_TOO_OLD", "The transaction is older than the commitment message.");
 }
 
 interface NonceRow { address: string; journey: number; amount_micro_usd: number; message: string; issued_ts: number; expires_ts: number; used_ts: number | null }

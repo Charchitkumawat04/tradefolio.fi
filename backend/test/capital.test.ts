@@ -346,6 +346,7 @@ describe("capital commitment: memo transaction", () => {
       status: opts.status === undefined ? "finalized" : opts.status,
       tx: memoTx({ sig, signer: opts.signer ?? u.address, memo: (opts.memo ?? ((m) => m))(ch.memo), blockTime: T.now + 5, err: opts.err, extra: opts.extra, before: opts.before, inner: opts.inner }),
     });
+    T.now += 10; // reported after it landed (QAS recheck P1.2: a block time ahead of the backend clock is not accepted)
     const body: Record<string, unknown> = { nonce: ch.nonce, tx_signature: sig };
     if (opts.sign) { const bytes = enc.encode(ch.message); Object.assign(body, { signed_message: b64(bytes), signature: b64(await u.sign(bytes)) }); }
     return { ch, sig, body };
@@ -794,6 +795,54 @@ describe("kill switch: numbered journeys", () => {
     const v0 = txSig(); // the same message sent again as a version 0 transaction
     entries.set(v0, { status: "finalized", tx: memoTx({ sig: v0, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
     expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: v0 }, u.auth)).status).toBe(201);
+  });
+
+  describe("QAS recheck P1.2: the commitment window, both boundaries", () => {
+    async function memoAt(r: ReturnType<typeof appWith>, u: Session, blockTimeOf: (issued: number, expires: number) => number) {
+      const issued = T.now;
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+      const sig = txSig();
+      entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: blockTimeOf(issued, ch.json.expires_ts) }) });
+      return { ch: ch.json, sig, commit: () => r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth) };
+    }
+
+    it("a block time ahead of the backend clock is retryable, the nonce stays unused, and it commits once backend time catches up", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      const m = await memoAt(r, u, (issued) => issued + 30);
+      T.now += 29;
+      const res = await m.commit();
+      expect([res.status, res.json.code]).toEqual([409, "TX_NOT_FINALIZED"]);
+      expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE nonce = ?1 AND used_ts IS NULL", m.ch.nonce)).toBe(1);
+      expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
+      T.now += 1;
+      expect((await m.commit()).status).toBe(201);
+    });
+
+    it("lower bound: issue time minus 120 s is accepted, one second earlier is TX_TOO_OLD", async () => {
+      for (const [skew, status] of [[121, 422], [120, 201]] as const) {
+        const r = appWith(PROD);
+        const u = await session(r);
+        const m = await memoAt(r, u, (issued) => issued - skew);
+        const res = await m.commit();
+        expect(res.status, `-${skew}`).toBe(status);
+        if (status === 422) expect(res.json.code).toBe("TX_TOO_OLD");
+      }
+    });
+
+    it("upper bound: exactly the message's expiry is accepted, one second later is CAPITAL_NONCE_EXPIRED", async () => {
+      for (const [late, status] of [[1, 409], [0, 201]] as const) {
+        T.now = H + 600;
+        const r = appWith(PROD);
+        let u = await session(r);
+        const m = await memoAt(r, u, (_issued, expires) => expires + late);
+        T.now = m.ch.expires_ts + 30; // reported late, within the 24 h grace for a memo
+        u = await session(r, u);
+        const res = await r.post("/v1/paper/capital/commit", { nonce: m.ch.nonce, tx_signature: m.sig }, u.auth);
+        expect(res.status, `+${late}`).toBe(status);
+        if (status === 409) expect(res.json.code).toBe("CAPITAL_NONCE_EXPIRED");
+      }
+    });
   });
 
   it("every account read carries the journey number", async () => {

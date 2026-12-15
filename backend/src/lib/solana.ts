@@ -69,7 +69,17 @@ export function associatedTokenAddress(owner: string, mint: string, tokenProgram
 // ---- JSON-RPC --------------------------------------------------------------------------------------
 export interface Rpc { url: string; fetch: typeof fetch; second?: string }
 
-const httpsUrl = (u: unknown): u is string => typeof u === "string" && /^https:\/\/[^\s]+$/.test(u);
+const httpsUrl = (u: unknown): u is string => typeof u === "string" && /^https:\/\/[^\s]+$/.test(u) && httpsOrigin(u) !== null;
+
+/** The parsed origin of an https URL without credentials, or null. QAS recheck P2: endpoints are compared by origin. */
+function httpsOrigin(u: string): string | null {
+  try {
+    const p = new URL(u);
+    return p.protocol === "https:" && p.username === "" && p.password === "" ? p.origin : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The configured RPC endpoint, or null when it is unset or not https. T-PD-05 finding 3: an optional second endpoint
@@ -78,7 +88,7 @@ const httpsUrl = (u: unknown): u is string => typeof u === "string" && /^https:\
 export function rpcFrom(url: string | undefined, fetchFn: typeof fetch, second?: string): Rpc | null {
   if (!httpsUrl(url)) return null;
   if (second === undefined || second === "") return { url, fetch: fetchFn };
-  return httpsUrl(second) && second !== url ? { url, fetch: fetchFn, second } : null;
+  return httpsUrl(second) && httpsOrigin(second) !== httpsOrigin(url) ? { url, fetch: fetchFn, second } : null;
 }
 
 /** Solana mainnet-beta's genesis hash. An endpoint serving any other cluster (devnet, testnet, a local validator) is refused. */
@@ -116,7 +126,7 @@ const unavailable = () => new ApiError(503, "RPC_UNAVAILABLE", "The Solana netwo
  */
 export class TxVersionUnsupported extends ApiError {
   constructor() {
-    super(422, "TX_VERSION_UNSUPPORTED", "That transaction uses a version this server cannot read. Send it again from the app. Nothing was recorded.");
+    super(422, "TX_VERSION_UNSUPPORTED", "That transaction uses a version this server cannot read. Do not send it again: keep its signature and contact support.");
   }
 }
 
@@ -141,6 +151,7 @@ async function callOnce(rpc: Rpc, method: string, params: unknown[]): Promise<un
     res = await rpc.fetch(rpc.url, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+      redirect: "manual", // QAS recheck P2: an RPC answer comes from the configured endpoint only; a redirect is not followed
     });
   } catch {
     throw unavailable();
@@ -239,6 +250,12 @@ export function parseTx(raw: any, signature: string): Tx | null {
 
 /** Block times may lead the server clock by this much; anything later is not plausible evidence. */
 export const BLOCK_TIME_SKEW_S = 120;
+/**
+ * QAS recheck P1.2: the one agreed lower skew. A transaction may carry a block time up to this much before the backend issued its
+ * reference or nonce, because Solana's block time is a stake-weighted estimate that can trail the backend's clock. It grants nothing
+ * by itself: the reference and the nonce are random and unknown before they are issued. Upper bounds have no skew.
+ */
+export const CHAIN_CLOCK_SKEW_S = 120;
 
 /**
  * Look a transaction up at finalized commitment. The status call separates "never seen" from "seen but not yet finalized";
@@ -292,6 +309,9 @@ async function lookupOne(rpc: Rpc, signature: string, now: number): Promise<TxLo
   if (raw === null) return { kind: "not_finalized" };
   const tx = parseTx(raw, signature);
   if (!tx || tx.slot !== s.slot || tx.failed !== (s.err !== null) || tx.blockTime > now + BLOCK_TIME_SKEW_S) throw unavailable();
+  // QAS recheck P1.2: a block time ahead of the backend clock is never accepted. It is retryable and consumes nothing; the same
+  // request succeeds once backend time reaches it.
+  if (tx.blockTime > now) return { kind: "not_finalized" };
   return { kind: "ok", tx };
 }
 
