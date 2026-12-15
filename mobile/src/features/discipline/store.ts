@@ -5,33 +5,45 @@ import { type DiaryEntry, syncEntries } from './diary'
 import { type PlanVersion, savePlanVersion, type TradingPlan } from './plan'
 
 // The plan's versions and the diary, on this device only (T-PD-01 criterion 3). Nothing here is sent to the server.
-// Its own storage, so "Clear local data" (preferences, challenge history, onboarding) does not erase a trader's diary.
+// Its own storage; Profile's "Clear local data" also clears it (PLAN_DIARY.md (b).8).
 const storage = createMMKV({ id: 'tradefolio-discipline' })
 
 const PLAN_KEY = 'plan-versions-v1'
 const DIARY_KEY = 'diary-v1'
 const OFFERED_KEY = 'plan-offered-v1'
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = storage.getString(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
-  } catch {
-    return fallback
-  }
-}
+const SEEN_KEY = 'summaries-seen-v1'
 
 interface State {
   versions: PlanVersion[]
   diary: DiaryEntry[]
   planOffered: boolean
+  /** How many 20-trade summaries the user has opened (the next one shows as a panel until opened). */
+  summariesSeen: number
+  /** The diary could not be read from storage. */
+  readFailed: boolean
 }
 
-let state: State = {
-  diary: readJson<DiaryEntry[]>(DIARY_KEY, []),
-  planOffered: storage.getBoolean(OFFERED_KEY) ?? false,
-  versions: readJson<PlanVersion[]>(PLAN_KEY, []),
+function load(): State {
+  let readFailed = false
+  const safe = <T>(key: string, fallback: T): T => {
+    try {
+      const raw = storage.getString(key)
+      return raw ? (JSON.parse(raw) as T) : fallback
+    } catch {
+      readFailed = true
+      return fallback
+    }
+  }
+  return {
+    diary: safe<DiaryEntry[]>(DIARY_KEY, []),
+    planOffered: storage.getBoolean(OFFERED_KEY) ?? false,
+    readFailed,
+    summariesSeen: storage.getNumber(SEEN_KEY) ?? 0,
+    versions: safe<PlanVersion[]>(PLAN_KEY, []),
+  }
 }
+
+let state: State = load()
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<State>) {
@@ -39,6 +51,7 @@ function set(patch: Partial<State>) {
   if (patch.versions) storage.set(PLAN_KEY, JSON.stringify(patch.versions))
   if (patch.diary) storage.set(DIARY_KEY, JSON.stringify(patch.diary))
   if (patch.planOffered !== undefined) storage.set(OFFERED_KEY, patch.planOffered)
+  if (patch.summariesSeen !== undefined) storage.set(SEEN_KEY, patch.summariesSeen)
   listeners.forEach((l) => l())
 }
 
@@ -74,6 +87,10 @@ export function addEntry(e: DiaryEntry) {
   set({ diary: [...state.diary, e] })
 }
 
+export function removeEntry(id: string) {
+  set({ diary: state.diary.filter((e) => e.id !== id) })
+}
+
 export function updateEntry(id: string, patch: Partial<DiaryEntry>) {
   set({ diary: state.diary.map((e) => (e.id === id ? { ...e, ...patch } : e)) })
 }
@@ -85,4 +102,15 @@ export function syncDiary(orders: Parameters<typeof syncEntries>[1], found?: Par
 
 export function newEntryId(): string {
   return `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export function markSummarySeen(count: number) {
+  if (count > state.summariesSeen) set({ summariesSeen: count })
+}
+
+/** Profile, "Clear local data": the plan, its versions and the diary go too. */
+export function clearDiscipline() {
+  storage.clearAll()
+  state = { diary: [], planOffered: false, readFailed: false, summariesSeen: 0, versions: [] }
+  listeners.forEach((l) => l())
 }

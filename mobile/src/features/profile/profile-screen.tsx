@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { SessionRow, SignInPanel, SignOutNotices } from '@/features/auth/sign-in-panel'
 import { useSession } from '@/features/auth/session-store'
 import { useSignOut } from '@/features/auth/use-auth'
+import { clearDiscipline } from '@/features/discipline/store'
 import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
@@ -41,12 +42,13 @@ export function ProfileScreen() {
   function confirmClear() {
     Alert.alert(
       'Clear local data?',
-      'This removes your preferences, challenge history and onboarding progress from this device and signs you out of tradefolio.fi. Your paper portfolio stays saved to your wallet address. A connected wallet stays connected until you disconnect it.',
+      'This removes your preferences, challenge history and onboarding progress from this device and signs you out of tradefolio.fi. Your paper portfolio stays saved to your wallet address. A connected wallet stays connected until you disconnect it. This also deletes your plan and your diary from this phone.',
       [
         { style: 'cancel', text: 'Cancel' },
         {
           onPress: () => {
             clearLocal()
+            clearDiscipline()
             signOut.mutate()
             qc.clear()
             router.replace('/onboarding')
@@ -59,13 +61,7 @@ export function ProfileScreen() {
   }
 
   return (
-    <Screen
-      header={
-        <AppBar
-          title="Profile"
-        />
-      }
-    >
+    <Screen header={<AppBar title="Profile" />}>
       {/* Wallet */}
       {wallet.account ? (
         <View style={{ gap: 10 }}>

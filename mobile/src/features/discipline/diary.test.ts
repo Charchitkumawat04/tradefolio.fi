@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { CheckRow } from './check'
 import {
   applyOrder,
+  buildEntry,
   breakSummaries,
   type DiaryEntry,
   entryNote,
@@ -94,7 +95,11 @@ describe('resultText (d).1', () => {
     expect(resultText(closed(entry(), 4_200_000))).toBe('+$4.20 after costs')
     expect(resultText(closed(entry(), -6_100_000))).toBe('−$6.10 after costs')
     expect(
-      resultText({ ...entry(), orderStatus: 'CANCELLED', result: { closedTs: 1, exitReason: null, pnlMicro: null, status: 'CANCELLED' } }),
+      resultText({
+        ...entry(),
+        orderStatus: 'CANCELLED',
+        result: { closedTs: 1, exitReason: null, pnlMicro: null, status: 'CANCELLED' },
+      }),
     ).toBe('Cancelled before it filled')
   })
 })
@@ -193,7 +198,9 @@ describe('entryNote (d).2: same look in all four cases, the words differ', () =>
   })
 
   it('open, and no plan: one line, no panel', () => {
-    expect(entryNote(entry())).toEqual({ line: 'Followed the plan. The result is not in yet, and it will not change this.' })
+    expect(entryNote(entry())).toEqual({
+      line: 'Followed the plan. The result is not in yet, and it will not change this.',
+    })
     expect(entryNote(broke(['size', 'hours']))).toEqual({
       line: 'Broke the plan: size, my hours. The result is not in yet, and it will not change this.',
     })
@@ -203,7 +210,13 @@ describe('entryNote (d).2: same look in all four cases, the words differ', () =>
 
 describe('applyOrder and syncEntries: the server order fills in the result later', () => {
   it('a closed order sets the result after costs and the status', () => {
-    const e = applyOrder(entry({ orderId: 'x' }), { exit_reason: 'SL', exit_ts: 9, id: 'x', pnl_micro_usd: -1_200_000, status: 'CLOSED' })
+    const e = applyOrder(entry({ orderId: 'x' }), {
+      exit_reason: 'SL',
+      exit_ts: 9,
+      id: 'x',
+      pnl_micro_usd: -1_200_000,
+      status: 'CLOSED',
+    })
     expect(e.result).toEqual({ closedTs: 9, exitReason: 'SL', pnlMicro: -1_200_000, status: 'CLOSED' })
     expect(e.orderStatus).toBe('CLOSED')
   })
@@ -240,5 +253,86 @@ describe('journeys (kill switch, criterion 7)', () => {
     delete old.journey
     expect(forJourney([old as DiaryEntry], 1)).toHaveLength(1)
     expect(forJourney([old as DiaryEntry], 2)).toHaveLength(0)
+  })
+})
+
+describe('an unconfirmed send is matched to its server order by coin, size and time', () => {
+  const order = (id: string, created_ts: number, market_id = 'SOL-USD-1H', usd = 500) => ({
+    created_ts,
+    id,
+    market_id,
+    notional_micro_usd: usd * 1_000_000,
+    status: 'PENDING' as const,
+  })
+
+  it('the same coin and size within five minutes of the send', () => {
+    const u = entry({ createdTs: 10_000, key: 'k', orderId: null, state: 'unknown' })
+    expect(syncEntries([u], [order('srv', 10_004)])[0]).toMatchObject({ orderId: 'srv', state: 'placed' })
+  })
+
+  it('not another coin, another size, too far in time, or an order another entry already has', () => {
+    const u = entry({ createdTs: 10_000, key: 'k', orderId: null, state: 'unknown' })
+    const taken = entry({ orderId: 'srv' })
+    expect(syncEntries([u], [order('a', 10_004, 'BTC-USD-1H')])[0]!.state).toBe('unknown')
+    expect(syncEntries([u], [order('a', 10_004, 'SOL-USD-1H', 100)])[0]!.state).toBe('unknown')
+    expect(syncEntries([u], [order('a', 10_400)])[0]!.state).toBe('unknown')
+    expect(syncEntries([u, taken], [order('srv', 10_004)])[0]!.state).toBe('unknown')
+  })
+})
+
+describe('buildEntry: what the diary stores at the tap', () => {
+  it('a trade with a plan keeps the rows, the rules, the plan version, the journey and the reason as typed', () => {
+    const e = buildEntry({
+      claim: 'Price broke above its 24h high',
+      confirmedBreak: true,
+      id: 'd1',
+      journey: 2,
+      nowSec: 77,
+      planVersion: 3,
+      reasoning: '  Breakout held on the retest.  ',
+      rows: PASS,
+      rules: RULES,
+      signal: { id: 'sig', market_id: 'ETH-USD-1H' },
+      sizeUsd: 500,
+      wallet: 'w',
+    })
+    expect(e).toEqual({
+      asset: 'ETH',
+      claim: 'Price broke above its 24h high',
+      confirmedBreak: true,
+      createdTs: 77,
+      id: 'd1',
+      journey: 2,
+      key: null,
+      orderId: null,
+      orderStatus: null,
+      planVersion: 3,
+      reasoning: 'Breakout held on the retest.',
+      result: null,
+      rows: PASS,
+      rules: RULES,
+      signalId: 'sig',
+      sizeUsd: 500,
+      state: 'sending',
+      wallet: 'w',
+    })
+  })
+
+  it('a trade without a plan has no checks', () => {
+    const e = buildEntry({
+      claim: 'c',
+      confirmedBreak: false,
+      id: 'd2',
+      journey: 1,
+      nowSec: 1,
+      planVersion: null,
+      reasoning: '',
+      rows: [],
+      rules: [],
+      signal: { id: 's', market_id: 'SOL-USD-1H' },
+      sizeUsd: 100,
+      wallet: 'w',
+    })
+    expect(processLabel(e)).toBe('no_plan')
   })
 })

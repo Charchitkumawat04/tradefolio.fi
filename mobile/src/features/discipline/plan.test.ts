@@ -111,7 +111,13 @@ describe('planFacts: (b).5, arithmetic only, never advice', () => {
   })
 
   it('never uses advice words', () => {
-    const all = planFacts({ ...PLAN, marginPerTradeUsd: 900, maxLossPerTradeUsd: 300, stopLossPct: 50, takeProfitPct: 1 })
+    const all = planFacts({
+      ...PLAN,
+      marginPerTradeUsd: 900,
+      maxLossPerTradeUsd: 300,
+      stopLossPct: 50,
+      takeProfitPct: 1,
+    })
     expect(all.length).toBeGreaterThan(2)
     for (const f of all) expect(f.text).not.toMatch(/\b(should|recommend|must|better|safer|advise|consider)\b/i)
   })
@@ -126,9 +132,7 @@ describe('planProblems: (b).4, what stops a save', () => {
   })
 
   it('needed fields: capital, margin per trade, the two hard limits, and leverage unless spot', () => {
-    expect(
-      planProblems({ ...EMPTY_PLAN, marginMode: 'isolated' }),
-    ).toEqual({
+    expect(planProblems({ ...EMPTY_PLAN, marginMode: 'isolated' })).toEqual({
       capitalUsd: 'Enter a number.',
       leverage: 'Enter a number.',
       marginPerTradeUsd: 'Enter a number.',
@@ -171,9 +175,9 @@ describe('planProblems: (b).4, what stops a save', () => {
   })
 
   it('a switched-off coin’s hours are not checked', () => {
-    expect(planProblems({ ...PLAN, coins: { ...PLAN.coins, ETH: { ...PLAN.coins.ETH, anyTime: false, toHour: 9 } } })).toEqual(
-      {},
-    )
+    expect(
+      planProblems({ ...PLAN, coins: { ...PLAN.coins, ETH: { ...PLAN.coins.ETH, anyTime: false, toHour: 9 } } }),
+    ).toEqual({})
   })
 })
 
@@ -189,9 +193,14 @@ describe('inCoinWindow (local hours, To exclusive, may cross midnight)', () => {
     expect(inCoinWindow(PLAN, 'BTC', ist(2), IST)).toBe('outside')
   })
   it('any time, and a coin not in the plan', () => {
-    expect(inCoinWindow({ ...PLAN, coins: { ...PLAN.coins, SOL: { ...PLAN.coins.SOL, anyTime: true } } }, 'SOL', ist(4), IST)).toBe(
-      'inside',
-    )
+    expect(
+      inCoinWindow(
+        { ...PLAN, coins: { ...PLAN.coins, SOL: { ...PLAN.coins.SOL, anyTime: true } } },
+        'SOL',
+        ist(4),
+        IST,
+      ),
+    ).toBe('inside')
     expect(inCoinWindow(PLAN, 'ETH', ist(12), IST)).toBe('not_in_plan')
   })
 })
@@ -208,7 +217,17 @@ describe('savePlanVersion: each save keeps the previous one with its date', () =
   })
 
   it('drops blank rules and trims the rest', () => {
-    const v = savePlanVersion([], { ...PLAN, rules: [{ id: 'a', text: '  Wait for the close  ' }, { id: 'b', text: ' ' }] }, 1)
+    const v = savePlanVersion(
+      [],
+      {
+        ...PLAN,
+        rules: [
+          { id: 'a', text: '  Wait for the close  ' },
+          { id: 'b', text: ' ' },
+        ],
+      },
+      1,
+    )
     expect(v[0]!.plan.rules).toEqual([{ id: 'a', text: 'Wait for the close' }])
   })
 })

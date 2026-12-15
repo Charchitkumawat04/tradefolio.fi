@@ -167,7 +167,8 @@ export function planFigures(p: TradingPlan): PlanFigures {
   const lev = effectiveLeverage(p)
   const position = has(p.marginPerTradeUsd) && lev !== null ? round2(p.marginPerTradeUsd * lev) : null
   const reserve = cap !== null && avail !== null ? round2(cap - avail) : null
-  const dayLoss = has(p.maxTradesPerDay) && has(p.maxLossPerTradeUsd) ? round2(p.maxTradesPerDay * p.maxLossPerTradeUsd) : null
+  const dayLoss =
+    has(p.maxTradesPerDay) && has(p.maxLossPerTradeUsd) ? round2(p.maxTradesPerDay * p.maxLossPerTradeUsd) : null
   return {
     dayLossPct: dayLoss !== null && cap !== null ? (dayLoss / cap) * 100 : null,
     dayLossUsd: dayLoss,
@@ -178,7 +179,9 @@ export function planFigures(p: TradingPlan): PlanFigures {
     reservePct: reserve !== null && cap !== null ? (reserve / cap) * 100 : null,
     reserveUsd: reserve,
     rewardToRisk:
-      has(p.takeProfitPct) && has(p.stopLossPct) && p.stopLossPct > 0 ? Math.round((p.takeProfitPct / p.stopLossPct) * 100) / 100 : null,
+      has(p.takeProfitPct) && has(p.stopLossPct) && p.stopLossPct > 0
+        ? Math.round((p.takeProfitPct / p.stopLossPct) * 100) / 100
+        : null,
   }
 }
 
@@ -255,7 +258,8 @@ export function planProblems(p: TradingPlan): Partial<Record<PlanField, string>>
   }
   if (p.marginMode !== 'spot') {
     if (!has(p.leverage)) out.leverage = ENTER
-    else if (!Number.isInteger(p.leverage) || p.leverage < 1 || p.leverage > 100) out.leverage = 'A whole number from 1 to 100.'
+    else if (!Number.isInteger(p.leverage) || p.leverage < 1 || p.leverage > 100)
+      out.leverage = 'A whole number from 1 to 100.'
   }
   positive('marginPerTradeUsd', p.marginPerTradeUsd, true)
   for (const k of ['stopLossPct', 'takeProfitPct'] as const) {
@@ -295,7 +299,12 @@ export function windowLabel(c: Pick<CoinPlan, 'fromHour' | 'toHour'>): string {
   return `${hourLabel(c.fromHour)}–${hourLabel(c.toHour)}`
 }
 
-export function inCoinWindow(p: TradingPlan, asset: AssetId, nowSec: number, tz: number): 'inside' | 'outside' | 'not_in_plan' {
+export function inCoinWindow(
+  p: TradingPlan,
+  asset: AssetId,
+  nowSec: number,
+  tz: number,
+): 'inside' | 'outside' | 'not_in_plan' {
   const c = p.coins[asset]
   if (!c?.on) return 'not_in_plan'
   if (c.anyTime) return 'inside'
@@ -341,7 +350,10 @@ export function limitsForToday(versions: PlanVersion[], nowSec: number, tz: numb
   return {
     maxLossPerTradeUsd: loss,
     maxTradesPerDay: trades,
-    pendingLoss: has(current.maxLossPerTradeUsd) && cents(current.maxLossPerTradeUsd) > cents(loss) ? current.maxLossPerTradeUsd : null,
+    pendingLoss:
+      has(current.maxLossPerTradeUsd) && cents(current.maxLossPerTradeUsd) > cents(loss)
+        ? current.maxLossPerTradeUsd
+        : null,
     pendingTrades: has(current.maxTradesPerDay) && current.maxTradesPerDay > trades ? current.maxTradesPerDay : null,
   }
 }
@@ -355,7 +367,9 @@ export function savedBanner(
 ): string {
   const head = `Plan saved. Version ${s.version}, ${dateLabel(savedAt, tz)}.`
   if (s.pendingTrades !== null && s.pendingLoss !== null) return `${head} The looser limits start tomorrow.`
-  if (s.pendingTrades !== null) return `${head} The looser limit starts tomorrow; today's stays at ${today.trades} trades.`
-  if (s.pendingLoss !== null) return `${head} The looser limit starts tomorrow; today's stays at ${usd(today.loss)} a trade.`
+  if (s.pendingTrades !== null)
+    return `${head} The looser limit starts tomorrow; today's stays at ${today.trades} trades.`
+  if (s.pendingLoss !== null)
+    return `${head} The looser limit starts tomorrow; today's stays at ${usd(today.loss)} a trade.`
   return head
 }

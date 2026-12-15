@@ -10,10 +10,11 @@ import { T } from '@/ui/text'
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { icon: 'compass', name: 'discover', title: 'Discover' },
   { icon: 'circle-play', name: 'play', title: 'Play' },
+  { icon: 'notebook-pen', name: 'diary', title: 'Diary' },
   { icon: 'user', name: 'profile', title: 'Profile' },
 ]
 
-// Exactly three tabs (V4 §9 decision 7); bottom navigation per DESIGN.md §7.9. Market chart, evidence, wallet tools
+// Four tabs: Diary added for the discipline system (T-PD-01, PLAN_DIARY.md (a)); bottom navigation per DESIGN.md §7.9. Market chart, evidence, wallet tools
 // and methodology are nested screens.
 export default function TabsLayout() {
   const { onboarded } = useLocal()

@@ -122,10 +122,16 @@ export function processScore(entries: DiaryEntry[]): { closed: number; followed:
 }
 
 /** (d).1: under 5 closed trades the figure is the count, from 5 the per cent with the count under it. */
-export function scoreView(s: { closed: number; followed: number; share: number | null }): { figure: string | null; line: string } {
+export function scoreView(s: { closed: number; followed: number; share: number | null }): {
+  figure: string | null
+  line: string
+} {
   if (s.closed === 0) return { figure: null, line: 'No closed trades yet.' }
   if (s.closed < 5) return { figure: `${s.followed} of ${s.closed}`, line: 'closed trades followed the plan.' }
-  return { figure: `${Math.round((s.share ?? 0) * 100)}%`, line: `${s.followed} of ${s.closed} closed trades followed the plan.` }
+  return {
+    figure: `${Math.round((s.share ?? 0) * 100)}%`,
+    line: `${s.followed} of ${s.closed} closed trades followed the plan.`,
+  }
 }
 
 /** Trades placed without a plan (not counted), for the line under the grid. Cancelled-before-fill ones are left out. */
@@ -210,8 +216,14 @@ export function entryNote(e: DiaryEntry): { title: string; body: string } | { li
   }
   if (p === 'followed') {
     return profit(e)
-      ? { body: 'You followed your plan. The profit is one result. The plan is what you can repeat.', title: 'A good trade' }
-      : { body: 'You followed your plan. The loss is one result. The plan is what you can repeat.', title: 'A good trade that lost' }
+      ? {
+          body: 'You followed your plan. The profit is one result. The plan is what you can repeat.',
+          title: 'A good trade',
+        }
+      : {
+          body: 'You followed your plan. The loss is one result. The plan is what you can repeat.',
+          title: 'A good trade that lost',
+        }
   }
   return profit(e)
     ? {
@@ -221,7 +233,28 @@ export function entryNote(e: DiaryEntry): { title: string; body: string } | { li
     : { body: `You broke your plan: ${list}. Look at the check, not at the size of the loss.`, title: 'A broken plan' }
 }
 
-type OrderView = Pick<Order, 'id' | 'status'> & Partial<Pick<Order, 'exit_ts' | 'exit_reason' | 'pnl_micro_usd' | 'entry_ts'>>
+type OrderView = Pick<Order, 'id' | 'status'> &
+  Partial<
+    Pick<
+      Order,
+      'exit_ts' | 'exit_reason' | 'pnl_micro_usd' | 'entry_ts' | 'created_ts' | 'market_id' | 'notional_micro_usd'
+    >
+  >
+
+/** How far apart a send and the order it created may be, in seconds. */
+const MATCH_WINDOW = 300
+
+/** An unconfirmed send's order: same coin, same size, created within five minutes of the send, not linked elsewhere. */
+function matchSend(e: DiaryEntry, orders: OrderView[], linked: Set<string>): OrderView | undefined {
+  return orders.find(
+    (o) =>
+      !linked.has(o.id) &&
+      o.market_id?.split('-')[0] === e.asset &&
+      o.notional_micro_usd === Math.round(e.sizeUsd) * 1_000_000 &&
+      o.created_ts !== undefined &&
+      Math.abs(o.created_ts - e.createdTs) <= MATCH_WINDOW,
+  )
+}
 
 /** The entry with what the server now says about its order. */
 export function applyOrder(e: DiaryEntry, o: OrderView): DiaryEntry {
@@ -229,7 +262,12 @@ export function applyOrder(e: DiaryEntry, o: OrderView): DiaryEntry {
   if (o.status === 'CLOSED') {
     return {
       ...base,
-      result: { closedTs: o.exit_ts ?? null, exitReason: o.exit_reason ?? null, pnlMicro: o.pnl_micro_usd ?? null, status: 'CLOSED' },
+      result: {
+        closedTs: o.exit_ts ?? null,
+        exitReason: o.exit_reason ?? null,
+        pnlMicro: o.pnl_micro_usd ?? null,
+        status: 'CLOSED',
+      },
     }
   }
   if (o.status === 'CANCELLED') {
@@ -240,18 +278,32 @@ export function applyOrder(e: DiaryEntry, o: OrderView): DiaryEntry {
 
 const sameResult = (a: DiaryResult | null, b: DiaryResult | null) =>
   a === b ||
-  (!!a && !!b && a.status === b.status && a.pnlMicro === b.pnlMicro && a.closedTs === b.closedTs && a.exitReason === b.exitReason)
+  (!!a &&
+    !!b &&
+    a.status === b.status &&
+    a.pnlMicro === b.pnlMicro &&
+    a.closedTs === b.closedTs &&
+    a.exitReason === b.exitReason)
 
 /**
  * Entries brought up to date with the server's orders. Returns the same array when nothing changed (so the store does
  * not write). `found` is the answer of a "Check order" for an unconfirmed send: matched by its key.
  */
-export function syncEntries(entries: DiaryEntry[], orders: OrderView[], found?: { key: string; order: OrderView }): DiaryEntry[] {
+export function syncEntries(
+  entries: DiaryEntry[],
+  orders: OrderView[],
+  found?: { key: string; order: OrderView },
+): DiaryEntry[] {
   const byId = new Map(orders.map((o) => [o.id, o]))
+  const linked = new Set(entries.map((e) => e.orderId).filter((id): id is string => !!id))
   let changed = false
   const next = entries.map((e) => {
     let o = e.orderId ? byId.get(e.orderId) : undefined
     if (!o && found && e.key === found.key && e.state !== 'placed') o = found.order
+    if (!o && e.state === 'unknown') {
+      o = matchSend(e, orders, linked)
+      if (o) linked.add(o.id)
+    }
     if (!o) return e
     const u = applyOrder(e, o)
     if (
@@ -267,4 +319,41 @@ export function syncEntries(entries: DiaryEntry[], orders: OrderView[], found?: 
     return u
   })
   return changed ? next : entries
+}
+
+/** The entry written at the tap, before the order is sent (state "sending"). */
+export function buildEntry(a: {
+  id: string
+  journey: number
+  wallet: string
+  nowSec: number
+  signal: { id: string; market_id: string }
+  claim: string
+  sizeUsd: number
+  planVersion: number | null
+  rows: CheckRow[]
+  rules: RuleTick[]
+  confirmedBreak: boolean
+  reasoning: string
+}): DiaryEntry {
+  return {
+    asset: (a.signal.market_id.split('-')[0] ?? 'SOL') as AssetId,
+    claim: a.claim,
+    confirmedBreak: a.confirmedBreak,
+    createdTs: a.nowSec,
+    id: a.id,
+    journey: a.journey,
+    key: null,
+    orderId: null,
+    orderStatus: null,
+    planVersion: a.planVersion,
+    reasoning: a.reasoning.trim(),
+    result: null,
+    rows: a.rows,
+    rules: a.rules,
+    signalId: a.signal.id,
+    sizeUsd: a.sizeUsd,
+    state: 'sending',
+    wallet: a.wallet,
+  }
 }

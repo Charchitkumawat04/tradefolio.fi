@@ -75,7 +75,9 @@ describe('the three outcomes (c).5', () => {
     expect(o.outcome).toBe('breaks')
     expect(o.breakList).toBe('size, my hours, 1 rule')
     expect(o.line).toBe('Does not match: size, my hours, 1 rule.')
-    expect(o.alertBody).toBe('It does not match: size, my hours, 1 rule. The diary will mark it "Broke the plan" whatever the result.')
+    expect(o.alertBody).toBe(
+      'It does not match: size, my hours, 1 rule. The diary will mark it "Broke the plan" whatever the result.',
+    )
     expect(preTradeCheck({ ...base, tickedRuleIds: [] }).breakList).toBe('2 rules')
   })
 
@@ -158,6 +160,12 @@ describe('tradesToday: placed since local midnight, not counting cancelled-befor
   })
 
   it('without the portfolio, counts today’s diary sends', () => {
-    expect(tradesToday(ist(14), IST, { diarySendTimes: [ist(2), ist(3), ist(23, 0, 14)], orders: null, unconfirmedSendTimes: [] })).toBe(2)
+    expect(
+      tradesToday(ist(14), IST, {
+        diarySendTimes: [ist(2), ist(3), ist(23, 0, 14)],
+        orders: null,
+        unconfirmedSendTimes: [],
+      }),
+    ).toBe(2)
   })
 })

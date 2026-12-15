@@ -29,20 +29,20 @@ describe('diaryAccess', () => {
   it('flag on: checking while the answer is not in, locked on an error or no entitlement', () => {
     expect(diaryAccess({ entitlement: undefined, nowSec: now, paywall: true, signedIn: true })).toBe('checking')
     expect(diaryAccess({ entitlement: 'error', nowSec: now, paywall: true, signedIn: true })).toBe('locked')
-    expect(diaryAccess({ entitlement: { active: false, until: null }, nowSec: now, paywall: true, signedIn: true })).toBe(
-      'locked',
-    )
+    expect(
+      diaryAccess({ entitlement: { active: false, until: null }, nowSec: now, paywall: true, signedIn: true }),
+    ).toBe('locked')
   })
 
   it('flag on: open only while the entitlement is active and not past its end', () => {
-    expect(diaryAccess({ entitlement: { active: true, until: now + 10 }, nowSec: now, paywall: true, signedIn: true })).toBe(
-      'open',
-    )
-    expect(diaryAccess({ entitlement: { active: true, until: now - 1 }, nowSec: now, paywall: true, signedIn: true })).toBe(
-      'locked',
-    )
-    expect(diaryAccess({ entitlement: { active: true, until: null }, nowSec: now, paywall: true, signedIn: true })).toBe(
-      'open',
-    )
+    expect(
+      diaryAccess({ entitlement: { active: true, until: now + 10 }, nowSec: now, paywall: true, signedIn: true }),
+    ).toBe('open')
+    expect(
+      diaryAccess({ entitlement: { active: true, until: now - 1 }, nowSec: now, paywall: true, signedIn: true }),
+    ).toBe('locked')
+    expect(
+      diaryAccess({ entitlement: { active: true, until: null }, nowSec: now, paywall: true, signedIn: true }),
+    ).toBe('open')
   })
 })

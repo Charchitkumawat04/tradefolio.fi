@@ -10,7 +10,17 @@
 
 import type { AssetId } from '@/features/local/local-store'
 
-import { hourLabel, inCoinWindow, localDayStart, planFigures, round2, timeLabel, type TodayLimits, type TradingPlan, usd } from './plan'
+import {
+  hourLabel,
+  inCoinWindow,
+  localDayStart,
+  planFigures,
+  round2,
+  timeLabel,
+  type TodayLimits,
+  type TradingPlan,
+  usd,
+} from './plan'
 
 export type RowId = 'size' | 'loss' | 'trades' | 'hours'
 export type RowState = 'pass' | 'mismatch' | 'hard'
@@ -107,7 +117,9 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
       id: 'trades',
       name: ROW_NAME.trades,
       state: tradesOk ? 'pass' : 'hard',
-      text: tradesOk ? `This is trade ${i.tradesToday + 1} of ${maxTrades}.` : `You have placed ${i.tradesToday} of ${maxTrades} today.`,
+      text: tradesOk
+        ? `This is trade ${i.tradesToday + 1} of ${maxTrades}.`
+        : `You have placed ${i.tradesToday} of ${maxTrades} today.`,
     },
     {
       id: 'hours',
@@ -122,7 +134,12 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
     },
   ]
 
-  const rules: RuleTick[] = p.rules.map((r, k) => ({ id: r.id, n: k + 1, text: r.text, ticked: i.tickedRuleIds.includes(r.id) }))
+  const rules: RuleTick[] = p.rules.map((r, k) => ({
+    id: r.id,
+    n: k + 1,
+    text: r.text,
+    ticked: i.tickedRuleIds.includes(r.id),
+  }))
   const breakList = breakListOf(rows, rules)
 
   let hardBanner: CheckOutcome['hardBanner'] = null
@@ -136,7 +153,9 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
     hardBanner = {
       body:
         `At ${usd(i.sizeUsd)} this trade loses ${usd(loss)} at the stop. Your limit is ${usd(limit)}. ` +
-        (maxSize >= ORDER_CHIPS[0] ? `Sizes up to ${usd(maxSize)} stay within it.` : 'No size on this card stays within it.'),
+        (maxSize >= ORDER_CHIPS[0]
+          ? `Sizes up to ${usd(maxSize)} stay within it.`
+          : 'No size on this card stays within it.'),
       title: 'Past your loss limit',
     }
   }
