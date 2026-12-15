@@ -17,6 +17,8 @@ import { DiaryLocked } from './paywall'
 import { dateLabel, deviceTz, timeLabel, usd } from './plan'
 import { useDiscipline } from './store'
 import { WhenStoreReady } from './store-gate'
+import { isOwnIdea } from './subject'
+import { OWN_IDEA_NOTICE } from '@/features/paper/own-idea'
 import { useDiaryAccess } from './use-access'
 
 // One diary entry (T-PD-01 P3, PLAN_DIARY.md (d).2). Read-only: the entry records what was known at entry.
@@ -198,19 +200,29 @@ function EntryOpen({ id }: { id: string }) {
         </>
       ) : null}
 
-      <SectionHead title="The signal" />
-      <PressableRow
-        accessibilityLabel={`${e.asset}, ${e.claim}. Opens the signal.`}
-        onPress={() => router.push({ params: { id: e.signalId }, pathname: '/discover/signal/[id]' })}
-      >
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[3] }}>
-          <T style={{ flex: 1 }} variant="bodyStrong">{`${e.asset} · ${e.claim}`}</T>
-          <Icon name="chevron-right" size={20} tone={color.lineStrong} />
-        </View>
-      </PressableRow>
+      {isOwnIdea(e) ? (
+        <>
+          {/* T-PD-16: no signal behind it, so no link to one. */}
+          <SectionHead title="The idea" />
+          <T variant="bodyStrong">{`${e.asset} · ${e.claim}`}</T>
+        </>
+      ) : (
+        <>
+          <SectionHead title="The signal" />
+          <PressableRow
+            accessibilityLabel={`${e.asset}, ${e.claim}. Opens the signal.`}
+            onPress={() => router.push({ params: { id: e.signalId }, pathname: '/discover/signal/[id]' })}
+          >
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[3] }}>
+              <T style={{ flex: 1 }} variant="bodyStrong">{`${e.asset} · ${e.claim}`}</T>
+              <Icon name="chevron-right" size={20} tone={color.lineStrong} />
+            </View>
+          </PressableRow>
+        </>
+      )}
       {/* The grade saved when the trade was placed; an older entry without one shows none rather than today's. */}
       {e.grade ? <GradeBadge grade={e.grade} withKind /> : null}
-      <T variant="meta">{SIGNAL_NOTICE}</T>
+      <T variant="meta">{isOwnIdea(e) ? OWN_IDEA_NOTICE : SIGNAL_NOTICE}</T>
     </Screen>
   )
 }
