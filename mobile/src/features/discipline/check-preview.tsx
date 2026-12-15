@@ -1,3 +1,4 @@
+import { router } from 'expo-router'
 import { View } from 'react-native'
 
 import type { SignalRecord } from '@/features/data/api'
@@ -78,9 +79,12 @@ export function CheckPreview() {
       <Button
         label="Add 21 sample trades to the diary"
         onPress={() => {
-          const v = currentPlan(getDiscipline())
+          const st = getDiscipline()
+          const v = currentPlan(st)
           if (!v) return
-          for (const e of sampleEntries(v, Math.floor(Date.now() / 1000), deviceTz(), journey, 'sample')) addEntry(e)
+          // Into the scope on screen (T-PD-08 A1 refuses another wallet's entry); '' is the signed-out scope.
+          const wallet = st.wallet ?? ''
+          for (const e of sampleEntries(v, Math.floor(Date.now() / 1000), deviceTz(), journey, wallet)) addEntry(e)
         }}
         variant="secondary"
       />
@@ -91,6 +95,11 @@ export function CheckPreview() {
         }}
         variant="text"
       />
+      {/* Development only: the T-PD-04 wallet screens, whose entries in Play and Profile need a session. */}
+      <Button label="Open the pay screen" onPress={() => router.push('/play/pay')} variant="text" />
+      <Button label="Open the journey commitment" onPress={() => router.push('/play/journey-commit')} variant="text" />
+      <Button label="Open the kill switch" onPress={() => router.push('/profile/kill-switch')} variant="text" />
+      <Button label="Open plan access" onPress={() => router.push('/profile/plan-access')} variant="text" />
     </Screen>
   )
 }

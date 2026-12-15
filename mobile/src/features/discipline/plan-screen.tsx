@@ -1,15 +1,35 @@
+import { router } from 'expo-router'
 import { usePreventRemove } from 'expo-router/react-navigation'
-import { useEffect, useMemo, useState } from 'react'
-import { Alert, Modal, Pressable, ScrollView, Switch, View } from 'react-native'
+import { useMemo, useRef, useState } from 'react'
+import {
+  Alert,
+  type LayoutChangeEvent,
+  Modal,
+  Pressable,
+  ScrollView,
+  Switch,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 
 import type { AssetId } from '@/features/local/local-store'
 import { color, radius, space } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
 import { Field } from '@/ui/field'
-import { Button, Icon, Notice, Screen, SectionHead, Segmented } from '@/ui/primitives'
+import { Button, Icon, Notice, Screen, type ScrollHandle, SectionHead, Segmented } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import { formFromPlan, type NumberField, planFromForm, type PlanForm, samePlan } from './form'
+import { microUsd } from '@/features/paper/paper-format'
+
+import {
+  formFromPlan,
+  formProblems,
+  normalisedUsd,
+  type NumberField,
+  planFromForm,
+  type PlanForm,
+  samePlan,
+} from './form'
 import {
   COIN_NAME,
   COIN_ORDER,
@@ -22,13 +42,14 @@ import {
   type MarginMode,
   MAX_RULE_CHARS,
   MAX_RULES,
-  one,
-  pct1,
   planFacts,
   planFigures,
+  planFooterMode,
   planProblems,
   type PlanField,
-  savedBanner,
+  PLAN_NEXT,
+  savedLine,
+  tenths,
   usd,
 } from './plan'
 import { currentPlan, savePlan, useDiscipline } from './store'
@@ -39,11 +60,43 @@ import { useNowSec } from './use-discipline'
 
 // "My plan" (T-PD-01 P1, PLAN_DIARY.md part (b)). Stored on this phone only; each save keeps the previous version.
 
-const MODE_HELP: Record<MarginMode, string> = {
-  cross: 'All available money backs every trade.',
-  isolated: 'Each trade risks only its own margin.',
-  spot: 'Spot uses no leverage.',
+// T-PD-08 B10 (UXR cuts 02–05b, 12): spot's fixed 1× says itself; one line per mode, then the paper rule once.
+const MODE_HELP: Record<MarginMode, string | null> = {
+  cross: 'Cross: all available money backs every trade.',
+  isolated: 'Isolated: each trade risks only its own margin.',
+  spot: null,
 }
+const PAPER_RULE = 'Paper orders: 1× long only, regardless of mode, leverage or market.'
+
+/** The form's order, for "the first thing that blocks a save" (T-PD-08 B5). */
+const FIELD_ORDER: PlanField[] = [
+  'capitalUsd',
+  'availableUsd',
+  'monthlyTargetPct',
+  'leverage',
+  'marginPerTradeUsd',
+  'maxLossPerTradeUsd',
+  'maxTradesPerDay',
+  'stopLossPct',
+  'takeProfitPct',
+  'coins',
+]
+
+const FIELD_LABEL: Partial<Record<PlanField, string>> = {
+  availableUsd: 'Available to trade',
+  capitalUsd: 'Trading capital',
+  coins: 'When I trade',
+  leverage: 'Target leverage',
+  marginPerTradeUsd: 'Margin per trade',
+  maxLossPerTradeUsd: 'Loss limit at the stop',
+  maxTradesPerDay: 'Most trades in a day',
+  monthlyTargetPct: 'Monthly target',
+  stopLossPct: 'Stop loss',
+  takeProfitPct: 'Take profit',
+}
+
+const sameHour = (c: { on: boolean; anyTime: boolean; fromHour: number; toHour: number }) =>
+  c.on && !c.anyTime && c.fromHour === c.toHour
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 let ruleSeq = 0
@@ -65,21 +118,42 @@ function PlanEditor() {
   const tz = deviceTz()
   const [form, setForm] = useState<PlanForm>(() => formFromPlan(saved?.plan ?? EMPTY_PLAN))
   const [touched, setTouched] = useState<Set<PlanField>>(new Set())
-  const [banner, setBanner] = useState<string | null>(null)
   const [focusRule, setFocusRule] = useState<string | null>(null)
 
   const plan = useMemo(() => planFromForm(form), [form])
-  const problems = planProblems(plan)
+  // A field whose text does not read as one number says why, ahead of the plan's own checks (T-PD-08 B1).
+  const problems: Partial<Record<PlanField, string>> = { ...planProblems(plan), ...formProblems(form) }
   const facts = planFacts(plan)
   const fig = planFigures(plan)
   const dirty = !samePlan(saved?.plan ?? null, plan)
-  const canSave = dirty && Object.keys(problems).length === 0
+  // The first thing that stops a save, in the order the form shows it (T-PD-08 B5).
+  const blocker = FIELD_ORDER.find((k) => problems[k])
+  const canSave = dirty && blocker === undefined
+  const mode = planFooterMode({ dirty, hasSaved: saved !== null && saved !== undefined })
   const now = useNowSec()
   const today = limitsForToday(d.versions, now, tz)
+  // `now` ticks once a minute; the saved line reads the limits with the version just saved already in force.
+  const afterSave = saved ? limitsForToday(d.versions, Math.max(now, saved.savedAt), tz) : null
+  const scrollRef = useRef<ScrollHandle | null>(null)
+  const pair = usePairBasis(150)
+  const [ys, setYs] = useState<Partial<Record<PlanField, number>>>({})
+  const at =
+    (...ks: PlanField[]) =>
+    (e: LayoutChangeEvent) => {
+      const y = e.nativeEvent.layout.y
+      setYs((prev) =>
+        ks.every((k) => prev[k] === y) ? prev : { ...prev, ...Object.fromEntries(ks.map((k) => [k, y])) },
+      )
+    }
 
   const set = <K extends keyof PlanForm>(k: K, v: PlanForm[K]) => setForm((f) => ({ ...f, [k]: v }))
   const touch = (k: PlanField) => setTouched((t) => (t.has(k) ? t : new Set(t).add(k)))
   const err = (k: PlanField) => (touched.has(k) ? (problems[k] ?? null) : null)
+  /** Shows every error and scrolls to the field that blocks the save. */
+  const goTo = (k: PlanField) => {
+    setTouched(new Set(FIELD_ORDER))
+    scrollRef.current?.scrollTo({ animated: true, y: Math.max(0, (ys[k] ?? 0) - space[3]) })
+  }
   const factsFor = (g: FactGroup) =>
     facts
       .filter((f) => f.group === g)
@@ -101,25 +175,11 @@ function PlanEditor() {
     ])
   })
 
-  useEffect(() => {
-    if (!banner) return
-    const id = setTimeout(() => setBanner(null), 4000)
-    return () => clearTimeout(id)
-  }, [banner])
-
   function onSave() {
+    if (blocker) return goTo(blocker)
     if (!canSave) return
-    const at = nowSec()
-    const v = savePlan(plan, at)
-    const after = limitsForToday([...d.versions, v], at, tz)
-    setBanner(
-      savedBanner(
-        { pendingLoss: after?.pendingLoss ?? null, pendingTrades: after?.pendingTrades ?? null, version: v.version },
-        at,
-        tz,
-        { loss: after?.maxLossPerTradeUsd ?? 0, trades: after?.maxTradesPerDay ?? 0 },
-      ),
-    )
+    // The saved plan becomes the current one, so the form is unchanged and the footer turns to the saved state.
+    savePlan(plan, nowSec())
     setTouched(new Set())
   }
 
@@ -139,6 +199,7 @@ function PlanEditor() {
       onChangeText={(s) => set(k, s)}
       placeholder={placeholder}
       prefix={unit === '$' ? '$' : undefined}
+      reads={unit === '$' ? normalisedUsd(form[k]) : null}
       suffix={unit === '%' || unit === '×' ? unit : undefined}
       value={form[k]}
       {...extra}
@@ -167,45 +228,76 @@ function PlanEditor() {
             paddingTop: space[3],
           }}
         >
-          {banner ? (
-            <View
-              accessibilityLiveRegion="polite"
-              style={{ backgroundColor: color.brandTint, borderRadius: radius.md, padding: space[3] }}
+          {mode === 'next' && saved ? (
+            // Founder finding: a saved, unchanged plan says so and offers the way on, instead of a grey Save button.
+            // It lasts until a field is edited, which brings Save plan back.
+            <>
+              <View
+                accessibilityLiveRegion="polite"
+                style={{ backgroundColor: color.brandTint, borderRadius: radius.md, padding: space[3] }}
+              >
+                <T variant="note">
+                  {savedLine(
+                    {
+                      pendingLoss: afterSave?.pendingLoss ?? null,
+                      pendingTrades: afterSave?.pendingTrades ?? null,
+                      version: saved.version,
+                    },
+                    { loss: afterSave?.maxLossPerTradeUsd ?? 0, trades: afterSave?.maxTradesPerDay ?? 0 },
+                  )}
+                </T>
+              </View>
+              <Button
+                label={PLAN_NEXT.primary.label}
+                onPress={() => router.navigate(PLAN_NEXT.primary.href)}
+                size="large"
+              />
+              <Button
+                label={PLAN_NEXT.secondary.label}
+                onPress={() => router.dismissTo(PLAN_NEXT.secondary.href)}
+                variant="secondary"
+              />
+            </>
+          ) : (
+            // Save names the first thing that blocks it and goes there (T-PD-08 B5, UXR P2.1).
+            <Button disabled={!canSave && !blocker} label="Save plan" onPress={onSave} size="large" />
+          )}
+          {mode === 'save' && blocker ? (
+            <Pressable
+              accessibilityHint="Goes to the field"
+              accessibilityRole="button"
+              onPress={() => goTo(blocker)}
+              style={{ alignItems: 'center', justifyContent: 'center', minHeight: 48 }}
             >
-              <T variant="note">{banner}</T>
-            </View>
-          ) : null}
-          <Button disabled={!canSave} label="Save plan" onPress={onSave} size="large" />
-          {!canSave && Object.keys(problems).length > 0 ? (
-            <T style={{ textAlign: 'center' }} variant="meta">
-              Fill in capital, margin per trade and the two hard limits to save.
-            </T>
+              <T style={{ textAlign: 'center', textDecorationLine: 'underline' }} variant="meta">
+                {`To save: ${FIELD_LABEL[blocker]}. ${problems[blocker]}`}
+              </T>
+            </Pressable>
           ) : null}
         </View>
       }
       gap={space[4]}
+      scrollRef={scrollRef}
     >
-      <T tone={color.muted} variant="note">
-        Write your setup once. Every paper trade is checked against it.
-      </T>
-
       {/* Capital */}
       <SectionHead title="Capital" />
-      {num('capitalUsd', 'Trading capital', '$', '0.00', { helper: 'The money you trade with, in US dollars.' })}
-      {num('availableUsd', 'Available to trade', '$', '0.00', {
-        computed:
-          plan.availableUsd !== null && fig.reserveUsd !== null && fig.reservePct !== null
-            ? `Kept in reserve: ${usd(fig.reserveUsd)}, ${pct1(fig.reservePct)} of capital.`
-            : null,
-      })}
-      {num('monthlyTargetPct', 'Monthly target', '%', '0.0', {
-        computed:
-          fig.monthlyTargetUsd !== null && plan.capitalUsd !== null
-            ? `That is ${usd(fig.monthlyTargetUsd)} a month on ${usd(plan.capitalUsd)}.`
-            : null,
-        helper: 'Your own aim. No trade is judged by it.',
-        optional: true,
-      })}
+      <View onLayout={at('capitalUsd')}>{num('capitalUsd', 'Trading capital (USD)', '$', '0.00')}</View>
+      <View onLayout={at('availableUsd')}>
+        {num('availableUsd', 'Available to trade', '$', '0.00', {
+          computed:
+            plan.availableUsd !== null && fig.reserveMicro !== null && fig.reservePctTenths !== null
+              ? `Kept in reserve: ${microUsd(fig.reserveMicro)}, ${tenths(fig.reservePctTenths)}% of capital.`
+              : null,
+          helper: 'Empty means all of your capital.',
+          optional: true,
+        })}
+      </View>
+      <View onLayout={at('monthlyTargetPct')}>
+        {num('monthlyTargetPct', 'Monthly target · optional, not checked', '%', '0.0', {
+          accessibilityLabel: 'Monthly target, per cent. Optional, not checked.',
+          computed: fig.monthlyTargetMicro !== null ? `${microUsd(fig.monthlyTargetMicro)}/month` : null,
+        })}
+      </View>
 
       {/* Position */}
       <SectionHead title="Position" />
@@ -221,7 +313,8 @@ function PlanEditor() {
           ]}
           value={form.marginMode}
         />
-        <T variant="meta">{MODE_HELP[form.marginMode]}</T>
+        {MODE_HELP[form.marginMode] ? <T variant="meta">{MODE_HELP[form.marginMode]}</T> : null}
+        <T variant="meta">{PAPER_RULE}</T>
       </View>
       {spot ? (
         <Field
@@ -233,62 +326,73 @@ function PlanEditor() {
           value="1"
         />
       ) : (
-        num('leverage', 'Target leverage', '×', '1')
+        <View onLayout={at('leverage')}>{num('leverage', 'Target leverage', '×', '1')}</View>
       )}
-      {num('marginPerTradeUsd', 'Margin per trade', '$', '0.00', {
-        computed:
-          fig.positionUsd !== null
-            ? spot
-              ? `Position size: ${usd(fig.positionUsd)}.`
-              : `Position size: ${usd(fig.positionUsd)} (margin × leverage).`
-            : null,
-        helper: 'The money you put into one trade.',
-      })}
+      <View onLayout={at('marginPerTradeUsd')}>
+        {num('marginPerTradeUsd', 'Margin per trade', '$', '0.00', {
+          computed:
+            fig.positionMicro !== null
+              ? spot
+                ? `Position size: ${microUsd(fig.positionMicro)}.`
+                : `Position size: ${microUsd(fig.positionMicro)} (margin × leverage).`
+              : null,
+        })}
+      </View>
       {factsFor('position')}
 
-      {/* Exit */}
-      <SectionHead title="Exit" />
-      <View style={{ flexDirection: 'row', gap: space[3] }}>
-        <View style={{ flex: 1 }}>{num('stopLossPct', 'Stop loss', '%', '0.0')}</View>
-        <View style={{ flex: 1 }}>{num('takeProfitPct', 'Take profit', '%', '0.0')}</View>
+      {/* Hard limits: required, so ahead of the optional exits (T-PD-08 B5, UXR P2.1). */}
+      <SectionHead spoken="Hard limits. Paper orders past these are blocked." title="Hard limits · orders blocked" />
+      <View onLayout={at('maxLossPerTradeUsd')}>
+        {num('maxLossPerTradeUsd', 'Loss limit at the stop, before fees', '$', '0.00', {
+          computed: fig.maxLossPctTenths !== null ? `${tenths(fig.maxLossPctTenths)}% of capital` : null,
+          extra: pendingLossNote,
+        })}
       </View>
-      {fig.rewardToRisk !== null ? (
-        <T tone={color.ink2} variant="note">{`Reward to risk: ${one(fig.rewardToRisk)} to 1.`}</T>
-      ) : null}
-      {fig.lossAtStopUsd !== null && fig.positionUsd !== null ? (
-        <T tone={color.ink2} variant="note">
-          {`At the stop, a ${usd(fig.positionUsd)} position loses ${usd(fig.lossAtStopUsd)} before fees.`}
-        </T>
-      ) : null}
-      <T variant="meta">Both are measured from your entry price.</T>
-      {factsFor('exit')}
-
-      {/* Hard limits */}
-      <SectionHead title="Hard limits" />
-      <T tone={color.muted} variant="note">
-        The app will not place a paper order past these two.
-      </T>
-      {num('maxLossPerTradeUsd', 'Most I will lose on one trade', '$', '0.00', {
-        computed: fig.maxLossPctOfCapital !== null ? `That is ${pct1(fig.maxLossPctOfCapital)} of your capital.` : null,
-        extra: pendingLossNote,
-      })}
-      {num('maxTradesPerDay', 'Most trades in a day', '', '0', {
-        computed:
-          fig.dayLossUsd !== null && fig.dayLossPct !== null && plan.maxTradesPerDay !== null
-            ? `If all ${plan.maxTradesPerDay} hit the limit, the day loses ${usd(fig.dayLossUsd)}, ${pct1(fig.dayLossPct)} of your capital.`
-            : null,
-        extra: pendingTradesNote,
-        helper: 'A day runs midnight to midnight, your time.',
-      })}
+      <View onLayout={at('maxTradesPerDay')}>
+        {num('maxTradesPerDay', 'Most trades in a day', '', '0', {
+          computed:
+            fig.dayLossMicro !== null && fig.dayLossPctTenths !== null && plan.maxTradesPerDay !== null
+              ? `${plan.maxTradesPerDay} × ${usd(plan.maxLossPerTradeUsd!)} = ${microUsd(fig.dayLossMicro)} (${tenths(fig.dayLossPctTenths)}% of capital) at the stop, before fees.`
+              : null,
+          extra: pendingTradesNote,
+          helper: 'A day runs midnight to midnight, your time.',
+        })}
+      </View>
       {factsFor('limits')}
 
+      {/* Exit */}
+      <SectionHead title="Exit (% from entry)" />
+      {/* A pair that stacks when there is no room for both, at 360 dp or with larger text (T-PD-08 B7). */}
+      <View
+        onLayout={at('stopLossPct', 'takeProfitPct')}
+        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[3] }}
+      >
+        <View style={{ flexBasis: pair, flexGrow: 1 }}>
+          {num('stopLossPct', 'Stop loss', '%', '0.0', { optional: true })}
+        </View>
+        <View style={{ flexBasis: pair, flexGrow: 1 }}>
+          {num('takeProfitPct', 'Take profit', '%', '0.0', { optional: true })}
+        </View>
+      </View>
+      {fig.rewardToRiskTenths !== null ? (
+        <T tone={color.ink2} variant="note">{`Reward to risk: ${tenths(fig.rewardToRiskTenths)} to 1.`}</T>
+      ) : null}
+      {fig.lossAtStopMicro !== null && fig.positionMicro !== null ? (
+        <T tone={color.ink2} variant="note">
+          {`At the stop, a ${microUsd(fig.positionMicro)} position loses ${microUsd(fig.lossAtStopMicro)} before fees.`}
+        </T>
+      ) : null}
+      {factsFor('exit')}
+
       {/* When I trade */}
-      <SectionHead title="When I trade" />
-      <T variant="meta">{`Times are in your phone's time zone (${gmtLabel(tz)}).`}</T>
+      <View onLayout={at('coins')}>
+        <SectionHead title="When I trade" />
+      </View>
+      <T variant="meta">{`Hours · phone time (${gmtLabel(tz)})`}</T>
       {COIN_ORDER.map((a) => (
         <CoinBlock asset={a} form={form} key={a} onChange={(c) => set('coins', { ...form.coins, [a]: c })} />
       ))}
-      {problems.coins ? (
+      {problems.coins && !COIN_ORDER.some((a) => sameHour(form.coins[a])) ? (
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
           <Icon name="circle-alert" size={14} tone={color.down} />
           <T style={{ flex: 1 }} tone={color.down} variant="meta">
@@ -299,22 +403,15 @@ function PlanEditor() {
 
       {/* My rules */}
       <SectionHead title="My rules" />
-      <T variant="meta">Short sentences you can answer yes or no to before a trade.</T>
-      {form.rules.length === 0 ? (
-        <T tone={color.muted} variant="body">
-          No rules yet.
-        </T>
-      ) : null}
+      <T variant="meta">Yes/no rules</T>
+      {/* The rule's text gets the full width; its actions sit below it (T-PD-08 B7, UXR P2.2). */}
       {form.rules.map((r, i) => (
-        <View key={r.id} style={{ alignItems: 'flex-start', flexDirection: 'row', gap: space[2] }}>
-          <T style={{ paddingTop: 15, width: 18 }} variant="noteStrong">
-            {String(i + 1)}
-          </T>
+        <View key={r.id} style={{ gap: 2 }}>
           <Field
             accessibilityLabel={`Rule ${i + 1}`}
             autoFocus={focusRule === r.id}
             counterFrom={80}
-            hideLabel
+            grow
             label={`Rule ${i + 1}`}
             maxLength={MAX_RULE_CHARS}
             multiline
@@ -325,31 +422,32 @@ function PlanEditor() {
               )
             }
             placeholder="For example: I enter only after the hourly candle closes."
-            style={{ flex: 1 }}
             value={r.text}
           />
-          <IconButton
-            disabled={i === 0}
-            icon="arrow-up"
-            label={`Move rule ${i + 1} up`}
-            onPress={() => set('rules', swap(form.rules, i, i - 1))}
-          />
-          <IconButton
-            disabled={i === form.rules.length - 1}
-            icon="arrow-down"
-            label={`Move rule ${i + 1} down`}
-            onPress={() => set('rules', swap(form.rules, i, i + 1))}
-          />
-          <IconButton
-            icon="x"
-            label={`Delete rule ${i + 1}`}
-            onPress={() =>
-              set(
-                'rules',
-                form.rules.filter((x) => x.id !== r.id),
-              )
-            }
-          />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+            <IconButton
+              disabled={i === 0}
+              icon="arrow-up"
+              label={`Move rule ${i + 1} up`}
+              onPress={() => set('rules', swap(form.rules, i, i - 1))}
+            />
+            <IconButton
+              disabled={i === form.rules.length - 1}
+              icon="arrow-down"
+              label={`Move rule ${i + 1} down`}
+              onPress={() => set('rules', swap(form.rules, i, i + 1))}
+            />
+            <IconButton
+              icon="x"
+              label={`Delete rule ${i + 1}`}
+              onPress={() =>
+                set(
+                  'rules',
+                  form.rules.filter((x) => x.id !== r.id),
+                )
+              }
+            />
+          </View>
         </View>
       ))}
       <View style={{ alignItems: 'flex-start', gap: space[2] }}>
@@ -367,19 +465,18 @@ function PlanEditor() {
         {form.rules.length >= MAX_RULES ? <T variant="meta">10 rules is the most. Fewer is easier to keep.</T> : null}
       </View>
 
-      {/* Foot */}
-      <View style={{ flexDirection: 'row', gap: space[3] }}>
-        <View style={{ paddingTop: 1 }}>
-          <Icon name="info" size={20} tone={color.ink} />
-        </View>
-        <T style={{ flex: 1 }} variant="note">
-          Paper trades stay 1×, long only. Leverage, margin mode and market describe your own trading; the app does not
-          apply them.
-        </T>
-      </View>
-      <T variant="meta">Saved on this phone only. Nothing here is sent to our server.</T>
+      <T variant="meta">Saved on this phone only.</T>
     </Screen>
   )
+}
+
+/**
+ * The narrowest a field of a side-by-side pair may be, in dp, grown with the text size. Two fit on one row only when
+ * both get at least this; otherwise the pair wraps to one per row (T-PD-08 B7, UXR P2.2).
+ */
+function usePairBasis(dp: number): number {
+  const { fontScale } = useWindowDimensions()
+  return Math.round(dp * Math.max(1, fontScale))
 }
 
 function swap<T>(list: T[], i: number, j: number): T[] {
@@ -406,9 +503,8 @@ function IconButton({
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      hitSlop={2}
       onPress={onPress}
-      style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 44 }}
+      style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
     >
       <Icon name={icon} size={20} tone={disabled ? color.lineStrong : color.ink} />
     </Pressable>
@@ -425,21 +521,29 @@ function CoinBlock({
   onChange: (c: PlanForm['coins'][AssetId]) => void
 }) {
   const c = form.coins[asset]
+  const pair = usePairBasis(130)
   return (
     <View style={{ gap: space[2] }}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[4], minHeight: 56 }}>
+      {/* The whole row is one switch (T-PD-08 B6, UXR P2.3); the native Switch inside is only its picture. */}
+      <Pressable
+        accessibilityLabel={`${COIN_NAME[asset]}, in my plan`}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: c.on }}
+        onPress={() => onChange({ ...c, on: !c.on })}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: space[4], minHeight: 56 }}
+      >
         <CoinMark asset={asset} size={32} />
         <T style={{ flex: 1 }} variant="bodyStrong">
           {COIN_NAME[asset]}
         </T>
-        <Switch
-          accessibilityLabel={`${COIN_NAME[asset]}, in my plan`}
-          onValueChange={(on) => onChange({ ...c, on })}
-          thumbColor={c.on ? color.brand : color.paper}
-          trackColor={{ false: color.lineStrong, true: color.brandTint }}
-          value={c.on}
-        />
-      </View>
+        <View importantForAccessibility="no-hide-descendants" pointerEvents="none">
+          <Switch
+            thumbColor={c.on ? color.brand : color.paper}
+            trackColor={{ false: color.lineStrong, true: color.brandTint }}
+            value={c.on}
+          />
+        </View>
+      </Pressable>
       {c.on ? (
         <View style={{ gap: space[2], paddingLeft: 48 }}>
           <Segmented
@@ -461,14 +565,16 @@ function CoinBlock({
             value={c.anyTime ? 'any' : 'set'}
           />
           {c.anyTime ? null : (
-            <View style={{ flexDirection: 'row', gap: space[3] }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[3] }}>
               <HourPicker
+                basis={pair}
                 label="From"
                 name={`${COIN_NAME[asset]}, from`}
                 onChange={(h) => onChange({ ...c, fromHour: h })}
                 value={c.fromHour}
               />
               <HourPicker
+                basis={pair}
                 label="To"
                 name={`${COIN_NAME[asset]}, to`}
                 onChange={(h) => onChange({ ...c, toHour: h })}
@@ -476,6 +582,15 @@ function CoinBlock({
               />
             </View>
           )}
+          {/* The hours error sits on the coin it is about (T-PD-08 B5, UXR P2.1). */}
+          {sameHour(c) ? (
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+              <Icon name="circle-alert" size={14} tone={color.down} />
+              <T accessibilityLiveRegion="polite" style={{ flex: 1 }} tone={color.down} variant="meta">
+                From and To are the same hour.
+              </T>
+            </View>
+          ) : null}
         </View>
       ) : (
         <T style={{ paddingLeft: 48 }} variant="meta">
@@ -492,15 +607,18 @@ function HourPicker({
   name,
   value,
   onChange,
+  basis,
 }: {
   label: string
   name: string
   value: number
   onChange: (h: number) => void
+  /** Narrowest width before the pair stacks (usePairBasis). */
+  basis: number
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <View style={{ flex: 1, gap: 6 }}>
+    <View style={{ flexBasis: basis, flexGrow: 1, gap: 6 }}>
       <T variant="noteStrong">{label}</T>
       <Pressable
         accessibilityLabel={`${name}, ${hourLabel(value)}`}
@@ -520,8 +638,10 @@ function HourPicker({
         <Icon name="chevron-down" size={18} tone={color.lineStrong} />
       </Pressable>
       <Modal animationType="fade" onRequestClose={() => setOpen(false)} transparent visible={open}>
+        {/* The backdrop closes on a tap but is not announced; the close button is its own labelled control (B6). */}
         <Pressable
-          accessibilityLabel="Close"
+          accessible={false}
+          importantForAccessibility="no"
           onPress={() => setOpen(false)}
           style={{ backgroundColor: 'rgba(11,42,34,0.4)', flex: 1, justifyContent: 'center', padding: space[8] }}
         >
@@ -533,12 +653,23 @@ function HourPicker({
               paddingVertical: space[2],
             }}
           >
-            <T style={{ paddingHorizontal: space[5], paddingVertical: space[3] }} variant="bodyStrong">
-              {name}
-            </T>
+            <View style={{ alignItems: 'center', flexDirection: 'row', paddingLeft: space[5] }}>
+              <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
+                {name}
+              </T>
+              <Pressable
+                accessibilityLabel={`Close ${name} without changing it`}
+                accessibilityRole="button"
+                onPress={() => setOpen(false)}
+                style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
+              >
+                <Icon name="x" size={20} tone={color.ink} />
+              </Pressable>
+            </View>
             <ScrollView>
               {Array.from({ length: 24 }, (_, h) => (
                 <Pressable
+                  accessibilityLabel={`${name}, ${hourLabel(h)}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: h === value }}
                   key={h}

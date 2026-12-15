@@ -15,10 +15,10 @@ import { Banner, Button, Icon, type IconName, Note } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { keepTapState, showPlanOffer, startingChip } from './access-view'
-import { type CheckOutcome, preTradeCheck, type RowState } from './check'
+import { type CheckOutcome, exitDifferences, preTradeCheck, type RowState } from './check'
 import { countToday } from './daily-count'
 import { applyOrder, buildEntry } from './diary'
-import { deviceTz, limitsForToday, pct1 } from './plan'
+import { deviceTz, limitsForToday } from './plan'
 import { useJourney, useJourneyAtTap } from './seams'
 import { formKey, guardedSend, type Recheck, type SeenAtTap, type SendAccess, sendLock } from './send-guard'
 import {
@@ -80,7 +80,7 @@ export interface PlanCheck {
   /** The banner of a hard limit, above the button. */
   banner: ReactNode
   /** Button props for the check's outcome, given the card's own label. */
-  button: (label: string) => { label: string; variant: 'primary' | 'secondary'; disabled: boolean }
+  button: (label: string) => { label: string; variant: 'primary' | 'choice'; disabled: boolean }
   /** The line under the button. */
   line: ReactNode
   /** The line after an order is placed: how the diary records it ((c).6). */
@@ -251,6 +251,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
         buildEntry({
           claim: plainRuleName(signal),
           confirmedBreak: confirmedBreak && o?.outcome === 'breaks',
+          grade: signal.evidence_grade ?? null,
           id,
           journey: fresh.seen.journey,
           key,
@@ -338,7 +339,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     }
     if (outcome?.outcome === 'breaks') {
       Alert.alert(
-        'Place a trade that breaks your plan?',
+        outcome.alertTitle,
         outcome.alertBody,
         [
           { onPress: () => sendLock.release(), style: 'cancel', text: 'Go back' },
@@ -372,7 +373,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
         }
         title="Hold your trades to a plan"
       >
-        Write your size, your stop and your daily limit once. Each paper trade is then checked against them.
+        Check paper trades against your size, stop and daily limit.
       </Note>
     ) : null
 
@@ -442,20 +443,12 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   }
 
   const p = planV.plan
-  const sl = signal.sl_pct ?? 0
-  const tp = signal.tp_pct ?? 0
-  const stopDiffers =
-    signal.sl_pct !== undefined &&
-    signal.tp_pct !== undefined &&
-    p.stopLossPct !== null &&
-    p.takeProfitPct !== null &&
-    (Math.round(p.stopLossPct * 100) !== Math.round(sl * 10_000) ||
-      Math.round(p.takeProfitPct * 100) !== Math.round(tp * 10_000))
+  const exitDiffs = exitDifferences(p, signal.sl_pct, signal.tp_pct)
 
   const block = (
     <View style={{ gap: space[3] }}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <T accessibilityRole="header" variant="noteStrong">
+      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        <T accessibilityRole="header" style={{ flexShrink: 1 }} variant="noteStrong">
           Check against my plan
         </T>
         <Button label="My plan" onPress={() => router.push('/diary/plan')} variant="text" />
@@ -477,20 +470,19 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
               </T>
             </View>
           </View>
-          {r.id === 'loss' && stopDiffers ? (
+          {r.id === 'loss' && exitDiffs.length > 0 ? (
             <T style={{ marginLeft: 26, marginTop: 4 }} variant="meta">
-              {`This signal's stop is ${pct1(sl * 100)} and its target ${pct1(tp * 100)}. Your plan says ${pct1(p.stopLossPct!)} and ${pct1(p.takeProfitPct!)}. The paper order uses the signal's.`}
+              {`${exitDiffs.join(' ')} The paper order uses the signal's.`}
             </T>
           ) : null}
         </View>
       ))}
       {outcome.rules.length > 0 ? (
         <View style={{ gap: space[1] }}>
-          <T variant="noteStrong">My rules</T>
-          <T variant="meta">Tick each rule this trade follows.</T>
+          <T variant="noteStrong">Tick rules followed</T>
           {outcome.rules.map((r) => (
             <Pressable
-              accessibilityLabel={r.text}
+              accessibilityLabel={`Rule ${r.n}: ${r.text}`}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: r.ticked }}
               key={r.id}
@@ -510,15 +502,13 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
         </View>
       ) : null}
       <Field
-        accessibilityLabel="Why this trade?"
+        accessibilityLabel="Why this trade? Required."
         counterFrom={120}
-        error={reasonTouched && reasonMissing ? 'Write one line before you place the order.' : null}
-        label="Why this trade?"
+        error={reasonTouched && reasonMissing ? 'Add a reason to continue.' : null}
+        label="Why this trade? (required)"
         maxLength={140}
         multiline
-        onBlur={() => setReasonTouched(true)}
         onChangeText={setReasoning}
-        placeholder="What you see now, in one line."
         value={reasoning}
       />
     </View>
@@ -544,15 +534,17 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     after,
     banner,
     block,
+    // The override is outlined so an enabled one never looks disabled; it still opens the explicit confirmation (B6).
     button: (label) =>
       busy
-        ? { disabled: true, label: 'Checking…', variant: outcome.outcome === 'breaks' ? 'secondary' : 'primary' }
+        ? { disabled: true, label: 'Checking…', variant: outcome.outcome === 'breaks' ? 'choice' : 'primary' }
         : outcome.outcome === 'breaks'
-          ? { disabled: reasonMissing || countUntrusted, label: 'This breaks my plan', variant: 'secondary' }
+          ? { disabled: reasonMissing || countUntrusted, label: 'Review plan break', variant: 'choice' }
           : { disabled: outcome.outcome === 'hard' || reasonMissing || countUntrusted, label, variant: 'primary' },
+    // Until the reason is written, the line says what is missing; then the outcome, announced (T-PD-08 B5).
     line: outcome.line ? (
-      <T style={{ textAlign: 'center' }} variant="meta">
-        {outcome.line}
+      <T accessibilityLiveRegion="polite" style={{ textAlign: 'center' }} variant="meta">
+        {reasonMissing ? 'Add a reason to continue.' : outcome.line}
       </T>
     ) : null,
     offer,

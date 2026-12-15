@@ -109,8 +109,9 @@ function HowItMoves() {
       <Step icon="flag" text="Closed by target, stop, timeout or by you; net of fees on both sides" title="Closed" />
       <T variant="meta">
         Existing paper portfolios keep their starting capital. For a new portfolio or a kill-switch restart, approve a
-        real Solana transaction. It records your wallet address, journey number and virtual capital publicly. It sends
-        no money to anyone and costs a network fee in SOL. Capital is fixed for that journey.
+        real Solana transaction. It records your wallet address, journey number and virtual capital publicly and costs a
+        network fee in SOL. For your first portfolio it sends no money to anyone. A restart after the kill switch costs
+        5 USDC. Capital is fixed for that journey.
       </T>
     </Section>
   )

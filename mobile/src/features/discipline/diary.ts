@@ -1,11 +1,13 @@
 // The diary (T-PD-01 P3, PLAN_DIARY.md part (d)). Each paper trade is labelled twice and separately: process, computed
 // from the checks made at entry and never from the result; and result, profit or loss after costs once it closes. Pure.
 
-import type { Order, OrderStatus } from '@/features/data/api'
+import type { EvidenceGrade, Order, OrderStatus } from '@/features/data/api'
 import type { AssetId } from '@/features/local/local-store'
 
+import { signedMicroUsd } from '@/features/paper/paper-format'
+
 import { breakListOf, type CheckRow, type RuleTick } from './check'
-import { usd } from './plan'
+import { mulDivRound } from './plan'
 
 export interface DiaryResult {
   status: 'CLOSED' | 'CANCELLED'
@@ -36,6 +38,8 @@ export interface DiaryEntry {
   confirmedBreak: boolean
   /** "Why this trade?", as typed. Never edited after the order is placed. */
   reasoning: string
+  /** The signal's evidence grade when the trade was placed (T-PD-08 B4); absent on entries written before it. */
+  grade?: EvidenceGrade | null
   /**
    * sending: the send has started. placed: the server returned the order. unknown: sent, answer lost (the saved order
    * waits for "Check order"). not_placed: refused; nothing exists, and it is not shown.
@@ -73,15 +77,15 @@ export function processLabel(e: DiaryEntry): ProcessLabel {
 }
 
 export function entryBreakList(e: DiaryEntry): string {
-  return breakListOf(e.rows, e.rules)
+  return breakListOf(e.rows, e.rules, 'missed')
 }
 
 /** Shown in the list and on the entry: "Open", "+$4.20 after costs", ... */
 export function resultText(e: DiaryEntry): string {
   if (e.result?.status === 'CANCELLED' || e.orderStatus === 'CANCELLED') return 'Cancelled before it filled'
   if (e.result?.status === 'CLOSED' && e.result.pnlMicro !== null) {
-    const v = e.result.pnlMicro / 1_000_000
-    return `${v > 0 ? '+' : ''}${usd(v)} after costs`
+    // From the ledger's integer micro-USD, rounded once (T-PD-08 B2).
+    return `${signedMicroUsd(e.result.pnlMicro)} after costs`
   }
   if (e.state === 'unknown' || e.state === 'sending') return 'Waiting for the order’s answer'
   if (e.orderStatus === 'PENDING') return 'Waiting to fill'
@@ -131,7 +135,7 @@ export function scoreView(s: { closed: number; followed: number; share: number |
   if (s.closed === 0) return { figure: null, line: 'No closed trades yet.' }
   if (s.closed < 5) return { figure: `${s.followed} of ${s.closed}`, line: 'closed trades followed the plan.' }
   return {
-    figure: `${Math.round((s.share ?? 0) * 100)}%`,
+    figure: `${mulDivRound(s.followed, 100, s.closed)}%`,
     line: `${s.followed} of ${s.closed} closed trades followed the plan.`,
   }
 }
@@ -145,7 +149,8 @@ export const BLOCK = 20
 
 export function summaryProgress(closedWithPlan: number): string {
   const next = (Math.floor(closedWithPlan / BLOCK) + 1) * BLOCK
-  return `Summary after ${next} closed trades. ${next - closedWithPlan} to go.`
+  const left = next - closedWithPlan
+  return `Next summary: ${left} more ${left === 1 ? 'close' : 'closes'}`
 }
 
 export interface BreakSummary {
@@ -172,9 +177,12 @@ export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
   for (let start = 0; start + BLOCK <= list.length; start += BLOCK) {
     const block = list.slice(start, start + BLOCK)
     const tally = new Map<string, { label: string; times: number; rank: number }>()
+    // A later entry's wording and number replace an earlier one's for the same key (T-PD-08 B11).
     const add = (key: string, label: string, rank: number) => {
       const t = tally.get(key) ?? { label, rank, times: 0 }
       t.times += 1
+      t.label = label
+      t.rank = rank
       tally.set(key, t)
     }
     for (const e of block) {
@@ -183,7 +191,8 @@ export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
         if (r.id === 'size') add('size', 'Size', 0)
         else if (r.id === 'hours') add('hours', 'My hours', 1)
       }
-      for (const r of e.rules) if (!r.ticked) add(`rule:${r.n}:${r.text}`, ruleLabel(r), 2 + r.n)
+      // By the rule's stable id, so a reworded or renumbered rule stays one line.
+      for (const r of e.rules) if (!r.ticked) add(`rule:${r.id}`, ruleLabel(r), 2 + r.n)
     }
     const breaks = [...tally.values()]
       .sort((a, b) => b.times - a.times || a.rank - b.rank)
@@ -203,36 +212,56 @@ export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
   return out
 }
 
-/** (d).2: the panel for a closed trade, or one line while it is open or when it had no plan. */
-export function entryNote(e: DiaryEntry): { title: string; body: string } | { line: string } {
-  const p = processLabel(e)
-  if (p === 'no_plan') return { line: 'Placed without a plan, so there is nothing to check it against.' }
-  const list = entryBreakList(e)
-  if (!isClosed(e)) {
-    return {
-      line:
-        p === 'followed'
-          ? 'Followed the plan. The result is not in yet, and it will not change this.'
-          : `Broke the plan: ${list}. The result is not in yet, and it will not change this.`,
-    }
-  }
-  if (p === 'followed') {
-    return profit(e)
-      ? {
-          body: 'You followed your plan. The profit is one result. The plan is what you can repeat.',
-          title: 'A good trade',
-        }
-      : {
-          body: 'You followed your plan. The loss is one result. The plan is what you can repeat.',
-          title: 'A good trade that lost',
-        }
-  }
-  return profit(e)
-    ? {
-        body: `You broke your plan: ${list}. The profit does not change that. The same decision can lose next time.`,
-        title: 'A broken plan that paid',
+// ---- summaries and earlier journeys (T-PD-08 B8) -----------------------------------------------------------------------
+
+/** A summary block's key within one wallet: its journey and its first trade. */
+export const blockKey = (journey: number, from: number) => `${journey}:${from}`
+
+/** The blocks of this journey not yet opened. Each is marked seen only when it is itself opened. */
+export function unopenedBlocks(blocks: BreakSummary[], journey: number, seen: readonly string[]): BreakSummary[] {
+  return blocks.filter((b) => !seen.includes(blockKey(journey, b.from)))
+}
+
+export interface EarlierJourney {
+  journey: number
+  /** From the server's journey list; null when it is not known on this phone. */
+  capitalMicro: number | null
+  finalEquityMicro: number | null
+  /** This journey's own count from the diary on this phone. */
+  followed: number
+  closed: number
+}
+
+/** Journeys before the current one, newest first: the server's record joined with this phone's diary. Read-only. */
+export function earlierJourneys(
+  entries: DiaryEntry[],
+  current: number,
+  server: readonly { journey: number; capitalMicroUsd: number; finalEquityMicroUsd: number }[] = [],
+): EarlierJourney[] {
+  const numbers = new Set<number>()
+  for (const j of server) if (j.journey < current) numbers.add(j.journey)
+  for (const e of entries) if ((e.journey ?? 1) < current) numbers.add(e.journey ?? 1)
+  return [...numbers]
+    .sort((a, b) => b - a)
+    .map((journey) => {
+      const s = server.find((j) => j.journey === journey)
+      const score = processScore(forJourney(entries, journey))
+      return {
+        capitalMicro: s?.capitalMicroUsd ?? null,
+        closed: score.closed,
+        finalEquityMicro: s?.finalEquityMicroUsd ?? null,
+        followed: score.followed,
+        journey,
       }
-    : { body: `You broke your plan: ${list}. Look at the check, not at the size of the loss.`, title: 'A broken plan' }
+    })
+}
+
+/**
+ * (d).2 after T-PD-08 B4: the entry leads with two separate rows, Process ("Followed the plan") and Result (after
+ * costs); a trade is never called good or bad. This is the one line under them: what broke, or null.
+ */
+export function entryNote(e: DiaryEntry): string | null {
+  return processLabel(e) === 'broke' ? `${entryBreakList(e)}.` : null
 }
 
 type OrderView = Pick<Order, 'id' | 'status'> &
@@ -338,6 +367,8 @@ export function buildEntry(a: {
   rules: RuleTick[]
   confirmedBreak: boolean
   reasoning: string
+  /** The signal's grade at the tap. */
+  grade?: EvidenceGrade | null
   /** T-PD-08 A6: the idempotency key the order will be sent with, saved here before the POST. */
   key?: string | null
 }): DiaryEntry {
@@ -346,6 +377,7 @@ export function buildEntry(a: {
     claim: a.claim,
     confirmedBreak: a.confirmedBreak,
     createdTs: a.nowSec,
+    grade: a.grade ?? null,
     id: a.id,
     journey: a.journey,
     key: a.key ?? null,

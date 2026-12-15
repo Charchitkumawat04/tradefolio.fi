@@ -9,6 +9,8 @@ import { SessionRow, SignInPanel, SignOutNotices } from '@/features/auth/sign-in
 import { useSession } from '@/features/auth/session-store'
 import { useSignOut } from '@/features/auth/use-auth'
 import { clearDiscipline } from '@/features/discipline/store'
+import { clearSeenBlocks } from '@/features/discipline/summary-seen'
+import { PAYWALL } from '@/features/discipline/use-access'
 import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
@@ -43,20 +45,22 @@ export function ProfileScreen() {
 
   function confirmClear() {
     Alert.alert(
-      'Clear local data?',
-      'This removes your preferences, challenge history and onboarding progress from this device and signs you out of tradefolio.fi. Your paper portfolio stays saved to your wallet address. A connected wallet stays connected until you disconnect it. Clearing this phone deletes your local plan and diary. It does not cancel remaining paid access or erase journey numbers and final figures linked to your wallet.',
+      // T-PD-08 B9: the loss first; the T-PD-07 A11 facts kept.
+      'Delete local data?',
+      "Deletes this phone's plan and diary permanently. Also clears preferences, challenges and onboarding and signs you out of tradefolio.fi. Your paper portfolio stays saved to your address. Your wallet stays connected. It does not cancel remaining paid access or erase journey numbers and final figures linked to your wallet.",
       [
         { style: 'cancel', text: 'Cancel' },
         {
           onPress: () => {
             clearLocal()
             clearDiscipline()
+            clearSeenBlocks()
             signOut.mutate()
             qc.clear()
             router.replace('/onboarding')
           },
           style: 'destructive',
-          text: 'Clear',
+          text: 'Delete local data',
         },
       ],
     )
@@ -232,12 +236,13 @@ export function ProfileScreen() {
           label="Licences"
           onPress={() => router.push('/profile/licences')}
         />
-        <PlanAccessRow onNotActive={() => router.push('/diary')} />
+        {/* T-PD-10: with the diary paywall off, no route to payment. */}
+        {PAYWALL ? <PlanAccessRow onNotActive={() => router.push('/diary')} /> : null}
         <Divider />
         <Row
-          detail="Preferences, challenge history, onboarding"
+          detail="Plan, diary, preferences, challenges, onboarding"
           icon="trash-2"
-          label="Clear local data"
+          label="Delete local data"
           onPress={confirmClear}
         />
       </Section>

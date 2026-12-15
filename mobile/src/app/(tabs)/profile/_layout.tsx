@@ -1,7 +1,9 @@
 import { Stack } from 'expo-router/stack'
 
 import { color } from '@/theme/tokens'
-import { nestedHeader as header } from '@/ui/stack-header'
+import { nestedHeader as header, TAB_STACK_SETTINGS } from '@/ui/stack-header'
+
+export const unstable_settings = TAB_STACK_SETTINGS
 
 export default function ProfileLayout() {
   return (

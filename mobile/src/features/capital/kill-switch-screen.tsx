@@ -12,7 +12,7 @@ import { forJourney, processScore } from '@/features/discipline/diary'
 import { useDiscipline } from '@/features/discipline/store'
 import { usePendingOrder, usePortfolio } from '@/features/paper/use-paper'
 import { color, space } from '@/theme/tokens'
-import { Banner, Button, Row, Screen, Section, SectionHead, Skeleton } from '@/ui/primitives'
+import { Banner, Button, PinnedFooter, Row, Screen, Section, SectionHead, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { formatUsd } from './amount'
@@ -152,7 +152,8 @@ export function KillSwitchScreen() {
         label={killSwitchConsent(n)}
         onChange={setUnderstood}
       />
-      <View style={{ gap: space[2] }}>
+      {/* Pinned above the tab bar, as "Save plan" is; the consent row above stays in the scroll. */}
+      <PinnedFooter>
         <Button
           disabled={!understood || orderWaiting}
           label={`End journey ${n}`}
@@ -163,7 +164,7 @@ export function KillSwitchScreen() {
           variant="destructive"
         />
         <T style={{ textAlign: 'center' }} variant="meta">{`Next: choose the capital for journey ${n + 1}.`}</T>
-      </View>
+      </PinnedFooter>
     </Screen>
   )
 }

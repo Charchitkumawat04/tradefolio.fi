@@ -1,5 +1,6 @@
 import { router } from 'expo-router'
-import { View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, View } from 'react-native'
 
 import { type SignInFlow, SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
 import { SetCapitalButton, useNeedsCapital } from '@/features/capital/set-capital'
@@ -36,6 +37,7 @@ export function PaperOrderCard({
   const pending = usePendingOrder(wallet)
   const waiting = useCooldownSeconds(wallet)
   const [sizeUsd, setSizeUsd] = useOrderSize()
+  const [showFills, setShowFills] = useState(false)
   // The pre-trade check against the user's plan, and the diary entry (T-PD-01, PLAN_DIARY.md (c)).
   const plan = usePlanCheck(signal, sizeUsd)
   const needsCapital = useNeedsCapital()
@@ -111,11 +113,28 @@ export function PaperOrderCard({
           Paper trade this signal
         </T>
       </View>
-      <T variant="meta">
-        Virtual money only. The order stays pending until the next hourly bar opens, then fills at that open plus
-        modelled slippage, with fees on both sides. Stop and target are this signal&apos;s percentages applied to the
-        latest close at the moment you tap. 1×, long.
-      </T>
+      {/* T-PD-08 B10 (UXR cut "Real card"): the short facts stay visible; the full fill rule is one tap away. */}
+      <T variant="noteStrong">Virtual · 1× long</T>
+      <T variant="meta">Next hourly open · fees + slippage. Signal exits use the latest close at tap.</T>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showFills }}
+        hitSlop={0}
+        onPress={() => setShowFills((v) => !v)}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: 6, minHeight: 48 }}
+      >
+        <View style={showFills ? { transform: [{ rotate: '180deg' }] } : undefined}>
+          <Icon name="chevron-down" size={16} tone={color.ink} />
+        </View>
+        <T variant="noteStrong">How fills work</T>
+      </Pressable>
+      {showFills ? (
+        <T variant="meta">
+          The order stays pending until the next hourly bar opens, then fills at that open plus modelled slippage, with
+          fees on both sides. Stop and target are this signal&apos;s percentages applied to the latest close at the
+          moment you tap.
+        </T>
+      ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {ORDER_SIZES_USD.map((v) => (
           <Chip

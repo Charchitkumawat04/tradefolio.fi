@@ -7,7 +7,9 @@ import { planFigures, type PlanVersion } from './plan'
 
 /** The chip selected first: from the plan's position size only with access; otherwise as if there were no plan. */
 export function startingChip(access: DiaryAccess, plan: PlanVersion | null): number {
-  return defaultChip(access === 'open' && plan ? planFigures(plan.plan).positionUsd : null)
+  // T-PD-08 B2: figures are micro-USD.
+  const position = access === 'open' && plan ? planFigures(plan.plan).positionMicro : null
+  return defaultChip(position === null ? null : position / 1_000_000)
 }
 
 /** The "write your plan" offer: only with access, so it never tells a user without access whether a plan exists. */

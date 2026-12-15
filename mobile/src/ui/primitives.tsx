@@ -1,6 +1,24 @@
 import { HeaderShownContext } from 'expo-router/react-navigation'
-import { type ComponentProps, type ComponentRef, type ReactNode, type RefObject, useContext, useRef, useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, ScrollView, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import {
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -9,6 +27,7 @@ import { DISCLOSURE_OPEN_BY_DEFAULT, disclosureA11yState, nextExpanded } from '@
 import { Wash } from '@/ui/gradient'
 import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { MIN_TOUCH, STATUS_SCRIM } from '@/ui/shared-sizes'
+import { useTabBarSpace } from '@/ui/tab-bar'
 import { NARROW_DP, T } from '@/ui/text'
 
 // The primitives of the simple screens in the green look (SIMPLE_CHANGES.md §1.6). There is no card: content is a row or
@@ -112,7 +131,15 @@ export function GradeLine({ icon, text, style }: { icon: IconName; text: string;
  * A group of related content on the page: no box, no radius, no shadow. One `line` hairline above it separates it
  * from what comes before (DESIGN.md §4.4 level 0). Replaces the retired Card.
  */
-export function Section({ children, style, divided = true }: { children: ReactNode; style?: ViewStyle; divided?: boolean }) {
+export function Section({
+  children,
+  style,
+  divided = true,
+}: {
+  children: ReactNode
+  style?: ViewStyle
+  divided?: boolean
+}) {
   return (
     <View
       style={[
@@ -215,7 +242,9 @@ export function Disclosure({
           <Icon name="chevron-down" size={20} tone={color.lineStrong} />
         </View>
       </Pressable>
-      {expanded ? <View style={{ gap: space[3], paddingBottom: space[4], paddingTop: space[1] }}>{children}</View> : null}
+      {expanded ? (
+        <View style={{ gap: space[3], paddingBottom: space[4], paddingTop: space[1] }}>{children}</View>
+      ) : null}
     </View>
   )
 }
@@ -292,7 +321,15 @@ export function Button({
                     ? color.paperSunk
                     : color.paper,
           borderColor:
-            variant === 'choice' ? (off ? color.line : color.lineStrong) : variant === 'destructive' ? (off ? color.line : color.down) : 'transparent',
+            variant === 'choice'
+              ? off
+                ? color.line
+                : color.lineStrong
+              : variant === 'destructive'
+                ? off
+                  ? color.line
+                  : color.down
+                : 'transparent',
           borderRadius: radius.full,
           borderWidth: variant === 'choice' ? 2 : variant === 'destructive' ? 1 : 0,
           flexDirection: 'row',
@@ -361,8 +398,9 @@ export function Chip({
 }
 
 /**
- * Two or three views of the same thing. A pill track in `paperSunk`, 4 dp padding, 48 dp tall. The selected segment is
- * a `paper` pill with an `ink` label 600; the others have an `inkSoft` label 500. No outline, no shadow.
+ * Two or three views of the same thing. A pill track in `paperSunk`, 48 dp tall. The selected segment is a `paper` pill
+ * with an `ink` label 600; the others have an `inkSoft` label 500. No outline, no shadow. Each option is itself a 48 dp
+ * target (the 4 dp inset is inside it, T-PD-08 B6) and is named with its group: "Any time, Solana hours".
  */
 export function Segmented<K extends string>({
   options,
@@ -384,35 +422,38 @@ export function Segmented<K extends string>({
         borderRadius: radius.full,
         flexDirection: 'row',
         minHeight: MIN_TOUCH,
-        padding: space[1],
       }}
     >
       {options.map((o) => {
         const active = o.key === value
         return (
           <Pressable
-            accessibilityLabel={o.label}
+            accessibilityLabel={`${o.label}, ${accessibilityLabel}`}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             key={o.key}
             onPress={() => onChange(o.key)}
-            style={({ pressed }) => ({
-              alignItems: 'center',
-              backgroundColor: active ? color.paper : pressed ? color.line : 'transparent',
-              borderRadius: radius.full,
-              flex: 1,
-              justifyContent: 'center',
-              // The track's 4 dp padding on each side is inside the 48 dp target.
-              minHeight: MIN_TOUCH - 2 * space[1],
-              paddingHorizontal: 10,
-            })}
+            style={{ flex: 1, minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, padding: space[1] }}
           >
-            <T
-              style={{ fontFamily: active ? font.sansSemibold : font.sansMedium, fontSize: 15, lineHeight: 20 }}
-              tone={active ? color.ink : color.inkSoft}
-            >
-              {o.label}
-            </T>
+            {({ pressed }) => (
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: active ? color.paper : pressed ? color.line : 'transparent',
+                  borderRadius: radius.full,
+                  flex: 1,
+                  justifyContent: 'center',
+                  paddingHorizontal: 10,
+                }}
+              >
+                <T
+                  style={{ fontFamily: active ? font.sansSemibold : font.sansMedium, fontSize: 15, lineHeight: 20 }}
+                  tone={active ? color.ink : color.inkSoft}
+                >
+                  {o.label}
+                </T>
+              </View>
+            )}
           </Pressable>
         )
       })}
@@ -454,7 +495,10 @@ export function Banner({
   body?: string
   action?: ReactNode
 }) {
-  const p = kind === 'warning' ? { bg: color.warnTint, fg: color.warn, icon: 'triangle-alert' as const } : { bg: color.dangerTint, fg: color.down, icon: 'circle-alert' as const }
+  const p =
+    kind === 'warning'
+      ? { bg: color.warnTint, fg: color.warn, icon: 'triangle-alert' as const }
+      : { bg: color.dangerTint, fg: color.down, icon: 'circle-alert' as const }
   return (
     <View
       accessibilityRole="alert"
@@ -497,7 +541,8 @@ export function Notice({
   tone?: 'neutral' | 'warning' | 'danger'
   action?: ReactNode
 }) {
-  if (tone !== 'neutral') return <Banner action={action} body={body} kind={tone === 'warning' ? 'warning' : 'error'} title={title} />
+  if (tone !== 'neutral')
+    return <Banner action={action} body={body} kind={tone === 'warning' ? 'warning' : 'error'} title={title} />
   return (
     <View style={{ gap: space[2] }}>
       <View style={{ flexDirection: 'row', gap: space[3] }}>
@@ -516,7 +561,9 @@ export function Notice({
 
 /** First-load placeholder in the shape of what it stands for. `paperSunk`, radius 4, no shimmer. */
 export function Skeleton({ height, style }: { height: number; style?: ViewStyle }) {
-  return <View accessibilityLabel="Loading" style={[{ backgroundColor: color.paperSunk, borderRadius: 4, height }, style]} />
+  return (
+    <View accessibilityLabel="Loading" style={[{ backgroundColor: color.paperSunk, borderRadius: 4, height }, style]} />
+  )
 }
 
 // ---------- layout (DESIGN.md §7.8) ----------
@@ -549,10 +596,34 @@ export function AppBar({ title, right }: { title: string; right?: ReactNode }) {
  * §1.6). The 24 above is this 4 plus the Screen's 20 dp gap; the 4 below is the gap of the View that groups the heading
  * with its rows. An accent is plain continuation text.
  */
-export function SectionHead({ title, accent, right }: { title: string; accent?: string; right?: ReactNode }) {
+export function SectionHead({
+  title,
+  accent,
+  right,
+  spoken,
+}: {
+  title: string
+  accent?: string
+  right?: ReactNode
+  /** What a screen reader says when the visible title is abbreviated. */
+  spoken?: string
+}) {
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: space[1] }}>
-      <T accessibilityRole="header" style={{ flex: 1, fontFamily: font.sansSemibold }} variant="meta">
+    <View
+      style={{
+        alignItems: 'center',
+        flexDirection: 'row',
+        gap: 10,
+        justifyContent: 'space-between',
+        marginTop: space[1],
+      }}
+    >
+      <T
+        accessibilityLabel={spoken}
+        accessibilityRole="header"
+        style={{ flex: 1, fontFamily: font.sansSemibold }}
+        variant="meta"
+      >
         {title}
         {accent ? ` ${accent}` : null}
       </T>
@@ -561,12 +632,42 @@ export function SectionHead({ title, accent, right }: { title: string; accent?: 
   )
 }
 
+/** Lets a block deep inside a `Screen` hand it a footer; null outside a `Screen`. */
+const FooterSlot = createContext<((node: ReactNode) => void) | null>(null)
+
+/**
+ * Pins a screen's primary action above the floating tab bar, as `Screen`'s `footer` does ("Save plan"), from a form
+ * nested inside the screen (the capital commitment sits inside Play and inside the journey screen). On the paper
+ * background, with the gutter. Outside a `Screen` it renders in place.
+ */
+export function PinnedFooter({ children }: { children: ReactNode }) {
+  const set = useContext(FooterSlot)
+  const node = (
+    <View
+      style={{
+        backgroundColor: color.paper,
+        gap: space[2],
+        paddingBottom: space[3],
+        paddingHorizontal: space.gutter,
+        paddingTop: space[3],
+      }}
+    >
+      {children}
+    </View>
+  )
+  useEffect(() => {
+    set?.(node)
+  })
+  useEffect(() => () => set?.(null), [set])
+  return set ? null : node
+}
+
 export function Screen({
   children,
   header,
   refreshControl,
   scrollRef,
-  footer,
+  footer: footerProp,
   onMetrics,
   gap = space[5],
 }: {
@@ -589,7 +690,12 @@ export function Screen({
   // A nested screen sits under the native stack header (§7.8), which already covers the status bar.
   const underHeader = useContext(HeaderShownContext)
   const top = underHeader ? 0 : insets.top
+  // The floating tab bar (T-PD-11) overlays the bottom of every tab screen; 0 outside the tabs and while typing.
+  const bar = useTabBarSpace()
   const [footerH, setFooterH] = useState(0)
+  // A footer handed up by a `PinnedFooter` inside the content; the `footer` prop wins when both are given.
+  const [pinned, setPinned] = useState<ReactNode>(null)
+  const footer = footerProp ?? pinned
   const m = useRef({ footerH: 0, scrollY: 0, viewportH: 0 })
   const report = (patch: Partial<typeof m.current>) => {
     m.current = { ...m.current, ...patch }
@@ -604,7 +710,7 @@ export function Screen({
         contentContainerStyle={{
           gap,
           // The footer's height counts only while there is a footer, so removing it gives the normal padding back.
-          paddingBottom: 32 + (footer ? footerH : 0), // space[8]
+          paddingBottom: 32 + (footer ? footerH : 0) + bar, // space[8]
           paddingHorizontal: space.gutter,
           paddingTop: underHeader ? space[2] : insets.top,
         }}
@@ -622,8 +728,10 @@ export function Screen({
         refreshControl={refreshControl}
         scrollEventThrottle={32}
       >
-        {header}
-        {children}
+        <FooterSlot.Provider value={setPinned}>
+          {header}
+          {children}
+        </FooterSlot.Provider>
       </ScrollView>
       {footer ? (
         <View
@@ -634,7 +742,7 @@ export function Screen({
           // The wrapper itself takes no touches, only the footer's own children do, so a hidden footer lets taps and
           // drags through to the scroll content under it (T-A5-16).
           pointerEvents="box-none"
-          style={{ bottom: 0, left: 0, position: 'absolute', right: 0 }}
+          style={{ bottom: bar, left: 0, position: 'absolute', right: 0 }}
         >
           {footer}
         </View>

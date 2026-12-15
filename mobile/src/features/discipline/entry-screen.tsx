@@ -1,14 +1,13 @@
 import { router } from 'expo-router'
 import { View } from 'react-native'
 
-import { useSignalGroup } from '@/features/data/hooks'
 import { EXIT_TEXT, priceMicro, signedMicroUsd } from '@/features/paper/paper-format'
 import { usePortfolio } from '@/features/paper/use-paper'
 import { GradeBadge } from '@/features/signals/signal-card'
 import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
 import { color, space } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
-import { Icon, type IconName, Note, PressableRow, Screen, SectionHead } from '@/ui/primitives'
+import { Icon, type IconName, PressableRow, Screen, SectionHead } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { ROW_NAME } from './check'
@@ -79,7 +78,6 @@ function EntryOpen({ id }: { id: string }) {
   // T-PD-08 A1: an entry opened by id is shown only if it belongs to the wallet signed in now.
   const e = d.diary.find((x) => x.id === id && x.wallet === (d.wallet ?? ''))
   const portfolio = usePortfolio()
-  const { group } = useSignalGroup(e?.signalId ?? '')
 
   if (!e) {
     return (
@@ -121,18 +119,16 @@ function EntryOpen({ id }: { id: string }) {
         </T>
       </View>
 
-      {'title' in note ? (
-        <Note title={note.title}>{note.body}</Note>
-      ) : (
-        <T tone={color.ink2} variant="note">
-          {note.line}
-        </T>
-      )}
-
+      {/* Two separate rows, never one verdict (T-PD-08 B4): following the plan is not called a good trade. */}
       <View>
         <KeyValue icon={PROCESS_ICON[p]} k="Process" v={PROCESS_TEXT[p]} />
         <KeyValue k="Result" v={resultText(e)} />
       </View>
+      {note ? (
+        <T tone={color.ink2} variant="note">
+          {note}
+        </T>
+      ) : null}
 
       {e.reasoning ? (
         <>
@@ -144,11 +140,10 @@ function EntryOpen({ id }: { id: string }) {
       {e.planVersion !== null ? (
         <>
           <SectionHead title="Checks at entry" />
-          {e.confirmedBreak ? (
-            <T tone={color.muted} variant="meta">
-              You confirmed “This breaks my plan” before placing it.
-            </T>
-          ) : null}
+          {/* T-PD-08 B10 (UXR cuts 16–20): one line for the override and the version checked against. */}
+          <T tone={color.muted} variant="meta">
+            {e.confirmedBreak ? `Override confirmed · plan v${e.planVersion}` : `Plan v${e.planVersion}`}
+          </T>
           <View style={{ gap: space[3] }}>
             {e.rows.map((r) => (
               <View
@@ -186,7 +181,6 @@ function EntryOpen({ id }: { id: string }) {
               </View>
             ))}
           </View>
-          <T tone={color.muted} variant="meta">{`Checked against version ${e.planVersion} of my plan.`}</T>
         </>
       ) : null}
 
@@ -214,7 +208,8 @@ function EntryOpen({ id }: { id: string }) {
           <Icon name="chevron-right" size={20} tone={color.lineStrong} />
         </View>
       </PressableRow>
-      {group ? <GradeBadge grade={group.grade} withKind /> : null}
+      {/* The grade saved when the trade was placed; an older entry without one shows none rather than today's. */}
+      {e.grade ? <GradeBadge grade={e.grade} withKind /> : null}
       <T variant="meta">{SIGNAL_NOTICE}</T>
     </Screen>
   )

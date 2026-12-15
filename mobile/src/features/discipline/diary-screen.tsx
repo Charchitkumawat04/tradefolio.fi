@@ -1,6 +1,8 @@
 import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
 
+import { useSignedIn } from '@/features/auth/sign-in-panel'
+import { useJourneys } from '@/features/capital/use-capital'
 import { EndingSoonLine } from '@/features/subscription/paywall-offer'
 import { color, radius, space } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
@@ -20,7 +22,6 @@ import {
 import { T } from '@/ui/text'
 
 import {
-  BLOCK,
   breakSummaries,
   type DiaryEntry,
   fourCell,
@@ -33,10 +34,16 @@ import {
   resultText,
   scoreView,
   summaryProgress,
+  unopenedBlocks,
+  earlierJourneys,
+  type EarlierJourney,
 } from './diary'
 import { DiaryLocked } from './paywall'
-import { timeLabel } from './plan'
+import { DIARY_NEXT_STEP, timeLabel } from './plan'
+import { useJourney } from './seams'
+import { useDiscipline } from './store'
 import { WhenStoreReady } from './store-gate'
+import { useSeenBlocks } from './summary-seen'
 import { useDiaryAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
 
@@ -65,8 +72,27 @@ export function DiaryScreen() {
   )
 }
 
+/** The earlier journeys of this wallet (T-PD-08 B8): the server's record joined with this phone's diary. */
+export function useEarlierJourneys(): EarlierJourney[] {
+  const d = useDiscipline()
+  const current = useJourney()
+  const server = useJourneys().data?.journeys ?? []
+  return earlierJourneys(d.diary, current, server)
+}
+
+const openSummary = (journey: number, from: number) =>
+  router.push({ params: { from: String(from), journey: String(journey) }, pathname: '/diary/summary' })
+
 function DiaryOpen() {
   const s = useDisciplineNow()
+  const { session } = useSignedIn()
+  const seen = useSeenBlocks(session?.address ?? null)
+  const earlier = useEarlierJourneys()
+  // Read-only, below the current journey (T-PD-08 B8, PLAN_DIARY.md (j).5).
+  const earlierRow =
+    earlier.length > 0 ? (
+      <Row end={`${earlier.length}`} label="Earlier journeys" onPress={() => router.push('/diary/journeys')} />
+    ) : null
   const journeyTag = <T tone={color.muted} variant="meta">{`Journey ${s.journey}`}</T>
 
   if (s.readFailed) {
@@ -91,12 +117,11 @@ function DiaryOpen() {
           </T>
         </Pressable>
         <T tone={color.muted} variant="body">
-          Decide your size, your stop and your daily limit while you are calm. The app then checks each paper trade
-          against them and keeps a diary of whether you followed your plan.
+          Set limits to check and record paper trades.
         </T>
         <Button label="Write my plan" onPress={() => router.push('/diary/plan')} size="large" />
         <T style={{ textAlign: 'center' }} variant="meta">
-          A good trade here means one that followed your plan. It can still lose.
+          Following a plan can still mean a loss.
         </T>
       </Screen>
     )
@@ -112,7 +137,7 @@ function DiaryOpen() {
       <Row end={`Version ${s.plan.version}`} label="My plan" onPress={() => router.push('/diary/plan')} />
       {atLimit ? (
         <Notice
-          body={`You have placed ${s.tradesToday} of ${limit} trades. Your plan stops here. Paper orders open again at midnight.`}
+          body={`You have placed ${s.tradesToday} of ${limit} trades. Paper orders open again at midnight.`}
           icon="circle-check"
           title="Done for today"
         />
@@ -134,14 +159,14 @@ function DiaryOpen() {
   if (placed.length === 0) {
     return (
       <Screen gap={space[4]} header={<AppBar right={journeyTag} title="Diary" />}>
+        {/* Founder finding: with a plan and no trades, the first line is the next step, in one sentence. */}
+        <T variant="bodyStrong">{DIARY_NEXT_STEP}</T>
         {head}
-        <View style={{ gap: space[2], marginTop: space[4] }}>
-          <T variant="bodyStrong">No trades in your diary yet.</T>
-          <T tone={color.muted} variant="body">
-            Place a paper trade from any signal. It is checked against your plan and written here.
-          </T>
-        </View>
+        <T tone={color.muted} variant="body">
+          No trades in your diary yet.
+        </T>
         <Button label="Browse signals" onPress={() => router.push('/discover')} />
+        {earlierRow}
       </Screen>
     )
   }
@@ -150,7 +175,7 @@ function DiaryOpen() {
   const view = scoreView(score)
   const cells = fourCell(s.diary)
   const summaries = breakSummaries(s.diary)
-  const unopened = summaries.length > s.summariesSeen
+  const unopened = unopenedBlocks(summaries, s.journey, seen)
   const noPlan = noPlanCount(s.diary)
 
   return (
@@ -165,26 +190,35 @@ function DiaryOpen() {
         </T>
       </View>
       <Grid cells={cells} />
-      <T variant="meta">Rows are your process. Columns are the result after costs. Only the rows are up to you.</T>
       {noPlan > 0 ? (
         <T variant="meta">{`${noPlan} ${noPlan === 1 ? 'trade was' : 'trades were'} placed without a plan. ${noPlan === 1 ? 'It is' : 'They are'} not counted.`}</T>
       ) : null}
 
-      {unopened ? (
+      {/* One row per block, by its exact range; a block is marked seen only when it is opened (T-PD-08 B8). */}
+      {unopened.length > 0 ? (
         <Note
-          action={<Button label="Open summary" onPress={() => router.push('/diary/summary')} />}
-          title={`${summaries.length * BLOCK} trades closed`}
-        >
-          See which checks you kept and which you broke.
-        </Note>
-      ) : summaries.length > 0 ? (
-        <Row
-          end={`Trades ${summaries.at(-1)!.from} to ${summaries.at(-1)!.to}`}
-          label={`Last ${BLOCK} trades`}
-          onPress={() => router.push('/diary/summary')}
+          action={
+            <Button
+              label={`Open trades ${unopened[0]!.from} to ${unopened[0]!.to}`}
+              onPress={() => openSummary(s.journey, unopened[0]!.from)}
+            />
+          }
+          title={`${unopened[0]!.to} trades closed`}
         />
       ) : null}
-      {!unopened ? <T variant="meta">{summaryProgress(score.closed)}</T> : null}
+      {summaries.length > 0 ? (
+        <View>
+          {summaries.map((b) => (
+            <Row
+              end={unopened.includes(b) ? 'Not opened' : undefined}
+              key={b.from}
+              label={`Summary, trades ${b.from} to ${b.to}`}
+              onPress={() => openSummary(s.journey, b.from)}
+            />
+          ))}
+        </View>
+      ) : null}
+      <T variant="meta">{summaryProgress(score.closed)}</T>
 
       <SectionHead title="Trades" />
       <View>
@@ -192,12 +226,13 @@ function DiaryOpen() {
           <TradeRow e={e} key={e.id} tz={s.tz} />
         ))}
       </View>
-      <T variant="meta">Kept on this phone. Paper trades are virtual.</T>
+      {earlierRow}
+      <T variant="meta">Virtual trades · on this phone</T>
     </Screen>
   )
 }
 
-function TradeRow({ e, tz }: { e: DiaryEntry; tz: number }) {
+export function TradeRow({ e, tz }: { e: DiaryEntry; tz: number }) {
   const p = processLabel(e)
   const when = `${e.asset} · ${shortDate(e.createdTs, tz)}, ${timeLabel(e.createdTs, tz)}`
   const result = resultText(e)
@@ -228,9 +263,10 @@ function TradeRow({ e, tz }: { e: DiaryEntry; tz: number }) {
 
 /** The four cells (d).1: rows are process, columns are result; the two columns look the same. */
 export function Grid({ cells }: { cells: FourCell }) {
+  // T-PD-08 B11 (UXR P3.2): "Loss or flat" includes a result of exactly zero; the counts are unchanged.
   const cell = (label: string, result: 'profit' | 'loss', n: number, top: boolean, corner: object) => (
     <View
-      accessibilityLabel={`${label}, ${result}: ${n} ${n === 1 ? 'trade' : 'trades'}.`}
+      accessibilityLabel={`${label}, ${result === 'profit' ? 'profit' : 'loss or flat'} after costs: ${n} ${n === 1 ? 'trade' : 'trades'}.`}
       accessible
       style={[{ backgroundColor: top ? color.brandTint : color.paperSunk, flex: 1, gap: 2, padding: space[3] }, corner]}
     >
@@ -241,12 +277,15 @@ export function Grid({ cells }: { cells: FourCell }) {
   const r = radius.md
   return (
     <View style={{ gap: 2 }}>
-      <View style={{ flexDirection: 'row', gap: 2 }}>
+      <T importantForAccessibility="no" style={{ paddingLeft: space[3] }} tone={color.muted} variant="meta">
+        After costs
+      </T>
+      <View importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', gap: 2 }}>
         <T style={{ flex: 1, paddingLeft: space[3] }} variant="label">
           Profit
         </T>
         <T style={{ flex: 1, paddingLeft: space[3] }} variant="label">
-          Loss
+          Loss or flat
         </T>
       </View>
       <View style={{ flexDirection: 'row', gap: 2 }}>

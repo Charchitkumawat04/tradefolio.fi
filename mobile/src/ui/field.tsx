@@ -23,6 +23,8 @@ export function Field(p: {
   keyboardType?: KeyboardTypeOptions
   error?: string | null
   computed?: string | null
+  /** The amount the typed text will be saved as ("$1,000.50"); shown when it is not exactly what was typed. */
+  reads?: string | null
   helper?: string | null
   /** Extra lines under the helper (for example "Today's limit is still 3"). */
   extra?: string | null
@@ -36,6 +38,8 @@ export function Field(p: {
   autoFocus?: boolean
   style?: ViewStyle
   hideLabel?: boolean
+  /** Multiline that grows with its text instead of stopping at three lines (T-PD-08 B7). */
+  grow?: boolean
 }) {
   const [focused, setFocused] = useState(false)
   const border = p.error ? color.down : focused ? color.brand : 'transparent'
@@ -92,7 +96,8 @@ export function Field(p: {
             fontFamily: font.sans,
             fontSize: 16,
             fontVariant: ['tabular-nums'],
-            maxHeight: p.multiline ? 24 * 3 + 24 : undefined,
+            // A growing field (a rule) shows all of its text; other multiline fields stop at three lines.
+            maxHeight: p.multiline && !p.grow ? 24 * 3 + 24 : undefined,
             minHeight: 48,
             paddingVertical: p.multiline ? 12 : 0,
           }}
@@ -111,11 +116,18 @@ export function Field(p: {
             {p.error}
           </T>
         </View>
-      ) : p.computed ? (
-        <T tone={color.ink2} variant="note">
-          {p.computed}
-        </T>
-      ) : null}
+      ) : (
+        <>
+          {p.reads && `${p.prefix ?? ''}${p.value.trim()}` !== p.reads ? (
+            <T tone={color.ink2} variant="note">{`Saves as ${p.reads}`}</T>
+          ) : null}
+          {p.computed ? (
+            <T tone={color.ink2} variant="note">
+              {p.computed}
+            </T>
+          ) : null}
+        </>
+      )}
       {p.helper ? <T variant="meta">{p.helper}</T> : null}
       {p.extra ? <T variant="meta">{p.extra}</T> : null}
       {showCounter ? <T variant="meta">{`${p.value.length} of ${p.maxLength}`}</T> : null}

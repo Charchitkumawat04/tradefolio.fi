@@ -11,7 +11,11 @@ import {
   planFacts,
   planFigures,
   planProblems,
+  DIARY_NEXT_STEP,
+  PLAN_NEXT,
+  planFooterMode,
   savedBanner,
+  savedLine,
   savePlanVersion,
   usd,
 } from './plan'
@@ -44,24 +48,25 @@ describe('formats (PLAN_DIARY.md: $1,250.00, 1.5%, 15 Dec 2026)', () => {
 
 describe('planFigures', () => {
   it('computes reserve, target, position, reward to risk, loss at the stop and the loss shares', () => {
+    // T-PD-08 B2: integer micro-USD and tenths of a per cent; the values are the same as before.
     const f = planFigures(PLAN)
-    expect(f.reserveUsd).toBe(400)
-    expect(f.reservePct).toBe(40)
-    expect(f.monthlyTargetUsd).toBe(50)
-    expect(f.positionUsd).toBe(500)
-    expect(f.rewardToRisk).toBe(2)
-    expect(f.lossAtStopUsd).toBe(5)
-    expect(f.maxLossPctOfCapital).toBe(1)
-    expect(f.dayLossUsd).toBe(30)
-    expect(f.dayLossPct).toBe(3)
+    expect(f.reserveMicro).toBe(400_000_000)
+    expect(f.reservePctTenths).toBe(400)
+    expect(f.monthlyTargetMicro).toBe(50_000_000)
+    expect(f.positionMicro).toBe(500_000_000)
+    expect(f.rewardToRiskTenths).toBe(20)
+    expect(f.lossAtStopMicro).toBe(5_000_000)
+    expect(f.maxLossPctTenths).toBe(10)
+    expect(f.dayLossMicro).toBe(30_000_000)
+    expect(f.dayLossPctTenths).toBe(30)
   })
 
   it('empty available means all of the capital', () => {
-    expect(planFigures({ ...PLAN, availableUsd: null }).reserveUsd).toBe(0)
+    expect(planFigures({ ...PLAN, availableUsd: null }).reserveMicro).toBe(0)
   })
 
   it('spot has no leverage: the position is the margin', () => {
-    expect(planFigures({ ...PLAN, marginMode: 'spot' }).positionUsd).toBe(100)
+    expect(planFigures({ ...PLAN, marginMode: 'spot' }).positionMicro).toBe(100_000_000)
   })
 
   it('leaves a figure out when its inputs are missing, instead of showing a made-up number', () => {
@@ -92,7 +97,7 @@ describe('planFacts: (b).5, arithmetic only, never advice', () => {
   it('a loss limit above 5% of capital', () => {
     expect(planFacts({ ...PLAN, maxLossPerTradeUsd: 80 })).toContainEqual({
       group: 'limits',
-      text: 'One trade at your limit loses 8.0% of your capital.',
+      text: 'Your loss limit is 8.0% of your capital.',
     })
   })
 
@@ -276,24 +281,60 @@ describe('limitsForToday: (b).6, a looser hard limit starts at the next midnight
   })
 })
 
-describe('savedBanner', () => {
+describe('savedBanner (T-PD-08 B10: shorter; the pending-limit timing kept)', () => {
   const at = ist(14, 5)
   it('plain save', () => {
     expect(savedBanner({ pendingLoss: null, pendingTrades: null, version: 2 }, at, IST, { loss: 10, trades: 3 })).toBe(
-      'Plan saved. Version 2, 15 Dec 2026.',
+      'Saved · v2 · 15 Dec 2026.',
     )
   })
-  it('one limit loosened', () => {
+  it('one limit loosened: today and tomorrow both named', () => {
     expect(savedBanner({ pendingLoss: null, pendingTrades: 5, version: 3 }, at, IST, { loss: 10, trades: 3 })).toBe(
-      "Plan saved. Version 3, 15 Dec 2026. The looser limit starts tomorrow; today's stays at 3 trades.",
+      'Saved · v3 · 15 Dec 2026. Today: 3 trades. Tomorrow: 5.',
     )
     expect(savedBanner({ pendingLoss: 20, pendingTrades: null, version: 3 }, at, IST, { loss: 10, trades: 3 })).toBe(
-      "Plan saved. Version 3, 15 Dec 2026. The looser limit starts tomorrow; today's stays at $10.00 a trade.",
+      'Saved · v3 · 15 Dec 2026. Loss limit today: $10.00. Tomorrow: $20.00.',
     )
   })
   it('both loosened', () => {
     expect(savedBanner({ pendingLoss: 20, pendingTrades: 5, version: 3 }, at, IST, { loss: 10, trades: 3 })).toBe(
-      'Plan saved. Version 3, 15 Dec 2026. The looser limits start tomorrow.',
+      'Saved · v3 · 15 Dec 2026. Today: 3 trades, $10.00 loss limit. Tomorrow: 5, $20.00.',
     )
+  })
+})
+
+// Founder finding (A0): after Save plan the user stayed on a grey Save button with a 4-second banner and no next step.
+describe('after a save: a lasting saved state with the next step', () => {
+  it('the saved line names the version, and keeps the pending-limit sentence when it applies', () => {
+    expect(savedLine({ pendingLoss: null, pendingTrades: null, version: 2 }, { loss: 10, trades: 3 })).toBe(
+      'Plan saved. Version 2.',
+    )
+    expect(savedLine({ pendingLoss: null, pendingTrades: 5, version: 3 }, { loss: 10, trades: 3 })).toBe(
+      'Plan saved. Version 3. Today: 3 trades. Tomorrow: 5.',
+    )
+    expect(savedLine({ pendingLoss: 20, pendingTrades: 5, version: 3 }, { loss: 10, trades: 3 })).toBe(
+      'Plan saved. Version 3. Today: 3 trades, $10.00 loss limit. Tomorrow: 5, $20.00.',
+    )
+  })
+
+  it('the footer shows the next step whenever a saved plan is unchanged, and Save plan once anything is edited', () => {
+    expect(planFooterMode({ dirty: false, hasSaved: true })).toBe('next')
+    expect(planFooterMode({ dirty: true, hasSaved: true })).toBe('save')
+    expect(planFooterMode({ dirty: true, hasSaved: false })).toBe('save')
+    expect(planFooterMode({ dirty: false, hasSaved: false })).toBe('save')
+  })
+
+  it('the next-step buttons go to Discover and back to the diary', () => {
+    expect(PLAN_NEXT).toEqual({
+      primary: { href: '/discover', label: 'Find a signal to trade' },
+      secondary: { href: '/diary', label: 'Back to diary' },
+    })
+  })
+
+  it('the Diary with a plan and no trades says the next step in one sentence, naming the real control', () => {
+    expect(DIARY_NEXT_STEP).toBe(
+      'Next: open a signal on Discover and use Paper trade this signal. The app checks it against your limits.',
+    )
+    expect(DIARY_NEXT_STEP).not.toMatch(/\b(profit\w*|gains?|win\w*|earn\w*|returns?)\b/i)
   })
 })

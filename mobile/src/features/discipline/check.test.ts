@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { canPlace, defaultChip, preTradeCheck, tradesToday } from './check'
+import { breakListOf, canPlace, defaultChip, exitDifferences, preTradeCheck, tradesToday } from './check'
 import type { TodayLimits } from './plan'
 import { IST, PLAN } from './test-fixtures'
 
@@ -27,7 +27,8 @@ describe('preTradeCheck: the four rows (c).3', () => {
     const o = preTradeCheck(base)
     expect(o.rows.map((r) => [r.name, r.state, r.text])).toEqual([
       ['Size', 'pass', '$500.00, within your $500.00 position size.'],
-      ['Loss at the stop', 'pass', '$7.50 before fees, within your $10.00 limit.'],
+      // T-PD-08 B3: a check at the signal's stop before fees, never "the most I will lose".
+      ['Loss limit at the stop, before fees', 'pass', "$7.50 at this signal's stop, within your $10.00 limit."],
       ['Trades today', 'pass', 'This is trade 2 of 3.'],
       ['My hours', 'pass', 'SOL, 13:00 to 16:00. It is 14:05.'],
     ])
@@ -70,39 +71,46 @@ describe('preTradeCheck: the four rows (c).3', () => {
 })
 
 describe('the three outcomes (c).5', () => {
-  it('breaks: names size, my hours and the rule count, in that order', () => {
+  // T-PD-08 B5 (UXR P2.4, P3.1) and the B10 cuts: an unchecked rule is named by its number; the alert title carries
+  // what does not match and the body keeps only the diary consequence.
+  it('breaks: names size, my hours and each unticked rule by number, in that order', () => {
     const o = preTradeCheck({ ...base, nowSec: ist(21, 14), sizeUsd: 600, stopPct: 0.01, tickedRuleIds: ['r1'] })
     expect(o.outcome).toBe('breaks')
-    expect(o.breakList).toBe('size, my hours, 1 rule')
-    expect(o.line).toBe('Does not match: size, my hours, 1 rule.')
-    expect(o.alertBody).toBe(
-      'It does not match: size, my hours, 1 rule. The diary will mark it "Broke the plan" whatever the result.',
-    )
-    expect(preTradeCheck({ ...base, tickedRuleIds: [] }).breakList).toBe('2 rules')
+    expect(o.breakList).toBe('Over size, outside my hours, Rule 2 unchecked')
+    expect(o.line).toBe('Over size, outside my hours, Rule 2 unchecked.')
+    expect(o.alertTitle).toBe('Breaks your plan: over size, outside my hours, Rule 2 unchecked')
+    expect(o.alertBody).toBe('The diary will mark it "Broke the plan" whatever the result.')
+    expect(preTradeCheck({ ...base, tickedRuleIds: [] }).breakList).toBe('Rule 1 unchecked, Rule 2 unchecked')
+  })
+
+  it('the diary names a missed rule by number', () => {
+    const o = preTradeCheck({ ...base, tickedRuleIds: ['r2'] })
+    expect(breakListOf(o.rows, o.rules, 'missed')).toBe('Rule 1 missed')
   })
 
   it('loss at the stop past the limit is hard, with the largest size that stays within it', () => {
     const o = preTradeCheck({ ...base, sizeUsd: 1000 })
-    expect(rows(o).loss).toMatchObject({ state: 'hard', text: '$15.00 before fees, above your $10.00 limit.' })
+    expect(rows(o).loss).toMatchObject({
+      state: 'hard',
+      text: "$15.00 at this signal's stop, above your $10.00 limit.",
+    })
     expect(o.outcome).toBe('hard')
     expect(o.hardBanner).toEqual({
-      body: 'At $1,000.00 this trade loses $15.00 at the stop. Your limit is $10.00. Sizes up to $666.00 stay within it.',
+      body: '$15.00 > $10.00 before fees. Sizes up to $666.00 stay within it.',
       title: 'Past your loss limit',
     })
   })
 
   it('when no chip size stays within the limit, it says so', () => {
     const o = preTradeCheck({ ...base, limits: { ...LIMITS, maxLossPerTradeUsd: 1 }, sizeUsd: 100 })
-    expect(o.hardBanner?.body).toBe(
-      'At $100.00 this trade loses $1.50 at the stop. Your limit is $1.00. No size on this card stays within it.',
-    )
+    expect(o.hardBanner?.body).toBe('$1.50 > $1.00 before fees. No size on this card stays within it.')
   })
 
   it('trades today at the limit is hard: done for today, and it wins over the loss banner', () => {
     const o = preTradeCheck({ ...base, sizeUsd: 1000, tradesToday: 3 })
     expect(rows(o).trades).toMatchObject({ state: 'hard', text: 'You have placed 3 of 3 today.' })
     expect(o.hardBanner).toEqual({
-      body: 'You have placed 3 of 3 trades today. Your plan stops here. Paper orders open again at midnight.',
+      body: 'You have placed 3 of 3 trades today. Paper orders open again at midnight.',
       title: 'Done for today',
     })
   })
@@ -167,5 +175,22 @@ describe('tradesToday: placed since local midnight, not counting cancelled-befor
         unconfirmedSendTimes: [],
       }),
     ).toBe(2)
+  })
+})
+
+describe('B3: each signal exit that differs from the plan is shown by itself (T-PD-08)', () => {
+  it('only the stop differs: one sentence, about the stop', () => {
+    expect(exitDifferences(PLAN, 0.015, 0.02)).toEqual(["This signal's stop is 1.5%; your plan says 1.0%."])
+  })
+
+  it('a plan without a target still compares the stop; a plan without exits compares nothing', () => {
+    expect(exitDifferences({ ...PLAN, takeProfitPct: null }, 0.015, 0.03)).toEqual([
+      "This signal's stop is 1.5%; your plan says 1.0%.",
+    ])
+    expect(exitDifferences({ ...PLAN, stopLossPct: null, takeProfitPct: null }, 0.015, 0.03)).toEqual([])
+  })
+
+  it('both differ: two sentences', () => {
+    expect(exitDifferences(PLAN, 0.015, 0.03)).toHaveLength(2)
   })
 })

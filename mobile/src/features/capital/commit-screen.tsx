@@ -9,7 +9,7 @@ import { plainApiError } from '@/features/data/error-text'
 import { depositLine, payBlockers } from '@/features/subscription/pay-copy'
 import { usdcText } from '@/features/subscription/use-subscription'
 import { color, space } from '@/theme/tokens'
-import { Banner, Button, SectionHead } from '@/ui/primitives'
+import { Banner, Button, PinnedFooter, SectionHead } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { checkAmount, formatUsd, rangeHelper } from './amount'
@@ -155,7 +155,8 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
       ) : null}
 
       {view.button ? (
-        <View style={{ gap: space[2] }}>
+        // Pinned above the tab bar, as "Save plan" is (phone finding: it sat under the bar until scrolled).
+        <PinnedFooter>
           <Button
             disabled={!canCommit}
             label={commitLabel}
@@ -168,7 +169,7 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
           <T style={{ textAlign: 'center' }} variant="meta">
             {view.underButton ?? 'This cannot be undone.'}
           </T>
-        </View>
+        </PinnedFooter>
       ) : null}
 
       {view.waiting ? (
