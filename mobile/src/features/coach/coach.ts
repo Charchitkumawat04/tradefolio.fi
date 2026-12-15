@@ -10,14 +10,13 @@ export const COACH_TITLE = 'AI Coach'
 export const COACH_INTRO =
   'I read your paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?'
 export const CONSENT_TEXT =
-  'Your messages in this chat and your last 30 paper trades are sent to Anthropic (Claude) to write the reply. Continue?'
+  'Your messages in this chat and your last 30 paper trades are sent to OpenAI to write the reply. Continue?'
 
 /**
  * T-PD-30 (finding 7): consent belongs to one signed-in wallet and one wording of the sheet. A new wording, or another
  * wallet, asks again. Raise the version whenever CONSENT_TEXT changes what it discloses.
  */
-// T-PD-36: v3, the provider changed to Anthropic (Claude): every wallet is asked again.
-export const CONSENT_VERSION = 3
+export const CONSENT_VERSION = 2
 export const consentId = (wallet: string) => `${wallet}:v${CONSENT_VERSION}`
 export const hasConsent = (given: readonly string[], wallet: string) => given.includes(consentId(wallet))
 export const giveConsent = (given: readonly string[], wallet: string): string[] =>
