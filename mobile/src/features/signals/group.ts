@@ -15,7 +15,7 @@ export interface SignalGroup {
   gradesDiffer: boolean
 }
 
-// Higher = fewer claims. Used to pick the card's grade and to sort the feed (A7: qualified first, "no edge" last).
+// Higher = fewer claims. Used to pick the row's grade (the weakest of its plans).
 const RANK: Record<EvidenceGrade, number> = { EVIDENCE_QUALIFIED: 0, PENDING: 1, INSUFFICIENT_EVIDENCE: 2, NO_EDGE: 3 }
 
 export function familyOf(s: Pick<SignalRecord, 'rule_family' | 'rule_id'>): string {
@@ -58,11 +58,12 @@ export function groupSignals(signals: SignalRecord[]): SignalGroup[] {
   return sortGroups(groups)
 }
 
-/** Evidence-qualified first, "no edge" last (A7's design), newest first within a grade. */
+/**
+ * Newest first (SIMPLE_CHANGES.md §2.1, T-DT-07). This replaces A7's grade-first order: each row states its grade in
+ * words, so the order no longer has to carry it.
+ */
 export function sortGroups(groups: SignalGroup[]): SignalGroup[] {
-  return [...groups].sort(
-    (a, b) => RANK[a.grade] - RANK[b.grade] || b.trigger_close_ts - a.trigger_close_ts || a.key.localeCompare(b.key),
-  )
+  return [...groups].sort((a, b) => b.trigger_close_ts - a.trigger_close_ts || a.key.localeCompare(b.key))
 }
 
 export function findGroup(groups: SignalGroup[], signalId: string): SignalGroup | undefined {

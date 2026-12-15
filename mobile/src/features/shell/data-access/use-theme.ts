@@ -2,16 +2,19 @@ import * as SystemUI from 'expo-system-ui'
 import { useEffect } from 'react'
 import { Uniwind, useUniwind } from 'uniwind'
 
+import { color } from '@/theme/tokens'
+
 export type Theme = 'dark' | 'light' | 'system'
 export type ThemeOption = { label: string; name: Theme }
 
-const ACTIVE_TINT = '#0E5C48'
+// The app is light only; light values come from the green tokens. The active item is brand (SIMPLE_CHANGES.md §1.6).
+const ACTIVE_TINT = color.brand
 const BG_DARK = '#000000'
-const BG_LIGHT = '#FFFFFF'
+const BG_LIGHT = color.paper
 const FG_DARK = '#FAFAFA'
-const FG_LIGHT = '#0B2A22'
+const FG_LIGHT = color.ink
 const MUTED_DARK = '#A3A3A3'
-const MUTED_LIGHT = '#5F706A'
+const MUTED_LIGHT = color.muted
 
 const themes: ThemeOption[] = [
   { label: 'Dark', name: 'dark' },
@@ -61,7 +64,7 @@ export function useTheme(): UseThemeResult {
     backgroundColor,
     foregroundColor,
     iconColor: { default: mutedColor, selected: ACTIVE_TINT },
-    indicatorColor: isLight ? '#E6F4FE' : '#102A43',
+    indicatorColor: isLight ? color.paperSunk : '#102A43',
     isDark,
     isLight,
     mutedColor,

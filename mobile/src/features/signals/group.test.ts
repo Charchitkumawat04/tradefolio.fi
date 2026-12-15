@@ -67,7 +67,8 @@ describe('groupSignals', () => {
     expect(grades('INSUFFICIENT_EVIDENCE', 'PENDING').grade).toBe('INSUFFICIENT_EVIDENCE')
   })
 
-  it('sorts qualified first and "no edge" last, newest first inside a grade', () => {
+  // T-DT-07 (SIMPLE_CHANGES.md §2.1): newest first, whatever the grade; this replaces A7's grade-first order.
+  it('sorts newest first, whatever the grade', () => {
     const groups = groupSignals([
       sig({ evidence_grade: 'NO_EDGE', id: 'old-noedge', trigger_close_ts: 100 }),
       sig({ evidence_grade: 'NO_EDGE', id: 'new-noedge', market_id: 'ETH-USD-1H', trigger_close_ts: 200 }),
@@ -80,7 +81,7 @@ describe('groupSignals', () => {
         trigger_close_ts: 10,
       }),
     ])
-    expect(groups.map((g) => g.variants[0]!.id)).toEqual(['q', 'pending', 'new-noedge', 'old-noedge'])
+    expect(groups.map((g) => g.variants[0]!.id)).toEqual(['new-noedge', 'old-noedge', 'pending', 'q'])
   })
 
   it('finds the group a signal id belongs to, and titles it from the rule name', () => {

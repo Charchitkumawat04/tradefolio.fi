@@ -23,17 +23,23 @@
 //    key-conditional, with an honest warning that the order may still appear in the portfolio. No fixed delay, no
 //    auto-POST, no automatic clear on a miss.
 
-import { ApiError, type Order, type OrderRequest, type SignalRecord } from '@/features/data/api'
+import { ApiError, MARKET_IDS, type Order, type OrderRequest, type SignalRecord } from '@/features/data/api'
 
 import { outcomeUnknown } from './idempotency'
 import { canPaperTrade, orderLevels } from './order-plan'
+import { HOURS_MAX, HOURS_MIN, OWN_IDEA_CLAIM, type OwnIdeaSpec } from './own-idea'
 import { usdToMicro } from './paper-format'
 import { isStaleSession } from './paper-ops'
 import { isExpired, PendingStorageError, type PendingOrder, type PendingStore } from './pending-order'
 
 export type FlowResult =
   /** The server returned an order. Its `status` is what it is now (a lookup may find it OPEN, CLOSED or CANCELLED). */
-  | { kind: 'placed'; order: Order }
+  | {
+      kind: 'placed'
+      order: Order
+      /** Set when a "Check order" found it: the receipt key it was found by (T-PD-08 A6, to settle its diary entry). */
+      key?: string
+    }
   /** Definitely not placed: the app stopped before sending, or the server refused. `error` is an ApiError or OrderRefusal. */
   | { kind: 'not_placed'; error: unknown }
   /** Sent (or checked), but the answer is unknown. The order may exist; the saved record is kept. */
@@ -124,7 +130,7 @@ async function lookupSaved(deps: OrderFlowDeps, rec: PendingOrder): Promise<Flow
   try {
     const order = await deps.lookup(rec.key)
     await deps.store.clearIf(rec.wallet, rec.key).catch(() => undefined)
-    return { kind: 'placed', order }
+    return { key: rec.key, kind: 'placed', order }
   } catch (error) {
     if (isStaleSession(error)) return { kind: 'aborted' }
     // Including 404 ORDER_NOT_FOUND (T-A5-11): "no retained receipt at lookup time" is not proof that nothing was placed.
@@ -193,22 +199,26 @@ export function checkPendingOrder(deps: OrderFlowDeps): Promise<FlowResult> {
   })
 }
 
-/** One signal plan, one preset size (whole virtual dollars). */
-export function placeFromSignal(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Promise<FlowResult> {
-  return withWalletLock(deps.wallet, () => place(deps, signalId, sizeUsd))
+export interface PlaceOptions {
+  /** T-PD-08 A3: the exits the pre-trade check used; the order is refused if the reloaded signal's differ. */
+  expect?: { sl_pct?: number; tp_pct?: number }
+  /** T-PD-08 A6: the idempotency key to send with, already saved in the diary entry; a new one when absent. */
+  key?: string
 }
 
-async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Promise<FlowResult> {
-  if (!deps.valid()) return { kind: 'aborted' }
-  let seconds = deps.cooldownSeconds()
-  if (seconds > 0) return { kind: 'cooling', seconds }
+/** One signal plan, one preset size (whole virtual dollars). */
+export function placeFromSignal(
+  deps: OrderFlowDeps,
+  signalId: string,
+  sizeUsd: number,
+  opts: PlaceOptions = {},
+): Promise<FlowResult> {
+  return withWalletLock(deps.wallet, () => place(deps, signalId, sizeUsd, opts))
+}
 
-  const saved = await readSaved(deps)
-  if (saved.failed) return { during: 'place', kind: 'storage_error' }
-  if (!deps.valid()) return { kind: 'aborted' }
-  seconds = deps.cooldownSeconds()
-  if (seconds > 0) return { kind: 'cooling', seconds }
-  if (saved.rec) return { kind: 'blocked', pending: saved.rec }
+async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number, opts: PlaceOptions): Promise<FlowResult> {
+  const stop = await gate(deps)
+  if (stop) return stop
 
   let signal: SignalRecord | undefined
   let close: number | null
@@ -225,6 +235,12 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Pr
       error: new OrderRefusal('This signal is no longer in the feed, so no order was placed.'),
       kind: 'not_placed',
     }
+  if (opts.expect && (opts.expect.sl_pct !== signal.sl_pct || opts.expect.tp_pct !== signal.tp_pct)) {
+    return {
+      error: new OrderRefusal("This signal's stop or target changed since it was checked, so no order was placed."),
+      kind: 'not_placed',
+    }
+  }
   const check = canPaperTrade(signal, deps.nowSec())
   if (!check.ok) return { error: new OrderRefusal(`${check.why} No order was placed.`), kind: 'not_placed' }
   const levels = close === null ? null : orderLevels(close, signal.sl_pct!, signal.tp_pct!)
@@ -245,11 +261,78 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Pr
     sl_price: levels.sl_price,
     tp_price: levels.tp_price,
   }
+  return saveThenPost(deps, order, `${signal.market_id} · ${signal.rule_name ?? signal.setup_id ?? 'signal'}`, opts.key)
+}
+
+/** Rules 2 and 3 for any order: nothing in the way (a wait, an unreadable store, a saved unconfirmed order). */
+async function gate(deps: OrderFlowDeps): Promise<FlowResult | null> {
+  if (!deps.valid()) return { kind: 'aborted' }
+  let seconds = deps.cooldownSeconds()
+  if (seconds > 0) return { kind: 'cooling', seconds }
+  const saved = await readSaved(deps)
+  if (saved.failed) return { during: 'place', kind: 'storage_error' }
+  if (!deps.valid()) return { kind: 'aborted' }
+  seconds = deps.cooldownSeconds()
+  if (seconds > 0) return { kind: 'cooling', seconds }
+  if (saved.rec) return { kind: 'blocked', pending: saved.rec }
+  return null
+}
+
+const OWN_MARKETS = new Set<string>(Object.values(MARKET_IDS))
+
+export interface OwnIdeaOptions {
+  /** The close the screen showed the levels from; the order is refused if the fresh one differs (as A3 for exits). */
+  expectCloseMicro?: number
+  /** The idempotency key, already saved in the diary entry; a new one when absent. */
+  key?: string
+}
+
+/**
+ * T-PD-16: a paper order from the user's own idea, with no signal (`setup_id: null`). The same lock, gate, fresh close,
+ * exact levels, save-before-send and single POST as a signal order; only the source of market, exits and time limit
+ * differs.
+ */
+export function placeOwnIdea(deps: OrderFlowDeps, spec: OwnIdeaSpec, opts: OwnIdeaOptions = {}): Promise<FlowResult> {
+  return withWalletLock(deps.wallet, async () => {
+    const stop = await gate(deps)
+    if (stop) return stop
+    const refuse = (why: string): FlowResult => ({ error: new OrderRefusal(why), kind: 'not_placed' })
+    if (!OWN_MARKETS.has(spec.market_id)) return refuse('This market is not offered, so no order was placed.')
+    if (!Number.isInteger(spec.horizon_bars) || spec.horizon_bars < HOURS_MIN || spec.horizon_bars > HOURS_MAX)
+      return refuse('The time limit must be 1 to 720 hours, so no order was placed.')
+    let close: number | null
+    try {
+      close = await deps.fetchLastClose(spec.market_id)
+    } catch (error) {
+      return { error, kind: 'not_placed' }
+    }
+    if (!deps.valid()) return { kind: 'aborted' }
+    if (opts.expectCloseMicro !== undefined && close !== null && close !== opts.expectCloseMicro)
+      return refuse('A new hourly close came in since you looked, so the levels changed. No order was placed. Check the new levels.')
+    const levels = close === null ? null : orderLevels(close, spec.sl_pct, spec.tp_pct)
+    if (!levels)
+      return refuse('The latest price could not be used to set the stop and target, so no order was placed.')
+    const order: OrderRequest = {
+      direction: 'LONG',
+      horizon_bars: spec.horizon_bars,
+      leverage: 1,
+      market_id: spec.market_id,
+      notional_micro_usd: usdToMicro(spec.sizeUsd),
+      setup_id: null,
+      sl_price: levels.sl_price,
+      tp_price: levels.tp_price,
+    }
+    return saveThenPost(deps, order, `${spec.market_id} · ${OWN_IDEA_CLAIM}`, opts.key)
+  })
+}
+
+/** Rule 5 then 6 and 7: the (body, key) pair is saved before the one POST. */
+async function saveThenPost(deps: OrderFlowDeps, order: OrderRequest, intent: string, key?: string): Promise<FlowResult> {
   const rec: PendingOrder = {
     body: JSON.stringify(order),
     created_ts: deps.nowSec(),
-    intent: `${signal.market_id} · ${signal.rule_name ?? signal.setup_id ?? 'signal'}`,
-    key: deps.newKey(),
+    intent,
+    key: key ?? deps.newKey(),
     v: 1,
     wallet: deps.wallet,
   }

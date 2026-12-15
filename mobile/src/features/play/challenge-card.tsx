@@ -7,12 +7,21 @@ import { pct, utcDate, utcShort, utcTime } from '@/features/data/format'
 import { newAttemptId, useNextChallenge, useReveal } from '@/features/data/hooks'
 import { getLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { color, radius } from '@/theme/tokens'
-import { Attribution, Button, Card, Icon, type IconName, Notice, Skeleton, Tag } from '@/ui/primitives'
+import { Attribution, Button, Icon, Notice, Section, Skeleton, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // Historical challenge (V4 §9 Play): real completed history, future withheld by the API until reveal,
 // neutral up / down / skip, no stakes, no points, no streaks.
-export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: (r: ChallengeReveal) => void; chartHeight?: number }) {
+export function ChallengeCard({
+  onRevealed,
+  chartHeight = 200,
+  allowSkip = true,
+}: {
+  onRevealed?: (r: ChallengeReveal) => void
+  chartHeight?: number
+  /** Onboarding has its own Skip, so it hides this one (T-DT-05 A-18). */
+  allowSkip?: boolean
+}) {
   const { seenChallenges } = useLocal()
   // Freeze the exclude list for the life of the current challenge so marking it seen doesn't refetch.
   const [exclude, setExclude] = useState(() => getLocal().seenChallenges)
@@ -28,7 +37,11 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
     if (!c) return []
     if (!result) return c.candles
     // After reveal the real cut-off time is known: map relative offsets onto it.
-    return c.candles.map((k) => ({ ...k, close_ts: k.close_ts + result.cutoff_ts, open_ts: k.open_ts + result.cutoff_ts }))
+    return c.candles.map((k) => ({
+      ...k,
+      close_ts: k.close_ts + result.cutoff_ts,
+      open_ts: k.open_ts + result.cutoff_ts,
+    }))
   }, [c, result])
 
   async function choose(choice: Choice) {
@@ -52,11 +65,11 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
 
   if (challenge.isLoading) {
     return (
-      <Card>
+      <Section>
         <Skeleton height={18} style={{ width: 160 }} />
         <Skeleton height={48} />
         <Skeleton height={chartHeight} />
-      </Card>
+      </Section>
     )
   }
 
@@ -73,10 +86,10 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
                 setLocal({ seenChallenges: [] })
                 setExclude([])
               }}
-              variant="light"
+              variant="secondary"
             />
           ) : (
-            <Button icon="refresh-cw" label="Retry" onPress={() => void challenge.refetch()} variant="light" />
+            <Button icon="refresh-cw" label="Retry" onPress={() => void challenge.refetch()} variant="secondary" />
           )
         }
         body={
@@ -95,14 +108,22 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
   const contextItems = (c.context ?? []).filter((x) => x.label.toLowerCase() !== 'time axis')
 
   return (
-    <Card style={{ gap: 14 }}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
-        <T variant="eyebrow" style={{ fontSize: 10.5 }} tone={color.inkMuted}>
+    <Section style={{ gap: 14 }}>
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: 8,
+          justifyContent: 'space-between',
+        }}
+      >
+        <T variant="meta" style={{ fontSize: 10.5 }} tone={color.muted}>
           {result ? `${pair} · 1h · cut-off ${utcDate(result.cutoff_ts)}` : `${pair} · 1h · date hidden`}
         </T>
-        <Tag label="Real history" tone="mint" />
+        <T variant="meta">Real history</T>
       </View>
-      <T accessibilityRole="header" variant="cardTitle" style={{ fontSize: 21, lineHeight: 26 }}>
+      <T accessibilityRole="header" variant="bodyStrong" style={{ fontSize: 21, lineHeight: 26 }}>
         {c.question}
       </T>
 
@@ -126,14 +147,14 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
       {contextItems.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {contextItems.map((x) => (
-            <Tag key={x.label} label={`${x.label}: ${x.value}`} tone="grey" />
+            <T key={x.label} variant="meta">{`${x.label}: ${x.value}`}</T>
           ))}
         </View>
       ) : null}
 
       {!result ? (
         <>
-          <T variant="small">
+          <T variant="meta">
             {`Up means the close ${c.horizon_bars} h after the cut-off is higher than the cut-off close; down means lower. A flat result isn't scored. No stakes, no points.`}
           </T>
           <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -151,73 +172,89 @@ export function ChallengeCard({ onRevealed, chartHeight = 200 }: { onRevealed?: 
               label="Down"
               onPress={() => void choose('DOWN')}
               style={{ flex: 1 }}
-              variant="dark"
+              variant="primary"
             />
           </View>
-          <Button
-            disabled={reveal.isPending}
-            icon="skip-forward"
-            label="Skip this one"
-            loading={reveal.isPending}
-            onPress={() => void choose('SKIP')}
-            variant="ghost"
-          />
+          {allowSkip ? (
+            <Button
+              disabled={reveal.isPending}
+              icon="skip-forward"
+              label="Skip this one"
+              loading={reveal.isPending}
+              onPress={() => void choose('SKIP')}
+              variant="text"
+            />
+          ) : null}
           {reveal.isError ? (
-            <Notice body="Your answer was not recorded. Try again." icon="triangle-alert" title="Reveal failed" tone="danger" />
+            <Notice
+              body="Your answer was not recorded. Try again."
+              icon="triangle-alert"
+              title="Reveal failed"
+              tone="danger"
+            />
           ) : null}
         </>
       ) : (
         <RevealPanel onNext={next} pair={pair} result={result} />
       )}
-    </Card>
+    </Section>
   )
 }
 
 function RevealPanel({ result, pair, onNext }: { result: ChallengeReveal; pair: string; onNext: () => void }) {
   const cfg: Record<ChallengeReveal['result'], { icon: IconName; title: string; bg: string; fg: string }> = {
-    CORRECT: { bg: color.mint100, fg: color.brand, icon: 'circle-check', title: 'Your read matched what happened' },
-    FLAT_NO_SCORE: { bg: color.grey50, fg: color.inkMuted, icon: 'circle-minus', title: 'Flat: not scored' },
-    INCORRECT: { bg: color.coralTint, fg: color.coralInk, icon: 'circle-x', title: 'The market went the other way' },
-    SKIPPED: { bg: color.grey50, fg: color.inkMuted, icon: 'skip-forward', title: 'Skipped. Here is what happened' },
+    CORRECT: { bg: color.brandTint, fg: color.brand, icon: 'circle-check', title: 'Your read matched what happened' },
+    FLAT_NO_SCORE: { bg: color.brandTint, fg: color.brand, icon: 'circle-minus', title: 'Flat: not scored' },
+    INCORRECT: { bg: color.brandTint, fg: color.brand, icon: 'circle-x', title: 'The market went the other way' },
+    SKIPPED: { bg: color.paperSunk, fg: color.muted, icon: 'skip-forward', title: 'Skipped. Here is what happened' },
   }
   const r = cfg[result.result]
   const actualWord = result.actual === 'UP' ? 'higher' : result.actual === 'DOWN' ? 'lower' : 'flat'
   return (
     <View accessibilityLiveRegion="polite" style={{ gap: 12 }}>
-      <View style={{ alignItems: 'center', backgroundColor: r.bg, borderRadius: radius.cardSmall, flexDirection: 'row', gap: 10, padding: 12 }}>
+      <View
+        style={{
+          alignItems: 'center',
+          backgroundColor: r.bg,
+          borderRadius: radius.md,
+          flexDirection: 'row',
+          gap: 10,
+          padding: 12,
+        }}
+      >
         <Icon name={r.icon} size={20} tone={r.fg} />
         <View style={{ flex: 1 }}>
           <T variant="bodyStrong" tone={r.fg}>
             {r.title}
           </T>
-          <T variant="small" tone={color.ink}>
+          <T variant="meta" tone={color.ink}>
             {`${pair} closed ${actualWord}: ${pct(result.change_pct)} over the next ${result.future_candles.length} h. You chose ${result.choice.toLowerCase()}.`}
           </T>
         </View>
       </View>
-      <T variant="small">{`Cut-off: ${utcDate(result.cutoff_ts)}, ${utcTime(result.cutoff_ts)}`}</T>
+      <T variant="meta">{`Cut-off: ${utcDate(result.cutoff_ts)}, ${utcTime(result.cutoff_ts)}`}</T>
       <View style={{ gap: 6 }}>
         {result.explanation.map((e) => (
           <View key={e} style={{ flexDirection: 'row', gap: 8 }}>
-            <T variant="small" tone={color.brand}>
+            <T variant="meta" tone={color.ink}>
               •
             </T>
-            <T variant="small" style={{ flex: 1 }} tone={color.ink}>
+            <T variant="meta" style={{ flex: 1 }} tone={color.ink}>
               {e}
             </T>
           </View>
         ))}
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <T variant="small" tone={color.brand}>
+          <T variant="meta" tone={color.ink}>
             •
           </T>
-          <T variant="small" style={{ flex: 1 }}>
+          <T variant="meta" style={{ flex: 1 }}>
             One past case says little about the next one. The same picture has led both ways before.
           </T>
         </View>
       </View>
       <Attribution text={result.source.attribution} url={result.source.attribution_url} />
-      <Button icon="arrow-right" label="Next challenge" onPress={onNext} variant="light" />
+      <Button icon="arrow-right" label="Next challenge" onPress={onNext} variant="secondary" />
     </View>
   )
 }

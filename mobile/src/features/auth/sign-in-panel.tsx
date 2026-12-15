@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 
 import { useActiveSession } from '@/features/auth/active-session'
+import { SIGN_IN_COPY } from '@/features/auth/sign-in-copy'
 import { signOutNotice } from '@/features/auth/sign-out-notice'
 import {
   isSignInDecline,
@@ -15,7 +16,7 @@ import {
 import { plainWalletError } from '@/features/wallet/util/wallet-error-text'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { color } from '@/theme/tokens'
-import { Button, Card, Icon, Notice } from '@/ui/primitives'
+import { Button, Icon, Notice, Section } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 /**
@@ -90,21 +91,19 @@ export function SignInPanel({
   const declined = !!err && isSignInDecline(err)
 
   return (
-    <Card>
+    <Section>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-        <Icon name="wallet" size={20} tone={color.brand} />
+        <Icon name={SIGN_IN_COPY.icon} size={20} tone={color.ink} />
         <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
-          Sign in with Solana
+          {SIGN_IN_COPY.title}
         </T>
       </View>
-      <T variant="small">{why}</T>
-      <T variant="small">
-        Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase.
-      </T>
+      <T variant="meta">{why}</T>
+      <T variant="meta">{`${SIGN_IN_COPY.how} ${SIGN_IN_COPY.noFunds}`}</T>
       {explainOnly ? null : hasAccount ? (
         <Button
-          icon="pen-line"
-          label="Sign in with Solana"
+          icon={SIGN_IN_COPY.icon}
+          label={SIGN_IN_COPY.button}
           loading={signIn.isPending}
           onPress={() => signIn.mutate()}
           variant="primary"
@@ -130,7 +129,7 @@ export function SignInPanel({
           tone={declined ? 'neutral' : 'warning'}
         />
       ) : null}
-    </Card>
+    </Section>
   )
 }
 
@@ -156,7 +155,7 @@ export function SessionRow() {
         <T variant="bodyStrong">Signed in</T>
         <T variant="mono">{ellipsify(session.address, 5)}</T>
       </View>
-      <Button label="Sign out" loading={signOut.isPending} onPress={() => signOut.mutate()} variant="light" />
+      <Button label="Sign out" loading={signOut.isPending} onPress={() => signOut.mutate()} variant="secondary" />
     </View>
   )
 }

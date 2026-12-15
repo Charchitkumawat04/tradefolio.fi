@@ -104,3 +104,8 @@ export function sortOrders(orders: Order[]): Order[] {
 export function hasActiveOrder(orders: Order[]): boolean {
   return orders.some((o) => o.status === 'OPEN' || o.status === 'PENDING')
 }
+
+/** T-PD-18: when a pending order's fill shows (the paper order card and the Diary entry). */
+export const PENDING_FILL_LINE = 'You will see the fill after that hour closes.'
+/** The card's body after a pending order is placed. */
+export const PENDING_PLACED_BODY = `It is pending until the next hourly open. ${PENDING_FILL_LINE} You can cancel it in Play before then.`

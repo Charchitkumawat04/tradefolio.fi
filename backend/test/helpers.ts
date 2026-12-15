@@ -26,7 +26,9 @@ export function post(path: string, body: unknown, headers: Record<string, string
 }
 
 export async function resetDb() {
-  for (const t of ["candle_revisions", "candles", "ingest_runs", "auth_nonces", "sessions", "challenge_attempts", "challenges", "ledger_events", "orders", "paper_accounts", "rate_limits"]) {
+  // journey_summaries is never deleted (a trigger refuses it); tests use fresh wallets, so its rows never collide
+  for (const t of ["candle_revisions", "candles", "ingest_runs", "auth_nonces", "sessions", "challenge_attempts", "challenges", "ledger_events", "orders", "paper_accounts", "rate_limits",
+    "capital_nonces", "capital_commitments", "payment_references", "subscription_payments", "payment_reconciliation", "rpc_disagreements"]) {
     await env.DB.prepare(`DELETE FROM ${t}`).run();
   }
   await env.DB.prepare("UPDATE upstream_state SET lease_until = 0, cooldown_until = 0, hour_bucket = 0, hour_count = 0").run();
@@ -71,6 +73,15 @@ export async function newWallet() {
   };
 }
 export const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+
+/**
+ * T-PD-05 finding 4: no capital is created at run time any more. Tests of trading written before capital existed stand for wallets
+ * that migration 0007 grandfathered, so they get exactly the row that migration writes: a legacy journey-1 commitment of 10,000.
+ */
+export async function grandfather(address: string, amountMicroUsd = 10_000_000_000, ts = 0) {
+  await env.DB.prepare("INSERT OR IGNORE INTO capital_commitments (address, journey, amount_micro_usd, committed_ts, legacy) VALUES (?1, 1, ?2, ?3, 1)")
+    .bind(address, amountMicroUsd, ts).run();
+}
 export { bytesEqual };
 
 // ---- contract validation ----------------------------------------------------------------------

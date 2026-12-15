@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.ts";
 import worker from "../src/index.ts";
 import { PAPER_RECEIPT_RETENTION_S, runPaperCleanup } from "../src/lib/limits.ts";
-import { assertContract, b64, clock, H, HOUR, newWallet, resetDb } from "./helpers.ts";
+import { assertContract, b64, clock, H, HOUR, grandfather, newWallet, resetDb } from "./helpers.ts";
 import { hooked } from "./d1hook.ts";
 
 const enc = new TextEncoder();
@@ -35,6 +35,7 @@ async function session() {
   const ch = (await postJson(r, "/v1/auth/challenge", { address: w.address })).json;
   const bytes = enc.encode(ch.message);
   const v = await postJson(r, "/v1/auth/verify", { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) });
+  await grandfather(w.address); // T-PD-05: stands for a wallet migration 0007 grandfathered
   return { address: w.address, auth: { authorization: `Bearer ${v.json.token}` } };
 }
 async function bar(closeTs: number, o = P, h = P + 1_000_000, l = P - 1_000_000, c = P) {

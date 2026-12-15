@@ -411,11 +411,29 @@ Replaces `PageHeader` (`primitives.tsx:471`), `SectionHead` and `BackButton` (`f
 
 ### 7.9 Bottom navigation
 
-Replaces the styling in `mobile/src/app/(tabs)/_layout.tsx`.
+Floating glass bar (T-PD-11, founder's direction). Code: `mobile/src/ui/tab-bar.tsx`, `mobile/src/app/(tabs)/_layout.tsx`.
 
-- Three destinations: Discover, Play, Profile. At least 64 dp plus the bottom inset. `paper` background, one `line` hairline on top.
-- Icon 24, label `label`. Inactive: `muted`, stroke 2. Active: `brand`, label weight 600, stroke 2.5. No pill, no tint, no badge.
-- Active and inactive differ in weight and stroke as well as colour.
+- Four destinations, in order: Discover, Play, Diary, Profile.
+- **Shape and placement:**
+  - A rounded bar inset 16 dp from the sides, 8 dp above the gesture area or nav buttons.
+  - Radius 30. The screens run to the bottom edge and scroll under it.
+- **Glass:**
+  - `expo-blur` blur (36) with a white veil (`glass.veil`, 72%) so labels stay readable over charts.
+  - A hairline `glass.edge`, a lit top rim `glass.rim`, and a soft two-layer `glass.shadow`.
+  - **Solid `paper` instead of glass** under reduce transparency, under high-contrast text, and on Android below 12.
+- **Icons:** the tab set in `src/assets/icons/tabs` (drawn for tradefolio.fi), 24 dp.
+  - Unselected: outline, 1.75 stroke, `muted`.
+  - Selected: the filled form in `brand`.
+- **Labels:** Instrument Sans 11.5/15.
+  - Unselected: 500, `muted`.
+  - Selected: 600, `ink`.
+- **Selected state:** the filled icon, a `brandTint` pill (56 × 32) behind it, and the heavier label, so the state never relies on colour alone.
+  - The pill settles with `motion.tabSpring`; under reduced motion it appears at once.
+- **Targets and accessibility:**
+  - Each target is at least 48 × 52 dp.
+  - The bar has role `tablist`; each tab has role `tab` with its label and selected state.
+- **Room for the bar:** `Screen` adds the bar's height (`TabBarSpace`) below the content and lifts a pinned footer above the bar.
+- **Keyboard:** the bar hides while the keyboard is open.
 
 ### 7.10 Text field
 

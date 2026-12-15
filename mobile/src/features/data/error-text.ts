@@ -9,13 +9,15 @@ import { ApiError } from './api'
 const BY_CODE = new Map<string, string>(
   Object.entries({
     BAD_REQUEST: 'The request was not valid. Nothing was changed.',
+    CAPITAL_FIXED: 'Your paper capital is fixed. To start over, use the kill switch in Profile.',
+    CAPITAL_NOT_COMMITTED: 'Choose your paper capital once before your first paper order. Nothing was ordered.',
     BAD_RESPONSE: 'The server answered, but the answer could not be read.',
     STORAGE: 'The order could not be saved safely on this device, so it was not sent.',
     CONFIG: 'This build of the app has no trusted tradefolio.fi server address, so it did not send anything.',
     CONFLICT: 'That changed at the same moment somewhere else. Nothing was lost; try again.',
     DATA_STALE: 'Market data is behind right now, so new paper orders are paused until it catches up.',
     EXPERIMENT_UNAVAILABLE: 'Only the tested presets are available.',
-    INSUFFICIENT_CASH: 'Not enough virtual cash for this order. Try a smaller amount or reset the portfolio.',
+    INSUFFICIENT_CASH: 'Not enough virtual cash for this order. Try a smaller amount.',
     INVALID_AMOUNT: 'Enter an amount of at least 1 virtual dollar.',
     INVALID_IDEMPOTENCY_KEY: 'The order could not be sent safely. Try again.',
     INVALID_MARKET: 'That market is not available.',

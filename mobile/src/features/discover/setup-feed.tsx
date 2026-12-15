@@ -3,9 +3,9 @@ import { View } from 'react-native'
 
 import type { SetupCard, SetupFeedState } from '@/features/data/api'
 import { GRADE, outcomeLegend, setupCardView } from '@/features/signals/signal-types'
-import { color, radius } from '@/theme/tokens'
-import { AssetMark } from '@/ui/coin'
-import { Button, Card, Icon, type IconName, Tag } from '@/ui/primitives'
+import { color, space } from '@/theme/tokens'
+import { CoinMark } from '@/ui/coin'
+import { Button, Icon, Section, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // The tested-rule feed (GET /v1/setups, contract v0.5.0). The state is shown as the server states it, with its reason;
@@ -47,34 +47,26 @@ export function FeedStateCard({
 }) {
   const c = STATE_CARD[state]
   return (
-    <Card>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <View
-          style={{
-            alignItems: 'center',
-            backgroundColor: c.tone === 'amber' ? color.amberTint : color.mint100,
-            borderRadius: radius.tile,
-            height: 40,
-            justifyContent: 'center',
-            width: 40,
-          }}
-        >
-          <Icon name={c.icon} size={19} tone={c.tone === 'amber' ? color.amberInk : color.brand} />
-        </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <T variant="cardTitle">{c.title}</T>
-        </View>
+    <Section>
+      {/* No icon tile (SIMPLE_CHANGES.md §1.6): the icon sits inline with the title, in warn for stale data. */}
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2] }}>
+        <Icon name={c.icon} size={20} tone={c.tone === 'amber' ? color.warn : color.ink} />
+        <T style={{ flex: 1 }} tone={c.tone === 'amber' ? color.warn : color.ink} variant="bodyStrong">
+          {c.title}
+        </T>
       </View>
-      <T variant="body">{reason ?? c.fallback}</T>
-      {detail ? <T variant="small">{detail}</T> : null}
+      <T tone={color.muted} variant="body">
+        {reason ?? c.fallback}
+      </T>
+      {detail ? <T variant="meta">{detail}</T> : null}
       {state === 'DATA_STALE' ? (
-        <T variant="small">Charts stay visible with a stale label; nothing is presented as current.</T>
+        <T variant="meta">Charts stay visible with a stale label; nothing is presented as current.</T>
       ) : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="light" />
+        <View style={{ alignItems: 'flex-start' }}>
+          <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="secondary" />
         </View>
       )}
-    </Card>
+    </Section>
   )
 }
 
@@ -87,45 +79,41 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
         // Percentages only with a usable dated period (T-A5-23); the gate formats the dates.
         const view = setupCardView(s)
         return (
-          <Card key={s.id} style={{ gap: 12 }}>
+          <Section key={s.id} style={{ gap: 12 }}>
             <View
               accessibilityLabel={`${s.market_id.split('-')[0]} ${s.name}, ${g.text}.`}
               accessible
               style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
             >
-              <AssetMark asset={s.market_id.split('-')[0] ?? ''} />
+              <CoinMark asset={s.market_id.split('-')[0] ?? ''} />
               <View style={{ flex: 1, gap: 1 }}>
-                <T variant="small">{`${s.market_id.split('-')[0]} / USD · 1h`}</T>
-                <T variant="cardTitle">{s.name}</T>
+                <T variant="meta">{`${s.market_id.split('-')[0]} / USD · 1h`}</T>
+                <T variant="bodyStrong">{s.name}</T>
               </View>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Tag label={g.text} tone={s.evidence_grade === 'EVIDENCE_QUALIFIED' ? 'mint' : 'grey'} />
-              <Tag label={`${s.direction === 'LONG' ? 'Long' : 'Short'} idea · hypothesis`} tone="grey" />
-              <Tag label={`Horizon ${s.horizon_bars}h`} tone="grey" />
+              <T variant="meta">{g.text}</T>
+              <T variant="meta">{`${s.direction === 'LONG' ? 'Long' : 'Short'} idea · hypothesis`}</T>
+              <T variant="meta">{`Horizon ${s.horizon_bars}h`}</T>
             </View>
             {view.kind === 'shown' ? (
               <>
                 <OutcomeBar sl={view.o.sl_first} timeout={view.o.timeout} tp={view.o.tp_first} />
-                <T variant="micro">{view.caption}</T>
+                <T variant="meta">{view.caption}</T>
               </>
             ) : (
-              <T variant="micro">{view.text}</T>
+              <T variant="meta">{view.text}</T>
             )}
-          </Card>
+          </Section>
         )
       })}
     </View>
   )
 }
 
-// Target-first / stop-first / timeout mix: historical observed fractions, not a probability.
-// Conveyed by text and icon as well as colour (V4 §9).
-const LEGEND_STYLE = {
-  sl: { icon: 'octagon', tone: color.coralInk },
-  timeout: { icon: 'clock', tone: color.inkMuted },
-  tp: { icon: 'target', tone: color.brand },
-} as const
+// Target-first / stop-first / timeout mix: historical observed fractions, not a probability. The three bars are all
+// ink (SIMPLE_CHANGES.md §2.2): length carries the number, the label and icon carry the meaning, never colour.
+const LEGEND_ICON = { sl: 'octagon', timeout: 'clock', tp: 'target' } as const
 
 export function OutcomeBar({ tp, sl, timeout }: { tp: number; sl: number; timeout: number }) {
   const legend = outcomeLegend({ sl, timeout, tp })
@@ -133,18 +121,19 @@ export function OutcomeBar({ tp, sl, timeout }: { tp: number; sl: number; timeou
     <View
       accessibilityLabel={`Historical outcome mix: ${legend.map((l) => l.label.toLowerCase()).join(', ')}. Observed fractions, not a probability.`}
       accessible
-      style={{ gap: 8 }}
+      style={{ gap: 10 }}
     >
-      <View style={{ borderRadius: 100, flexDirection: 'row', gap: 3, height: 8, overflow: 'hidden' }}>
-        <View style={{ backgroundColor: color.brand400, flex: tp }} />
-        <View style={{ backgroundColor: color.coral, flex: sl }} />
-        <View style={{ backgroundColor: color.grey100, flex: timeout }} />
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {legend.map((l) => (
-          <Legend icon={LEGEND_STYLE[l.key].icon} key={l.key} label={l.label} tone={LEGEND_STYLE[l.key].tone} />
-        ))}
-      </View>
+      {legend.map((l) => {
+        const share = l.key === 'tp' ? tp : l.key === 'sl' ? sl : timeout
+        return (
+          <View key={l.key} style={{ gap: 4 }}>
+            <Legend icon={LEGEND_ICON[l.key]} label={l.label} tone={color.ink} />
+            <View style={{ backgroundColor: color.paperSunk, borderRadius: 100, height: 6, overflow: 'hidden' }}>
+              <View style={{ backgroundColor: color.ink, height: 6, width: `${Math.max(0, Math.min(1, share)) * 100}%` }} />
+            </View>
+          </View>
+        )
+      })}
     </View>
   )
 }
@@ -153,7 +142,7 @@ function Legend({ icon, label, tone }: { icon: IconName; label: string; tone: st
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
       <Icon name={icon} size={12} tone={tone} />
-      <T variant="micro" tone={color.ink}>
+      <T variant="meta" tone={color.ink}>
         {label}
       </T>
     </View>

@@ -1,59 +1,35 @@
 import { useId, useState } from 'react'
-import { StyleSheet, View, type ViewStyle } from 'react-native'
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg'
+import { View, type ViewStyle } from 'react-native'
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
-import { gradient, type GradientName } from '@/theme/tokens'
+import { gradient } from '@/theme/tokens'
 
-function vector(angle: number) {
-  // CSS angle: 0deg points up, 180deg points down. Convert to SVG objectBoundingBox coordinates.
-  const rad = ((angle - 90) * Math.PI) / 180
-  const x = Math.cos(rad) / 2
-  const y = Math.sin(rad) / 2
-  return { x1: 0.5 - x, x2: 0.5 + x, y1: 0.5 - y, y2: 0.5 + y }
-}
-
-// Absolute-fill gradient background built on react-native-svg (no extra native dependency).
-export function Gradient({
-  name,
-  radius = 0,
-  glow,
-  style,
-}: {
-  name: GradientName
-  radius?: number
-  glow?: boolean
-  style?: ViewStyle
-}) {
+/**
+ * The mint wash at the top of a screen (SIMPLE_CHANGES.md §1.2), the one gradient in the app. Brought back from main's
+ * `ui/gradient.tsx`, cut down to this gradient. Built on react-native-svg (no extra native dependency). Decoration only:
+ * it takes no touches and is hidden from screen readers.
+ */
+export function Wash({ top = 0, style }: { top?: number; style?: ViewStyle }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
-  const [size, setSize] = useState({ h: 0, w: 0 })
-  const g = gradient[name]
-  const v = vector(g.angle)
-  // CSS clamps border-radius to half the box; SVG does not, so clamp here to keep pills round.
-  const r = Math.min(radius, size.h / 2, size.w / 2)
+  const [w, setW] = useState(0)
+  const { height, stops } = gradient.wash
   return (
     <View
-      onLayout={(e) => setSize({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}
+      importantForAccessibility="no-hide-descendants"
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }, style]}
+      style={[{ height, left: 0, position: 'absolute', right: 0, top }, style]}
     >
-      {size.w > 0 ? (
-        <Svg height={size.h} width={size.w}>
+      {w > 0 ? (
+        <Svg height={height} width={w}>
           <Defs>
-            <LinearGradient id={`g${id}`} x1={v.x1} x2={v.x2} y1={v.y1} y2={v.y2}>
-              {g.stops.map(([c, o]) => (
-                <Stop key={`${c}${o}`} offset={o} stopColor={c} />
+            <LinearGradient id={`w${id}`} x1="0" x2="0" y1="0" y2="1">
+              {stops.map((s) => (
+                <Stop key={s.offset} offset={s.offset} stopColor={s.color} />
               ))}
             </LinearGradient>
-            {glow ? (
-              // landing heroGlow: radial 55% 45% at 50% 40%, rgba(160,230,200,.35)
-              <RadialGradient cx="0.5" cy="0.3" id={`r${id}`} rx="0.6" ry="0.5">
-                <Stop offset="0" stopColor="rgb(160,230,200)" stopOpacity={0.35} />
-                <Stop offset="1" stopColor="rgb(160,230,200)" stopOpacity={0} />
-              </RadialGradient>
-            ) : null}
           </Defs>
-          <Rect fill={`url(#g${id})`} height={size.h} rx={r} ry={r} width={size.w} />
-          {glow ? <Rect fill={`url(#r${id})`} height={size.h} width={size.w} /> : null}
+          <Rect fill={`url(#w${id})`} height={height} width={w} />
         </Svg>
       ) : null}
     </View>

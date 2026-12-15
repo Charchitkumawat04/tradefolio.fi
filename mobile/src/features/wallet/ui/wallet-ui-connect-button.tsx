@@ -44,7 +44,7 @@ export function WalletUiConnectButton({
 }: {
   connect: () => Promise<unknown>
   /** `light` on a dark card. */
-  variant?: 'primary' | 'light'
+  variant?: 'primary' | 'secondary'
 }) {
   const { toast } = useToast()
 

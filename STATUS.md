@@ -3,6 +3,14 @@
 **Checkpoint:** 2026-12-11 02:00 UTC · **Gate:** 1 APPROVED. Product decisions: ADR 0002 (SOL/BTC/ETH, Bonferroni), ADR 0003 + §2a (live signals, event-driven only), ADR 0004 (in-app swap; **amended: hackathon build ships with swap OFF, "Coming soon"**), ADR 0005 (Lightweight Charts on CoinGecko data)
 **Deadline:** 2026-12-15 23:59 UTC (2026-12-16 05:29 IST) · **Freeze:** 2026-12-15 11:59 UTC · **72h target:** 2026-12-13 06:48 UTC
 
+## v0.2.0 (2026-12-15, IST)
+- **Backend live:** Worker version `b0d5b9c7` (main `2ae48d5` backend), migrations 0001–0012, secrets `PAYMENT_RECIPIENT`, `SOLANA_RPC_URL`. Backend vitest 348/348, tsc 0.
+- **App:** `agent/mobile` `ed154c6` merged to main; release-candidate APK `dist/tradefolio-fi-ed154c6-signed.apk` (49,007,567 bytes, sha256 `9a992dc0…88c2f9`, founder certificate, 0 key hits, payee pinned by digest). App vitest 1,331/1,331, tsc 0, lint 0. T-PD-19 onboarding in progress; a later build replaces this one.
+- **Mainnet, founder's phone, Phantom:** kill switch to journey 2 with the 5 USDC restart fee (`3EPX6G3G…`), 12 USDC subscription (`3J6z2P26…`), both read back finalized from two RPC providers and recorded by the backend. Plan check blocks an over-limit trade; cancel and own-idea paper trade work.
+- **Reviews:** QAS T-PD-05-recheck PASS (backend). QAS T-PD-14-recheck FAIL (three P1, paid restart), fixed in T-PD-17, **final recheck pending**. UXR T-PD-17-app 87/100 HOLD (one P1, fixed in T-PD-18, not re-scored).
+- **Not public yet:** website still v0.1.3, GitHub latest release v0.1.3-hackathon. Founder's final yes required.
+- **Open:** single RPC provider; version 1 transactions unsupported; plan, diary and daily limit per phone; Lighthouse accepted by program id, not decoded (QAS P2).
+
 ## Critical path
 | Milestone | Planned by (UTC) | Actual / forecast | State |
 |---|---|---|---|

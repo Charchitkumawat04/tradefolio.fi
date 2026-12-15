@@ -1,4 +1,5 @@
 import { router } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -6,10 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { bpToPct, usd } from '@/features/data/format'
 import { useQuote } from '@/features/data/hooks'
 import { type AssetId, setLocal } from '@/features/local/local-store'
+import { CHALLENGE_INTRO, onboardingStatusBar, pricesAsOf, WELCOME_FOOTNOTE } from '@/features/onboarding/welcome'
 import { ChallengeCard } from '@/features/play/challenge-card'
 import { color, radius, space } from '@/theme/tokens'
-import { Gradient } from '@/ui/gradient'
-import { Button, Eyebrow, Icon, LiveDot } from '@/ui/primitives'
+import { Button, Icon } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 type Step = 'welcome' | 'challenge'
@@ -36,7 +37,7 @@ export function OnboardingScreen() {
       onPress={finish}
       style={{ justifyContent: 'center', minHeight: 44, paddingHorizontal: 6 }}
     >
-      <T variant="bodyStrong" tone={step === 'welcome' ? '#fff' : color.ink}>
+      <T variant="bodyStrong" tone={step === 'welcome' ? color.ink : color.ink}>
         Skip
       </T>
     </Pressable>
@@ -45,7 +46,7 @@ export function OnboardingScreen() {
   if (step === 'welcome') {
     return (
       <View style={{ backgroundColor: color.ink, flex: 1 }}>
-        <Gradient glow name="welcome" />
+        <StatusBar animated style={onboardingStatusBar(step)} />
         <ScrollView
           contentContainerStyle={{
             flexGrow: 1,
@@ -61,35 +62,34 @@ export function OnboardingScreen() {
           </View>
           <View style={{ flex: 1, gap: 18, paddingTop: 12 }}>
             <LivePrices />
-            <Eyebrow dot label="Live signals · real history" onDark />
+            <T variant="meta">Live signals · real history</T>
             <T
               accessibilityRole="header"
-              variant="display"
+              variant="screenTitle"
               style={{ fontSize: 44, letterSpacing: -44 * 0.045, lineHeight: 46 }}
-              tone="#fff"
+              tone={color.ink}
             >
               Question every
               {'\n'}
               trading edge.
             </T>
-            <T variant="lead" tone={color.onDark}>
+            <T variant="body" tone={color.ink}>
               Live signals for SOL, BTC and ETH, each shown with how the same rule did in history. Practise with paper
               trades; you decide what to do in your own apps.
             </T>
           </View>
           <View style={{ gap: 12 }}>
-            <View style={{ backgroundColor: color.white, borderRadius: radius.pill }}>
+            <View style={{ backgroundColor: color.paper, borderRadius: radius.sm }}>
               <Button
                 icon="play"
                 label="Try a real history challenge"
                 onPress={() => setStep('challenge')}
-                variant="light"
+                variant="secondary"
               />
             </View>
             {/* Plain small text, not a pill: it must not look like a button. */}
-            <T variant="micro" style={{ paddingHorizontal: 8, textAlign: 'center' }} tone={color.onDark}>
-              Paper trading by default. Optional spot swap from your own wallet is coming soon · Past results don&apos;t
-              guarantee future results
+            <T variant="meta" style={{ paddingHorizontal: 8, textAlign: 'center' }} tone={color.ink}>
+              {WELCOME_FOOTNOTE}
             </T>
           </View>
         </ScrollView>
@@ -98,8 +98,8 @@ export function OnboardingScreen() {
   }
 
   return (
-    <View style={{ backgroundColor: color.white, flex: 1 }}>
-      <Gradient name="page" style={{ bottom: undefined, height: 320 }} />
+    <View style={{ backgroundColor: color.paper, flex: 1 }}>
+      <StatusBar animated style={onboardingStatusBar(step)} />
       <ScrollView
         contentContainerStyle={{
           gap: 16,
@@ -108,15 +108,14 @@ export function OnboardingScreen() {
           paddingTop: insets.top + 8,
         }}
       >
-        {/* One step left after the welcome, so no progress dots. "Skip" leaves onboarding; "Skip this one" is the card's. */}
+        {/* One step left after the welcome, so no progress dots. One skip (T-DT-05 A-18): this one leaves onboarding, and
+            the card's own "Skip this one" is hidden here. The card asks the question, so the heading does not. */}
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'flex-end' }}>{SkipLink}</View>
-        <T accessibilityRole="header" variant="title">
-          Up or down? You decide.
+        <T accessibilityRole="header" variant="screenTitle">
+          {CHALLENGE_INTRO.title}
         </T>
-        <T variant="body">
-          A real moment from SOL&apos;s history. The next 24 hours stay hidden until you answer or skip.
-        </T>
-        <ChallengeCard chartHeight={190} onRevealed={() => setRevealed(true)} />
+        <T variant="body">{CHALLENGE_INTRO.body}</T>
+        <ChallengeCard allowSkip={false} chartHeight={190} onRevealed={() => setRevealed(true)} />
         {/* The assets default to all three; changing them lives in Profile. */}
         {revealed ? <Button icon="compass" label="Go to Discover" onPress={finish} variant="primary" /> : null}
       </ScrollView>
@@ -137,17 +136,16 @@ export function Wordmark({ onDark = true }: { onDark?: boolean }) {
           width: 30,
         }}
       >
-        <Gradient name="tile" radius={9} />
-        <T variant="bodyStrong" style={{ fontSize: 15 }} tone="#fff">
+        <T variant="bodyStrong" style={{ fontSize: 15 }} tone={color.ink}>
           ↗
         </T>
       </View>
-      <T variant="cardTitle" style={{ fontSize: 20, letterSpacing: -0.6 }} tone={onDark ? '#fff' : color.ink}>
+      <T variant="bodyStrong" style={{ fontSize: 20, letterSpacing: -0.6 }} tone={onDark ? color.ink : color.ink}>
         tradefolio
         <T
-          variant="cardTitle"
+          variant="bodyStrong"
           style={{ fontSize: 20, letterSpacing: -0.6 }}
-          tone={onDark ? color.brand300 : color.brand600}
+          tone={onDark ? color.lineStrong : color.ink}
         >
           .fi
         </T>
@@ -158,12 +156,16 @@ export function Wordmark({ onDark = true }: { onDark?: boolean }) {
 
 // Glass card with the three live CoinGecko quotes (real data, attributed), echoing the landing's floating cards.
 function LivePrices() {
+  // The time of the oldest quote shown (T-DT-05 A-20). Same queries as the lines below, so no extra requests.
+  const asOf = pricesAsOf(
+    [useQuote('SOL-USD-1H'), useQuote('BTC-USD-1H'), useQuote('ETH-USD-1H')].map((q) => q.data?.source_updated_ts),
+  )
   return (
     <View
       style={{
-        backgroundColor: 'rgba(255,255,255,0.10)',
-        borderColor: 'rgba(255,255,255,0.18)',
-        borderRadius: radius.cardSmall + 4,
+        backgroundColor: color.paperSunk,
+        borderColor: color.line,
+        borderRadius: radius.md + 4,
         borderWidth: 1,
         gap: 10,
         marginBottom: 12,
@@ -171,15 +173,14 @@ function LivePrices() {
       }}
     >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-        <LiveDot />
-        <T variant="eyebrow" style={{ fontSize: 10.5 }} tone="#fff">
-          Live prices
+        <T variant="meta" style={{ fontSize: 10.5 }} tone={color.ink}>
+          {asOf ? `Live prices · ${asOf}` : 'Live prices'}
         </T>
       </View>
       {(['SOL', 'BTC', 'ETH'] as const).map((a) => (
         <QuoteLine asset={a} key={a} />
       ))}
-      <T variant="micro" tone={color.onDarkSoft}>
+      <T variant="meta" tone={color.muted}>
         Data provided by CoinGecko
       </T>
     </View>
@@ -191,16 +192,16 @@ function QuoteLine({ asset }: { asset: AssetId }) {
   const bp = q.data?.change_24h_bp ?? null
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-      <T variant="bodyStrong" style={{ width: 44 }} tone="#fff">
+      <T variant="bodyStrong" style={{ width: 44 }} tone={color.ink}>
         {asset}
       </T>
-      <T variant="bodyStrong" style={{ flex: 1 }} tone="#fff">
+      <T variant="bodyStrong" style={{ flex: 1 }} tone={color.ink}>
         {q.data ? usd(q.data.price) : q.isError ? 'unavailable' : '…'}
       </T>
       {bp !== null ? (
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 3 }}>
-          <Icon name={bp >= 0 ? 'arrow-up-right' : 'arrow-down-right'} size={13} tone={color.onDark} />
-          <T variant="small" tone={color.onDark}>
+          <Icon name={bp >= 0 ? 'arrow-up-right' : 'arrow-down-right'} size={13} tone={color.ink} />
+          <T variant="meta" tone={color.ink}>
             {`${bpToPct(bp)} 24h`}
           </T>
         </View>

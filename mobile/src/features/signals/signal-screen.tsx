@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
@@ -15,7 +15,7 @@ import {
 import { type ChartPayload, TvChart } from '@/features/charts/tv/tv-chart'
 import type { Evidence, SetupCard, SignalRecord } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
-import { assetName, utcShort, utcTime } from '@/features/data/format'
+import { usd, utcShort, utcTime } from '@/features/data/format'
 import {
   evidenceIdFor,
   useCandles,
@@ -26,7 +26,6 @@ import {
   useSignalGroup,
 } from '@/features/data/hooks'
 import { type SignInFlow, useSignedIn, useSignInFlow } from '@/features/auth/sign-in-panel'
-import { BackButton } from '@/features/discover/market-screen'
 import { OutcomeBar } from '@/features/discover/setup-feed'
 import { PaperOrderCard } from '@/features/paper/paper-order-card'
 import { barHidden, guardedBarPress, panelOnScreen, showStickyBar } from '@/features/paper/bar-visibility'
@@ -34,43 +33,32 @@ import { type PaperCtaState, paperCta } from '@/features/paper/paper-cta'
 import { factStacked } from '@/features/signals/fact-layout'
 import { canPaperTrade } from '@/features/paper/order-plan'
 import { usePendingOrder } from '@/features/paper/use-paper'
-import { GradeBadge, pctLevel, StatusLine } from '@/features/signals/signal-card'
+import { GradeBadge, pctLevel, SignalMeta, StatusLine } from '@/features/signals/signal-card'
 import type { SignalGroup } from '@/features/signals/group'
 import { INDICATORS, indicatorRowText } from '@/features/signals/indicator-format'
-import { plainRuleName, ruleSubtitle } from '@/features/signals/plain-names'
-import { liveRecordSummary, plansToRender, resolvedRows } from '@/features/signals/detail-sections'
+import { plainRuleName } from '@/features/signals/plain-names'
+import { plansToRender, resolvedRows } from '@/features/signals/detail-sections'
 import {
+  CARD_NOTICE,
+  casesCount,
+  checkedLine,
   datedOutcomes,
   firstValidPeriod,
-  GRADE,
   GRADE_BASIS_TEXT,
-  GRADE_EXPLAINER,
   type IndicatorValue,
   notMeasuredText,
   netRText,
   noDotsText,
   PAST_TRADES_LABEL,
   pastPeriodLabel,
-  pastSummary,
+  PERIOD_WITHHELD_TEXT,
   provisionalChartNote,
   RESOLUTION_TEXT,
+  shortSampleLine,
   SIGNAL_NOTICE,
 } from '@/features/signals/signal-types'
-import { color, space } from '@/theme/tokens'
-import { AssetMark } from '@/ui/coin'
-import {
-  Button,
-  Card,
-  Disclosure,
-  Divider,
-  Icon,
-  type IconName,
-  Notice,
-  Screen,
-  type ScrollHandle,
-  Segmented,
-  Skeleton,
-} from '@/ui/primitives'
+import { color, radius, space } from '@/theme/tokens'
+import { Button, Disclosure, Divider, Icon, Notice, Screen, SectionHead, Segmented, Skeleton, type IconName, type ScrollHandle } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 export function SignalScreen() {
@@ -79,7 +67,7 @@ export function SignalScreen() {
 
   if (q.isLoading) {
     return (
-      <Screen header={<BackButton label="Back to Discover" />}>
+      <Screen>
         <Skeleton height={28} style={{ width: 220 }} />
         <Skeleton height={320} />
         <Skeleton height={160} />
@@ -88,9 +76,9 @@ export function SignalScreen() {
   }
   if (q.isError && !q.group) {
     return (
-      <Screen header={<BackButton label="Back to Discover" />}>
+      <Screen>
         <Notice
-          action={<Button icon="refresh-cw" label="Retry" onPress={() => void q.refetch()} variant="light" />}
+          action={<Button icon="refresh-cw" label="Retry" onPress={() => void q.refetch()} variant="secondary" />}
           body={plainApiError(q.error)}
           icon="wifi-off"
           title="Signal unavailable"
@@ -101,7 +89,7 @@ export function SignalScreen() {
   }
   if (!q.group) {
     return (
-      <Screen header={<BackButton label="Back to Discover" />}>
+      <Screen>
         <Notice
           body="It may be older than the latest 200 signals the app loads. Open Discover for the current feed."
           icon="circle-alert"
@@ -115,10 +103,8 @@ export function SignalScreen() {
 
 function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalRecord[] }) {
   const grade = group.grade
-  const g = GRADE[grade]
   const baseAsset = group.market_id.split('-')[0] ?? ''
   const trig = group.trigger_close_ts
-  const localTime = new Date(trig * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   const [planIdx, setPlanIdx] = useState(0)
   const plan = group.variants[Math.min(planIdx, group.variants.length - 1)]!
   const nowSec = useNow(30_000)
@@ -135,7 +121,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
   )
   // Percentages only with their dates (T-A5-20 TXT02): until both are known the closed row shows no figure.
   const datedPlan = datedOutcomes(planOutcomes, planPeriod)
-  const pastDisclosureSummary = datedPlan ? (pastSummary(datedPlan.o, datedPlan.period) ?? undefined) : undefined
+  const checked = datedPlan ? checkedLine(datedPlan.o, datedPlan.period) : null
   const liveRows = resolvedRows(group, signals)
 
   // Sticky paper-trade bar (T-A5-12 item 13): the bar starts the sign-in flow or takes you to the order panel below.
@@ -175,7 +161,7 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
 
   return (
     <Screen
-      // No bar at all once the signal is over (T-A5-19): it would only be a disabled button; the order panel says why.
+      // No bar at all once the signal is over (T-A5-19; SIMPLE_CHANGES.md §2.2): the back arrow does the same.
       footer={
         showStickyBar(cta.kind) ? (
           <PaperBar
@@ -190,36 +176,32 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
           />
         ) : undefined
       }
+      gap={space[4]}
       onMetrics={(m) => {
         metrics.current = m
         evaluateBar()
       }}
-      header={
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-          <BackButton label="Back to Discover" />
-          <AssetMark asset={baseAsset} size={36} />
-          <View style={{ flex: 1 }}>
-            <T variant="small">{`${baseAsset} / USD · 1h`}</T>
-            <T accessibilityRole="header" variant="cardTitle">
-              {plainRuleName(group.variants[0]!)}
-            </T>
-            <RuleSubtitle signal={group.variants[0]!} />
-          </View>
-        </View>
-      }
       scrollRef={scrollRef}
     >
-      <View style={{ gap: 10 }}>
-        <GradeBadge grade={grade} size="large" />
-        <T variant="title">
-          {`${g.kind} · long`}
-          {` on ${assetName(baseAsset)}`}
+      {/* SIMPLE_CHANGES.md §2.2, top to bottom: the signal's line, the rule's sentence, the grade, the count and period,
+          the short notice. No codes, no second headline, no local time. */}
+      <View style={{ gap: space[2] }}>
+        <SignalMeta base={baseAsset} ts={trig} withYear />
+        <T accessibilityRole="header" variant="claimLarge">
+          {plainRuleName(group.variants[0]!)}
         </T>
-        <T variant="small">{`Triggered at the ${utcShort(trig)} UTC close (${localTime} your time)`}</T>
-        <T variant="body">{GRADE_EXPLAINER[grade]}</T>
+        <GradeBadge grade={grade} style={{ marginTop: space[1] }} withKind />
         {group.gradesDiffer ? (
-          <T variant="small">The two plans have different grades; the more cautious one is shown.</T>
+          <T variant="meta">The two plans have different grades; the more cautious one is shown.</T>
         ) : null}
+        {checked ? (
+          <T tone={color.muted} variant="note">
+            {checked}
+          </T>
+        ) : planOutcomes ? (
+          <T variant="meta">{PERIOD_WITHHELD_TEXT}</T>
+        ) : null}
+        <T variant="notice">{CARD_NOTICE}</T>
       </View>
 
       {group.variants.length > 1 ? (
@@ -235,40 +217,45 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
 
       {/* Only the plan the tabs select (T-A5-18 item 4.5). */}
       {plansToRender(group.variants, planIdx).map((p) => (
-        <PlanCard
-          count={group.variants.length}
-          key={p.variant.id}
-          nowSec={nowSec}
-          number={p.number}
-          signal={p.variant}
-        />
+        <PlanLevels key={p.variant.id} signal={p.variant} />
       ))}
 
-      <Disclosure summary={pastDisclosureSummary} title="How this plan did before">
-        <PastResults setups={setups.data?.setups} signal={plan} />
-      </Disclosure>
-
-      <Disclosure title="Market context">
-        <T variant="small">
-          Descriptive only. These values do not make or change the signal and are not combined into a score. Pctl is
-          where the value sits within this asset&apos;s own history.
-        </T>
-        {group.variants[0]!.indicators ? (
-          // A compact table: no gap between rows, each row 22 dp (about 58 px on the Samsung, above the 44 px floor).
-          <View>
-            {INDICATORS.map((ind) => {
-              const v = group.variants[0]!.indicators?.[ind.key]
-              return v ? <IndicatorRow fmt={ind.fmt} key={ind.key} label={ind.label} value={v} /> : null
-            })}
-          </View>
-        ) : (
-          <T variant="small">Context values are not available for this trigger.</T>
-        )}
-      </Disclosure>
-
-      <Disclosure summary={liveRecordSummary(liveRows.length)} title="Live record">
-        <ForwardRecord record={group.variants[0]!.record_hash} rows={liveRows} />
-      </Disclosure>
+      <View style={{ gap: space[1] }}>
+        <SectionHead title="More" />
+        <View>
+          <Disclosure summary={datedPlan ? casesCount(datedPlan.o) : undefined} title="How this plan did before">
+            <PastResults setups={setups.data?.setups} signal={plan} />
+          </Disclosure>
+          <Divider />
+          <Disclosure title="Market context">
+            <T variant="meta">
+              Descriptive only. These values do not make or change the signal and are not combined into a score. Pctl is
+              where the value sits within this asset&apos;s own history.
+            </T>
+            {group.variants[0]!.indicators ? (
+              // A compact table: no gap between rows, each row 22 dp (about 58 px on the Samsung, above the 44 px floor).
+              <View>
+                {INDICATORS.map((ind) => {
+                  const v = group.variants[0]!.indicators?.[ind.key]
+                  return v ? <IndicatorRow fmt={ind.fmt} key={ind.key} label={ind.label} value={v} /> : null
+                })}
+              </View>
+            ) : (
+              <T variant="meta">Context values are not available for this trigger.</T>
+            )}
+          </Disclosure>
+          <Divider />
+          <Disclosure title="Live record">
+            {plan.status === 'RESOLVED' ? <StatusLine nowSec={nowSec} signal={plan} /> : null}
+            <ForwardRecord record={group.variants[0]!.record_hash} rows={liveRows} />
+          </Disclosure>
+          <Divider />
+          <Disclosure title="Chart key">
+            <ChartKey signal={plan} />
+          </Disclosure>
+          <Divider />
+        </View>
+      </View>
 
       <View
         onLayout={(e) => {
@@ -281,20 +268,10 @@ function SignalDetail({ group, signals }: { group: SignalGroup; signals: SignalR
         <PaperOrderCard nowSec={nowSec} signInFlow={signInFlow} signal={plan} />
       </View>
 
-      <View style={{ gap: 10 }}>
-        <Button
-          icon="chart-candlestick"
-          label={`${baseAsset} chart`}
-          onPress={() => router.push({ params: { id: group.market_id }, pathname: '/discover/market/[id]' })}
-          variant="light"
-        />
-        <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="light" />
+      <View style={{ gap: space[3] }}>
+        <T variant="notice">{SIGNAL_NOTICE}</T>
+        <T variant="meta">Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.</T>
       </View>
-
-      {/* The one notice on this screen (T-A5-18 item 4.11); it replaces the old notice card. */}
-      <T variant="micro">
-        {`${SIGNAL_NOTICE} Outcome percentages are observed fractions from history, not a probability. tradefolio.fi never places, routes or signs a trade on your behalf.`}
-      </T>
     </Screen>
   )
 }
@@ -335,7 +312,7 @@ function PaperBar({
   }, [hidden])
   const note =
     cta.kind === 'signed_out'
-      ? 'Sign in with your wallet to save a paper trade. Virtual money only.'
+      ? 'Sign in to save virtual trades. Setting up a new paper portfolio costs a Solana network fee.'
       : cta.kind === 'pending'
         ? 'We could not confirm an earlier order. Check it before placing another.'
         : (cta.note ?? null)
@@ -345,8 +322,8 @@ function PaperBar({
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       pointerEvents={hidden ? 'none' : 'auto'}
       style={{
-        backgroundColor: color.white,
-        borderTopColor: color.hairline,
+        backgroundColor: color.paper,
+        borderTopColor: color.line,
         borderTopWidth: 1,
         gap: 6,
         opacity: hidden ? 0 : 1,
@@ -355,11 +332,11 @@ function PaperBar({
         paddingTop: 10,
       }}
     >
-      {note ? <T variant="micro">{note}</T> : null}
+      {note ? <T variant="meta">{note}</T> : null}
       <Button
         accessibilityHint={
           cta.kind === 'signed_out'
-            ? 'Connects your wallet and signs in. Signing moves no funds.'
+            ? 'Connects your wallet and signs in. Signing in moves no funds.'
             : 'Goes to the paper order panel. Nothing is placed until you confirm there.'
         }
         disabled={cta.disabled || hidden}
@@ -371,110 +348,62 @@ function PaperBar({
             cta.action === 'sign_in' ? onSignIn() : cta.action === 'open_order' ? onOpenOrder() : undefined,
           )
         }
-        variant={cta.kind === 'pending' ? 'light' : 'primary'}
+        variant={cta.kind === 'pending' ? 'secondary' : 'primary'}
       />
     </View>
   )
 }
 
-// The rule under the heading, without any plan's levels, plus its family code in small mono (T-A5-13 item 2).
-function RuleSubtitle({ signal }: { signal: SignalRecord }) {
-  const { title, code } = ruleSubtitle(signal)
-  if (!title && !code) return null
+// The selected plan's levels as key and value rows (SIMPLE_CHANGES.md §2.2 item 9): label in `body` `muted`, value in
+// `bodyStrong` with tabular figures. Prices come from the reference entry; while it is not known yet (the plan is drawn
+// from the trigger close) only the percentages are shown, so no price is offered that the engine has not set.
+function PlanLevels({ signal }: { signal: SignalRecord }) {
+  const anchor = planAnchor(signal)
+  const known = anchor && !anchor.provisional ? anchor : null
+  const price = (v: number) => usd(v * 1e6)
+  const entryLabel = signal.reference_entry_ts ? `Entry, ${utcTime(signal.reference_entry_ts)} open` : 'Entry, next hourly open'
   return (
-    <View style={{ alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {title ? <T variant="micro">{title}</T> : null}
-      {code ? <T variant="mono">{code}</T> : null}
-    </View>
-  )
-}
-
-// The selected plan: its levels, limits and status (T-A5-18 item 4.5). The plan tabs switch which one this is.
-function PlanCard({
-  signal,
-  number,
-  count,
-  nowSec,
-}: {
-  signal: SignalRecord
-  number: number
-  count: number
-  nowSec: number
-}) {
-  return (
-    <Card>
-      <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 8 }}>
-        <T accessibilityRole="header" variant="bodyStrong">
-          {count > 1 ? `Plan ${number}` : 'The tested plan'}
-        </T>
-        {signal.rule_id ? <T variant="mono">{signal.rule_id}</T> : null}
-      </View>
-      {signal.sl_pct && signal.tp_pct ? (
-        <Ladder entryTs={signal.reference_entry_ts} sl={signal.sl_pct} tp={signal.tp_pct} />
+    <View>
+      {signal.tp_pct ? (
+        <KeyValue k={`Target ${pctLevel(signal.tp_pct, '+')}`} v={known ? price(known.entry * (1 + known.tp)) : '—'} />
       ) : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Chipish label={`Time limit ${signal.horizon_bars}h`} />
-        <Chipish label="Long only · 1×" />
-        <Chipish label="Fees + slippage modelled" />
-      </View>
-      <StatusLine nowSec={nowSec} signal={signal} />
+      <KeyValue k={entryLabel} v={known ? price(known.entry) : 'Not known yet'} />
+      {signal.sl_pct ? (
+        <KeyValue k={`Stop ${pctLevel(signal.sl_pct, '−')}`} v={known ? price(known.entry * (1 - known.sl)) : '—'} />
+      ) : null}
+      <KeyValue k="Time limit" v={`${signal.horizon_bars > 0 ? signal.horizon_bars : 24} hours`} />
       {signal.status === 'RESOLVED' && signal.resolution ? (
-        <T variant="small">{RESOLUTION_TEXT[signal.resolution].long}</T>
+        <KeyValue k="What happened" v={RESOLUTION_TEXT[signal.resolution].short} />
       ) : null}
-      <T variant="small">
+      <T style={{ marginTop: space[3] }} variant="meta">
         Levels are relative to the reference entry, the next hourly open. Your own fill will differ, and acting before
         that open is not what was tested.
       </T>
-    </Card>
-  )
-}
-
-function Chipish({ label }: { label: string }) {
-  return (
-    <View style={{ backgroundColor: color.grey50, borderRadius: 100, paddingHorizontal: 10, paddingVertical: 4 }}>
-      <T style={{ fontSize: 12 }} tone={color.inkMuted} variant="small">
-        {label}
-      </T>
     </View>
   )
 }
 
-function Ladder({ tp, sl, entryTs }: { tp: number; sl: number; entryTs?: number }) {
-  const total = tp + sl
+function KeyValue({ k, v }: { k: string; v: string }) {
   return (
     <View
-      accessibilityLabel={`Target ${pctLevel(tp, '+')} above entry, stop ${pctLevel(sl, '−')} below entry.`}
+      accessibilityLabel={`${k}: ${v}`}
       accessible
-      style={{ flexDirection: 'row', gap: 14 }}
+      style={{
+        alignItems: 'center',
+        borderBottomColor: color.line,
+        borderBottomWidth: 1,
+        flexDirection: 'row',
+        gap: space[3],
+        justifyContent: 'space-between',
+        minHeight: 52,
+        paddingVertical: space[2],
+      }}
     >
-      <View style={{ borderRadius: 6, overflow: 'hidden', width: 10 }}>
-        <View style={{ backgroundColor: color.brand400, flex: tp / total }} />
-        <View style={{ backgroundColor: color.ink, height: 2 }} />
-        <View style={{ backgroundColor: color.coral, flex: sl / total }} />
-      </View>
-      <View style={{ flex: 1, gap: 12, justifyContent: 'space-between' }}>
-        <LadderRow icon="target" label="Target" tone={color.brand} value={pctLevel(tp, '+')} />
-        <LadderRow
-          icon="log-in"
-          label={entryTs ? `Entry ref. · ${utcTime(entryTs)} open` : 'Entry ref. · next open'}
-          tone={color.ink}
-          value="0.0%"
-        />
-        <LadderRow icon="octagon" label="Stop" tone={color.coralInk} value={pctLevel(sl, '−')} />
-      </View>
-    </View>
-  )
-}
-
-function LadderRow({ icon, label, value, tone }: { icon: IconName; label: string; value: string; tone: string }) {
-  return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-      <Icon name={icon} size={15} tone={tone} />
-      <T style={{ flex: 1 }} tone={color.ink} variant="small">
-        {label}
+      <T style={{ flexShrink: 1 }} tone={color.muted} variant="body">
+        {k}
       </T>
-      <T tone={tone} variant="bodyStrong">
-        {value}
+      <T style={{ textAlign: 'right' }} variant="bodyStrong">
+        {v}
       </T>
     </View>
   )
@@ -488,10 +417,10 @@ function IndicatorRow({ label, value, fmt }: { label: string; value: IndicatorVa
       accessible
       style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', minHeight: 22 }}
     >
-      <T style={{ flexShrink: 1 }} tone={color.ink} variant="small">
+      <T style={{ flexShrink: 1 }} tone={color.ink} variant="meta">
         {label}
       </T>
-      <T style={{ textAlign: 'right' }} tone={color.ink} variant="small">
+      <T style={{ textAlign: 'right' }} tone={color.ink} variant="meta">
         {indicatorRowText(fmt, value)}
       </T>
     </View>
@@ -503,8 +432,8 @@ function Fact({ k, v }: { k: string; v: string }) {
   if (factStacked(v)) {
     return (
       <View style={{ gap: 2 }}>
-        <T variant="small">{k}</T>
-        <T tone={color.ink} variant="small">
+        <T variant="meta">{k}</T>
+        <T tone={color.ink} variant="meta">
           {v}
         </T>
       </View>
@@ -512,8 +441,8 @@ function Fact({ k, v }: { k: string; v: string }) {
   }
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
-      <T variant="small">{k}</T>
-      <T style={{ flexShrink: 1, textAlign: 'right' }} tone={color.ink} variant="small">
+      <T variant="meta">{k}</T>
+      <T style={{ flexShrink: 1, textAlign: 'right' }} tone={color.ink} variant="meta">
         {v}
       </T>
     </View>
@@ -547,6 +476,8 @@ function PastResults({ signal, setups }: { signal: SignalRecord; setups: SetupCa
       {dated ? (
         <>
           <OutcomeBar sl={dated.o.sl_first} timeout={dated.o.timeout} tp={dated.o.tp_first} />
+          {shortSampleLine(dated.o, dated.period) ? <T variant="meta">{shortSampleLine(dated.o, dated.period)}</T> : null}
+          <T variant="meta">Long only · 1× · Fees and slippage modelled</T>
           <Fact
             k={PAST_TRADES_LABEL}
             v={`${dated.o.n}${dated.o.n_effective ? ` (${dated.o.n_effective} non-overlapping)` : ''}`}
@@ -578,20 +509,20 @@ function PastResults({ signal, setups }: { signal: SignalRecord; setups: SetupCa
               />
               {e.same_bar_rule === 'STOP_FIRST' ? <Fact k="Same-hour tie" v="the stop counts first" /> : null}
               {e.grade_basis && GRADE_BASIS_TEXT[e.grade_basis] ? (
-                <T variant="small">{GRADE_BASIS_TEXT[e.grade_basis]}</T>
+                <T variant="meta">{GRADE_BASIS_TEXT[e.grade_basis]}</T>
               ) : null}
             </>
           ) : null}
         </>
       ) : ev.isLoading ? null : o ? (
-        <T variant="small">Past outcomes are withheld until their test period is available.</T>
+        <T variant="meta">Past outcomes are withheld until their test period is available.</T>
       ) : (
-        <T variant="small">No past-case record is available for this rule on this asset.</T>
+        <T variant="meta">No past-case record is available for this rule on this asset.</T>
       )}
       {ev.isError ? (
         <T
-          tone={color.amberInk}
-          variant="micro"
+          tone={color.warn}
+          variant="meta"
         >{`Detailed evidence could not be loaded (${plainApiError(ev.error)}).`}</T>
       ) : null}
     </>
@@ -603,7 +534,7 @@ function ForwardRecord({ rows, record }: { rows: SignalRecord[]; record: string 
   const shown = rows.slice(0, 6)
   return (
     <>
-      <T variant="small">
+      <T variant="meta">
         Every live trigger is stored with a hash when published and resolved later from real candles, losses included.
         It cannot be edited.
       </T>
@@ -615,10 +546,10 @@ function ForwardRecord({ rows, record }: { rows: SignalRecord[]; record: string 
               <ForwardRow signal={s} />
             </View>
           ))}
-          <T variant="micro">{`${rows.length} resolved in the latest 200 signals loaded.`}</T>
+          <T variant="meta">{`${rows.length} resolved in the latest 200 signals loaded.`}</T>
         </>
       ) : (
-        <T variant="small">No live trigger of this rule has resolved yet.</T>
+        <T variant="meta">No live trigger of this rule has resolved yet.</T>
       )}
       <T selectable variant="mono">{`record hash ${record.slice(0, 16)}…`}</T>
     </>
@@ -628,21 +559,21 @@ function ForwardRecord({ rows, record }: { rows: SignalRecord[]; record: string 
 function ForwardRow({ signal }: { signal: SignalRecord }) {
   const res = signal.resolution
   const cfg = {
-    GAP: { icon: 'triangle-alert' as IconName, tone: color.inkMuted },
-    NO_FILL: { icon: 'ban' as IconName, tone: color.inkMuted },
-    SL: { icon: 'octagon' as IconName, tone: color.coralInk },
-    TIMEOUT: { icon: 'clock' as IconName, tone: color.inkMuted },
-    TP: { icon: 'target' as IconName, tone: color.brand },
+    GAP: { icon: 'triangle-alert' as IconName, tone: color.muted },
+    NO_FILL: { icon: 'ban' as IconName, tone: color.muted },
+    SL: { icon: 'octagon' as IconName, tone: color.down },
+    TIMEOUT: { icon: 'clock' as IconName, tone: color.muted },
+    TP: { icon: 'target' as IconName, tone: color.ink },
   }[res ?? 'TIMEOUT']
   const net = netRText(signal.net_r)
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 }}>
       <Icon name={cfg.icon} size={16} tone={cfg.tone} />
       <View style={{ flex: 1 }}>
-        <T tone={color.ink} variant="small">
+        <T tone={color.ink} variant="meta">
           {res ? RESOLUTION_TEXT[res].short : 'Resolved'}
         </T>
-        <T variant="micro">{`Triggered ${utcShort(signal.trigger_close_ts ?? signal.data_cutoff_ts)} UTC · ${signal.rule_id ?? ''}`}</T>
+        <T variant="meta">{`Triggered ${utcShort(signal.trigger_close_ts ?? signal.data_cutoff_ts)} UTC · ${signal.rule_id ?? ''}`}</T>
       </View>
       {net ? (
         <T tone={cfg.tone} variant="bodyStrong">
@@ -698,20 +629,13 @@ function SignalChart({
     }
   }, [all, anchor, overlays, quote.data, rule])
 
-  const total = ev.data?.past_triggers_total
-  const markerCount = overlays?.markers.length ?? 0
-
   return (
-    <Card style={{ paddingHorizontal: 12, paddingTop: 16 }}>
-      <View style={{ paddingHorizontal: 4 }}>
-        <T accessibilityRole="header" variant="bodyStrong">
-          On the chart
-        </T>
-      </View>
+    <View style={{ gap: space[2] }}>
       {payload ? (
         <TvChart
           accessibilityLabel={`${marketId} hourly chart with the plan levels${rule ? `, the ${RULE_LINES[rule].short} line` : ''}${bandText && overlays?.bandPts ? `. ${bandText}` : '.'}`}
           height={320}
+          hint={false}
           payload={payload}
         />
       ) : candlesQuery.isError ? (
@@ -722,50 +646,56 @@ function SignalChart({
           tone="warning"
         />
       ) : (
-        <View style={{ backgroundColor: color.grey50, borderRadius: 12, height: 320 }} />
+        <View style={{ backgroundColor: color.paperSunk, borderRadius: radius.sm, height: 320 }} />
       )}
-      <View style={{ gap: 6, paddingHorizontal: 4 }}>
-        {/* The legend is one tap away (T-A5-18 item 4.4). The band's own label, with its sample, dates and "Not a forecast",
-            stays visible with the chart (T-A5-20 TXT01); the chart's accessibility label carries the same text. */}
-        {bandText && overlays?.bandPts ? <T variant="micro">{bandText}</T> : null}
-        {anchor?.provisional ? (
-          <T tone={color.amberInk} variant="micro">
-            {provisionalChartNote(signal.reference_entry_ts, nowSec)}
-          </T>
-        ) : null}
-        {ev.isError ? (
-          <T
-            tone={color.amberInk}
-            variant="micro"
-          >{`Past-trigger overlays could not be loaded (${plainApiError(ev.error)}).`}</T>
-        ) : null}
-        <T variant="micro">Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.</T>
-      </View>
-      <Disclosure flat title="Chart key">
-        <View style={{ gap: 6 }}>
-          <Key swatch={color.brand} text="Target and the time-limit box" />
-          <Key swatch={color.coralInk} text="Stop" />
-          {rule ? (
-            <Key swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, computed from CoinGecko history`} />
-          ) : null}
-          {bandText && overlays?.bandPts ? (
-            <Key swatch={color.amber} text="Shaded band: price after past triggers (label under the chart)" />
-          ) : ev.isLoading ? (
-            <T variant="micro">Loading the past-trigger band…</T>
-          ) : (
-            <T variant="micro">No past-trigger band is available for this rule.</T>
-          )}
-          {markerCount ? (
-            <Key
-              swatch={color.flat}
-              text={`Dots: ${markerCount} past triggers on these candles by outcome (target first, stop first, timeout).`}
-            />
-          ) : total ? (
-            <T variant="micro">{noDotsText(total, firstValidPeriod(ev.data?.test_window))}</T>
-          ) : null}
-        </View>
-      </Disclosure>
-    </Card>
+      {/* No heading and no instructions above the chart (§2.2 item 7). The band's own label, with its sample, dates and
+          "Not a forecast", stays visible under it (T-A5-20 TXT01); the chart's accessibility label carries the same. */}
+      {bandText && overlays?.bandPts ? <T variant="meta">{bandText}</T> : null}
+      {anchor?.provisional ? (
+        <T tone={color.warn} variant="meta">
+          {provisionalChartNote(signal.reference_entry_ts, nowSec)}
+        </T>
+      ) : null}
+      {ev.isError ? (
+        <T tone={color.warn} variant="meta">{`Past-trigger overlays could not be loaded (${plainApiError(ev.error)}).`}</T>
+      ) : null}
+    </View>
+  )
+}
+
+// The chart key, behind "Chart key" under "More" (§2.2 item 11), with the touch instructions that used to sit above
+// the chart. Swatches follow the chart's colours (chart-html.ts).
+function ChartKey({ signal }: { signal: SignalRecord }) {
+  const ev = useEvidence(evidenceIdFor(signal))
+  const candles = useCandles(signal.market_id, 500)
+  const rule = ruleLineFor(signal.rule_id)
+  const band = ev.data?.forward_band ?? signal.forward_band ?? null
+  const bandText = band ? bandLabel(band) : null
+  const all = candles.data?.candles
+  const markerCount = useMemo(() => (all?.length ? markersFromTriggers(ev.data?.past_triggers, all).length : 0), [all, ev.data?.past_triggers])
+  const total = ev.data?.past_triggers_total
+  return (
+    <View style={{ gap: 6 }}>
+      <T variant="meta">Drag to pan, pinch to zoom, touch and hold to read a candle. Times are UTC.</T>
+      <Key swatch={color.brand} text="Target and the time-limit box" />
+      <Key swatch={color.down} text="Stop" />
+      {rule ? <Key swatch={RULE_LINES[rule].color} text={`${RULE_LINES[rule].label}, computed from CoinGecko history`} /> : null}
+      {bandText ? (
+        <Key swatch={color.warn} text="Shaded band: price after past triggers (label under the chart)" />
+      ) : ev.isLoading ? (
+        <T variant="meta">Loading the past-trigger band…</T>
+      ) : (
+        <T variant="meta">No past-trigger band is available for this rule.</T>
+      )}
+      {markerCount ? (
+        <Key
+          swatch={color.flat}
+          text={`Dots: ${markerCount} past triggers on these candles by outcome (target first, stop first, timeout).`}
+        />
+      ) : total ? (
+        <T variant="meta">{noDotsText(total, firstValidPeriod(ev.data?.test_window))}</T>
+      ) : null}
+    </View>
   )
 }
 
@@ -773,7 +703,7 @@ function Key({ swatch, text }: { swatch: string; text: string }) {
   return (
     <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 8 }}>
       <View style={{ backgroundColor: swatch, borderRadius: 3, height: 10, marginTop: 4, width: 10 }} />
-      <T style={{ flex: 1 }} variant="small">
+      <T style={{ flex: 1 }} variant="meta">
         {text}
       </T>
     </View>
