@@ -198,6 +198,8 @@ export function useCapitalFlow(): FlowState<CapitalState> & {
   commit: (note: Challenge, target: CommitTarget) => void
   checkAgain: () => void
   forget: () => void
+  /** T-PD-10 F6: the user removes a refused record on purpose. */
+  dismissRefused: () => void
 } {
   const { signTransactions } = useMobileWallet()
   const qc = useQueryClient()
@@ -221,5 +223,6 @@ export function useCapitalFlow(): FlowState<CapitalState> & {
     checkAgain: () => void capitalFlow.checkAgain(),
     commit: (note, target) => void capitalFlow.start({ note, target }),
     forget: () => capitalFlow.forget(),
+    dismissRefused: () => capitalFlow.dismissRefused(),
   }
 }

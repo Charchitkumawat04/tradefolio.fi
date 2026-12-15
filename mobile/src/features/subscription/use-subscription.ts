@@ -249,6 +249,7 @@ export function usePayFlow(): FlowState<SubscriptionState> & {
   pay: (i: PaymentInstructions) => void
   checkAgain: () => void
   forget: () => void
+  dismissRefused: () => void
 } {
   const { signTransactions } = useMobileWallet()
   const qc = useQueryClient()
@@ -267,6 +268,7 @@ export function usePayFlow(): FlowState<SubscriptionState> & {
     ...state,
     checkAgain: () => void payFlow.checkAgain(),
     forget: () => payFlow.forget(),
+    dismissRefused: () => payFlow.dismissRefused(),
     pay: (i) => void payFlow.start({ instructions: i }),
   }
 }

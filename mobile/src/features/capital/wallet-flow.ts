@@ -319,11 +319,23 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
     }
   }
 
-  /** Clears a settled-badly record or an unreadable one, by the user's explicit choice. Never while one is in flight. */
+  /**
+   * Leaves the state shown. Clears an unreadable record (the user's explicit "checked, nothing sent"). Never a refused
+   * one (T-PD-10 F2/F6): its signature stays until dismissRefused(). Never while one is in flight.
+   */
   function forget(): void {
     if (busy) return
     const w = deps.wallet()
-    if (w && (state.status === 'refused' || state.status === 'unknown')) deps.store.clear(deps.kind, w)
+    if (w && state.status === 'unknown') deps.store.clear(deps.kind, w)
+    set({ ...INITIAL })
+  }
+
+  /** T-PD-10 F2: the user removes a refused record, and its signature, on purpose. Nothing else clears it. */
+  function dismissRefused(): void {
+    if (busy) return
+    const w = deps.wallet()
+    const p = w ? deps.store.load(deps.kind, w) : null
+    if (w && p !== null && p !== 'unreadable' && p.stage === 'refused') deps.store.clear(deps.kind, w)
     set({ ...INITIAL })
   }
 
@@ -335,6 +347,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
 
   return {
     checkAgain,
+    dismissRefused,
     forget,
     getState: () => state,
     resume,

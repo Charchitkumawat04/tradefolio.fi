@@ -54,6 +54,15 @@ describe('the pay screen after the tap, (e).4', () => {
     )
     expect(v.signature).toBe(true)
   })
+  it('T-PD-10 F2: a refusal is removed only on purpose, by its own button; nothing on it pays or leaves silently', () => {
+    const v = payView(st('refused', { refusedCode: 'REFERENCE_EXPIRED' }), ctx)
+    const actions = [v.primary, v.secondary, v.text].filter(Boolean).map((a) => a!.action)
+    expect(actions).toContain('dismiss-refused')
+    expect(actions).not.toContain('try-again')
+    expect(actions).not.toContain('not-now')
+    expect(actions).not.toContain('continue')
+    expect(v.text).toEqual({ action: 'dismiss-refused', label: 'Remove from this phone' })
+  })
   it('T-PD-05: every 422 and 409 refusal of verify has its own plain reason, never the server text or a code', () => {
     const codes = [
       'WRONG_PAYER',

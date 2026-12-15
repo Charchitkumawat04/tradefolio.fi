@@ -3,7 +3,6 @@
 // the backend has settled it: "Check again" only asks about the same signature.
 
 import { router } from 'expo-router'
-import { useEffect } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 
 import { SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
@@ -31,11 +30,7 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
   )
   const instructions = usePayInstructions(signedIn && view.form)
 
-  // A refusal is shown once; after that the paywall shows again (the record is not needed to stop a second payment:
-  // the backend refuses that intent, and "Check again" was offered).
-  const status = flow.status
-  const forget = flow.forget
-  useEffect(() => () => void (status === 'refused' ? forget() : undefined), [status, forget])
+  // T-PD-10 F6: no effect forgets a refusal. Its record and signature stay until "Remove from this phone".
 
   if (!signedIn || !session) {
     return (
@@ -60,6 +55,7 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
       void instructions.refetch()
     } else if (a === 'check-again') flow.checkAgain()
     else if (a === 'checked-nothing-sent') flow.forget()
+    else if (a === 'dismiss-refused') flow.dismissRefused()
     else if (a === 'not-now') {
       flow.forget()
       router.back()

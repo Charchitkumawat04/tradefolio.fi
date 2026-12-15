@@ -321,6 +321,23 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     expect(store.load('capital', wallet.address)).not.toBeNull()
   })
 
+  it('T-PD-10 F2/F6: a refused record survives leaving the screen and a restart; only dismissRefused() clears it', async () => {
+    postResult = () => Promise.reject(new ApiError(422, 'REFERENCE_EXPIRED', 'x'))
+    const flow = createWalletTxFlow(deps({ isPermanent: () => true }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('refused')
+    flow.forget() // what leaving the screen, "Not now" or "Continue" call
+    expect((store.load('capital', wallet.address) as PendingTx).stage).toBe('refused')
+    const again = createWalletTxFlow(deps())
+    again.resume()
+    expect(again.getState()).toMatchObject({ signature: flow.getState().signature ?? again.getState().signature, status: 'refused' })
+    await again.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1) // no second payment while it is kept
+    again.dismissRefused()
+    expect(store.load('capital', wallet.address)).toBeNull()
+    expect(again.getState().status).toBe('idle')
+  })
+
   it('records are per wallet', async () => {
     postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'x'))
     await createWalletTxFlow(deps()).start({ amount: 1 })

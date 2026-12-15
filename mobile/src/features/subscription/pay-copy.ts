@@ -3,7 +3,7 @@
 
 import type { FlowStatus, NotSentReason } from '@/features/capital/wallet-flow'
 
-export type PayAction = 'try-again' | 'not-now' | 'check-again' | 'checked-nothing-sent' | 'continue'
+export type PayAction = 'try-again' | 'not-now' | 'check-again' | 'checked-nothing-sent' | 'continue' | 'dismiss-refused'
 
 export interface PayView {
   /** The pay screen itself (no attempt yet). */
@@ -125,8 +125,10 @@ export function payView(
           'Payment not accepted',
           `We could not accept this payment: ${refusalReason(s.refusedCode)}. Nothing is unlocked. Do not pay again. Keep the transaction signature below.`,
         ),
+        primary: { action: 'check-again', label: 'Check again' },
         signature: true,
-        text: { action: 'check-again', label: 'Check again' },
+        // T-PD-10 F2: kept on this phone (and on "Plan and diary") until the user removes it on purpose.
+        text: { action: 'dismiss-refused', label: 'Remove from this phone' },
       }
     case 'unknown':
       return {
