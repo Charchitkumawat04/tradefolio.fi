@@ -8,7 +8,7 @@ import { createKvPendingTxStore, memoryKv, type PendingTx } from './pending-tx'
 import type { SignatureStatus, TxRpc } from './solana-rpc'
 import { RpcRejected } from './solana-rpc'
 import { labelAddress, labelBlockhash, testWallet, type TestWallet } from './test-keys'
-import { createWalletTxFlow, type WalletTxFlowDeps } from './wallet-flow'
+import { assertShownIsUsable, createWalletTxFlow, ShowAgain, type WalletTxFlowDeps } from './wallet-flow'
 
 const MEMO = 'tradefolio.fi paper capital commitment\nhello'
 const LIFETIME = { blockhash: labelBlockhash('flow'), lastValidBlockHeight: 1000n }
@@ -374,6 +374,26 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     )
     await flow.start({ amount: 1 })
     expect(chain.sent).toHaveLength(1)
+  })
+
+  it('T-PD-10 F5/F8: what is on screen is used only with 300 s left; otherwise ShowAgain, and nothing is fetched or signed', async () => {
+    const nowMs = 1_000_000_000_000
+    expect(() => assertShownIsUsable(nowMs / 1000 + 300, nowMs)).not.toThrow()
+    expect(() => assertShownIsUsable(nowMs / 1000 + 299, nowMs)).toThrow(ShowAgain)
+    let signed = false
+    const flow = createWalletTxFlow(
+      deps({
+        prepare: async () => {
+          assertShownIsUsable(nowMs / 1000 + 10, nowMs)
+          throw new Error('unreachable')
+        },
+        sign: async (tx) => ((signed = true), tx),
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState().prepareError).toBeInstanceOf(ShowAgain)
+    expect(signed).toBe(false)
+    expect(chain.sent).toHaveLength(0)
   })
 
   it('records are per wallet', async () => {

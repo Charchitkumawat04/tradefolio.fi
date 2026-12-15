@@ -41,6 +41,29 @@ export class PaymentStopped extends Error {
 
 const UINT = /^\d{1,20}$/
 
+/**
+ * T-PD-10 F5: public program ids and the mint itself can never be the recipient (USDC sent to their token account
+ * would be stranded). The recipient is otherwise whatever the backend says (packet rule 7): the user reads "To, in
+ * full" and the wallet's sheet.
+ */
+const NOT_A_RECIPIENT = new Set<string>([
+  PINNED_MINT,
+  '11111111111111111111111111111111', // System
+  'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', // Token
+  'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', // Token-2022
+  'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL', // Associated Token
+  'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', // Memo
+  'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo', // Memo (v1)
+  'ComputeBudget111111111111111111111111111111', // Compute Budget
+  'AddressLookupTab1e1111111111111111111111111', // Address Lookup Table
+  'BPFLoaderUpgradeab1e11111111111111111111111', // Upgradeable loader
+  'BPFLoader2111111111111111111111111111111111', // Loader
+  'Stake11111111111111111111111111111111111111', // Stake
+  'Vote111111111111111111111111111111111111111', // Vote
+  'SysvarRent111111111111111111111111111111111', // Rent sysvar
+  'SysvarC1ock11111111111111111111111111111111', // Clock sysvar
+])
+
 function is32ByteAddress(v: unknown): v is string {
   if (typeof v !== 'string') return false
   try {
@@ -85,7 +108,13 @@ export async function checkInstructions(raw: unknown, ctx: { wallet: string; now
   if (o.memo !== `${MEMO_PREFIX}${reference}`) stop('memo')
   if (typeof o.reference_expires_ts !== 'number' || !Number.isSafeInteger(o.reference_expires_ts)) stop('expired')
   if ((o.reference_expires_ts as number) <= ctx.nowSec) stop('expired')
-  if (!is32ByteAddress(o.recipient) || o.recipient === ctx.wallet || o.recipient === reference) stop('recipient')
+  if (
+    !is32ByteAddress(o.recipient) ||
+    o.recipient === ctx.wallet ||
+    o.recipient === reference ||
+    NOT_A_RECIPIENT.has(o.recipient)
+  )
+    stop('recipient')
   const recipient = o.recipient as string
   // The token account must be the recipient's canonical USDC account (the one the backend verifies against).
   const ata = await deriveAssociatedTokenAddress(recipient, PINNED_MINT)

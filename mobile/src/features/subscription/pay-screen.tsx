@@ -7,6 +7,7 @@ import { ActivityIndicator, View } from 'react-native'
 
 import { SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ShowAgain } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 import { utcDate } from '@/features/data/format'
 import { KeyValue, shortAddress, TransactionRow } from '@/features/capital/ui'
@@ -24,8 +25,9 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
   const { session, signedIn } = useSignedIn()
   const flow = usePayFlow()
   const subscription = useSubscription()
+  const prepareRenewed = flow.prepareError instanceof ShowAgain
   const view = payView(
-    { ...flow, prepareFailed: flow.prepareError !== null },
+    { ...flow, prepareFailed: flow.prepareError !== null, prepareRenewed },
     { hasPlan, price: '', to: '', until: '' },
   )
   const instructions = usePayInstructions(signedIn && view.form)
@@ -46,7 +48,7 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
   const to = i ? shortAddress(i.recipient) : flow.pending?.payment ? shortAddress(flow.pending.payment.recipient) : ''
   const until =
     (flow.result?.until ?? subscription.data?.until) != null ? utcDate((flow.result?.until ?? subscription.data?.until) as number) : ''
-  const v = payView({ ...flow, prepareFailed: flow.prepareError !== null }, { hasPlan, price, to, until })
+  const v = payView({ ...flow, prepareFailed: flow.prepareError !== null, prepareRenewed }, { hasPlan, price, to, until })
 
   const act = (a: PayAction) => {
     if (a === 'try-again' && i) flow.pay(i)
@@ -56,6 +58,10 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
     } else if (a === 'check-again') flow.checkAgain()
     else if (a === 'checked-nothing-sent') flow.forget()
     else if (a === 'dismiss-refused') flow.dismissRefused()
+    else if (a === 'show-renewed') {
+      // T-PD-10 F5: the renewed instructions are fetched and shown on the form; the user pays from what is shown.
+      void instructions.refetch().then(() => flow.forget())
+    }
     else if (a === 'not-now') {
       flow.forget()
       router.back()

@@ -11,7 +11,7 @@ import { createMMKV } from 'react-native-mmkv'
 import { useActiveSession } from '@/features/auth/active-session'
 import { sessionStore } from '@/features/auth/session-store'
 import { FEE_LAMPORTS, pendingTxStore, sessionWallet, txRpc } from '@/features/capital/use-capital'
-import { createWalletTxFlow, type FlowState, TX_MARGIN_SEC } from '@/features/capital/wallet-flow'
+import { assertShownIsUsable, createWalletTxFlow, type FlowState } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 import type { Entitlement } from '@/features/discipline/access'
 import { captureSession, paperCall } from '@/features/paper/paper-ops'
@@ -226,9 +226,10 @@ export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions },
     return s
   },
   prepare: async ({ instructions }, wallet) => {
-    // The instructions on screen are checked again for this wallet and this moment; an expired intent is replaced.
-    const fresh =
-      instructions.referenceExpiresTs - TX_MARGIN_SEC > Date.now() / 1000 ? instructions : await loadInstructions(wallet)
+    // T-PD-10 F5: only the instructions on screen are ever built. Too close to expiry: stop, and the screen shows the
+    // renewed ones before anything is signed.
+    assertShownIsUsable(instructions.referenceExpiresTs, Date.now())
+    const fresh = instructions
     const lifetime = await txRpc.latestBlockhash()
     return {
       built: await buildPaymentTransaction({ instructions: fresh, lifetime, wallet }),

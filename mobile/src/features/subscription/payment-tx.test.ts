@@ -81,6 +81,19 @@ describe('the payment instructions from the backend (criteria 3 and 7)', () => {
   ])('are refused before anything is built when they have %s', async (_name, over, detail) => {
     await expect(check(over)).rejects.toThrow(new PaymentStopped(detail))
   })
+  it.each([
+    ['the System program', SYSTEM_PROGRAM],
+    ['the Token program', TOKEN_PROGRAM],
+    ['the Token-2022 program', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'],
+    ['the Associated Token program', ASSOCIATED_TOKEN_PROGRAM],
+    ['the Memo program', MEMO_PROGRAM],
+    ['the Compute Budget program', 'ComputeBudget111111111111111111111111111111'],
+    ['the USDC mint', PINNED_MINT],
+  ])('T-PD-10 F5: are refused when the recipient is %s (the money would be stranded)', async (_name, recipient) => {
+    await expect(
+      check({ recipient, recipient_token_account: await deriveAssociatedTokenAddress(recipient, PINNED_MINT) }),
+    ).rejects.toThrow(new PaymentStopped('recipient'))
+  })
 })
 
 describe('the payment transaction (criterion 3)', () => {

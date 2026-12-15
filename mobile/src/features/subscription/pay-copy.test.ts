@@ -80,6 +80,13 @@ describe('the pay screen after the tap, (e).4', () => {
     )
     expect(v.signature).toBe(true)
   })
+  it('T-PD-10 F5: instructions renewed before signing are shown first, never signed unseen', () => {
+    const v = payView(st('idle', { prepareFailed: true, prepareRenewed: true }), ctx)
+    expect(v.form).toBe(false)
+    expect(v.title).toBe('Check the payment again')
+    expect(v.body).toBe('The payment request was renewed. Nothing was sent. Check it, then pay.')
+    expect(v.primary).toEqual({ action: 'show-renewed', label: 'Show it' })
+  })
   it('T-PD-10 F3: too close to its expiry after the wallet returned: not sent, in its own words', () => {
     const v = payView(st('not-sent', { notSent: 'expiring' }), ctx)
     expect(v.body).toContain('The payment request was about to expire, so the payment was not sent.')

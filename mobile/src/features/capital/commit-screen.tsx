@@ -15,6 +15,7 @@ import type { CapitalState } from './capital-api'
 import { commitView } from './commit-copy'
 import { AmountField, KeyValue, TransactionRow, WordForWord } from './ui'
 import { FEE_LAMPORTS, useCapitalFlow, useCommitNote, useLamports, useOnMainnet } from './use-capital'
+import { ShowAgain } from './wallet-flow'
 
 export function CommitForm({ capital, endsJourney }: { capital: CapitalState; endsJourney: number | null }) {
   const flow = useCapitalFlow()
@@ -93,7 +94,21 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
           title="Could not prepare the note"
         />
       ) : null}
-      {flow.prepareError ? (
+      {flow.prepareError instanceof ShowAgain ? (
+        // T-PD-10 F5/F8: the note was too close to its expiry; the new one is shown before anything is signed.
+        <Banner
+          action={
+            <Button
+              label="Show the new note"
+              onPress={() => void note.refetch().then(() => flow.forget())}
+              variant="text"
+            />
+          }
+          body="The note was renewed. Nothing was written. Read the new note, then commit."
+          kind="warning"
+          title="Read the note again"
+        />
+      ) : flow.prepareError ? (
         <Banner body={`${plainApiError(flow.prepareError)} ${endsJourney === null ? 'Nothing was written and your paper capital is not set.' : `Nothing was written. Journey ${endsJourney} continues.`}`} kind="warning" title="Not committed" />
       ) : null}
       {view.banner ? <Banner body={view.banner.body} kind={view.banner.kind} title={view.banner.title} /> : null}

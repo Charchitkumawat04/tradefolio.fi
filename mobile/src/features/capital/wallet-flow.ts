@@ -69,6 +69,22 @@ export interface FlowState<R> {
  */
 export const TX_MARGIN_SEC = 300
 
+/**
+ * T-PD-10 F5/F8: the instructions or the note on screen are too close to their expiry to be used. They are never
+ * replaced and signed unseen: preparing stops with this, the screen fetches the new ones and shows them.
+ */
+export class ShowAgain extends Error {
+  constructor() {
+    super('renewed before signing: show it first')
+    this.name = 'ShowAgain'
+  }
+}
+
+/** Throws ShowAgain unless what the screen shows has at least TX_MARGIN_SEC left. */
+export function assertShownIsUsable(expiresTs: number, nowMs: number): void {
+  if (expiresTs - nowMs / 1000 < TX_MARGIN_SEC) throw new ShowAgain()
+}
+
 export interface Prepared {
   built: BuiltTransaction
   detail: { capital?: CapitalDetail; payment?: PaymentDetail }

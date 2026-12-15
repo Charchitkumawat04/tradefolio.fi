@@ -4,7 +4,14 @@
 import type { PendingTx } from '@/features/capital/pending-tx'
 import type { FlowStatus, NotSentReason } from '@/features/capital/wallet-flow'
 
-export type PayAction = 'try-again' | 'not-now' | 'check-again' | 'checked-nothing-sent' | 'continue' | 'dismiss-refused'
+export type PayAction =
+  | 'try-again'
+  | 'not-now'
+  | 'check-again'
+  | 'checked-nothing-sent'
+  | 'continue'
+  | 'dismiss-refused'
+  | 'show-renewed'
 
 export interface PayView {
   /** The pay screen itself (no attempt yet). */
@@ -81,7 +88,14 @@ const base = (title: string, body: string): PayView => ({
 })
 
 export function payView(
-  s: { status: FlowStatus; notSent: NotSentReason | null; refusedCode: string | null; prepareFailed: boolean },
+  s: {
+    status: FlowStatus
+    notSent: NotSentReason | null
+    refusedCode: string | null
+    prepareFailed: boolean
+    /** T-PD-10 F5: the instructions on screen had to be renewed before signing; they are shown again first. */
+    prepareRenewed?: boolean
+  },
   ctx: { price: string; to: string; until: string; hasPlan: boolean },
 ): PayView {
   const notSent = (lead: string): PayView => ({
@@ -91,6 +105,11 @@ export function payView(
   switch (s.status) {
     case 'idle':
     case 'preparing':
+      if (s.prepareRenewed && s.status === 'idle')
+        return {
+          ...base('Check the payment again', 'The payment request was renewed. Nothing was sent. Check it, then pay.'),
+          primary: { action: 'show-renewed', label: 'Show it' },
+        }
       if (s.prepareFailed && s.status === 'idle') return notSent('Could not reach Solana. Check your connection.')
       return { ...base('', ''), form: true }
     case 'awaiting-wallet':

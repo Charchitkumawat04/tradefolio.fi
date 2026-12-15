@@ -25,7 +25,7 @@ import {
 import { buildCommitmentTransaction } from './memo-tx'
 import { createKvPendingTxStore } from './pending-tx'
 import { createTxRpc } from './solana-rpc'
-import { createWalletTxFlow, type FlowState, TX_MARGIN_SEC } from './wallet-flow'
+import { assertShownIsUsable, createWalletTxFlow, type FlowState } from './wallet-flow'
 import type { Transaction } from '@solana/kit'
 
 export const CAPITAL_KEY = ['capital'] as const
@@ -171,9 +171,10 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
   now: () => Date.now(),
   post: (p) =>
     call((t, g) => capitalApi.commit(t, { nonce: p.capital!.nonce, txSignature: p.signature }, g), p.wallet),
-  prepare: async ({ note, target }, wallet) => {
-    // A note older than its expiry is asked for again; it says the same apart from its nonce and times.
-    const fresh = note.expiresTs - TX_MARGIN_SEC > Date.now() / 1000 ? note : await fetchNote(wallet, target)
+  prepare: async ({ note }, wallet) => {
+    // T-PD-10 F5/F8: only the note on screen is ever signed. Too close to expiry: stop; the screen shows the new one.
+    assertShownIsUsable(note.expiresTs, Date.now())
+    const fresh = note
     const lifetime = await txRpc.latestBlockhash()
     return {
       built: buildCommitmentTransaction({ lifetime, memo: fresh.memo, wallet }),
