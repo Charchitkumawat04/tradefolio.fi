@@ -17,8 +17,9 @@ import {
 } from '@/features/signals/signal-types'
 import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
 import { color, font, space } from '@/theme/tokens'
+import { Card } from '@/ui/card'
 import { CoinMark } from '@/ui/coin'
-import { Button, GradeLine, Icon, PressableRow } from '@/ui/primitives'
+import { Button, GradeLine, Icon } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // The grade, once, as one line (SIMPLE_CHANGES.md §1.6 GradeLine): icon and words in ink, no pill. On a Discover row
@@ -74,9 +75,9 @@ export function SignalMeta({ base, ts, withYear = false }: { base: string; ts: n
   )
 }
 
-// A signal on Discover (SIMPLE_CHANGES.md §2.1): four lines, no card, no chevron. Coin, ticker and time; what the rule
-// saw; the grade; the short notice. The whole row opens the signal. Direction, result, outcome bar, sample and plan count
-// are on the evidence screen.
+// A signal on Discover, as a full-width card (T-PD-23; the four lines are those of SIMPLE_CHANGES.md §2.1). At the top
+// the small label: coin, ticker and time. Lower, what the rule saw, in bold. Under it the grade and the short notice.
+// The whole card opens the signal. Direction, result, outcome bar, sample and plan count are on the evidence screen.
 export function SignalRow({ group }: { group: SignalGroup }) {
   const grade = group.grade
   const base = group.market_id.split('-')[0] ?? ''
@@ -86,13 +87,14 @@ export function SignalRow({ group }: { group: SignalGroup }) {
   const a11y = signalRowLabel({ asset: assetName(base), grade, rule, when: triggerWhen(trig) })
 
   return (
-    <PressableRow
+    <Card
       accessibilityHint="Opens the evidence for this signal"
       accessibilityLabel={a11y}
+      gap={0}
       onPress={() => router.push({ params: { id: first.id }, pathname: '/discover/signal/[id]' })}
     >
       <SignalMeta base={base} ts={trig} />
-      <T style={{ marginTop: space[1] }} variant="claim">
+      <T style={{ marginTop: space[4] }} variant="claim">
         {rule}
       </T>
       <GradeBadge grade={grade} style={{ marginTop: space[1] }} withKind />
@@ -103,7 +105,7 @@ export function SignalRow({ group }: { group: SignalGroup }) {
       <T style={{ marginTop: 6 }} variant="notice">
         {CARD_NOTICE}
       </T>
-    </PressableRow>
+    </Card>
   )
 }
 

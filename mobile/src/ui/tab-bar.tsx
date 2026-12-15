@@ -1,15 +1,43 @@
-// The floating glass tab bar (T-PD-11). It is drawn outside the navigator, over the screens, so the screens scroll
-// under it and Android can blur them (expo-blur's BlurView blurs a BlurTargetView that must not contain it).
+// The floating tab bar (T-PD-11, reshaped by T-PD-23). It is drawn outside the navigator, over the screens, so the
+// screens scroll under it and Android can blur them (expo-blur's BlurView blurs a BlurTargetView that must not contain
+// it). T-PD-23: a white pill in the middle of the screen with three tabs. An inactive tab is its icon alone; the active
+// one grows into a filled green pill with the icon and its name side by side.
 import { BlurView } from 'expo-blur'
 import { type ComponentRef, createContext, type RefObject, useContext, useEffect, useState } from 'react'
-import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native'
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated'
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { color, font, glass, motion, radius } from '@/theme/tokens'
+import { color, font, glass, radius } from '@/theme/tokens'
 import { TABS, type TabIconName } from '@/ui/icons.generated'
+import {
+  expandedWidth,
+  guessLabelWidth,
+  LABEL_LEFT,
+  LABEL_MAX_SCALE,
+  maxExpanded,
+  PILL,
+  pillWidth,
+  type TabItem,
+} from '@/ui/tabs'
 import { T } from '@/ui/text'
+
+export type { TabItem } from '@/ui/tabs'
 
 /** Distance from the bottom of the screen to the top of the bar; 0 while the keyboard is open (the bar hides). */
 export const TabBarSpace = createContext(0)
@@ -18,8 +46,9 @@ export const useTabBarSpace = () => useContext(TabBarSpace)
 /** The bar's gap above the gesture area or nav buttons, and its inset from the screen's sides. */
 export const BAR_LIFT = 8
 export const BAR_SIDE = 16
-
-export type TabItem = { name: string; title: string; icon: 'discover' | 'play' | 'diary' | 'profile' }
+/** Inside the bar: the space around the tabs and between them. */
+const BAR_PAD = 6
+const TAB_GAP = 4
 
 /** One icon of the tab set: the outline form, or the filled one for the selected tab. */
 export function TabIcon({
@@ -80,48 +109,62 @@ export function useKeyboardOpen() {
   return open
 }
 
+/**
+ * One tab. Inactive: the outline icon in `muted`, 52 by 48 dp. Active: a filled `brand` pill with the filled icon and
+ * the name in `onBrand`. The change animates the pill's width and the label's opacity for 220 ms, ease out; with
+ * reduced motion it switches at once. The accessible name is always the full name, also while the label is hidden.
+ */
 function Tab({
   item,
   selected,
+  wide,
   onPress,
   onLongPress,
 }: {
   item: TabItem
   selected: boolean
+  /** The pill's width when active, from the measured label. */
+  wide: number
   onPress: () => void
   onLongPress: () => void
 }) {
   const reduced = useReducedMotion()
   const on = useSharedValue(selected ? 1 : 0)
   useEffect(() => {
-    on.value = reduced ? (selected ? 1 : 0) : withSpring(selected ? 1 : 0, motion.tabSpring)
+    const to = selected ? 1 : 0
+    on.value = reduced ? to : withTiming(to, { duration: PILL.ms, easing: Easing.out(Easing.cubic) })
   }, [on, reduced, selected])
-  // The pill grows out from the icon and settles; it never moves the icon or the label.
-  const pill = useAnimatedStyle(() => ({ opacity: on.value, transform: [{ scaleX: 0.55 + 0.45 * on.value }] }))
+  const box = useAnimatedStyle(() => ({ width: pillWidth(on.value, wide) }))
+  const fill = useAnimatedStyle(() => ({ opacity: on.value }))
+  const active = useAnimatedStyle(() => ({ opacity: on.value }))
+  const idle = useAnimatedStyle(() => ({ opacity: 1 - on.value }))
+  const label = useAnimatedStyle(() => ({ opacity: on.value }))
   return (
     <Pressable
       accessibilityLabel={item.title}
       accessibilityRole="tab"
       accessibilityState={{ selected }}
-      android_ripple={{ borderless: true, color: color.brandTint, radius: 32 }}
+      android_ripple={{ borderless: true, color: color.brandTint, radius: 30 }}
       onLongPress={onLongPress}
       onPress={onPress}
       style={s.tab}
       testID={`tab-${item.name}`}
     >
-      <View style={s.iconWrap}>
-        <Animated.View style={[s.pill, pill]} />
-        <TabIcon filled={selected} name={item.icon} tone={selected ? color.brand : color.muted} />
-      </View>
-      <T
-        maxFontSizeMultiplier={1.4}
-        numberOfLines={1}
-        style={[s.label, { fontFamily: selected ? font.display : font.displayMedium }]}
-        tone={selected ? color.ink : color.muted}
-        variant="label"
-      >
-        {item.title}
-      </T>
+      <Animated.View style={[s.box, box]}>
+        <Animated.View style={[s.fill, fill]} />
+        {/* Two icons cross-fade, so the white one never shows before its green pill does. */}
+        <Animated.View style={[s.icon, idle]}>
+          <TabIcon filled={false} name={item.icon} tone={color.muted} />
+        </Animated.View>
+        <Animated.View style={[s.icon, active]}>
+          <TabIcon filled name={item.icon} tone={color.onBrand} />
+        </Animated.View>
+        <Animated.View style={[s.labelWrap, { width: Math.max(0, wide - LABEL_LEFT - PILL.endPad) }, label]}>
+          <T maxFontSizeMultiplier={LABEL_MAX_SCALE} numberOfLines={1} style={s.label} tone={color.onBrand}>
+            {item.title}
+          </T>
+        </Animated.View>
+      </Animated.View>
     </Pressable>
   )
 }
@@ -137,7 +180,7 @@ export function GlassTabBar({
   blurTarget,
   onHeight,
 }: {
-  items: TabItem[]
+  items: readonly TabItem[]
   state: StateLike
   /** The navigator's own events, so a second tap on a tab still scrolls its screen to the top. */
   emit: (e: TabEvent) => { defaultPrevented?: boolean }
@@ -148,9 +191,35 @@ export function GlassTabBar({
   const insets = useSafeAreaInsets()
   const blur = useGlass()
   const keyboard = useKeyboardOpen()
+  const { width } = useWindowDimensions()
+  // Each label's own width, measured once off screen, so the active pill is exactly as wide as its name.
+  const [labelW, setLabelW] = useState<Record<string, number>>({})
   if (keyboard) return null
+  const shown = state.routes.filter((r) => items.some((t) => t.name === r.name)).length
+  const max = maxExpanded(width - 2 * BAR_SIDE - 2 * BAR_PAD, shown, TAB_GAP)
   return (
     <View pointerEvents="box-none" style={[s.dock, { bottom: insets.bottom + BAR_LIFT }]}>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        style={s.measure}
+      >
+        {items.map((t) => (
+          <T
+            key={t.name}
+            maxFontSizeMultiplier={LABEL_MAX_SCALE}
+            numberOfLines={1}
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width
+              setLabelW((old) => (Math.abs((old[t.name] ?? 0) - w) < 0.5 ? old : { ...old, [t.name]: w }))
+            }}
+            style={s.label}
+          >
+            {t.title}
+          </T>
+        ))}
+      </View>
       <View
         accessibilityRole="tablist"
         onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
@@ -170,6 +239,7 @@ export function GlassTabBar({
         ) : null}
         <View pointerEvents="none" style={s.rim} />
         {state.routes.map((route, i) => {
+          // A route with no item (Profile) is in the navigator and not on the bar; on it, no tab is selected.
           const item = items.find((t) => t.name === route.name)
           if (!item) return null
           const selected = state.index === i
@@ -177,6 +247,7 @@ export function GlassTabBar({
             <Tab
               item={item}
               key={route.key}
+              wide={expandedWidth(labelW[item.name] ?? guessLabelWidth(item.title), max)}
               onLongPress={() => emit({ target: route.key, type: 'tabLongPress' })}
               onPress={() => {
                 const event = emit({ canPreventDefault: true, target: route.key, type: 'tabPress' })
@@ -193,22 +264,35 @@ export function GlassTabBar({
 
 const s = StyleSheet.create({
   bar: {
+    alignSelf: 'center',
     borderColor: glass.edge,
-    borderRadius: radius.lg + 4,
+    borderRadius: radius.full,
     borderWidth: StyleSheet.hairlineWidth,
     boxShadow: glass.shadow,
     flexDirection: 'row',
+    gap: TAB_GAP,
     overflow: 'hidden',
-    paddingHorizontal: 6,
-    paddingVertical: 6,
+    padding: BAR_PAD,
   },
+  box: { borderRadius: radius.full, height: PILL.height, overflow: 'hidden' },
   dock: { left: BAR_SIDE, position: 'absolute', right: BAR_SIDE },
-  iconWrap: { alignItems: 'center', height: 32, justifyContent: 'center', width: 56 },
-  label: { fontSize: 11.5, lineHeight: 15, marginTop: 2 },
-  pill: { backgroundColor: color.brandTint, borderRadius: radius.full, height: 32, position: 'absolute', width: 56 },
+  fill: {
+    backgroundColor: color.brand,
+    borderRadius: radius.full,
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  icon: { left: PILL.iconLeft, position: 'absolute', top: (PILL.height - PILL.icon) / 2 },
+  label: { flexShrink: 0, fontFamily: font.sansSemibold, fontSize: 15, lineHeight: 20 },
+  labelWrap: { height: PILL.height, justifyContent: 'center', left: LABEL_LEFT, position: 'absolute' },
+  // Off screen and unseen: only here so each label reports its natural width.
+  measure: { flexDirection: 'row', left: 0, opacity: 0, position: 'absolute', top: 0 },
   rim: {
     borderColor: glass.rim,
-    borderRadius: radius.lg + 4,
+    borderRadius: radius.full,
     borderTopWidth: 1,
     bottom: 0,
     left: 0,
@@ -216,5 +300,5 @@ const s = StyleSheet.create({
     right: 0,
     top: 0,
   },
-  tab: { alignItems: 'center', flex: 1, justifyContent: 'center', minHeight: 52, minWidth: 48 },
+  tab: { alignItems: 'center', justifyContent: 'center', minHeight: PILL.height, minWidth: 48 },
 })

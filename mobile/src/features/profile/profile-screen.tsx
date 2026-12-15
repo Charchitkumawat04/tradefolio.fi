@@ -68,7 +68,9 @@ export function ProfileScreen() {
   }
 
   return (
-    <Screen header={<AppBar title="Profile" />}>
+    // T-PD-23: Profile has no item on the bar; it opens from the green button on each tab's root, so its own root shows
+    // a back arrow and no profile button.
+    <Screen header={<AppBar back profile={false} title="Profile" />}>
       {/* Wallet */}
       {wallet.account ? (
         <View style={{ gap: 10 }}>

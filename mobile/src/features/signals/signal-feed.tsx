@@ -11,6 +11,7 @@ import type { AssetId } from '@/features/local/local-store'
 import { SignalRow } from '@/features/signals/signal-card'
 import { EMPTY_FEED_TEXT } from '@/features/signals/signal-types'
 import { color, space } from '@/theme/tokens'
+import { Card, CARD_GAP } from '@/ui/card'
 import { Button, Icon, Notice, Skeleton, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
@@ -19,7 +20,8 @@ const PAGE = 12
 // Discover's live signal feed (ADR 0003): GET /v1/signals grouped one row per condition, plus the honest state of the
 // tested-rule feed (GET /v1/setups). The order comes from feedSections (tested): warnings (stale data, a failed setups
 // load) first, then the signal rows, then the tested list or state card, then the one-line tested-rule summary and the
-// timing line at the end of the feed (SIMPLIFY.md, note 4). Nothing here is a placeholder.
+// timing line at the end of the feed (SIMPLIFY.md, note 4). Nothing here is a placeholder. T-PD-23: every block is a
+// full-width card (a signal, a state, a skeleton) or a banner with the cards' radius; the two closing lines stay text.
 export function SignalFeed({ assets }: { assets: AssetId[] }) {
   const signals = useSignalGroups(assets)
   const setups = useSetupFeed()
@@ -31,7 +33,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
   const sections = feedSections({ feed, setupsError, setupsLoading: setups.isLoading, signals: signalsState })
 
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: CARD_GAP }}>
       {sections.map((section) => {
         switch (section) {
           case 'stale':
@@ -45,6 +47,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
                   <Button icon="refresh-cw" label="Retry" onPress={() => void setups.refetch()} variant="secondary" />
                 }
                 body="The tested-rule summary could not be loaded, so the cards below are shown without it. Their evidence grades are unaffected."
+                card
                 icon="circle-alert"
                 key={section}
                 title="Tested-rule summary unavailable"
@@ -53,7 +56,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
             )
           case 'signals_loading':
             return (
-              <View key={section}>
+              <View key={section} style={{ gap: CARD_GAP }}>
                 <RowSkeleton />
                 <RowSkeleton />
                 <RowSkeleton />
@@ -70,6 +73,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
                     ? 'You may be offline, or the tradefolio.fi server is not running. Nothing shown here is cached as current.'
                     : plainApiError(signals.error)
                 }
+                card
                 icon="wifi-off"
                 key={section}
                 title="Signals unavailable"
@@ -79,7 +83,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
           case 'triggers':
             return (
               <View key={section} style={{ gap: space[4] }}>
-                <View style={{ marginTop: -space[4] }}>
+                <View style={{ gap: CARD_GAP }}>
                   {list.map((g) => (
                     <SignalRow group={g} key={g.key} />
                   ))}
@@ -90,7 +94,11 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
               </View>
             )
           case 'setups_loading':
-            return <Skeleton height={48} key={section} />
+            return (
+              <Card key={section}>
+                <Skeleton height={48} />
+              </Card>
+            )
           case 'summary':
           case 'list':
           case 'card':
@@ -120,18 +128,17 @@ function Explainer() {
   return <T variant="meta">Triggers appear 5–10 min after the hourly close and are scored later from real candles.</T>
 }
 
-/** A placeholder in the shape of a SignalRow: four lines in `paperSunk`, a hairline under it. */
+/** A placeholder in the shape of a signal card: four lines in `paperSunk` on a white card. */
 function RowSkeleton() {
   return (
-    <View
-      accessibilityLabel="Loading"
-      style={{ borderBottomColor: color.line, borderBottomWidth: 1, gap: space[2], paddingVertical: space[4] }}
-    >
-      <Skeleton height={16} style={{ width: 140 }} />
-      <Skeleton height={20} style={{ width: '80%' }} />
-      <Skeleton height={18} style={{ width: '65%' }} />
-      <Skeleton height={14} style={{ width: '55%' }} />
-    </View>
+    <Card>
+      <View accessibilityLabel="Loading" style={{ gap: space[2] }}>
+        <Skeleton height={16} style={{ width: 140 }} />
+        <Skeleton height={20} style={{ marginTop: space[2], width: '80%' }} />
+        <Skeleton height={18} style={{ width: '65%' }} />
+        <Skeleton height={14} style={{ width: '55%' }} />
+      </View>
+    </Card>
   )
 }
 
@@ -167,10 +174,10 @@ function SetupsState({ feed, hasTriggers }: { feed: SetupFeed; hasTriggers: bool
   }
 }
 
-// The empty feed (DESIGN.md §9, wording unchanged): no tile, no box.
+// The empty feed (DESIGN.md §9, wording unchanged): no icon tile; a full-width card (T-PD-23).
 function StateCard({ icon, title, body, withAction }: { icon: IconName; title: string; body: string; withAction: boolean }) {
   return (
-    <View style={{ gap: space[2] }}>
+    <Card>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2] }}>
         <Icon name={icon} size={20} tone={color.ink} />
         <T style={{ flex: 1 }} variant="bodyStrong">
@@ -185,6 +192,6 @@ function StateCard({ icon, title, body, withAction }: { icon: IconName; title: s
           <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="secondary" />
         </View>
       ) : null}
-    </View>
+    </Card>
   )
 }

@@ -4,9 +4,10 @@ import { View } from 'react-native'
 import type { Market } from '@/features/data/api'
 import { assetName, bpToPct, usd } from '@/features/data/format'
 import { useCandles, useQuote } from '@/features/data/hooks'
-import { color, space } from '@/theme/tokens'
+import { color, font, space } from '@/theme/tokens'
+import { Card, Figure } from '@/ui/card'
 import { CoinMark } from '@/ui/coin'
-import { Icon, Row, Skeleton } from '@/ui/primitives'
+import { Icon, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 /**
@@ -29,11 +30,11 @@ export function ChangeBadge({ bp, size = 'small' }: { bp: number | null; size?: 
 }
 
 /**
- * A market under "Markets" on Discover (SIMPLE_CHANGES.md §2.1, MOBILE_IA.md 7.2 D-1): coin logo 32 dp, the name in
- * `bodyStrong` with the ticker under it, the price and the 24-hour change at the right in tabular figures, a chevron.
- * Opens the coin chart. The price is the live quote, or the last hourly close while the quote is loading or failed.
+ * A market under "Markets" on Discover, as a card (T-PD-23): at the top the coin logo 20 dp, the ticker and the name;
+ * lower, the price as the large value; under it the 24-hour change. The whole card opens the coin chart. The price is
+ * the live quote, or the last hourly close while the quote is loading or failed. The same facts as the row it replaces.
  */
-export function MarketRow({ market }: { market: Market }) {
+export function MarketCard({ market }: { market: Market }) {
   const candles = useCandles(market.id, 48)
   const quote = useQuote(market.id)
   const last = candles.data?.candles.at(-1)
@@ -51,22 +52,39 @@ export function MarketRow({ market }: { market: Market }) {
     .join(' ')
 
   return (
-    <Row
+    <Card
       accessibilityHint="Opens the hourly chart"
       accessibilityLabel={label}
-      detail={market.base}
-      label={assetName(market.base)}
-      lead={<CoinMark asset={market.base} size={32} />}
       onPress={() => router.push({ params: { id: market.id }, pathname: '/discover/market/[id]' })}
-      right={
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2] }}>
-          <View style={{ alignItems: 'flex-end' }}>
-            {price ? <T variant="bodyStrong">{usd(price)}</T> : <Skeleton height={20} style={{ width: 80 }} />}
-            {quote.data ? <ChangeBadge bp={bp} /> : stale ? <T tone={color.warn} variant="meta">Stale</T> : null}
+    >
+      <Figure
+        label={
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2] }}>
+            <CoinMark asset={market.base} size={20} />
+            <T style={{ fontFamily: font.sansSemibold }} tone={color.ink} variant="meta">
+              {market.base}
+            </T>
+            <T numberOfLines={1} style={{ flexShrink: 1 }} variant="meta">
+              {assetName(market.base)}
+            </T>
           </View>
-          <Icon name="chevron-right" size={20} tone={color.lineStrong} />
-        </View>
-      }
-    />
+        }
+        sub={quote.data ? <ChangeBadge bp={bp} /> : stale ? <T tone={color.warn} variant="meta">Stale</T> : null}
+        value={price ? usd(price) : <Skeleton height={24} style={{ width: 96 }} />}
+      />
+    </Card>
+  )
+}
+
+/** A market card while the list is loading: the same height, three placeholder lines. */
+export function MarketCardSkeleton() {
+  return (
+    <Card>
+      <Figure
+        label={<Skeleton height={16} style={{ width: 72 }} />}
+        sub={<Skeleton height={14} style={{ width: 64 }} />}
+        value={<Skeleton height={24} style={{ width: 96 }} />}
+      />
+    </Card>
   )
 }

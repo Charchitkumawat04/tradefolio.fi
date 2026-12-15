@@ -9,7 +9,10 @@
 export const color = {
   /** Page and screen background. */
   paper: '#FFFFFF',
-  /** Pressed row, skeleton, secondary button and chip fill, segmented track, the box around a hash. */
+  /**
+   * Pressed row, skeleton, secondary button and chip fill, segmented track, the box around a hash. Also the light
+   * neutral page that Discover's white cards stand on (T-PD-23).
+   */
   paperSunk: '#EDF0EF',
   /** Main text. 15.4 : 1 on paper. */
   ink: '#0B2A22',
@@ -70,7 +73,7 @@ export const radius = {
   sm: 12,
   /** Banners. */
   md: 16,
-  /** The panel after a challenge answer; a dialog. */
+  /** The panel after a challenge answer; a dialog; a card on Discover (T-PD-23). */
   lg: 26,
   /** The top corners of a bottom sheet. */
   sheet: 32,
@@ -101,8 +104,16 @@ export const motion = {
   pressMs: 120,
   /** A disclosure opening; a chevron turning. */
   expandMs: 200,
-  /** The selected tab's pill settling in (T-PD-11). Short, slightly underdamped; skipped under reduced motion. */
-  tabSpring: { damping: 17, mass: 0.6, stiffness: 320 },
+  /** The active tab's pill growing and its label fading in (T-PD-23). Ease-out; skipped under reduced motion. */
+  tabMs: 220,
+} as const
+
+/**
+ * The one soft shadow of a card (T-PD-23, Discover). Cards have no border, so on the `paperSunk` page the shadow and
+ * the white fill are what set a card apart. The tab bar keeps its own, stronger shadow in `glass`.
+ */
+export const shadow = {
+  card: '0px 6px 20px rgba(11,42,34,0.06), 0px 1px 3px rgba(11,42,34,0.05)',
 } as const
 
 /**
