@@ -3,7 +3,7 @@
 // a new one is asked for only when that intent is paid (then the entitlement is read, never a second payment) or
 // expired (or unknown to the server). Pure: the store and the endpoints are passed in.
 
-import { TX_MARGIN_SEC } from '@/features/capital/wallet-flow'
+import { ShowAgain, TX_MARGIN_SEC } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 
 import { checkInstructions, PaymentStopped, type PaymentInstructions } from './instructions'
@@ -26,6 +26,36 @@ export interface IntentDeps {
 
 /** Keep a pending intent only while it has at least this long left (T-PD-10 F3: above a blockhash's lifetime). */
 export const INTENT_MARGIN_SEC = TX_MARGIN_SEC
+
+/** T-PD-14 P1.2: what the user reviewed, bound when they tapped Pay: the terms, plus the wallet and the cluster. */
+export type PaySnapshot = PaymentInstructions & { wallet: string; cluster: string }
+
+/**
+ * T-PD-14 P1.2: just before building, the intent must still be pending and the live terms equal to the snapshot, with the
+ * same wallet and cluster. Otherwise nothing is built: ShowAgain, and the screen returns to review.
+ */
+export function assertSnapshotLive(
+  s: PaySnapshot,
+  live: PaymentIntent,
+  liveTerms: PaymentInstructions,
+  now: { wallet: string; cluster: string },
+): void {
+  const same =
+    now.wallet === s.wallet &&
+    now.cluster === s.cluster &&
+    live.status === 'pending' &&
+    live.reference === s.reference &&
+    live.expiresTs === s.referenceExpiresTs &&
+    liveTerms.reference === s.reference &&
+    liveTerms.amount === s.amount &&
+    liveTerms.decimals === s.decimals &&
+    liveTerms.mint === s.mint &&
+    liveTerms.recipient === s.recipient &&
+    liveTerms.recipientTokenAccount === s.recipientTokenAccount &&
+    liveTerms.memo === s.memo &&
+    liveTerms.referenceExpiresTs === s.referenceExpiresTs
+  if (!same) throw new ShowAgain()
+}
 
 export async function resolveInstructions(d: IntentDeps): Promise<PaymentInstructions> {
   const saved = d.store.get(d.wallet)

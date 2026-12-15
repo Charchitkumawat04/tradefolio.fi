@@ -13,6 +13,28 @@ export type PayAction =
   | 'dismiss-refused'
   | 'show-renewed'
 
+/**
+ * What each action does. T-PD-14 P1.2: "Try again" and "Show it" go back to the review form (fresh instructions,
+ * mainnet, balance and deposit checks); no action signs directly.
+ */
+export function payStep(a: PayAction): 'review' | 'check-again' | 'forget' | 'dismiss-refused' | 'leave' | 'continue' {
+  switch (a) {
+    case 'try-again':
+    case 'show-renewed':
+      return 'review'
+    case 'check-again':
+      return 'check-again'
+    case 'checked-nothing-sent':
+      return 'forget'
+    case 'dismiss-refused':
+      return 'dismiss-refused'
+    case 'not-now':
+      return 'leave'
+    case 'continue':
+      return 'continue'
+  }
+}
+
 export interface PayView {
   /** The pay screen itself (no attempt yet). */
   form: boolean

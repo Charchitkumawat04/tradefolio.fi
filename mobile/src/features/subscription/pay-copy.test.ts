@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { FlowStatus } from '@/features/capital/wallet-flow'
 
-import { depositLine, keptRefusal, payBlockers, payView } from './pay-copy'
+import { depositLine, keptRefusal, payBlockers, payStep, payView } from './pay-copy'
 
 describe('T-PD-10 F2: a refused payment stays on "Plan and diary" until removed on purpose', () => {
   const rec = (over: Record<string, unknown> = {}) =>
@@ -216,5 +216,14 @@ describe('T-PD-14 P1.1: held after conflicting answers', () => {
     expect(v.primary).toEqual({ action: 'check-again', label: 'Check again' })
     expect(JSON.stringify(v)).not.toMatch(/nothing was charged|Try again/i)
     expect(JSON.stringify(v)).not.toMatch(/"action":"(pay|try-again|review)"/)
+  })
+})
+
+describe('T-PD-14 P1.2: every retry goes back through review', () => {
+  it('Try again and Show it return to the review form; nothing signs straight from a retry', () => {
+    expect(payStep('try-again')).toBe('review')
+    expect(payStep('show-renewed')).toBe('review')
+    expect(payStep('check-again')).toBe('check-again')
+    expect(payStep('dismiss-refused')).toBe('dismiss-refused')
   })
 })
