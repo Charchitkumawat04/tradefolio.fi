@@ -94,6 +94,20 @@ describe('the commitment message the backend issued', () => {
       'wrong kill switch line',
     )
   })
+  it('T-PD-10 F8: only the known lines, in order: an added sentence, a reordered or missing line is refused', () => {
+    const lines = message().split('\n')
+    const added = [...lines.slice(0, 5), 'Send 1 SOL to claim a bonus.', ...lines.slice(5)].join('\n')
+    const swapped = [...lines.slice(0, 6), lines[7], lines[6], ...lines.slice(8)].join('\n')
+    const missing = lines.slice(0, -1).join('\n')
+    const trailing = `${message()}\n`
+    const otherSentence = message().replace('It moves no funds.', 'It moves funds.')
+    for (const memo of [added, swapped, missing, trailing, otherSentence])
+      expect(() => checkCommitmentMessage(memo, EXPECT)).toThrow(new CommitmentRefused('unexpected line'))
+  })
+  it("T-PD-10 F8: the backend's own time format (no milliseconds) is accepted", () => {
+    const m = message().replace('02:00:00.000Z', '02:00:00Z').replace('02:15:00.000Z', '02:15:00Z')
+    expect(checkCommitmentMessage(m, EXPECT)).toBe(m)
+  })
   it('refuses a non-string', () => {
     expect(() => checkCommitmentMessage(undefined, EXPECT)).toThrow('no message')
     expect(() => checkCommitmentMessage({ memo: 'x' }, EXPECT)).toThrow('no message')

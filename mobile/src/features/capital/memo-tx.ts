@@ -82,8 +82,25 @@ export function checkCommitmentMessage(
   const ends = expect.endsJourney ?? null
   if (ends === null ? kill.length !== 0 : kill.length !== 1 || kill[0] !== killSwitchLine(ends, expect.journey))
     throw new CommitmentRefused('wrong kill switch line')
+  // T-PD-10 F8: nothing else, and in this order (the backend's commitmentMessage): no added text is ever signed.
+  const shape: RegExp[] = [
+    /^tradefolio\.fi paper capital commitment$/,
+    /^Wallet: \S+$/,
+    /^Journey: \d+$/,
+    /^Capital: \S+ USD \(virtual\)$/,
+    /^This commits virtual capital\. It moves no funds\. It cannot be changed\.$/,
+    ...(ends === null ? [] : [/^Kill switch: /]),
+    /^Chain ID: mainnet$/,
+    /^Nonce: [0-9a-f]{32}$/,
+    ISO_LINE('Issued At'),
+    ISO_LINE('Expires At'),
+  ]
+  if (lines.length !== shape.length || !shape.every((re, i) => re.test(lines[i] as string)))
+    throw new CommitmentRefused('unexpected line')
   return memo
 }
+
+const ISO_LINE = (name: string) => new RegExp(`^${name}: \\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$`)
 
 export function killSwitchLine(ends: number, starts: number): string {
   return `Kill switch: this ends journey ${ends} and starts journey ${starts}.`
