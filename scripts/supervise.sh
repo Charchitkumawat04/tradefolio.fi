@@ -12,7 +12,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SESSION="tradefolio"
 CYCLE="${1:-20}"
-WORKERS="design engineering ux-review quant-qa"
+WORKERS="design engineering backend ux-review quant-qa"
 CAP=5                # ACTIVE model sessions including A0 (a finished session idle at its prompt is not active, V4 §4B)
 STALL_SECS=900        # busy with no new output for this long
 IDLE_SECS=180         # model sitting at an empty prompt for this long
