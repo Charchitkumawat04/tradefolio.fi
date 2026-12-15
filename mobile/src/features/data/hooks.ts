@@ -1,7 +1,7 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 
-import { api, ApiError, type Choice, MARKET_IDS, type SetupCard } from '@/features/data/api'
+import { api, ApiError, MARKET_IDS, type SetupCard } from '@/features/data/api'
 import { loadEvidence } from '@/features/data/evidence-load'
 import type { AssetId } from '@/features/local/local-store'
 import { findGroup, groupSignals } from '@/features/signals/group'
@@ -112,24 +112,6 @@ export function useQuote(marketId: string) {
   })
 }
 
-export function useNextChallenge(exclude: string[], enabled = true) {
-  return useQuery({
-    enabled,
-    gcTime: 0,
-    queryFn: () => api.nextChallenge(exclude),
-    queryKey: ['challenge-next', exclude.join(',')],
-    refetchOnWindowFocus: false,
-    staleTime: Infinity,
-  })
-}
-
-export function useReveal() {
-  return useMutation({
-    mutationFn: ({ attemptId, choice, id }: { attemptId: string; choice: Choice; id: string }) =>
-      api.reveal(id, choice, attemptId),
-  })
-}
-
 export function marketIdFor(asset: AssetId) {
   return MARKET_IDS[asset]
 }
@@ -142,11 +124,4 @@ export function useNow(ms = 30_000) {
     return () => clearInterval(t)
   }, [ms])
   return now
-}
-
-export function newAttemptId() {
-  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789'
-  let s = 'att_'
-  for (let i = 0; i < 20; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)]
-  return s
 }

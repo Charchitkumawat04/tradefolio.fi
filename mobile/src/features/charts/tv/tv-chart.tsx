@@ -26,6 +26,15 @@ export interface ChartPayload {
   } | null
   band?: { points: { time: number; p10: number; p50: number; p90: number }[] } | null
   markers?: { time: number; kind: 'TP' | 'SL' | 'TIMEOUT' }[]
+  /**
+   * T-PD-24 Learn markings, all from features/learn/detect.ts: text labels on candles, horizontal lines between two
+   * times (levels, broken swings) and shaded zones (FVG, OB). Times are bar open times.
+   */
+  learn?: {
+    labels: { time: number; text: string; above: boolean; color: string }[]
+    lines: { from: number; to: number; price: number; color: string; dashed: boolean; title: string }[]
+    zones: { from: number; to: number; top: number; bottom: number; fill: string; edge: string; title: string }[]
+  } | null
 }
 
 type Bar = { time: number; o: number; h: number; l: number; c: number }

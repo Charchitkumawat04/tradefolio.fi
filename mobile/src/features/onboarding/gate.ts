@@ -1,12 +1,11 @@
-// T-PD-19: where the app opens. The mascot onboarding (/welcome) comes first until it is finished on this device; it
-// replaces the earlier onboarding, which only a store with the new flag set and the old one unset still reaches. Pure.
+// T-PD-19: where the app opens. The mascot onboarding (/welcome) comes first until it is finished on this device.
+// T-PD-24: the earlier onboarding (/onboarding, with the history challenge) is removed, so `onboarded` no longer
+// routes anywhere; Start and Skip still set it. Pure.
 
-export type EntryRoute = '/welcome' | '/onboarding' | '/discover'
+export type EntryRoute = '/welcome' | '/discover'
 
 export function entryRoute(s: { onboarded: boolean; onboardingV1Done: boolean }): EntryRoute {
-  if (!s.onboardingV1Done) return '/welcome'
-  if (!s.onboarded) return '/onboarding'
-  return '/discover'
+  return s.onboardingV1Done ? '/discover' : '/welcome'
 }
 
 /** What Start and Skip write to the device store. */

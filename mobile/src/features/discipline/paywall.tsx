@@ -6,6 +6,7 @@ import { EndedLine, PAY_ROUTE, PaywallOffer, usePriceText } from '@/features/sub
 import { usePaymentOutstanding } from '@/features/subscription/use-subscription'
 import { color, space } from '@/theme/tokens'
 import { AppBar, Button, Icon, type IconName, Notice, Screen, Skeleton } from '@/ui/primitives'
+import { DIARY_TITLE } from '@/ui/tabs'
 import { T } from '@/ui/text'
 
 import type { DiaryAccess } from './access'
@@ -28,7 +29,7 @@ const LINES: { icon: IconName; title: string; body: string }[] = [
 export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 'open'>; tabRoot?: boolean }) {
   const outstanding = usePaymentOutstanding()
   const price = usePriceText()
-  const header = tabRoot ? <AppBar title="Diary" /> : undefined
+  const header = tabRoot ? <AppBar title={DIARY_TITLE} /> : undefined
 
   if (access === 'checking') {
     return (
@@ -84,7 +85,7 @@ export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 
         It does not make a trade profitable.
       </T>
       <T variant="meta">
-        Free: signals, evidence, history challenges and paper trading. Solana charges a network fee in SOL to set your
+        Free: signals, evidence, lessons and paper trading. Solana charges a network fee in SOL to set your
         first paper capital. A restart after the kill switch costs 5 USDC.
       </T>
     </Screen>

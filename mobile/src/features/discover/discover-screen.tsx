@@ -8,16 +8,21 @@ import { plainApiError } from '@/features/data/error-text'
 import { ago, utcTime } from '@/features/data/format'
 import { useMarkets, useNow } from '@/features/data/hooks'
 import { freshnessText } from '@/features/discover/feed-view'
-import { MarketRow } from '@/features/discover/market-card'
+import { MarketCard, MarketCardSkeleton } from '@/features/discover/market-card'
 import { type AssetId, useLocal } from '@/features/local/local-store'
 import { SignalFeed } from '@/features/signals/signal-feed'
 import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
 import { color, font, space } from '@/theme/tokens'
-import { AppBar, Attribution, Button, Chip, Freshness, Notice, Screen, SectionHead, Skeleton } from '@/ui/primitives'
+import { Card, CARD_GAP, CardGrid, SectionIntro } from '@/ui/card'
+import { AppBar, Attribution, Button, Chip, Freshness, Notice, Screen } from '@/ui/primitives'
 import { MIN_TOUCH } from '@/ui/shared-sizes'
 import { T } from '@/ui/text'
 
-/** The freshness line at the right of the bar: plain `meta`, "Hourly close 06:00 UTC"; warns when stale. */
+/** T-PD-23: one line under each section heading. The Markets line is the sentence that stood at the foot of Discover. */
+export const SIGNALS_LINE = 'Rule triggers on hourly candles.'
+export const MARKETS_LINE = 'Prices are a CoinGecko index, not a price you can trade at.'
+
+/** The freshness line under the title: plain `meta`, "Hourly close 06:00 UTC"; warns when stale. */
 export function FreshnessLine({ markets }: { markets: Market[] }) {
   const now = useNow()
   if (!markets.length) return null
@@ -33,8 +38,11 @@ export function FreshnessLine({ markets }: { markets: Market[] }) {
   )
 }
 
-// Discover (SIMPLE_CHANGES.md §2.1): the bar with the freshness line, the filter chips, the signal rows, "Markets", the
-// full notice once, and the line about prices with "How we test".
+// Discover as cards (T-PD-23, the founder's reference pattern): a light neutral page, the title with the profile button
+// at the top right and the freshness line under it, the filter chips, then two sections, each a heading, one line and
+// its cards: "Signals" (one full-width card per signal) and "Markets" (the coins two to a row, price as the large
+// value). The full notice, "How we test" and the attribution close the page in one full-width card. Every fact, number,
+// notice and action of the earlier Discover (SIMPLE_CHANGES.md §2.1) is still here; nothing was added.
 export function DiscoverScreen() {
   const markets = useMarkets()
   const local = useLocal()
@@ -56,10 +64,11 @@ export function DiscoverScreen() {
 
   return (
     <Screen
-      header={<AppBar right={markets.data ? <FreshnessLine markets={markets.data} /> : null} title="Discover" />}
+      header={<AppBar meta={markets.data ? <FreshnessLine markets={markets.data} /> : null} title="Discover" />}
       refreshControl={
         <RefreshControl colors={[color.brand]} onRefresh={() => void refresh()} refreshing={refreshing} />
       }
+      surface="sunk"
     >
       <ScrollView
         accessibilityLabel="Filter markets"
@@ -68,22 +77,32 @@ export function DiscoverScreen() {
         showsHorizontalScrollIndicator={false}
         style={{ marginHorizontal: -space.gutter, marginTop: -space[3], paddingLeft: space.gutter }}
       >
-        <Chip label="All" onPress={() => setFilter('ALL')} selected={filter === 'ALL'} />
+        <Chip label="All" onPress={() => setFilter('ALL')} onSunk selected={filter === 'ALL'} />
         {(['SOL', 'BTC', 'ETH'] as const).map((a) => (
-          <Chip accessibilityLabel={`${a} only`} key={a} label={a} onPress={() => setFilter(a)} selected={filter === a} />
+          <Chip
+            accessibilityLabel={`${a} only`}
+            key={a}
+            label={a}
+            onPress={() => setFilter(a)}
+            onSunk
+            selected={filter === a}
+          />
         ))}
       </ScrollView>
 
-      <SignalFeed assets={filter === 'ALL' ? local.assets : [filter]} />
+      <View style={{ gap: CARD_GAP }}>
+        <SectionIntro text={SIGNALS_LINE} title="Signals" />
+        <SignalFeed assets={filter === 'ALL' ? local.assets : [filter]} />
+      </View>
 
-      <View style={{ gap: space[1] }}>
-        <SectionHead title="Markets" />
+      <View style={{ gap: CARD_GAP }}>
+        <SectionIntro text={MARKETS_LINE} title="Markets" />
         {markets.isLoading ? (
-          <View style={{ gap: space[2] }}>
-            <Skeleton height={56} />
-            <Skeleton height={56} />
-            <Skeleton height={56} />
-          </View>
+          <CardGrid>
+            <MarketCardSkeleton />
+            <MarketCardSkeleton />
+            <MarketCardSkeleton />
+          </CardGrid>
         ) : markets.isError ? (
           <Notice
             action={<Button icon="refresh-cw" label="Retry" onPress={() => void markets.refetch()} variant="secondary" />}
@@ -92,45 +111,44 @@ export function DiscoverScreen() {
                 ? 'You may be offline, or the tradefolio.fi server is not running. Nothing shown here is cached as current.'
                 : plainApiError(markets.error)
             }
+            card
             icon="wifi-off"
             title="Market data unavailable"
             tone="danger"
           />
         ) : (
-          <View>
+          <CardGrid>
             {list.map((m) => (
-              <View key={m.id} style={{ borderBottomColor: color.line, borderBottomWidth: 1 }}>
-                <MarketRow market={m} />
-              </View>
+              <MarketCard key={m.id} market={m} />
             ))}
-          </View>
+          </CardGrid>
         )}
         {markets.data && !list.length ? (
-          <Notice
-            body="Change the filter or your asset preferences in Profile."
-            icon="funnel"
-            title="No market matches this filter"
-          />
+          <Card>
+            <Notice
+              body="Change the filter or your asset preferences in Profile."
+              icon="funnel"
+              title="No market matches this filter"
+            />
+          </Card>
         ) : null}
       </View>
 
-      <View style={{ gap: space[3], marginTop: space[1] }}>
+      {/* The long notice takes a full-width card. The sentence about index prices is now the line under "Markets". */}
+      <Card gap={space[1]}>
         <T variant="notice">{SIGNAL_NOTICE}</T>
-        <View>
-          <T variant="meta">Prices are a CoinGecko index, not a price you can trade at.</T>
-          {/* Its own 48 dp target, so it is not a one-line link inside the sentence (T-DT-07 criterion 5). */}
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => router.push('/profile/methodology')}
-            style={{ alignSelf: 'flex-start', justifyContent: 'center', minHeight: MIN_TOUCH }}
-          >
-            <T style={{ fontFamily: font.sansSemibold }} tone={color.brand} variant="meta">
-              How we test
-            </T>
-          </Pressable>
-          <Attribution />
-        </View>
-      </View>
+        {/* Its own 48 dp target, so it is not a one-line link inside the sentence (T-DT-07 criterion 5). */}
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => router.push('/profile/methodology')}
+          style={{ alignSelf: 'flex-start', justifyContent: 'center', minHeight: MIN_TOUCH }}
+        >
+          <T style={{ fontFamily: font.sansSemibold }} tone={color.brand} variant="meta">
+            How we test
+          </T>
+        </Pressable>
+        <Attribution />
+      </Card>
     </Screen>
   )
 }

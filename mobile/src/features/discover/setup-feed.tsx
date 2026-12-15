@@ -4,8 +4,9 @@ import { View } from 'react-native'
 import type { SetupCard, SetupFeedState } from '@/features/data/api'
 import { GRADE, outcomeLegend, setupCardView } from '@/features/signals/signal-types'
 import { color, space } from '@/theme/tokens'
+import { Card, CARD_GAP } from '@/ui/card'
 import { CoinMark } from '@/ui/coin'
-import { Button, Icon, Section, type IconName } from '@/ui/primitives'
+import { Button, Icon, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 // The tested-rule feed (GET /v1/setups, contract v0.5.0). The state is shown as the server states it, with its reason;
@@ -47,7 +48,7 @@ export function FeedStateCard({
 }) {
   const c = STATE_CARD[state]
   return (
-    <Section>
+    <Card gap={space[3]}>
       {/* No icon tile (SIMPLE_CHANGES.md §1.6): the icon sits inline with the title, in warn for stale data. */}
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2] }}>
         <Icon name={c.icon} size={20} tone={c.tone === 'amber' ? color.warn : color.ink} />
@@ -66,20 +67,20 @@ export function FeedStateCard({
           <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="secondary" />
         </View>
       )}
-    </Section>
+    </Card>
   )
 }
 
 /** Cards for state `SETUPS`: only used once a rule has a gradable result; each shows grade, sample and period. */
 export function SetupsList({ setups }: { setups: SetupCard[] }) {
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: CARD_GAP }}>
       {setups.map((s) => {
         const g = GRADE[s.evidence_grade]
         // Percentages only with a usable dated period (T-A5-23); the gate formats the dates.
         const view = setupCardView(s)
         return (
-          <Section key={s.id} style={{ gap: 12 }}>
+          <Card gap={12} key={s.id}>
             <View
               accessibilityLabel={`${s.market_id.split('-')[0]} ${s.name}, ${g.text}.`}
               accessible
@@ -104,7 +105,7 @@ export function SetupsList({ setups }: { setups: SetupCard[] }) {
             ) : (
               <T variant="meta">{view.text}</T>
             )}
-          </Section>
+          </Card>
         )
       })}
     </View>

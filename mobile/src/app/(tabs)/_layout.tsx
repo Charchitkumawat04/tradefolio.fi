@@ -8,14 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocal } from '@/features/local/local-store'
 import { entryRoute } from '@/features/onboarding/gate'
 import { color } from '@/theme/tokens'
-import { BAR_LIFT, GlassTabBar, TabBarSpace, useKeyboardOpen, type TabItem } from '@/ui/tab-bar'
-
-const TABS: TabItem[] = [
-  { icon: 'discover', name: 'discover', title: 'Discover' },
-  { icon: 'play', name: 'play', title: 'Play' },
-  { icon: 'diary', name: 'diary', title: 'Diary' },
-  { icon: 'profile', name: 'profile', title: 'Profile' },
-]
+import { BAR_LIFT, GlassTabBar, TabBarSpace, useKeyboardOpen } from '@/ui/tab-bar'
+import { PROFILE_ROUTE, TAB_ITEMS } from '@/ui/tabs'
 
 type Api = Pick<BottomTabBarProps, 'emitter' | 'navigateToTab'>
 
@@ -36,9 +30,12 @@ function Bridge({
   return null
 }
 
-// Four tabs: Diary added for the discipline system (T-PD-01, PLAN_DIARY.md (a)). Market chart, evidence, wallet tools
-// and methodology are nested screens. The bar is the floating glass bar of T-PD-11 (DESIGN.md §7.9): the screens run
-// to the bottom edge and scroll under it, and `TabBarSpace` gives each screen the room it needs below its content.
+// T-PD-23: three tabs on the bar (Discover, Play, Trading diary; `ui/tabs.ts`). Profile is still a route of this
+// navigator, so `/profile` and every link into it keep working, but it has no item on the bar: the green button at the
+// top right of each tab's root opens it. `backBehavior="history"` makes back from Profile return to the tab it was
+// opened from. Market chart, evidence, wallet tools and methodology are nested screens. The bar floats (T-PD-11,
+// DESIGN.md §7.9): the screens run to the bottom edge and scroll under it, and `TabBarSpace` gives each screen the
+// room it needs below its content.
 export default function TabsLayout() {
   const local = useLocal()
   const entry = entryRoute(local)
@@ -59,6 +56,7 @@ export default function TabsLayout() {
       <View style={{ backgroundColor: color.paper, flex: 1 }}>
         <BlurTargetView ref={target} style={{ flex: 1 }}>
           <Tabs
+            backBehavior="history"
             screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: color.paper } }}
             tabBar={(p) => (
               <Bridge
@@ -70,9 +68,10 @@ export default function TabsLayout() {
               />
             )}
           >
-            {TABS.map((t) => (
+            {TAB_ITEMS.map((t) => (
               <Tabs.Screen key={t.name} name={t.name} options={{ tabBarAccessibilityLabel: t.title, title: t.title }} />
             ))}
+            <Tabs.Screen name={PROFILE_ROUTE.name} options={{ title: PROFILE_ROUTE.title }} />
           </Tabs>
         </BlurTargetView>
         {state ? (
@@ -83,7 +82,7 @@ export default function TabsLayout() {
               (api.current?.emitter.emit(e) as { defaultPrevented?: boolean } | undefined) ?? { defaultPrevented: true }
             }
             go={(key) => api.current?.navigateToTab(key)}
-            items={TABS}
+            items={TAB_ITEMS}
             onHeight={setBarH}
             state={state}
           />

@@ -19,6 +19,7 @@ import {
   Screen,
   SectionHead,
 } from '@/ui/primitives'
+import { DIARY_TITLE } from '@/ui/tabs'
 import { T } from '@/ui/text'
 
 import {
@@ -66,7 +67,7 @@ export function DiaryScreen() {
   const access = useDiaryAccess()
   if (access !== 'open') return <DiaryLocked access={access} tabRoot />
   return (
-    <WhenStoreReady title="Diary">
+    <WhenStoreReady title={DIARY_TITLE}>
       <DiaryOpen />
     </WhenStoreReady>
   )
@@ -97,7 +98,7 @@ function DiaryOpen() {
 
   if (s.readFailed) {
     return (
-      <Screen header={<AppBar title="Diary" />}>
+      <Screen header={<AppBar title={DIARY_TITLE} />}>
         <Banner
           body="Nothing was deleted. Close the app and open it again."
           kind="error"
@@ -110,7 +111,7 @@ function DiaryOpen() {
   if (!s.plan) {
     // (b).7: no plan yet.
     return (
-      <Screen gap={space[4]} header={<AppBar title="Diary" />}>
+      <Screen gap={space[4]} header={<AppBar title={DIARY_TITLE} />}>
         <Pressable onLongPress={__DEV__ ? () => router.push('/diary/check-preview') : undefined}>
           <T accessibilityRole="header" style={{ marginTop: space[4] }} variant="lead">
             Write your plan first
@@ -158,7 +159,7 @@ function DiaryOpen() {
 
   if (placed.length === 0) {
     return (
-      <Screen gap={space[4]} header={<AppBar right={journeyTag} title="Diary" />}>
+      <Screen gap={space[4]} header={<AppBar meta={journeyTag} title={DIARY_TITLE} />}>
         {/* Founder finding: with a plan and no trades, the first line is the next step, in one sentence. */}
         <T variant="bodyStrong">{DIARY_NEXT_STEP}</T>
         {head}
@@ -181,7 +182,7 @@ function DiaryOpen() {
   const noPlan = noPlanCount(s.diary)
 
   return (
-    <Screen gap={space[4]} header={<AppBar right={journeyTag} title="Diary" />}>
+    <Screen gap={space[4]} header={<AppBar meta={journeyTag} title={DIARY_TITLE} />}>
       {head}
 
       <SectionHead title="Process" />
