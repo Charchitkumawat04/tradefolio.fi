@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "isolatedModules": true
   },
-  "include": ["src", "test", "vitest.config.ts", "env.d.ts"]
+  "include": ["src", "test", "bench", "vitest.config.ts", "env.d.ts"]
 }

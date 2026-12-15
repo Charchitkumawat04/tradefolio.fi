@@ -6,6 +6,9 @@ import { ApiError } from "./lib/errors.ts";
 import { admit, clientId, LIMITS } from "./lib/limits.ts";
 import { getQuote } from "./lib/quote.ts";
 import { type Clock, closeOrder, createOrder, getPortfolio, lookupOrderByKey, resetPortfolio } from "./paper/paper.ts";
+import { capitalPolicy, capitalView, commitCapital, issueCapitalChallenge, journeyHistory } from "./paper/capital.ts";
+import { rpcFrom } from "./lib/solana.ts";
+import { entitlement, paymentInstructions, paymentIntent, paymentsOpen, verifyPayment } from "./pay/subscription.ts";
 import { evidenceFor, experimentLookup, MARKER_DEFAULT_LIMIT, parseMarkerPaging, parseSetupId, setupFeed } from "./research/setups.ts";
 import { freshness, getMarket, type MarketConfig, MARKETS, sourceFor } from "./lib/markets.ts";
 
@@ -90,7 +93,9 @@ export function createApp(deps: AppDeps = {}) {
     c.res.headers.append("vary", "Origin"); // every response varies by Origin, matching or not
     c.res.headers.set("x-content-type-options", "nosniff");
     if (c.req.path.startsWith("/v1/auth/")) c.res.headers.set("cache-control", "no-store");
-    if (c.req.path.startsWith("/v1/paper/")) c.res.headers.set("cache-control", "private, no-store"); // N03: wallet-linked state, also on errors
+    if (c.req.path.startsWith("/v1/paper/") || c.req.path === "/v1/subscription" || c.req.path.startsWith("/v1/subscription/")) {
+      c.res.headers.set("cache-control", "private, no-store"); // N03: wallet-linked state, also on errors
+    }
   });
 
   app.use(
@@ -307,6 +312,78 @@ export function createApp(deps: AppDeps = {}) {
     const body = await readObject(c);
     const r = await createOrder(c.env.DB, address, clock, key, body);
     return c.json(r.order, r.status);
+  });
+
+  // ---- paper capital and journeys (T-PD-03): committed once per journey; the kill switch starts the next journey --------------
+  const capitalThrottle = (db: D1Database, address: string, now: number) =>
+    admit(db, "capital", `wallet:${address}`, LIMITS.capitalWallet, LIMITS.capitalGlobal, now);
+
+  // T-PD-05 (review P2): authenticated reads have their own bounded budget, separate from writes and verification.
+  const readThrottle = (db: D1Database, address: string, now: number) => admit(db, "read", `wallet:${address}`, LIMITS.readWallet, LIMITS.readGlobal, now);
+
+  app.get("/v1/paper/capital", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await readThrottle(c.env.DB, address, now);
+    return c.json(await capitalView(c.env.DB, c.env, address));
+  });
+
+  app.get("/v1/paper/journeys", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await readThrottle(c.env.DB, address, now);
+    return c.json(await journeyHistory(c.env.DB, address, clock));
+  });
+
+  app.post("/v1/paper/capital/challenge", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    const body = await readObject(c);
+    await capitalThrottle(c.env.DB, address, now);
+    return c.json(await issueCapitalChallenge(c.env.DB, c.env, address, body, now));
+  });
+
+  app.post("/v1/paper/capital/commit", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    const body = await readObject(c);
+    await capitalThrottle(c.env.DB, address, now);
+    return c.json(await commitCapital(c.env.DB, c.env, rpcFrom(c.env.SOLANA_RPC_URL, netFetch, c.env.SOLANA_RPC_URL_2), address, body, clock), 201);
+  });
+
+  // ---- subscription (T-PD-03): 30 days per verified payment; the backend never signs or moves funds ---------------------------
+  const payThrottle = (db: D1Database, address: string, now: number) => admit(db, "pay", `wallet:${address}`, LIMITS.payWallet, LIMITS.payGlobal, now);
+  const notOpen = () => new ApiError(403, "PAYMENTS_NOT_OPEN", "Payments are not open yet.");
+
+  app.get("/v1/subscription", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await readThrottle(c.env.DB, address, now);
+    return c.json(await entitlement(c.env.DB, c.env, address, now));
+  });
+
+  app.get("/v1/subscription/payment-intents/:reference", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await readThrottle(c.env.DB, address, now);
+    return c.json(await paymentIntent(c.env.DB, address, c.req.param("reference"), now));
+  });
+
+  app.get("/v1/subscription/payment-instructions", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    if (!paymentsOpen(c.env)) throw notOpen();
+    await payThrottle(c.env.DB, address, now);
+    return c.json(await paymentInstructions(c.env.DB, c.env, netFetch, address, now, c.req.query("reference") ?? null));
+  });
+
+  app.post("/v1/subscription/verify", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    const body = await readObject(c);
+    if (!paymentsOpen(c.env)) throw notOpen();
+    await admit(c.env.DB, "payverify", `wallet:${address}`, LIMITS.payVerifyWallet, LIMITS.payVerifyGlobal, now);
+    return c.json(await verifyPayment(c.env.DB, c.env, netFetch, address, body.signature, clock, body.reference));
   });
 
   app.post("/v1/paper/positions/:orderId/close", async (c) => {

@@ -4,7 +4,7 @@ import { createApp } from "../src/app.ts";
 import worker from "../src/index.ts";
 import { admit, CLEANUP_BATCH, LIMITS, PAPER_ORDER_RETENTION_S, PAPER_RECEIPT_RETENTION_S, runPaperCleanup } from "../src/lib/limits.ts";
 import { getPortfolio } from "../src/paper/paper.ts";
-import { assertContract, b64, clock, H, HOUR, newWallet, resetDb } from "./helpers.ts";
+import { assertContract, b64, clock, H, HOUR, grandfather, newWallet, resetDb } from "./helpers.ts";
 
 const enc = new TextEncoder();
 const MKT = "SOL-USD-1H";
@@ -66,12 +66,13 @@ const send = async (r: ReturnType<typeof appWith>, path: string, init?: RequestI
 const postJson = (r: ReturnType<typeof appWith>, path: string, body: unknown, headers: Record<string, string> = {}) =>
   send(r, path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 
-async function session() {
+async function session(fresh = false) {
   const r = appWith();
   const w = await newWallet();
   const ch = (await postJson(r, "/v1/auth/challenge", { address: w.address })).json;
   const bytes = enc.encode(ch.message);
   const v = await postJson(r, "/v1/auth/verify", { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) });
+  if (!fresh) await grandfather(w.address); // T-PD-05: stands for a wallet migration 0007 grandfathered; `fresh` = a new wallet with no commitment
   return { address: w.address, auth: { authorization: `Bearer ${v.json.token}` } };
 }
 async function bar(closeTs: number, o = P, h = P + 1_000_000, l = P - 1_000_000, c = P) {
@@ -121,7 +122,7 @@ describe("T3-01: the entry deadline is enforced at acceptance, not at request st
 
 describe("T3-02: reads create nothing; cleanup is indexed, sized and visible", () => {
   it("GET portfolio and a first reset for a new wallet write no rows and show the default portfolio", async () => {
-    const u = await session();
+    const u = await session(true);
     const p = await send(appWith(), "/v1/paper/portfolio", { headers: u.auth });
     expect(p.status).toBe(200);
     expect(p.json).toMatchObject({ address: u.address, starting_cash_micro_usd: 10_000_000_000, cash_micro_usd: 10_000_000_000, equity_micro_usd: 10_000_000_000, orders: [] });
@@ -133,6 +134,7 @@ describe("T3-02: reads create nothing; cleanup is indexed, sized and visible", (
     expect(await count("SELECT COUNT(*) AS n FROM paper_accounts")).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM ledger_events")).toBe(0);
     await bar(H);
+    await grandfather(u.address); // T-PD-05: an order needs committed capital
     expect((await place(appWith(), u.auth)).status).toBe(201);
     expect(await count("SELECT COUNT(*) AS n FROM paper_accounts")).toBe(1);
   });
@@ -142,7 +144,7 @@ describe("T3-02: reads create nothing; cleanup is indexed, sized and visible", (
       "SELECT id FROM ledger_events WHERE ts < 1 ORDER BY ts LIMIT 500",
       "SELECT id FROM orders WHERE created_ts < 1 AND status IN ('CLOSED', 'CANCELLED') ORDER BY created_ts LIMIT 500",
       "SELECT address, key FROM idempotency_receipts WHERE created_ts < 1 ORDER BY created_ts LIMIT 500",
-      "SELECT address FROM paper_accounts WHERE updated_ts < 1 AND active_json IS NULL ORDER BY updated_ts LIMIT 500",
+      "SELECT address FROM paper_accounts p WHERE updated_ts < 1 AND active_json IS NULL AND NOT EXISTS (SELECT 1 FROM capital_commitments c WHERE c.address = p.address) ORDER BY updated_ts LIMIT 500",
     ];
     for (const sql of selectors) {
       const plan = (await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>()).results.map((r) => r.detail).join(" | ");
@@ -270,6 +272,9 @@ describe("T3-04: outcomes are reported truthfully under contention", () => {
     const u = await session();
     await bar(H);
     await place(appWith(), u.auth);
+    // T-PD-03 refuses reset for a committed wallet. The reset path is kept for a wallet without a commitment, so this T3-04
+    // regression runs it on one: the legacy commitment the order created is removed first.
+    await env.DB.prepare("DELETE FROM capital_commitments WHERE address = ?1").bind(u.address).run();
     const bump = hooked(/SELECT version FROM paper_accounts/, { before: async () => { await env.DB.prepare("UPDATE paper_accounts SET version = version + 1").run(); } });
     const r = await postJson(appWith(bump), "/v1/paper/reset", {}, u.auth);
     expect(r.status).toBe(200);

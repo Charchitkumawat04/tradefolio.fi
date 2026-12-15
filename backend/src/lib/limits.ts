@@ -60,6 +60,19 @@ export const LIMITS = {
   // paper writes (order, close, reset): per wallet and global (N01)
   paperWallet: { max: 30, windowS: 600 },
   paperGlobal: { max: 1200, windowS: 600 },
+  // capital challenge and commit (T-PD-03): a commit may cost two RPC calls
+  capitalWallet: { max: 30, windowS: 600 },
+  capitalGlobal: { max: 600, windowS: 600 },
+  // subscription instructions (T-PD-03): no RPC call
+  payWallet: { max: 20, windowS: 600 },
+  payGlobal: { max: 600, windowS: 600 },
+  // subscription verification (T-PD-05): its own budget, so asking for instructions can never delay verifying a payment already
+  // made; a verify may cost two to four RPC calls
+  payVerifyWallet: { max: 30, windowS: 600 },
+  payVerifyGlobal: { max: 600, windowS: 600 },
+  // authenticated reads of capital, journeys, entitlement and intents (T-PD-05, review P2)
+  readWallet: { max: 120, windowS: 600 },
+  readGlobal: { max: 6000, windowS: 600 },
 } as const;
 
 /**
@@ -83,6 +96,11 @@ export async function runHousekeeping(db: D1Database, now: number): Promise<void
     db.prepare("DELETE FROM auth_nonces WHERE expires_ts < ?1").bind(cutoff),
     db.prepare("DELETE FROM sessions WHERE expires_ts < ?1").bind(cutoff),
     db.prepare("DELETE FROM rate_limits WHERE expires_ts < ?1").bind(cutoff),
+    // T-PD-03: issued commitment messages, kept through the late-report day (CAPITAL_LATE_REPORT_S). Commitments and journey
+    // summaries are never deleted.
+    db.prepare("DELETE FROM capital_nonces WHERE expires_ts < ?1").bind(cutoff - 86_400),
+    // T-PD-03: payment references, spent or not, after 7 days (longer than any accepted payment age). Payments are kept.
+    db.prepare("DELETE FROM payment_references WHERE created_ts < ?1").bind(now - 7 * 86_400),
   ]);
 }
 
@@ -126,7 +144,10 @@ export async function runPaperCleanup(db: D1Database, now: number): Promise<Clea
            ORDER BY r.created_ts LIMIT ?2)`,
       ).bind(rCut, CLEANUP_BATCH)],
     },
-    { key: "accounts", build: () => [db.prepare("DELETE FROM paper_accounts WHERE address IN (SELECT address FROM paper_accounts WHERE updated_ts < ?1 AND active_json IS NULL ORDER BY updated_ts LIMIT ?2)").bind(rCut, CLEANUP_BATCH)] },
+    // T-PD-05 finding 5: an account holding a capital commitment is never deleted (its ledger is the journey: cash, realized result,
+    // fees, epoch, and the epoch's order count in epoch_orders). Pruning order rows changes no total: the ledger and the count are
+    // kept on the account, never recomputed from order rows.
+    { key: "accounts", build: () => [db.prepare("DELETE FROM paper_accounts WHERE address IN (SELECT address FROM paper_accounts p WHERE updated_ts < ?1 AND active_json IS NULL AND NOT EXISTS (SELECT 1 FROM capital_commitments c WHERE c.address = p.address) ORDER BY updated_ts LIMIT ?2)").bind(rCut, CLEANUP_BATCH)] },
   ];
   const out: CleanupResult = { ledger_events: 0, orders: 0, receipts: 0, accounts: 0, backlog: false };
   for (const t of tables) {
