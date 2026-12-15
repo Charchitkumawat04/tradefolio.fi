@@ -1,6 +1,15 @@
 import { usePreventRemove } from 'expo-router/react-navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, type LayoutChangeEvent, Modal, Pressable, ScrollView, Switch, View } from 'react-native'
+import {
+  Alert,
+  type LayoutChangeEvent,
+  Modal,
+  Pressable,
+  ScrollView,
+  Switch,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 
 import type { AssetId } from '@/features/local/local-store'
 import { color, radius, space } from '@/theme/tokens'
@@ -114,6 +123,7 @@ function PlanEditor() {
   const now = useNowSec()
   const today = limitsForToday(d.versions, now, tz)
   const scrollRef = useRef<ScrollHandle | null>(null)
+  const pair = usePairBasis(150)
   const [ys, setYs] = useState<Partial<Record<PlanField, number>>>({})
   const at =
     (...ks: PlanField[]) =>
@@ -344,9 +354,17 @@ function PlanEditor() {
 
       {/* Exit */}
       <SectionHead title="Exit" />
-      <View onLayout={at('stopLossPct', 'takeProfitPct')} style={{ flexDirection: 'row', gap: space[3] }}>
-        <View style={{ flex: 1 }}>{num('stopLossPct', 'Stop loss', '%', '0.0', { optional: true })}</View>
-        <View style={{ flex: 1 }}>{num('takeProfitPct', 'Take profit', '%', '0.0', { optional: true })}</View>
+      {/* A pair that stacks when there is no room for both, at 360 dp or with larger text (T-PD-08 B7). */}
+      <View
+        onLayout={at('stopLossPct', 'takeProfitPct')}
+        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[3] }}
+      >
+        <View style={{ flexBasis: pair, flexGrow: 1 }}>
+          {num('stopLossPct', 'Stop loss', '%', '0.0', { optional: true })}
+        </View>
+        <View style={{ flexBasis: pair, flexGrow: 1 }}>
+          {num('takeProfitPct', 'Take profit', '%', '0.0', { optional: true })}
+        </View>
       </View>
       {fig.rewardToRiskTenths !== null ? (
         <T tone={color.ink2} variant="note">{`Reward to risk: ${tenths(fig.rewardToRiskTenths)} to 1.`}</T>
@@ -384,16 +402,14 @@ function PlanEditor() {
           No rules yet.
         </T>
       ) : null}
+      {/* The rule's text gets the full width; its actions sit below it (T-PD-08 B7, UXR P2.2). */}
       {form.rules.map((r, i) => (
-        <View key={r.id} style={{ alignItems: 'flex-start', flexDirection: 'row', gap: space[2] }}>
-          <T style={{ paddingTop: 15, width: 18 }} variant="noteStrong">
-            {String(i + 1)}
-          </T>
+        <View key={r.id} style={{ gap: 2 }}>
           <Field
             accessibilityLabel={`Rule ${i + 1}`}
             autoFocus={focusRule === r.id}
             counterFrom={80}
-            hideLabel
+            grow
             label={`Rule ${i + 1}`}
             maxLength={MAX_RULE_CHARS}
             multiline
@@ -404,31 +420,32 @@ function PlanEditor() {
               )
             }
             placeholder="For example: I enter only after the hourly candle closes."
-            style={{ flex: 1 }}
             value={r.text}
           />
-          <IconButton
-            disabled={i === 0}
-            icon="arrow-up"
-            label={`Move rule ${i + 1} up`}
-            onPress={() => set('rules', swap(form.rules, i, i - 1))}
-          />
-          <IconButton
-            disabled={i === form.rules.length - 1}
-            icon="arrow-down"
-            label={`Move rule ${i + 1} down`}
-            onPress={() => set('rules', swap(form.rules, i, i + 1))}
-          />
-          <IconButton
-            icon="x"
-            label={`Delete rule ${i + 1}`}
-            onPress={() =>
-              set(
-                'rules',
-                form.rules.filter((x) => x.id !== r.id),
-              )
-            }
-          />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+            <IconButton
+              disabled={i === 0}
+              icon="arrow-up"
+              label={`Move rule ${i + 1} up`}
+              onPress={() => set('rules', swap(form.rules, i, i - 1))}
+            />
+            <IconButton
+              disabled={i === form.rules.length - 1}
+              icon="arrow-down"
+              label={`Move rule ${i + 1} down`}
+              onPress={() => set('rules', swap(form.rules, i, i + 1))}
+            />
+            <IconButton
+              icon="x"
+              label={`Delete rule ${i + 1}`}
+              onPress={() =>
+                set(
+                  'rules',
+                  form.rules.filter((x) => x.id !== r.id),
+                )
+              }
+            />
+          </View>
         </View>
       ))}
       <View style={{ alignItems: 'flex-start', gap: space[2] }}>
@@ -461,6 +478,15 @@ function PlanEditor() {
   )
 }
 
+/**
+ * The narrowest a field of a side-by-side pair may be, in dp, grown with the text size. Two fit on one row only when
+ * both get at least this; otherwise the pair wraps to one per row (T-PD-08 B7, UXR P2.2).
+ */
+function usePairBasis(dp: number): number {
+  const { fontScale } = useWindowDimensions()
+  return Math.round(dp * Math.max(1, fontScale))
+}
+
 function swap<T>(list: T[], i: number, j: number): T[] {
   if (j < 0 || j >= list.length) return list
   const next = [...list]
@@ -485,9 +511,8 @@ function IconButton({
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      hitSlop={2}
       onPress={onPress}
-      style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 44 }}
+      style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
     >
       <Icon name={icon} size={20} tone={disabled ? color.lineStrong : color.ink} />
     </Pressable>
@@ -504,21 +529,29 @@ function CoinBlock({
   onChange: (c: PlanForm['coins'][AssetId]) => void
 }) {
   const c = form.coins[asset]
+  const pair = usePairBasis(130)
   return (
     <View style={{ gap: space[2] }}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[4], minHeight: 56 }}>
+      {/* The whole row is one switch (T-PD-08 B6, UXR P2.3); the native Switch inside is only its picture. */}
+      <Pressable
+        accessibilityLabel={`${COIN_NAME[asset]}, in my plan`}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: c.on }}
+        onPress={() => onChange({ ...c, on: !c.on })}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: space[4], minHeight: 56 }}
+      >
         <CoinMark asset={asset} size={32} />
         <T style={{ flex: 1 }} variant="bodyStrong">
           {COIN_NAME[asset]}
         </T>
-        <Switch
-          accessibilityLabel={`${COIN_NAME[asset]}, in my plan`}
-          onValueChange={(on) => onChange({ ...c, on })}
-          thumbColor={c.on ? color.brand : color.paper}
-          trackColor={{ false: color.lineStrong, true: color.brandTint }}
-          value={c.on}
-        />
-      </View>
+        <View importantForAccessibility="no-hide-descendants" pointerEvents="none">
+          <Switch
+            thumbColor={c.on ? color.brand : color.paper}
+            trackColor={{ false: color.lineStrong, true: color.brandTint }}
+            value={c.on}
+          />
+        </View>
+      </Pressable>
       {c.on ? (
         <View style={{ gap: space[2], paddingLeft: 48 }}>
           <Segmented
@@ -540,14 +573,16 @@ function CoinBlock({
             value={c.anyTime ? 'any' : 'set'}
           />
           {c.anyTime ? null : (
-            <View style={{ flexDirection: 'row', gap: space[3] }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[3] }}>
               <HourPicker
+                basis={pair}
                 label="From"
                 name={`${COIN_NAME[asset]}, from`}
                 onChange={(h) => onChange({ ...c, fromHour: h })}
                 value={c.fromHour}
               />
               <HourPicker
+                basis={pair}
                 label="To"
                 name={`${COIN_NAME[asset]}, to`}
                 onChange={(h) => onChange({ ...c, toHour: h })}
@@ -580,15 +615,18 @@ function HourPicker({
   name,
   value,
   onChange,
+  basis,
 }: {
   label: string
   name: string
   value: number
   onChange: (h: number) => void
+  /** Narrowest width before the pair stacks (usePairBasis). */
+  basis: number
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <View style={{ flex: 1, gap: 6 }}>
+    <View style={{ flexBasis: basis, flexGrow: 1, gap: 6 }}>
       <T variant="noteStrong">{label}</T>
       <Pressable
         accessibilityLabel={`${name}, ${hourLabel(value)}`}
@@ -608,8 +646,10 @@ function HourPicker({
         <Icon name="chevron-down" size={18} tone={color.lineStrong} />
       </Pressable>
       <Modal animationType="fade" onRequestClose={() => setOpen(false)} transparent visible={open}>
+        {/* The backdrop closes on a tap but is not announced; the close button is its own labelled control (B6). */}
         <Pressable
-          accessibilityLabel="Close"
+          accessible={false}
+          importantForAccessibility="no"
           onPress={() => setOpen(false)}
           style={{ backgroundColor: 'rgba(11,42,34,0.4)', flex: 1, justifyContent: 'center', padding: space[8] }}
         >
@@ -621,12 +661,23 @@ function HourPicker({
               paddingVertical: space[2],
             }}
           >
-            <T style={{ paddingHorizontal: space[5], paddingVertical: space[3] }} variant="bodyStrong">
-              {name}
-            </T>
+            <View style={{ alignItems: 'center', flexDirection: 'row', paddingLeft: space[5] }}>
+              <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
+                {name}
+              </T>
+              <Pressable
+                accessibilityLabel={`Close ${name} without changing it`}
+                accessibilityRole="button"
+                onPress={() => setOpen(false)}
+                style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
+              >
+                <Icon name="x" size={20} tone={color.ink} />
+              </Pressable>
+            </View>
             <ScrollView>
               {Array.from({ length: 24 }, (_, h) => (
                 <Pressable
+                  accessibilityLabel={`${name}, ${hourLabel(h)}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: h === value }}
                   key={h}

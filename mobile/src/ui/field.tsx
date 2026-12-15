@@ -38,6 +38,8 @@ export function Field(p: {
   autoFocus?: boolean
   style?: ViewStyle
   hideLabel?: boolean
+  /** Multiline that grows with its text instead of stopping at three lines (T-PD-08 B7). */
+  grow?: boolean
 }) {
   const [focused, setFocused] = useState(false)
   const border = p.error ? color.down : focused ? color.brand : 'transparent'
@@ -94,7 +96,8 @@ export function Field(p: {
             fontFamily: font.sans,
             fontSize: 16,
             fontVariant: ['tabular-nums'],
-            maxHeight: p.multiline ? 24 * 3 + 24 : undefined,
+            // A growing field (a rule) shows all of its text; other multiline fields stop at three lines.
+            maxHeight: p.multiline && !p.grow ? 24 * 3 + 24 : undefined,
             minHeight: 48,
             paddingVertical: p.multiline ? 12 : 0,
           }}

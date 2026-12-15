@@ -87,11 +87,16 @@ export const ORDER_CHIPS = [100, 500, 1000, 2500] as const
  */
 export function breakListOf(rows: CheckRow[], rules: RuleTick[], rule: 'unchecked' | 'missed' = 'unchecked'): string {
   const parts: string[] = []
-  if (rows.some((r) => r.id === 'size' && r.state === 'mismatch')) parts.push('over size')
-  if (rows.some((r) => r.id === 'hours' && r.state === 'mismatch')) parts.push('outside my hours')
+  if (rows.some((r) => r.id === 'size' && r.state === 'mismatch')) parts.push('Over size')
+  if (rows.some((r) => r.id === 'hours' && r.state === 'mismatch'))
+    parts.push(parts.length ? 'outside my hours' : 'Outside my hours')
   for (const r of rules) if (!r.ticked) parts.push(`Rule ${r.n} ${rule}`)
-  const s = parts.join(', ')
-  return s.charAt(0).toUpperCase() + s.slice(1)
+  return parts.join(', ')
+}
+
+/** The list inside a sentence: "over size, Rule 2 unchecked" (a rule keeps its capital). */
+function inSentence(list: string): string {
+  return list.startsWith('Rule') ? list : `${list.charAt(0).toLowerCase()}${list.slice(1)}`
 }
 
 /** The paper order's loss at the signal's stop, integer micro-USD (rounded at the micro-dollar, never at the cent). */
@@ -186,7 +191,7 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
   const outcome: CheckOutcome['outcome'] = hardBanner ? 'hard' : breakList ? 'breaks' : 'follows'
   return {
     alertBody: 'The diary will mark it "Broke the plan" whatever the result.',
-    alertTitle: `Breaks your plan: ${breakList.charAt(0).toLowerCase()}${breakList.slice(1)}`,
+    alertTitle: `Breaks your plan: ${inSentence(breakList)}`,
     breakList,
     hardBanner,
     line: outcome === 'hard' ? null : outcome === 'breaks' ? `${breakList}.` : 'Follows my plan.',

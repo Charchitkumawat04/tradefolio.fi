@@ -361,8 +361,9 @@ export function Chip({
 }
 
 /**
- * Two or three views of the same thing. A pill track in `paperSunk`, 4 dp padding, 48 dp tall. The selected segment is
- * a `paper` pill with an `ink` label 600; the others have an `inkSoft` label 500. No outline, no shadow.
+ * Two or three views of the same thing. A pill track in `paperSunk`, 48 dp tall. The selected segment is a `paper` pill
+ * with an `ink` label 600; the others have an `inkSoft` label 500. No outline, no shadow. Each option is itself a 48 dp
+ * target (the 4 dp inset is inside it, T-PD-08 B6) and is named with its group: "Any time, Solana hours".
  */
 export function Segmented<K extends string>({
   options,
@@ -384,35 +385,38 @@ export function Segmented<K extends string>({
         borderRadius: radius.full,
         flexDirection: 'row',
         minHeight: MIN_TOUCH,
-        padding: space[1],
       }}
     >
       {options.map((o) => {
         const active = o.key === value
         return (
           <Pressable
-            accessibilityLabel={o.label}
+            accessibilityLabel={`${o.label}, ${accessibilityLabel}`}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             key={o.key}
             onPress={() => onChange(o.key)}
-            style={({ pressed }) => ({
-              alignItems: 'center',
-              backgroundColor: active ? color.paper : pressed ? color.line : 'transparent',
-              borderRadius: radius.full,
-              flex: 1,
-              justifyContent: 'center',
-              // The track's 4 dp padding on each side is inside the 48 dp target.
-              minHeight: MIN_TOUCH - 2 * space[1],
-              paddingHorizontal: 10,
-            })}
+            style={{ flex: 1, minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, padding: space[1] }}
           >
-            <T
-              style={{ fontFamily: active ? font.sansSemibold : font.sansMedium, fontSize: 15, lineHeight: 20 }}
-              tone={active ? color.ink : color.inkSoft}
-            >
-              {o.label}
-            </T>
+            {({ pressed }) => (
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: active ? color.paper : pressed ? color.line : 'transparent',
+                  borderRadius: radius.full,
+                  flex: 1,
+                  justifyContent: 'center',
+                  paddingHorizontal: 10,
+                }}
+              >
+                <T
+                  style={{ fontFamily: active ? font.sansSemibold : font.sansMedium, fontSize: 15, lineHeight: 20 }}
+                  tone={active ? color.ink : color.inkSoft}
+                >
+                  {o.label}
+                </T>
+              </View>
+            )}
           </Pressable>
         )
       })}

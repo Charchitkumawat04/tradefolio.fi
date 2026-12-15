@@ -59,7 +59,7 @@ export interface PlanCheck {
   /** The banner of a hard limit, above the button. */
   banner: ReactNode
   /** Button props for the check's outcome, given the card's own label. */
-  button: (label: string) => { label: string; variant: 'primary' | 'secondary'; disabled: boolean }
+  button: (label: string) => { label: string; variant: 'primary' | 'choice'; disabled: boolean }
   /** The line under the button. */
   line: ReactNode
   /** The line after an order is placed: how the diary records it ((c).6). */
@@ -233,8 +233,8 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
 
   const block = (
     <View style={{ gap: space[3] }}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <T accessibilityRole="header" variant="noteStrong">
+      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        <T accessibilityRole="header" style={{ flexShrink: 1 }} variant="noteStrong">
           Check against my plan
         </T>
         <Button label="My plan" onPress={() => router.push('/diary/plan')} variant="text" />
@@ -269,7 +269,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
           <T variant="meta">Tick each rule this trade follows.</T>
           {outcome.rules.map((r) => (
             <Pressable
-              accessibilityLabel={r.text}
+              accessibilityLabel={`Rule ${r.n}: ${r.text}`}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: r.ticked }}
               key={r.id}
@@ -310,9 +310,10 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     after,
     banner,
     block,
+    // The override is outlined so an enabled one never looks disabled; it still opens the explicit confirmation (B6).
     button: (label) =>
       outcome.outcome === 'breaks'
-        ? { disabled: reasonMissing, label: 'This breaks my plan', variant: 'secondary' }
+        ? { disabled: reasonMissing, label: 'Review plan break', variant: 'choice' }
         : { disabled: outcome.outcome === 'hard' || reasonMissing, label, variant: 'primary' },
     // Until the reason is written, the line says what is missing; then the outcome, announced (T-PD-08 B5).
     line: outcome.line ? (
