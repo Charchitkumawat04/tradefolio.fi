@@ -11,7 +11,7 @@ import { createMMKV } from 'react-native-mmkv'
 import { useActiveSession } from '@/features/auth/active-session'
 import { sessionStore } from '@/features/auth/session-store'
 import { FEE_LAMPORTS, pendingTxStore, sessionWallet, txRpc } from '@/features/capital/use-capital'
-import { createWalletTxFlow, type FlowState } from '@/features/capital/wallet-flow'
+import { createWalletTxFlow, type FlowState, TX_MARGIN_SEC } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 import type { Entitlement } from '@/features/discipline/access'
 import { captureSession, paperCall } from '@/features/paper/paper-ops'
@@ -225,7 +225,7 @@ export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions },
   prepare: async ({ instructions }, wallet) => {
     // The instructions on screen are checked again for this wallet and this moment; an expired intent is replaced.
     const fresh =
-      instructions.referenceExpiresTs - 60 > Date.now() / 1000 ? instructions : await loadInstructions(wallet)
+      instructions.referenceExpiresTs - TX_MARGIN_SEC > Date.now() / 1000 ? instructions : await loadInstructions(wallet)
     const lifetime = await txRpc.latestBlockhash()
     return {
       built: await buildPaymentTransaction({ instructions: fresh, lifetime, wallet }),
@@ -237,6 +237,7 @@ export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions },
           tokenSymbol: 'USDC',
         },
       },
+      expiresTs: fresh.referenceExpiresTs,
     }
   },
   rpc: txRpc,

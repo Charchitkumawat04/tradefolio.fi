@@ -104,6 +104,17 @@ describe('T-PD-05 rule (a): one payment intent per purchase', () => {
       expect(saved.get(WALLET)).toBe(REF_B)
     }
   })
+  it('T-PD-10 F3: an intent is used only with at least 300 seconds left', async () => {
+    saved.set(WALLET, REF_A)
+    intents[REF_A] = intent('pending', { expiresTs: NOW + 299 })
+    asked = []
+    expect((await resolveInstructions(deps())).reference).toBe(REF_B)
+    saved.set(WALLET, REF_A)
+    intents[REF_A] = intent('pending', { expiresTs: NOW + 301 })
+    asked = []
+    await resolveInstructions(deps())
+    expect(asked).toEqual([REF_A])
+  })
   it('if the intent cannot be read (network, 429 TOO_MANY_OPEN_PAYMENTS), the reference is kept and nothing new is asked for', async () => {
     for (const e of [new ApiError(0, 'NETWORK', ''), new ApiError(429, 'TOO_MANY_OPEN_PAYMENTS', '')]) {
       saved.set(WALLET, REF_A)

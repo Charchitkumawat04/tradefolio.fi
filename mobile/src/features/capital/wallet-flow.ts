@@ -51,7 +51,7 @@ export type FlowStatus =
   | 'done'
 
 /** T-PD-10 F1: no 'rejected': a JSON-RPC error to send does not prove nothing was sent. */
-export type NotSentReason = 'discarded' | 'storage' | 'wallet-changed'
+export type NotSentReason = 'discarded' | 'expiring' | 'storage' | 'wallet-changed'
 
 export interface FlowState<R> {
   status: FlowStatus
@@ -63,9 +63,17 @@ export interface FlowState<R> {
   result: R | null
 }
 
+/**
+ * T-PD-10 F3: an intent or a note is used only with at least this long left (seconds): above a blockhash's lifetime,
+ * so what is sent lands before it expires. Checked when preparing and again when the wallet returns.
+ */
+export const TX_MARGIN_SEC = 300
+
 export interface Prepared {
   built: BuiltTransaction
   detail: { capital?: CapitalDetail; payment?: PaymentDetail }
+  /** When the intent or note expires (Unix seconds). With less than TX_MARGIN_SEC left after signing: not sent. */
+  expiresTs?: number
 }
 
 export interface WalletTxFlowDeps<P, R> {
@@ -263,6 +271,11 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       }
       if (deps.wallet() !== wallet) {
         set({ notSent: 'wallet-changed', status: 'not-sent' })
+        return
+      }
+      // T-PD-10 F3: a slow approval may leave too little time for it to land before the intent or note expires.
+      if (prepared.expiresTs !== undefined && prepared.expiresTs - deps.now() / 1000 < TX_MARGIN_SEC) {
+        set({ notSent: 'expiring', status: 'not-sent' })
         return
       }
 

@@ -4,7 +4,7 @@ import { commitView } from './commit-copy'
 
 const first = { endsJourney: null }
 const kill = { endsJourney: 2 }
-const st = (status: Parameters<typeof commitView>[0]['status'], notSent: 'discarded' | null = null) => ({
+const st = (status: Parameters<typeof commitView>[0]['status'], notSent: 'discarded' | 'expiring' | null = null) => ({
   notSent,
   refusedCode: null,
   status,
@@ -54,6 +54,11 @@ describe('the commitment screen states, (f).3 and (j).3', () => {
     for (const s of ['declined', 'no-answer', 'expired', 'failed-on-chain'] as const)
       expect(commitView(st(s), first)).toMatchObject({ button: true, locked: false })
     expect(commitView(st('not-sent', 'discarded'), first)).toMatchObject({ button: true, locked: false })
+  })
+  it('T-PD-10 F3: a note too close to its expiry after the wallet returned is not sent, in its own words', () => {
+    const v = commitView(st('not-sent', 'expiring'), first)
+    expect(JSON.stringify(v)).toContain('The note was about to expire, so it was not sent.')
+    expect(v).toMatchObject({ button: true, locked: false })
   })
   it('no state uses "success", "failed" or "error" in its words', () => {
     const all = ['idle', 'preparing', 'awaiting-wallet', 'declined', 'no-answer', 'not-sent', 'sending', 'confirming', 'unconfirmed', 'refused', 'expired', 'failed-on-chain', 'unknown', 'done'] as const

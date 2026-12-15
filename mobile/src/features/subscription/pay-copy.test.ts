@@ -80,6 +80,11 @@ describe('the pay screen after the tap, (e).4', () => {
     )
     expect(v.signature).toBe(true)
   })
+  it('T-PD-10 F3: too close to its expiry after the wallet returned: not sent, in its own words', () => {
+    const v = payView(st('not-sent', { notSent: 'expiring' }), ctx)
+    expect(v.body).toContain('The payment request was about to expire, so the payment was not sent.')
+    expect(v.primary?.action).toBe('try-again')
+  })
   it('T-PD-10 F2: a refusal is removed only on purpose, by its own button; nothing on it pays or leaves silently', () => {
     const v = payView(st('refused', { refusedCode: 'REFERENCE_EXPIRED' }), ctx)
     const actions = [v.primary, v.secondary, v.text].filter(Boolean).map((a) => a!.action)

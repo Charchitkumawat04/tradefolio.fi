@@ -3,6 +3,7 @@
 // a new one is asked for only when that intent is paid (then the entitlement is read, never a second payment) or
 // expired (or unknown to the server). Pure: the store and the endpoints are passed in.
 
+import { TX_MARGIN_SEC } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 
 import { checkInstructions, PaymentStopped, type PaymentInstructions } from './instructions'
@@ -23,8 +24,8 @@ export interface IntentDeps {
   instructions: (reference: string | null) => Promise<unknown>
 }
 
-/** Keep a pending intent only while it has at least this long left, so the wallet has time to approve. */
-export const INTENT_MARGIN_SEC = 60
+/** Keep a pending intent only while it has at least this long left (T-PD-10 F3: above a blockhash's lifetime). */
+export const INTENT_MARGIN_SEC = TX_MARGIN_SEC
 
 export async function resolveInstructions(d: IntentDeps): Promise<PaymentInstructions> {
   const saved = d.store.get(d.wallet)

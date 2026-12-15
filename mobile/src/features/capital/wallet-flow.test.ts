@@ -338,6 +338,44 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     expect(again.getState().status).toBe('idle')
   })
 
+  it('T-PD-10 F3: too close to its expiry when the wallet returns: the signed bytes are discarded, nothing saved or sent', async () => {
+    let t = 1_000_000_000_000
+    const flow = createWalletTxFlow(
+      deps({
+        now: () => t,
+        prepare: async () => ({
+          built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+          detail: { capital: { amountMicroUsd: 1, endsJourney: null, journey: 1, nonce: 'n'.repeat(32) } },
+          expiresTs: t / 1000 + 400,
+        }),
+        sign: async (tx) => {
+          t += 101_000 // a slow approval: 299 s left when the wallet returns
+          return wallet.sign(tx)
+        },
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState()).toMatchObject({ notSent: 'expiring', status: 'not-sent' })
+    expect(chain.sent).toHaveLength(0)
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+
+  it('T-PD-10 F3: with 300 seconds or more left when the wallet returns, it is sent', async () => {
+    const t = 1_000_000_000_000
+    const flow = createWalletTxFlow(
+      deps({
+        now: () => t,
+        prepare: async () => ({
+          built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+          detail: { capital: { amountMicroUsd: 1, endsJourney: null, journey: 1, nonce: 'n'.repeat(32) } },
+          expiresTs: t / 1000 + 300,
+        }),
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1)
+  })
+
   it('records are per wallet', async () => {
     postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'x'))
     await createWalletTxFlow(deps()).start({ amount: 1 })

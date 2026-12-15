@@ -106,6 +106,7 @@ export function payView(
     case 'not-sent':
       if (s.notSent === 'discarded') return notSent('Your wallet returned something other than this payment, so it was not sent.') // NEW
       if (s.notSent === 'wallet-changed') return notSent('Your wallet changed while it was open, so the payment was not sent.') // NEW
+      if (s.notSent === 'expiring') return notSent('The payment request was about to expire, so the payment was not sent.') // NEW, T-PD-10 F3
       return notSent('The payment could not be saved safely on this phone, so it was not sent.') // NEW
     case 'expired':
       // T-PD-10 F1: shown only after the backend, on its own endpoints, also found no such transaction.

@@ -25,7 +25,7 @@ import {
 import { buildCommitmentTransaction } from './memo-tx'
 import { createKvPendingTxStore } from './pending-tx'
 import { createTxRpc } from './solana-rpc'
-import { createWalletTxFlow, type FlowState } from './wallet-flow'
+import { createWalletTxFlow, type FlowState, TX_MARGIN_SEC } from './wallet-flow'
 import type { Transaction } from '@solana/kit'
 
 export const CAPITAL_KEY = ['capital'] as const
@@ -173,7 +173,7 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
     call((t, g) => capitalApi.commit(t, { nonce: p.capital!.nonce, txSignature: p.signature }, g), p.wallet),
   prepare: async ({ note, target }, wallet) => {
     // A note older than its expiry is asked for again; it says the same apart from its nonce and times.
-    const fresh = note.expiresTs - 60 > Date.now() / 1000 ? note : await fetchNote(wallet, target)
+    const fresh = note.expiresTs - TX_MARGIN_SEC > Date.now() / 1000 ? note : await fetchNote(wallet, target)
     const lifetime = await txRpc.latestBlockhash()
     return {
       built: buildCommitmentTransaction({ lifetime, memo: fresh.memo, wallet }),
@@ -185,6 +185,7 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
           nonce: fresh.nonce,
         },
       },
+      expiresTs: fresh.expiresTs,
     }
   },
   rpc: txRpc,
