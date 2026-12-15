@@ -235,6 +235,10 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
           endsJourney: fresh.endsJourney,
           journey: fresh.journey,
           nonce: fresh.nonce,
+          // T-PD-17 (a): the reviewed fee and payee, kept with the record through approval and a cold resume.
+          restartFee: fresh.restartFee
+            ? { recipient: fresh.restartFee.recipient, units: fresh.restartFee.amount.toString() }
+            : null,
         },
       },
       expiresTs: fresh.expiresTs,

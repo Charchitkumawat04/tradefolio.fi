@@ -662,3 +662,22 @@ describe('T-PD-15: our own simulation runs before the wallet opens', () => {
     expect(flow.getState().status).toBe('done')
   })
 })
+
+describe('T-PD-17 (a): the reviewed terms are on the flow from the moment the wallet opens', () => {
+  it('awaiting the wallet, the state carries the prepared detail (fee and payee), and the saved record keeps it', async () => {
+    const fee = { recipient: wallet.address, units: '5000000' }
+    let seen: unknown = null
+    const flow: ReturnType<typeof createWalletTxFlow<{ amount: number }, string>> = createWalletTxFlow(
+      deps({
+        prepare: async () => ({
+          built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+          detail: { capital: { amountMicroUsd: 1, endsJourney: 1, journey: 2, nonce: 'n'.repeat(32), restartFee: fee } },
+        }),
+        sign: (tx): Promise<Transaction> => ((seen = flow.getState().reviewed), wallet.sign(tx)),
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(seen).toEqual({ capital: { amountMicroUsd: 1, endsJourney: 1, journey: 2, nonce: 'n'.repeat(32), restartFee: fee } })
+    expect(posted[0]!.capital!.restartFee).toEqual(fee)
+  })
+})

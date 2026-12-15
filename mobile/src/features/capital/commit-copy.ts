@@ -1,6 +1,7 @@
 // What the commitment screen shows in each state (PLAN_DIARY.md (f).3, and (j).3 for the kill switch). Pure, so every
 // state's words are tested. Copy marked NEW is not in the design document and is listed in the T-PD-04 handoff for DL.
 
+import type { CapitalDetail } from './pending-tx'
 import type { FlowStatus, NotSentReason } from './wallet-flow'
 
 export interface CommitView {
@@ -55,11 +56,50 @@ export function restartFeeRefusedText(endsJourney: number): string {
   return `tradefolio.fi asked for a restart fee other than 5 USDC, so your wallet was not opened. Nothing was paid. Journey ${endsJourney} continues.`
 }
 
+/**
+ * T-PD-17 (a): what the transaction pays, from the best evidence. The terms saved with the reviewed or sent note win
+ * (they survive approval and a cold resume); then a note that is ready for exactly the amount on screen; otherwise not
+ * known. Free is only ever a verified free note (or a first journey, which never carries a fee). Missing data is never
+ * read as free.
+ */
+export type FeeTerms = { kind: 'paid'; recipient: string } | { kind: 'free' } | { kind: 'unknown' }
+
+export function feeTerms(a: {
+  endsJourney: number | null
+  saved: CapitalDetail | null | undefined
+  noteReady: boolean
+  noteFee: { recipient: string } | null | undefined
+}): FeeTerms {
+  if (a.saved) {
+    if (a.saved.restartFee) return { kind: 'paid', recipient: a.saved.restartFee.recipient }
+    if (a.saved.restartFee === null) return { kind: 'free' }
+    return a.saved.endsJourney === null ? { kind: 'free' } : { kind: 'unknown' }
+  }
+  if (a.noteReady) return a.noteFee ? { kind: 'paid', recipient: a.noteFee.recipient } : { kind: 'free' }
+  return { kind: 'unknown' }
+}
+
+/** The "Money sent" line of "What you will approve". */
+export function moneySentText(t: FeeTerms, ctx: { amountEntered: boolean; endsJourney: number | null; journey: number }): string {
+  if (t.kind === 'paid') return restartCopy({ journey: ctx.journey, to: '' }).moneySent
+  if (t.kind === 'free') return 'None, to anyone'
+  if (ctx.endsJourney === null) return 'Checking the note…'
+  return ctx.amountEntered ? 'Checking restart fee…' : 'Enter paper capital to check the restart fee.'
+}
+
+const UNDER_WALLET: Record<FeeTerms['kind'], string> = {
+  free: 'Approve the note in your wallet. It sends no money.',
+  paid: 'Review 5 USDC to tradefolio.fi in your wallet. SOL charges also apply.',
+  unknown: 'Approve in your wallet only what it shows. Check the amount there.',
+}
+
 export function commitView(
   s: { status: FlowStatus; notSent: NotSentReason | null; refusedCode: string | null; walletChange?: string | null },
-  ctx: { endsJourney: number | null },
+  ctx: { endsJourney: number | null; fee?: FeeTerms['kind'] },
 ): CommitView {
   const n = ctx.endsJourney
+  // T-PD-17 (a): a first journey never carries a fee; a restart is not known until its terms are.
+  const fee = ctx.fee ?? (n === null ? 'free' : 'unknown')
   // The end of every "not committed" body: (f).3 for a first commitment, (j).3 for the kill switch.
   const tail = n === null ? 'Nothing was written and your paper capital is not set.' : `Nothing was written. Journey ${n} continues.`
   const notCommitted = (lead: string): CommitView => ({
@@ -72,7 +112,7 @@ export function commitView(
     case 'preparing':
       return { ...BASE, busy: true, locked: true }
     case 'awaiting-wallet':
-      return { ...BASE, busy: true, locked: true, underButton: 'Approve the note in your wallet. It sends no money.' }
+      return { ...BASE, busy: true, locked: true, underButton: UNDER_WALLET[fee] }
     case 'declined':
       return notCommitted('You cancelled in your wallet.')
     case 'no-answer':

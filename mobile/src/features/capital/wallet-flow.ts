@@ -67,6 +67,8 @@ export interface FlowState<R> {
   /** T-PD-15: with 'simulation', the kind of error Solana's simulation gave (e.g. InstructionError). */
   simulationError: string | null
   prepareError: unknown
+  /** T-PD-17 (a): what the user reviewed (fee and payee included), from the moment the wallet opens. */
+  reviewed: Prepared['detail'] | null
   result: R | null
 }
 
@@ -133,6 +135,7 @@ const INITIAL = {
   prepareError: null,
   refusedCode: null,
   result: null,
+  reviewed: null,
   signature: null,
   status: 'idle' as FlowStatus,
   simulationError: null,
@@ -317,7 +320,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
           return
         }
       }
-      set({ status: 'awaiting-wallet' })
+      set({ reviewed: prepared.detail, status: 'awaiting-wallet' })
 
       let signed: Transaction
       try {

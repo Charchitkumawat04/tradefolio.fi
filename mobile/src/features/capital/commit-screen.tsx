@@ -14,7 +14,7 @@ import { T } from '@/ui/text'
 
 import { checkAmount, formatUsd, rangeHelper } from './amount'
 import type { CapitalState } from './capital-api'
-import { commitView, restartCopy, restartFeeRefusedText } from './commit-copy'
+import { commitView, feeTerms, moneySentText, restartCopy, restartFeeRefusedText } from './commit-copy'
 import { RESTART_FEE_BASE_UNITS, RestartFeeRefused } from './restart-fee'
 import { AmountField, KeyValue, shortAddress, TransactionRow, WordForWord } from './ui'
 import { FEE_LAMPORTS, useCapitalFlow, useCommitNote, useLamports, useOnMainnet, useRestartBalances } from './use-capital'
@@ -31,9 +31,10 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
   const pending = flow.pending?.capital
   const amount = checkAmount(text, capital.policy)
   const target = amount.ok ? { amountMicroUsd: amount.microUsd, endsJourney, journey } : null
-  const view = commitView(flow, { endsJourney: pending ? pending.endsJourney : endsJourney })
+  const shownEnds = pending ? pending.endsJourney : endsJourney
   // The note is asked for only while a commit can start; it stays on screen while the wallet is open.
-  const note = useCommitNote(target, view.button && !view.busy)
+  const base = commitView(flow, { endsJourney: shownEnds })
+  const note = useCommitNote(target, base.button && !base.busy)
 
   const shownAmount = pending ? formatUsd(pending.amountMicroUsd) : amount.ok ? formatUsd(amount.microUsd) : null
   const tooLittleSol = lamports.data !== undefined && lamports.data < FEE_LAMPORTS
@@ -47,7 +48,16 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
     note.data.endsJourney === target.endsJourney
   // T-PD-13: a restart whose note carries the 5 USDC fee (journey 2+): its own lines, balance check and button.
   const fee = endsJourney !== null && noteReady ? (note.data?.restartFee ?? null) : null
-  const restart = fee ? restartCopy({ journey, to: shortAddress(fee.recipient) }) : null
+  // T-PD-17 (a): the terms shown come from the record or the reviewed note first (approval, cold resume), then the
+  // ready note; missing data is "not known", never free.
+  const terms = feeTerms({
+    endsJourney: shownEnds,
+    noteFee: endsJourney !== null ? note.data?.restartFee : null,
+    noteReady,
+    saved: pending ?? flow.reviewed?.capital ?? null,
+  })
+  const view = commitView(flow, { endsJourney: shownEnds, fee: terms.kind })
+  const restart = terms.kind === 'paid' ? restartCopy({ journey: pending?.journey ?? journey, to: shortAddress(terms.recipient) }) : null
   const balances = useRestartBalances(capital.address, fee)
   const blockers =
     fee && balances.data
@@ -81,7 +91,9 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
             ? 'The virtual money your paper trades start from, fixed for this journey. You approve a real Solana transaction that records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL.'
             : restart
               ? `The virtual money journey ${journey} starts from, fixed for that journey. The transaction pays the 5 USDC restart fee and records your wallet address, journey number and virtual capital publicly. It costs a network fee in SOL. Journey ${endsJourney} ends once it is verified.`
-              : `The virtual money journey ${journey} starts from, fixed for that journey. The transaction records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL. Journey ${endsJourney} ends once it is verified.`}
+              : terms.kind === 'free'
+                ? `The virtual money journey ${journey} starts from, fixed for that journey. The transaction records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL. Journey ${endsJourney} ends once it is verified.`
+                : `The virtual money journey ${journey} starts from, fixed for that journey. The transaction records your wallet address, journey number and virtual capital publicly, and costs a network fee in SOL. Any restart fee is shown below once it is checked. Journey ${endsJourney} ends once it is verified.`}
         </T>
       </View>
 
@@ -96,7 +108,7 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
 
       <View style={{ gap: space[1] }}>
         <SectionHead title="What you will approve" />
-        <KeyValue k="Money sent" v={restart ? restart.moneySent : 'None, to anyone'} />
+        <KeyValue k="Money sent" v={moneySentText(terms, { amountEntered: amount.ok, endsJourney: shownEnds, journey })} />
         {restart ? <KeyValue k={restart.feeLine.k} v={restart.feeLine.v} /> : null}
         <KeyValue k="Network fee" v="Solana's own small fee, paid in SOL from your wallet. None of it goes to tradefolio.fi" />
         {deposit ? <KeyValue k={deposit.k} v={deposit.v} /> : null}

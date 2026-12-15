@@ -12,6 +12,11 @@ export interface CapitalDetail {
   amountMicroUsd: number
   /** The journey a kill switch ends, or null for a first commitment. */
   endsJourney: number | null
+  /**
+   * T-PD-17 (a): the fee and payee the user reviewed, kept through approval and a cold resume. null: the note was a
+   * verified free one. Absent: a record from before T-PD-17 (the fee is not known on this phone).
+   */
+  restartFee?: { units: string; recipient: string } | null
 }
 
 export interface PaymentDetail {
@@ -69,8 +74,21 @@ function parseCapital(v: unknown): CapitalDetail | undefined | null {
     isInt(c.amountMicroUsd) &&
     c.amountMicroUsd > 0 &&
     (c.endsJourney === null || (isInt(c.endsJourney) && c.endsJourney >= 1))
-  )
-    return { amountMicroUsd: c.amountMicroUsd, endsJourney: c.endsJourney, journey: c.journey, nonce: c.nonce }
+  ) {
+    const out: CapitalDetail = { amountMicroUsd: c.amountMicroUsd, endsJourney: c.endsJourney, journey: c.journey, nonce: c.nonce }
+    if (!('restartFee' in c)) return out
+    if (c.restartFee === null) return { ...out, restartFee: null }
+    const f = c.restartFee as Record<string, unknown>
+    if (
+      typeof f === 'object' &&
+      f !== null &&
+      typeof f.units === 'string' &&
+      /^[1-9]\d{0,17}$/.test(f.units) &&
+      typeof f.recipient === 'string' &&
+      B58.test(f.recipient)
+    )
+      return { ...out, restartFee: { recipient: f.recipient, units: f.units } }
+  }
   return null
 }
 

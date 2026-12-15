@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { commitView, killSwitchConsent, restartCopy, restartFeeRefusedText } from './commit-copy'
+import { commitView, feeTerms, killSwitchConsent, moneySentText, restartCopy, restartFeeRefusedText } from './commit-copy'
 
 const first = { endsJourney: null }
 const kill = { endsJourney: 2 }
@@ -132,5 +132,47 @@ describe('T-PD-15: a failed pre-sign simulation, in words', () => {
     expect(commitView(st('not-sent', 'simulation' as never), kill).banner?.body).toBe(
       'Solana\'s check of this note failed before your wallet was opened, so it was not sent. Nothing was written. Journey 2 continues.',
     )
+  })
+})
+
+describe('T-PD-17 (a): a paid restart never says it sends no money', () => {
+  const PAID = { kind: 'paid' as const, recipient: 'Fee1111111111111111111111111111111111111111' }
+  it('wallet open, paid: the prompt names 5 USDC to tradefolio.fi and SOL charges', () => {
+    expect(commitView(st('awaiting-wallet'), { endsJourney: 1, fee: 'paid' }).underButton).toBe(
+      'Review 5 USDC to tradefolio.fi in your wallet. SOL charges also apply.',
+    )
+  })
+  it('wallet open, fee not known: never "no money"', () => {
+    const u = commitView(st('awaiting-wallet'), { endsJourney: 1 }).underButton ?? ''
+    expect(u).not.toMatch(/no money|None/i)
+    expect(u).toBe('Approve in your wallet only what it shows. Check the amount there.')
+  })
+  it('wallet open, verified free quote: "It sends no money" is allowed', () => {
+    expect(commitView(st('awaiting-wallet'), { endsJourney: 1, fee: 'free' }).underButton).toBe(
+      'Approve the note in your wallet. It sends no money.',
+    )
+  })
+  it('the fee terms: saved terms win; a ready note decides next; otherwise unknown', () => {
+    const saved = (restartFee: unknown) =>
+      ({ amountMicroUsd: 1, endsJourney: 1, journey: 2, nonce: 'n0000000', ...(restartFee === 'absent' ? {} : { restartFee }) }) as never
+    expect(feeTerms({ endsJourney: 1, noteFee: undefined, noteReady: false, saved: saved({ recipient: PAID.recipient, units: '5000000' }) })).toEqual(PAID)
+    expect(feeTerms({ endsJourney: 1, noteFee: undefined, noteReady: false, saved: saved(null) })).toEqual({ kind: 'free' })
+    // An older record without the fee, on a restart: not known (cold resume).
+    expect(feeTerms({ endsJourney: 1, noteFee: undefined, noteReady: false, saved: saved('absent') })).toEqual({ kind: 'unknown' })
+    expect(feeTerms({ endsJourney: 1, noteFee: { recipient: PAID.recipient } as never, noteReady: true, saved: null })).toEqual(PAID)
+    expect(feeTerms({ endsJourney: 1, noteFee: null, noteReady: true, saved: null })).toEqual({ kind: 'free' })
+    // Loading, or the amount edited since the quote: not known.
+    expect(feeTerms({ endsJourney: 1, noteFee: { recipient: PAID.recipient } as never, noteReady: false, saved: null })).toEqual({ kind: 'unknown' })
+  })
+  it('"Money sent": paid names the fee; unknown says it is being checked; only free says none', () => {
+    expect(moneySentText(PAID, { amountEntered: true, endsJourney: 1, journey: 2 })).toBe(
+      '5 USDC, the restart fee, to tradefolio.fi. Nothing else.',
+    )
+    expect(moneySentText({ kind: 'unknown' }, { amountEntered: true, endsJourney: 1, journey: 2 })).toBe('Checking restart fee…')
+    expect(moneySentText({ kind: 'unknown' }, { amountEntered: false, endsJourney: 1, journey: 2 })).toBe(
+      'Enter paper capital to check the restart fee.',
+    )
+    expect(moneySentText({ kind: 'unknown' }, { amountEntered: true, endsJourney: null, journey: 1 })).toBe('Checking the note…')
+    expect(moneySentText({ kind: 'free' }, { amountEntered: true, endsJourney: 1, journey: 2 })).toBe('None, to anyone')
   })
 })
