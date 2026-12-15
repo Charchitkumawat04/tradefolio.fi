@@ -192,6 +192,8 @@ export const payFlow = createWalletTxFlow<{ snapshot: PaySnapshot }, Subscriptio
   alreadyDone: async (p, error) => (isPayReplay(error) ? grantedFor(p) : null),
   // T-PD-10 F1: "expired" and "failed on chain" only when the backend agrees.
   backendVerdict: payBackendVerdict,
+  // T-PD-17 (c): every payment may have moved 12 USDC: its refusal is never dismissed.
+  mayHaveMovedFunds: () => true,
   finalityBudgetMs: 75_000,
   isPermanent: payIsPermanent,
   kind: 'payment',
@@ -246,6 +248,8 @@ export function usePayFlow(): FlowState<SubscriptionState> & {
   checkAgain: () => void
   forget: () => void
   dismissRefused: () => void
+  /** T-PD-17 (b): the user's explicit "I have checked: nothing was sent" on an unreadable record. */
+  clearUnreadable: () => void
 } {
   const { signTransactions } = useMobileWallet()
   const qc = useQueryClient()
@@ -273,18 +277,20 @@ export function usePayFlow(): FlowState<SubscriptionState> & {
     checkAgain: () => void payFlow.checkAgain(),
     forget: () => payFlow.forget(),
     dismissRefused: () => payFlow.dismissRefused(),
+    clearUnreadable: () => payFlow.clearUnreadable(),
     pay: (i) =>
       session ? void payFlow.start({ snapshot: { ...i, cluster, wallet: session.address } }) : undefined,
   }
 }
 
 /** T-PD-10 F2: this wallet's refused payment kept on the phone ("Plan and diary"), and the explicit removal. */
-export function useKeptRefusal(): { view: ReturnType<typeof keptRefusal>; remove: () => void } {
+export function useKeptRefusal(): { view: ReturnType<typeof keptRefusal>; check: () => void } {
   const session = useActiveSession()
   useSyncExternalStore(payFlow.subscribe, payFlow.getState, payFlow.getState)
   const w = session?.address
   return {
-    remove: () => payFlow.dismissRefused(),
+    // T-PD-17 (c): a refused payment is never removed; the user can ask the backend again about the same signature.
+    check: () => void payFlow.checkAgain(),
     view: w ? keptRefusal(pendingTxStore.load('payment', w)) : null,
   }
 }

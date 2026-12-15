@@ -50,6 +50,10 @@ export interface PendingTxStore {
   load(kind: TxKind, wallet: string): PendingTx | null | 'unreadable'
   save(p: PendingTx): void
   clear(kind: TxKind, wallet: string): void
+  /** T-PD-17 (c): remembers a one-time id (the commitment's nonce) as submitted. Throws when it cannot be saved. */
+  markSubmitted?(kind: TxKind, wallet: string, id: string): void
+  /** T-PD-17 (c): true when the id was submitted before. An unreadable list is reset (see the store). */
+  wasSubmitted?(kind: TxKind, wallet: string, id: string): boolean
 }
 
 export interface StringKv {
@@ -152,6 +156,20 @@ export function parsePendingTx(raw: string): PendingTx | null {
 }
 
 const keyOf = (kind: TxKind, wallet: string) => `wallet-tx-v1:${kind}:${wallet}`
+const submittedKey = (kind: TxKind, wallet: string) => `wallet-tx-v1:submitted:${kind}:${wallet}`
+/** The most recent submitted ids kept per kind and wallet (a nonce lives 15 minutes; this is far more than enough). */
+const SUBMITTED_KEEP = 50
+
+function readSubmitted(kv: StringKv, kind: TxKind, wallet: string): string[] | 'unreadable' {
+  const raw = kv.getString(submittedKey(kind, wallet))
+  if (raw === undefined) return []
+  try {
+    const v = JSON.parse(raw) as unknown
+    return Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : 'unreadable'
+  } catch {
+    return 'unreadable'
+  }
+}
 
 export function createKvPendingTxStore(kv: StringKv): PendingTxStore {
   return {
@@ -163,6 +181,21 @@ export function createKvPendingTxStore(kv: StringKv): PendingTxStore {
       return p && p.kind === kind && p.wallet === wallet ? p : 'unreadable'
     },
     save: (p) => kv.set(keyOf(p.kind, p.wallet), JSON.stringify(p)),
+    markSubmitted(kind, wallet, id) {
+      const list = readSubmitted(kv, kind, wallet)
+      const kept = list === 'unreadable' ? [] : list.filter((x) => x !== id)
+      kv.set(submittedKey(kind, wallet), JSON.stringify([...kept, id].slice(-SUBMITTED_KEEP)))
+    },
+    wasSubmitted(kind, wallet, id) {
+      const list = readSubmitted(kv, kind, wallet)
+      // An unreadable list would block every future note for good; it is reset. The pending record, which is the
+      // evidence of a send, is separate and still blocks a new signature while it exists.
+      if (list === 'unreadable') {
+        kv.remove(submittedKey(kind, wallet))
+        return false
+      }
+      return list.includes(id)
+    },
   }
 }
 

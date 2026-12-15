@@ -57,6 +57,7 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
       void instructions.refetch().then(() => flow.forget())
     } else if (step === 'check-again') flow.checkAgain()
     else if (step === 'forget') flow.forget()
+    else if (step === 'clear-unreadable') flow.clearUnreadable()
     else if (step === 'dismiss-refused') flow.dismissRefused()
     else if (step === 'leave') {
       flow.forget()

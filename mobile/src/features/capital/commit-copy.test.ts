@@ -68,9 +68,11 @@ describe('the commitment screen states, (f).3 and (j).3', () => {
     }
   })
   it('a refusal never shows the backend code (T-PD-07 part 3)', () => {
-    const text = JSON.stringify(commitView({ ...st('refused'), refusedCode: 'TX_VERSION_UNSUPPORTED' }, kill))
+    // T-PD-17 (c): a verified free restart keeps the general sentence; a possibly paid one has its own (no code either).
+    const text = JSON.stringify(commitView({ ...st('refused'), refusedCode: 'TX_VERSION_UNSUPPORTED' }, { ...kill, fee: 'free' }))
     expect(text).not.toMatch(/TX_VERSION_UNSUPPORTED|refused\)/)
     expect(text).toMatch(/tradefolio\.fi could not accept this note[.:][^"]*Journey 2 continues\./)
+    expect(JSON.stringify(commitView({ ...st('refused'), refusedCode: 'TX_VERSION_UNSUPPORTED' }, kill))).not.toMatch(/TX_VERSION_UNSUPPORTED/)
   })
   it('T-PD-10 F7: TX_VERSION_UNSUPPORTED has its own plain final sentence; other codes keep the general one', () => {
     const v = commitView({ ...st('refused'), refusedCode: 'TX_VERSION_UNSUPPORTED' }, first)
@@ -174,5 +176,29 @@ describe('T-PD-17 (a): a paid restart never says it sends no money', () => {
     )
     expect(moneySentText({ kind: 'unknown' }, { amountEntered: true, endsJourney: null, journey: 1 })).toBe('Checking the note…')
     expect(moneySentText({ kind: 'free' }, { amountEntered: true, endsJourney: 1, journey: 2 })).toBe('None, to anyone')
+  })
+})
+
+describe('T-PD-17 (c): a possibly paid restart that was refused', () => {
+  const refused = { notSent: null, refusedCode: 'CAPITAL_ALREADY_COMMITTED', status: 'refused' as const }
+  it('paid: "Restart not recorded. Do not pay again.", Check again only', () => {
+    const v = commitView(refused, { endsJourney: 1, fee: 'paid' })
+    expect(v.refused?.title).toBe('Restart not recorded. Do not pay again.')
+    expect(v.refused?.body).toBe(
+      'tradefolio.fi has not recorded this restart. Keep the transaction below: it is your receipt. Check again later, or contact support with it. Journey 1 continues.',
+    )
+    expect(v.refused?.body).not.toMatch(/start again|new note/i)
+    expect(v.refusedAction).toBe('check-again')
+  })
+  it('fee not known (an older record): treated as possibly paid', () => {
+    expect(commitView(refused, { endsJourney: 1 }).refusedAction).toBe('check-again')
+  })
+  it('a verified free note keeps "start again with a new note"', () => {
+    const v = commitView(refused, { endsJourney: null, fee: 'free' })
+    expect(v.refused?.body).toContain('You can start again with a new note.')
+    expect(v.refusedAction).toBe('start-again')
+  })
+  it('an unreadable record offers Check again, never Start again', () => {
+    expect(commitView({ notSent: null, refusedCode: null, status: 'unknown' }, { endsJourney: 1 }).refusedAction).toBe('check-again')
   })
 })

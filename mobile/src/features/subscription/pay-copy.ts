@@ -17,7 +17,9 @@ export type PayAction =
  * What each action does. T-PD-14 P1.2: "Try again" and "Show it" go back to the review form (fresh instructions,
  * mainnet, balance and deposit checks); no action signs directly.
  */
-export function payStep(a: PayAction): 'review' | 'check-again' | 'forget' | 'dismiss-refused' | 'leave' | 'continue' {
+export function payStep(
+  a: PayAction,
+): 'review' | 'check-again' | 'forget' | 'clear-unreadable' | 'dismiss-refused' | 'leave' | 'continue' {
   switch (a) {
     case 'try-again':
     case 'show-renewed':
@@ -25,7 +27,8 @@ export function payStep(a: PayAction): 'review' | 'check-again' | 'forget' | 'di
     case 'check-again':
       return 'check-again'
     case 'checked-nothing-sent':
-      return 'forget'
+      // T-PD-17 (b): the user's explicit check clears an unreadable record, and nothing else does.
+      return 'clear-unreadable'
     case 'dismiss-refused':
       return 'dismiss-refused'
     case 'not-now':
@@ -204,8 +207,7 @@ export function payView(
         ),
         primary: { action: 'check-again', label: 'Check again' },
         signature: true,
-        // T-PD-10 F2: kept on this phone (and on "Plan and diary") until the user removes it on purpose.
-        text: { action: 'dismiss-refused', label: 'Remove from this phone' },
+        // T-PD-17 (c): the 12 USDC may have moved, so the receipt is never removed from this phone: Check again only.
       }
     case 'unknown':
       return {

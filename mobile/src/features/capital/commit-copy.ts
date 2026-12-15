@@ -21,6 +21,11 @@ export interface CommitView {
   notRecorded: { title: string; body: string } | null
   /** NEW: the backend refused the note for good. */
   refused: { title: string; body: string } | null
+  /**
+   * T-PD-17 (c): the one action under `refused`. 'check-again' for anything that may have moved money (a paid restart,
+   * or one whose fee is not known) and for an unreadable record; 'start-again' only for a verified free note.
+   */
+  refusedAction: 'check-again' | 'start-again' | null
   done: boolean
 }
 
@@ -32,6 +37,7 @@ const BASE: CommitView = {
   locked: false,
   notRecorded: null,
   refused: null,
+  refusedAction: null,
   underButton: null,
   waiting: null,
 }
@@ -157,6 +163,18 @@ export function commitView(
         },
       }
     case 'refused':
+      if (fee !== 'free')
+        // T-PD-17 (c): the 5 USDC may have moved. Keep the receipt; Check again only; never a new note.
+        return {
+          ...BASE,
+          button: false,
+          locked: true,
+          refused: {
+            body: `tradefolio.fi has not recorded this restart. Keep the transaction below: it is your receipt. Check again later, or contact support with it. Journey ${n ?? 1} continues.`,
+            title: 'Restart not recorded. Do not pay again.',
+          },
+          refusedAction: 'check-again',
+        }
       return {
         ...BASE,
         button: false,
@@ -172,6 +190,7 @@ export function commitView(
           }. ${n === null ? 'Your paper capital is not set.' : `Journey ${n} continues.`} You can start again with a new note.`,
           title: 'Not recorded',
         },
+        refusedAction: 'start-again',
       }
     case 'expired':
       // We know it expired unlanded, so no fee was charged: the last sentence of state 9 applies.
@@ -199,6 +218,7 @@ export function commitView(
           body: 'We could not tell whether your wallet wrote the note. Look at its recent activity before you commit again.',
           title: 'Check your wallet first',
         },
+        refusedAction: 'check-again',
       }
     case 'done':
       return { ...BASE, button: false, done: true, locked: true }

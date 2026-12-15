@@ -210,7 +210,12 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
           <T variant="bodyStrong">{view.refused.title}</T>
           <T variant="body">{view.refused.body}</T>
           {flow.signature ? <TransactionRow signature={flow.signature} /> : null}
-          <Button label="Start again" onPress={flow.dismissRefused} variant="secondary" />
+          {/* T-PD-17 (c): a possibly paid refusal and an unreadable record offer Check again only. */}
+          {view.refusedAction === 'start-again' ? (
+            <Button label="Start again" onPress={flow.dismissRefused} variant="secondary" />
+          ) : (
+            <Button label="Check again" onPress={flow.checkAgain} />
+          )}
         </View>
       ) : null}
     </View>

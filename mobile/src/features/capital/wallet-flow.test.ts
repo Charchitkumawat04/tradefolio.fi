@@ -768,3 +768,73 @@ describe('T-PD-17 (b): evidence is never erased (QA T-PD-14 recheck P1.2 traces)
     expect(store.load('capital', wallet.address)).toBeNull()
   })
 })
+
+describe('T-PD-17 (c): after a possibly paid refusal the receipt stays, and a submitted nonce is never signed again', () => {
+  const verdict = (e: unknown) =>
+    e instanceof ApiError ? (e.code === 'TX_NOT_FOUND' ? 'not-found' : e.code === 'TX_FAILED' ? 'failed' : null) : null
+  const paidPrepare = async () => ({
+    built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+    detail: {
+      capital: { amountMicroUsd: 1, endsJourney: 1, journey: 2, nonce: 'p'.repeat(32), restartFee: { recipient: wallet.address, units: '5000000' } },
+    },
+  })
+  const paidDeps = (over: Partial<WalletTxFlowDeps<{ amount: number }, string>> = {}) =>
+    deps({
+      backendVerdict: verdict,
+      isPermanent: (e) => e instanceof ApiError && e.status === 409,
+      mayHaveMovedFunds: (p) => !!p.capital?.restartFee,
+      prepare: paidPrepare,
+      submissionId: (d) => d.capital?.nonce ?? null,
+      ...over,
+    })
+
+  it('final + permanent refusal of a paid restart: dismiss keeps it; relaunch and Check again: no second signing', async () => {
+    postResult = () => Promise.reject(new ApiError(409, 'CAPITAL_ALREADY_COMMITTED', 'x'))
+    let signings = 0
+    const flow = createWalletTxFlow(paidDeps({ sign: (tx) => (signings++, wallet.sign(tx)) }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('refused')
+    flow.dismissRefused()
+    expect(store.load('capital', wallet.address)).not.toBeNull()
+
+    const relaunched = createWalletTxFlow(paidDeps({ sign: (tx) => (signings++, wallet.sign(tx)) }))
+    relaunched.resume()
+    expect(relaunched.getState().status).toBe('refused')
+    await relaunched.checkAgain()
+    await relaunched.start({ amount: 1 })
+    expect(signings).toBe(1)
+    expect(chain.sent).toHaveLength(1)
+    expect(relaunched.getState().signature).toBe(posted[0]!.signature)
+  })
+
+  it('a free refusal may be dismissed, but its nonce is never signed again: the note must be shown anew', async () => {
+    const freePrepare = async () => ({
+      built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+      detail: { capital: { amountMicroUsd: 1, endsJourney: null, journey: 1, nonce: 'f'.repeat(32), restartFee: null } },
+    })
+    postResult = () => Promise.reject(new ApiError(409, 'CAPITAL_NONCE_EXPIRED', 'x'))
+    let signings = 0
+    const flow = createWalletTxFlow(paidDeps({ prepare: freePrepare, sign: (tx) => (signings++, wallet.sign(tx)) }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('refused')
+    flow.dismissRefused()
+    expect(store.load('capital', wallet.address)).toBeNull()
+    await flow.start({ amount: 1 }) // the same cached note
+    expect(signings).toBe(1)
+    expect(flow.getState().prepareError).toBeInstanceOf(ShowAgain)
+  })
+
+  it('an unreadable record is cleared only by the explicit "I have checked" action', async () => {
+    const kv = memoryKv()
+    kv.set(`wallet-tx-v1:capital:${wallet.address}`, '{not json')
+    const flow = createWalletTxFlow(deps({ store: createKvPendingTxStore(kv) }))
+    flow.resume()
+    flow.dismissRefused()
+    flow.forget()
+    flow.resume()
+    expect(flow.getState().status).toBe('unknown')
+    flow.clearUnreadable()
+    flow.resume()
+    expect(flow.getState().status).toBe('idle')
+  })
+})

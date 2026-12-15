@@ -122,6 +122,16 @@ export interface WalletTxFlowDeps<P, R> {
    * a second note costs only a fee) the endpoint's answer at confirmed or finalized decides.
    */
   backendVerdict?(error: unknown): 'not-found' | 'failed' | null
+  /**
+   * T-PD-17 (c): true when this record may have moved money (a paid restart, or one whose fee is not known; every
+   * payment). Its refusal is never dismissed: the receipt stays, and only "Check again" is offered.
+   */
+  mayHaveMovedFunds?(p: PendingTx): boolean
+  /**
+   * T-PD-17 (c): the one-time id signed into this transaction (the commitment's nonce). Once submitted it is never
+   * signed again, even after a refusal was dismissed: the screen must show a new note first.
+   */
+  submissionId?(detail: Prepared['detail']): string | null
   now(): number
   sleep(ms: number): Promise<void>
   /** How long to wait for finality before showing "sent, not confirmed yet". */
@@ -342,6 +352,12 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         return
       }
       const { built } = prepared
+      // T-PD-17 (c): never sign a nonce that was already submitted (a cached note after a dismissed refusal).
+      const sid = deps.submissionId?.(prepared.detail) ?? null
+      if (sid !== null && deps.store.wasSubmitted?.(deps.kind, wallet, sid)) {
+        set({ ...INITIAL, prepareError: new ShowAgain() })
+        return
+      }
       // T-PD-15: simulate it ourselves first (Phantom's advice). A transaction that would fail is never shown to the
       // wallet, which would block it as one it cannot simulate. An unreadable answer does not block: the wallet checks.
       if (deps.rpc.simulate) {
@@ -401,6 +417,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       }
       try {
         deps.store.save(pending)
+        if (sid !== null) deps.store.markSubmitted?.(deps.kind, wallet, sid)
       } catch {
         set({ notSent: 'storage', status: 'not-sent' })
         return
@@ -452,13 +469,28 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
     set({ ...INITIAL })
   }
 
-  /** T-PD-10 F2: the user removes a refused record, and its signature, on purpose. Nothing else clears it. */
+  /**
+   * T-PD-10 F2: the user removes a refused record, and its signature, on purpose. Nothing else clears it. T-PD-17 (c):
+   * never one that may have moved money: that receipt stays until the backend records it.
+   */
   function dismissRefused(): void {
     if (busy) return
     const w = deps.wallet()
     const p = w ? deps.store.load(deps.kind, w) : null
-    if (w && p !== null && p !== 'unreadable' && p.stage === 'refused') deps.store.clear(deps.kind, w)
-    set({ ...INITIAL })
+    if (w && p !== null && p !== 'unreadable' && p.stage === 'refused' && !deps.mayHaveMovedFunds?.(p))
+      deps.store.clear(deps.kind, w)
+    if (!showSaved()) set({ ...INITIAL })
+  }
+
+  /**
+   * T-PD-17 (b): the user's explicit "I have checked my wallet: nothing was sent" on an unreadable record. Clears only a
+   * record that cannot be read; never a readable one.
+   */
+  function clearUnreadable(): void {
+    if (busy) return
+    const w = deps.wallet()
+    if (w && deps.store.load(deps.kind, w) === 'unreadable') deps.store.clear(deps.kind, w)
+    if (!showSaved()) set({ ...INITIAL })
   }
 
   /** Shows the saved record (after a restart or navigation); otherwise starts clean. Never while one is in flight. */
@@ -469,6 +501,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
 
   return {
     checkAgain,
+    clearUnreadable,
     dismissRefused,
     forget,
     getState: () => state,
