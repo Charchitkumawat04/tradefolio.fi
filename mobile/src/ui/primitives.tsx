@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { color, font, radius, space } from '@/theme/tokens'
 import { DISCLOSURE_OPEN_BY_DEFAULT, disclosureA11yState, nextExpanded } from '@/ui/disclosure'
 import { Wash } from '@/ui/gradient'
+import { usePressScale } from '@/ui/motion'
 import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { MIN_TOUCH, STATUS_SCRIM } from '@/ui/shared-sizes'
 import { TabIcon, useTabBarSpace } from '@/ui/tab-bar'
@@ -283,6 +284,7 @@ export function Button({
   style?: ViewStyle
 }) {
   const off = disabled || loading
+  const press = usePressScale()
   const fg = off
     ? color.muted
     : variant === 'primary'
@@ -340,6 +342,8 @@ export function Button({
           paddingHorizontal: variant === 'text' ? space[3] : size === 'large' ? 28 : space.gutter,
         },
         style,
+        // T-PD-25: a pressed button shrinks to 0.98; not with reduce motion. A text button is a link and stays still.
+        variant === 'text' ? null : press(pressed),
       ]}
     >
       {loading ? <ActivityIndicator color={fg} size={20} /> : icon ? <Icon name={icon} size={20} tone={fg} /> : null}
@@ -508,7 +512,7 @@ export function Banner({
   return (
     <View
       accessibilityRole="alert"
-      style={{ backgroundColor: p.bg, borderRadius: card ? radius.lg : radius.md, gap: space[2], padding: space[4] }}
+      style={{ backgroundColor: p.bg, borderRadius: card ? radius.card : radius.md, gap: space[2], padding: space[4] }}
     >
       <View style={{ flexDirection: 'row', gap: space[3] }}>
         <View style={{ paddingTop: 1 }}>
@@ -579,35 +583,65 @@ export function Skeleton({ height, style }: { height: number; style?: ViewStyle 
 
 // ---------- layout (DESIGN.md §7.8) ----------
 
-/** The visible circle of the profile button, inside its 48 dp target. */
-export const PROFILE_BUTTON_DP = 44
+/** The visible circle of a circle button, inside its 48 dp target. */
+export const CIRCLE_BUTTON_DP = 44
+/** The name T-PD-23 gave it. */
+export const PROFILE_BUTTON_DP = CIRCLE_BUTTON_DP
 
 /**
- * T-PD-23: opens Profile from the root of each tab. A `brand` circle of 44 dp in a 48 dp target, the person icon in
- * `onBrand`. Profile is a route of the tab navigator with no item on the bar, so back returns to the tab it was
- * opened from.
+ * A round icon button for a page header (T-PD-25): a circle of 44 dp in a 48 dp target. `brand` is the filled green
+ * circle with an `onBrand` icon (the profile button). `tint` is the pale green circle with a `brand` icon (back, and
+ * any second action beside the green one). Always named: `label` is what a screen reader says. Give `icon` (a Lucide
+ * name) or a child icon of 22 dp. Pressed: a darker fill and the 0.98 scale.
  */
-export function ProfileButton() {
+export function CircleButton({
+  label,
+  onPress,
+  icon,
+  children,
+  tone = 'brand',
+  accessibilityHint,
+  testID,
+  style,
+}: {
+  label: string
+  onPress: () => void
+  icon?: IconName
+  children?: ReactNode
+  tone?: 'brand' | 'tint'
+  accessibilityHint?: string
+  testID?: string
+  style?: ViewStyle
+}) {
+  const press = usePressScale()
+  const p =
+    tone === 'brand'
+      ? { bg: color.brand, down: color.brandPressed, fg: color.onBrand }
+      : { bg: color.brandTint, down: color.line, fg: color.brand }
   return (
     <Pressable
-      accessibilityLabel="Profile"
+      accessibilityHint={accessibilityHint}
+      accessibilityLabel={label}
       accessibilityRole="button"
-      onPress={() => router.push('/profile')}
-      style={{ alignItems: 'center', height: MIN_TOUCH, justifyContent: 'center', marginRight: -2, width: MIN_TOUCH }}
-      testID="profile-button"
+      onPress={onPress}
+      style={[{ alignItems: 'center', height: MIN_TOUCH, justifyContent: 'center', width: MIN_TOUCH }, style]}
+      testID={testID}
     >
       {({ pressed }) => (
         <View
-          style={{
-            alignItems: 'center',
-            backgroundColor: pressed ? color.brandPressed : color.brand,
-            borderRadius: radius.full,
-            height: PROFILE_BUTTON_DP,
-            justifyContent: 'center',
-            width: PROFILE_BUTTON_DP,
-          }}
+          style={[
+            {
+              alignItems: 'center',
+              backgroundColor: pressed ? p.down : p.bg,
+              borderRadius: radius.full,
+              height: CIRCLE_BUTTON_DP,
+              justifyContent: 'center',
+              width: CIRCLE_BUTTON_DP,
+            },
+            press(pressed),
+          ]}
         >
-          <TabIcon filled name="profile" size={22} tone={color.onBrand} />
+          {children ?? (icon ? <Icon name={icon} size={22} tone={p.fg} /> : null)}
         </View>
       )}
     </Pressable>
@@ -615,28 +649,72 @@ export function ProfileButton() {
 }
 
 /**
- * The back arrow of Profile's root, which has no native header: 48 dp target, `arrow-left` in ink. Back goes to the
- * tab Profile was opened from; opened with nothing behind it (a link), it goes to Discover.
+ * T-PD-23: opens Profile from the root of each tab. The `brand` circle button with the person icon in `onBrand`.
+ * Profile is a route of the tab navigator with no item on the bar, so back returns to the tab it was opened from.
  */
-export function BackButton() {
+export function ProfileButton() {
   return (
-    <Pressable
-      accessibilityLabel="Back"
-      accessibilityRole="button"
-      android_ripple={{ borderless: true, color: color.line, radius: 24 }}
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}
-      style={{ alignItems: 'center', height: MIN_TOUCH, justifyContent: 'center', marginLeft: -12, width: MIN_TOUCH }}
-      testID="profile-back"
+    <CircleButton
+      label="Profile"
+      onPress={() => router.push('/profile')}
+      style={{ marginRight: -2 }}
+      testID="profile-button"
     >
-      <Icon name="arrow-left" size={24} tone={color.ink} />
-    </Pressable>
+      <TabIcon filled name="profile" size={22} tone={color.onBrand} />
+    </CircleButton>
   )
 }
 
 /**
- * The top app bar of a tab root: 56 dp, the title in `screenTitle` at the gutter and, at the top right on the same
- * row, the profile button (T-PD-23). `meta` is one small line under the title (Discover's freshness line, the diary's
- * journey number). Profile's own root passes `back` and no profile button. Transparent over the page, no hairline.
+ * The back button of a page that draws its own header (Profile's root): the `tint` circle button with `arrow-left`.
+ * Back goes to where the page was opened from; opened with nothing behind it (a link), it goes to Discover.
+ */
+export function BackButton() {
+  return (
+    <CircleButton
+      icon="arrow-left"
+      label="Back"
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}
+      style={{ marginLeft: -2 }}
+      testID="profile-back"
+      tone="tint"
+    />
+  )
+}
+
+/**
+ * The header of a page (T-PD-25): 56 dp, the large title in `screenTitle` at the left, and a slot at the right for one
+ * or two circle buttons. `left` is for a back button before the title. `meta` is one small line under the title (a
+ * freshness line, a journey number). Transparent over the page, no hairline.
+ */
+export function PageHeader({
+  title,
+  right,
+  left,
+  meta,
+}: {
+  title: string
+  right?: ReactNode
+  left?: ReactNode
+  meta?: ReactNode
+}) {
+  return (
+    <View>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 56 }}>
+        {left}
+        <T accessibilityRole="header" style={{ flex: 1 }} variant="screenTitle">
+          {title}
+        </T>
+        {right ? <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[1] }}>{right}</View> : null}
+      </View>
+      {meta}
+    </View>
+  )
+}
+
+/**
+ * The header of a tab root: a `PageHeader` with the profile button at the top right (T-PD-23). Profile's own root
+ * passes `back` and no profile button.
  */
 export function AppBar({
   title,
@@ -650,16 +728,12 @@ export function AppBar({
   back?: boolean
 }) {
   return (
-    <View>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 56 }}>
-        {back ? <BackButton /> : null}
-        <T accessibilityRole="header" style={{ flex: 1 }} variant="screenTitle">
-          {title}
-        </T>
-        {profile ? <ProfileButton /> : null}
-      </View>
-      {meta}
-    </View>
+    <PageHeader
+      left={back ? <BackButton /> : null}
+      meta={meta}
+      right={profile ? <ProfileButton /> : null}
+      title={title}
+    />
   )
 }
 

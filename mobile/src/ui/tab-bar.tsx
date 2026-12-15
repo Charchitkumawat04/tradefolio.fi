@@ -4,15 +4,7 @@
 // one grows into a filled green pill with the icon and its name side by side.
 import { BlurView } from 'expo-blur'
 import { type ComponentRef, createContext, type RefObject, useContext, useEffect, useState } from 'react'
-import {
-  AccessibilityInfo,
-  Keyboard,
-  Platform,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native'
+import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -24,6 +16,8 @@ import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { color, font, glass, radius } from '@/theme/tokens'
+// Blur only where it is real and wanted: not under reduce transparency or high-contrast text, not on old Android.
+import { useGlass } from '@/ui/glass'
 import { TABS, type TabIconName } from '@/ui/icons.generated'
 import {
   expandedWidth,
@@ -68,32 +62,6 @@ export function TabIcon({
       <SvgXml height={size} width={size} xml={TABS[key].replaceAll('currentColor', tone)} />
     </View>
   )
-}
-
-/** Blur only where it is real and wanted: not under reduce transparency or high-contrast text, not on old Android. */
-function useGlass() {
-  const [plain, setPlain] = useState(false)
-  useEffect(() => {
-    let live = true
-    const check = async () => {
-      const [reduce, contrast] = await Promise.all([
-        AccessibilityInfo.isReduceTransparencyEnabled().catch(() => false),
-        Platform.OS === 'android' ? AccessibilityInfo.isHighTextContrastEnabled().catch(() => false) : false,
-      ])
-      if (live) setPlain(reduce || contrast)
-    }
-    void check()
-    const subs = [
-      AccessibilityInfo.addEventListener('reduceTransparencyChanged', () => void check()),
-      AccessibilityInfo.addEventListener('highTextContrastChanged', () => void check()),
-    ]
-    return () => {
-      live = false
-      subs.forEach((s) => s.remove())
-    }
-  }, [])
-  const supported = Platform.OS === 'ios' || (Platform.OS === 'android' && Number(Platform.Version) >= 31)
-  return supported && !plain
 }
 
 export function useKeyboardOpen() {
