@@ -119,6 +119,23 @@ export function useEntitlement(): Entitlement | 'error' | undefined {
   return effectiveEntitlement({ data: q.data, error: q.isError }, wallet ? remembered(wallet) : null, nowSec)
 }
 
+/** T-PD-08 A5/A7: the entitlement read again from the backend now (at a tap or on focus). */
+export function useEntitlementAtTap(): () => Promise<Entitlement | 'error' | undefined> {
+  const session = useActiveSession()
+  const q = useSubscription()
+  const refetch = q.refetch
+  const wallet = session?.address ?? null
+  return async () => {
+    if (!wallet) return undefined
+    const r = await refetch().catch(() => null)
+    return effectiveEntitlement(
+      { data: r?.isSuccess ? r.data : undefined, error: !r || r.isError },
+      remembered(wallet),
+      Math.floor(Date.now() / 1000),
+    )
+  }
+}
+
 /** The instructions of the purchase in progress (T-PD-05 rule (a), intent.ts). */
 export function loadInstructions(wallet: string): Promise<PaymentInstructions> {
   return resolveInstructions({

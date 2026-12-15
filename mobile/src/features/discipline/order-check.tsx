@@ -31,7 +31,7 @@ import {
   updateEntry,
 } from './store'
 import { UNREADABLE_TITLE, UnreadableNotice } from './store-gate'
-import { useDiaryAccess } from './use-access'
+import { useDiaryAccess, useSendAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
 
 // The pre-trade check inside the paper order card (T-PD-01 P2, PLAN_DIARY.md part (c)), and the diary entry every
@@ -52,6 +52,10 @@ export function initialChip(): number {
 export const COUNT_UNTRUSTED_TITLE = "Could not check today's trades"
 export const COUNT_UNTRUSTED_BODY =
   "Your daily limit needs a fresh list of your paper orders. Nothing was sent. Check your connection."
+
+export const ACCESS_PAUSED_TITLE = 'Could not confirm your access to the plan'
+export const ACCESS_PAUSED_BODY =
+  'Paper trades are checked against your plan while your 30 days are active. Nothing is sent until this is confirmed.'
 
 /** The clock at the tap (an event, not a render). */
 const clock = () => Math.floor(Date.now() / 1000)
@@ -123,7 +127,9 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   const [noticeState, setNotice] = useState<{ key: string; title: string; lines: string[] } | null>(null)
   const notice = noticeState?.key === noticeKey ? noticeState : null
 
-  const sendAccess: SendAccess = planV ? 'checked' : 'unchecked'
+  // T-PD-08 A5: access still loading or unreadable pauses the send; only a confirmed "no subscription" is unchecked.
+  const access2 = useSendAccess()
+  const sendAccess: SendAccess = access2.now
   const asset = assetOf(signal)
   const outcome: CheckOutcome | null =
     planV && s.limits
@@ -161,8 +167,9 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     const tz = deviceTz()
     const freshWallet = sessionStore.snapshot()?.address ?? ''
     const j = await journeyAtTap()
-    const acc = sendAccess
+    const acc = await access2.atTap()
     const base: SeenAtTap = { ...seenNow, access: acc, breakList: '', journey: j, limits: null, outcome: null, planVersion: null, wallet: freshWallet }
+    if (acc === 'paused') return { blocked: ACCESS_PAUSED_TITLE, outcome: null, seen: base }
     if (acc !== 'checked') return { outcome: null, seen: base }
     let st = getDiscipline()
     if (st.status !== 'ready' || (st.wallet ?? '') !== freshWallet) return { blocked: UNREADABLE_TITLE, outcome: null, seen: base }
@@ -350,6 +357,27 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
       />
     </View>
   ) : null
+
+  if (sendAccess === 'paused') {
+    // T-PD-08 A5: whether the plan applies is not known yet, so nothing is sent until it is.
+    return {
+      active: false,
+      after,
+      banner: (
+        <Banner
+          action={<Button label="Try again" onPress={access2.retry} variant="text" />}
+          body={ACCESS_PAUSED_BODY}
+          kind="warning"
+          title={ACCESS_PAUSED_TITLE}
+        />
+      ),
+      block: null,
+      button: (label) => ({ disabled: true, label, variant: 'primary' }),
+      line: null,
+      offer: null,
+      onPress: () => undefined,
+    }
+  }
 
   if (access === 'open' && s.status !== 'ready') {
     // T-PD-08 A2: a plan that is loading or cannot be read is never "no plan". Nothing is sent until it is read.

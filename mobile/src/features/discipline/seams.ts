@@ -7,7 +7,10 @@ import {
   useCommittedCapitalUsd as useCommittedCapitalUsdFromBackend,
   useJourney as useJourneyFromBackend,
 } from '@/features/capital/use-capital'
-import { useEntitlement as useEntitlementFromBackend } from '@/features/subscription/use-subscription'
+import {
+  useEntitlementAtTap as useEntitlementAtTapFromBackend,
+  useEntitlement as useEntitlementFromBackend,
+} from '@/features/subscription/use-subscription'
 
 import type { Entitlement } from './access'
 
@@ -21,6 +24,11 @@ import type { Entitlement } from './access'
  */
 export function useEntitlement(): Entitlement | 'error' | undefined {
   return useEntitlementFromBackend()
+}
+
+/** T-PD-08 A5/A7: a function that reads the entitlement from the backend again, now (at a tap or on focus). */
+export function useEntitlementAtTap(): () => Promise<Entitlement | 'error' | undefined> {
+  return useEntitlementAtTapFromBackend()
 }
 
 /**
