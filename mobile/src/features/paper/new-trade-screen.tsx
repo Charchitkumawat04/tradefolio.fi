@@ -26,6 +26,8 @@ import { openLabel, parseLeverage, parseMargin, positionLabel, readout, type Sid
 import { LeverageField, MarginField, ReadoutRows, SideSwitch, TicketNotice } from '@/features/paper/ticket-form'
 import { useCooldownSeconds, usePendingOrder, usePlaceOwnIdea, usePortfolio } from '@/features/paper/use-paper'
 import { Field } from '@/ui/field'
+import { space } from '@/theme/tokens'
+import { Card, CARD_GAP, SectionHeader } from '@/ui/kit'
 import { Button, Notice, Screen, Section, Segmented, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
@@ -171,8 +173,8 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
   const away = side === 'long' ? 'below' : 'above'
   const toward = side === 'long' ? 'above' : 'below'
   return (
-    <Screen>
-      <View style={{ gap: 14 }}>
+    <Screen surface="sunk">
+      <View style={{ gap: CARD_GAP }}>
         {check.offer}
         <Segmented
           accessibilityLabel="Market"
@@ -187,10 +189,8 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
         ) : (
           <Skeleton height={240} />
         )}
-        <Section>
-          <T accessibilityRole="header" variant="bodyStrong">
-            {`${asset} · ${positionLabel(side, lev)}`}
-          </T>
+        <SectionHeader text="Virtual money. Estimates from the last hourly close." title={`${asset} · ${positionLabel(side, lev)}`} />
+        <Card gap={space[3]}>
           <SideSwitch onChange={setSide} side={side} />
           <LeverageField error={err('leverage')} onChange={setLeverage} text={leverageText} />
           <MarginField cashMicro={cash} error={err('margin')} onChange={setMargin} text={marginText} />
@@ -223,10 +223,11 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
             suffix="hours"
             value={hours}
           />
+        </Card>
+        <Card>
           <ReadoutRows r={r} />
-        </Section>
-
-        <Section>
+        </Card>
+        <Card gap={space[3]}>
           {check.block}
           {close === null ? (
             <T variant="meta">{candles.isError ? 'The last hourly close could not be loaded.' : 'Loading the last hourly close…'}</T>
@@ -266,7 +267,7 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
             variant={action.variant}
           />
           {blocked ? null : check.line}
-        </Section>
+        </Card>
       </View>
     </Screen>
   )

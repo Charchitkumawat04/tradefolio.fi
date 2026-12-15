@@ -134,7 +134,7 @@ function CoachChat({ token, onLocked }: { token: string; onLocked: () => void })
   )
 
   return (
-    <Screen footer={footer} gap={space[3]}>
+    <Screen footer={footer} gap={space[3]} surface="sunk">
       <View style={{ alignItems: 'flex-end' }}>
         <Button disabled={chat.length <= 1 && !failure} label={CLEAR_CHAT} onPress={clear} variant="text" />
       </View>
@@ -171,7 +171,7 @@ function Bubble({ m }: { m: ChatMessage }) {
       accessible
       style={{
         alignSelf: mine ? 'flex-end' : 'flex-start',
-        backgroundColor: mine ? color.brandTint : color.paperSunk,
+        backgroundColor: mine ? color.brandTint : color.paper,
         borderRadius: radius.md,
         maxWidth: '86%',
         paddingHorizontal: space[4],
