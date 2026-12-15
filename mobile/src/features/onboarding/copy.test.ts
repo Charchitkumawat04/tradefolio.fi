@@ -6,6 +6,7 @@ import {
   NOT_QUITE,
   PARADOX_ROW,
   pickedWrong,
+  LOOK_AROUND,
   primaryButton,
   type QuestionStep,
   SMALL_PRINT,
@@ -81,9 +82,10 @@ describe('T-PD-19 copy, exact', () => {
 })
 
 describe('T-PD-19 the one big button', () => {
-  it("screen 1 says Let's go, screen 10 says Start", () => {
+  it("screen 1 says Let's go, screen 10 says Start with Learn (T-PD-25), with Look around under it", () => {
     expect(primaryButton(STEPS[0], { checked: false, chosen: null })).toEqual({ enabled: true, label: "Let's go" })
-    expect(primaryButton(STEPS[9], { checked: false, chosen: null })).toEqual({ enabled: true, label: 'Start' })
+    expect(primaryButton(STEPS[9], { checked: false, chosen: null })).toEqual({ enabled: true, label: 'Start with Learn' })
+    expect(LOOK_AROUND).toBe('Look around')
   })
 
   it('a question: Check (off until a choice), then Continue whichever choice was made', () => {

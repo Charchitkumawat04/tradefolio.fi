@@ -48,7 +48,7 @@ export function WhenStoreReady({ children, title }: { children: ReactNode; title
   const { status } = useDiscipline()
   if (status === 'ready') return <>{children}</>
   return (
-    <Screen header={title ? <AppBar title={title} /> : undefined}>
+    <Screen floating={title ? <AppBar title={title} /> : undefined}>
       {status === 'loading' ? <Skeleton height={120} /> : <UnreadableNotice />}
     </Screen>
   )

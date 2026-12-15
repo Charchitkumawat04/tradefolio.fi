@@ -1,13 +1,15 @@
 import { Stack } from 'expo-router/stack'
 
-import { color } from '@/theme/tokens'
-import { nestedHeader as header, TAB_STACK_SETTINGS } from '@/ui/stack-header'
+import { useStackTransition } from '@/ui/motion'
+import { nestedHeader as header, PAGE_TOP, TAB_STACK_SETTINGS } from '@/ui/stack-header'
 
 export const unstable_settings = TAB_STACK_SETTINGS
 
 export default function ProfileLayout() {
+  // T-PD-25: a pushed screen moves in for 220 ms; not at all with reduce motion.
+  const move = useStackTransition()
   return (
-    <Stack screenOptions={{ contentStyle: { backgroundColor: color.paper }, headerShown: false }}>
+    <Stack screenOptions={{ ...move, contentStyle: { backgroundColor: PAGE_TOP }, headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="methodology" options={{ ...header, title: 'How we test' }} />
       <Stack.Screen name="futures" options={{ ...header, title: 'Futures' }} />

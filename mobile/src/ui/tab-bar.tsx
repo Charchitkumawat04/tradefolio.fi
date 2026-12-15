@@ -15,10 +15,11 @@ import Animated, {
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { color, font, glass, radius } from '@/theme/tokens'
+import { color, font, glass, radius, shadow } from '@/theme/tokens'
 // Blur only where it is real and wanted: not under reduce transparency or high-contrast text, not on old Android.
 import { useGlass } from '@/ui/glass'
 import { TABS, type TabIconName } from '@/ui/icons.generated'
+import { resetScroll, useScrolledDown } from '@/ui/scroll-state'
 import {
   expandedWidth,
   guessLabelWidth,
@@ -78,35 +79,45 @@ export function useKeyboardOpen() {
 }
 
 /**
- * One tab. Inactive: the outline icon in `muted`, 52 by 48 dp. Active: a filled `brand` pill with the filled icon and
- * the name in `onBrand`. The change animates the pill's width and the label's opacity for 220 ms, ease out; with
- * reduced motion it switches at once. The accessible name is always the full name, also while the label is hidden.
+ * One tab. Inactive: the outline icon in `muted`, 52 by 48 dp. Active: a filled `brand` pill, raised inside the glass
+ * bar, with the filled icon and the name in `onBrand`. The change animates the pill's width and the label's opacity
+ * for 220 ms, ease out; with reduced motion it switches at once. T-PD-25: while the screen is scrolled down
+ * (`compact`), the active pill keeps its green circle and icon and drops its name; the name returns on a scroll up or
+ * at the top. The accessible name is always the full name, also while the label is hidden.
  */
 function Tab({
   item,
   selected,
+  compact,
   wide,
   onPress,
   onLongPress,
 }: {
   item: TabItem
   selected: boolean
+  /** The screen was scrolled down: icon only. */
+  compact: boolean
   /** The pill's width when active, from the measured label. */
   wide: number
   onPress: () => void
   onLongPress: () => void
 }) {
   const reduced = useReducedMotion()
+  // `on` is "this tab is the active one" (the green pill and the white icon); `open` is "and its name shows".
   const on = useSharedValue(selected ? 1 : 0)
+  const open = useSharedValue(selected && !compact ? 1 : 0)
   useEffect(() => {
+    const ease = { duration: PILL.ms, easing: Easing.out(Easing.cubic) }
     const to = selected ? 1 : 0
-    on.value = reduced ? to : withTiming(to, { duration: PILL.ms, easing: Easing.out(Easing.cubic) })
-  }, [on, reduced, selected])
-  const box = useAnimatedStyle(() => ({ width: pillWidth(on.value, wide) }))
+    const wideTo = selected && !compact ? 1 : 0
+    on.value = reduced ? to : withTiming(to, ease)
+    open.value = reduced ? wideTo : withTiming(wideTo, ease)
+  }, [compact, on, open, reduced, selected])
+  const box = useAnimatedStyle(() => ({ width: pillWidth(open.value, wide) }))
   const fill = useAnimatedStyle(() => ({ opacity: on.value }))
   const active = useAnimatedStyle(() => ({ opacity: on.value }))
   const idle = useAnimatedStyle(() => ({ opacity: 1 - on.value }))
-  const label = useAnimatedStyle(() => ({ opacity: on.value }))
+  const label = useAnimatedStyle(() => ({ opacity: open.value }))
   return (
     <Pressable
       accessibilityLabel={item.title}
@@ -119,19 +130,22 @@ function Tab({
       testID={`tab-${item.name}`}
     >
       <Animated.View style={[s.box, box]}>
+        {/* The raised pill. It is outside the clip, so its shadow shows inside the bar. */}
         <Animated.View style={[s.fill, fill]} />
-        {/* Two icons cross-fade, so the white one never shows before its green pill does. */}
-        <Animated.View style={[s.icon, idle]}>
-          <TabIcon filled={false} name={item.icon} tone={color.muted} />
-        </Animated.View>
-        <Animated.View style={[s.icon, active]}>
-          <TabIcon filled name={item.icon} tone={color.onBrand} />
-        </Animated.View>
-        <Animated.View style={[s.labelWrap, { width: Math.max(0, wide - LABEL_LEFT - PILL.endPad) }, label]}>
-          <T maxFontSizeMultiplier={LABEL_MAX_SCALE} numberOfLines={1} style={s.label} tone={color.onBrand}>
-            {item.title}
-          </T>
-        </Animated.View>
+        <View style={s.clip}>
+          {/* Two icons cross-fade, so the white one never shows before its green pill does. */}
+          <Animated.View style={[s.icon, idle]}>
+            <TabIcon filled={false} name={item.icon} tone={color.muted} />
+          </Animated.View>
+          <Animated.View style={[s.icon, active]}>
+            <TabIcon filled name={item.icon} tone={color.onBrand} />
+          </Animated.View>
+          <Animated.View style={[s.labelWrap, { width: Math.max(0, wide - LABEL_LEFT - PILL.endPad) }, label]}>
+            <T maxFontSizeMultiplier={LABEL_MAX_SCALE} numberOfLines={1} style={s.label} tone={color.onBrand}>
+              {item.title}
+            </T>
+          </Animated.View>
+        </View>
       </Animated.View>
     </Pressable>
   )
@@ -162,6 +176,11 @@ export function GlassTabBar({
   const { width } = useWindowDimensions()
   // Each label's own width, measured once off screen, so the active pill is exactly as wide as its name.
   const [labelW, setLabelW] = useState<Record<string, number>>({})
+  // T-PD-25: scrolling down collapses the active tab to its icon. A tab change starts with the name showing.
+  const compact = useScrolledDown()
+  useEffect(() => {
+    resetScroll()
+  }, [state.index])
   if (keyboard) return null
   const shown = state.routes.filter((r) => items.some((t) => t.name === r.name)).length
   const max = maxExpanded(width - 2 * BAR_SIDE - 2 * BAR_PAD, shown, TAB_GAP)
@@ -221,6 +240,7 @@ export function GlassTabBar({
                 const event = emit({ canPreventDefault: true, target: route.key, type: 'tabPress' })
                 if (!selected && !event.defaultPrevented) go(route.key)
               }}
+              compact={compact}
               selected={selected}
             />
           )
@@ -242,11 +262,14 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     padding: BAR_PAD,
   },
-  box: { borderRadius: radius.full, height: PILL.height, overflow: 'hidden' },
+  box: { borderRadius: radius.full, height: PILL.height },
+  clip: { borderRadius: radius.full, bottom: 0, left: 0, overflow: 'hidden', position: 'absolute', right: 0, top: 0 },
   dock: { left: BAR_SIDE, position: 'absolute', right: BAR_SIDE },
   fill: {
     backgroundColor: color.brand,
     borderRadius: radius.full,
+    // Raised inside the glass bar: a short shadow under the pill and a lit top edge.
+    boxShadow: shadow.raised,
     bottom: 0,
     left: 0,
     position: 'absolute',

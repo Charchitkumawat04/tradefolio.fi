@@ -12,6 +12,7 @@ import { forJourney, processScore } from '@/features/discipline/diary'
 import { useDiscipline } from '@/features/discipline/store'
 import { usePendingOrder, usePortfolio } from '@/features/paper/use-paper'
 import { color, space } from '@/theme/tokens'
+import { Card } from '@/ui/card'
 import { Banner, Button, PinnedFooter, Row, Screen, Section, SectionHead, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
@@ -95,7 +96,8 @@ export function KillSwitchScreen() {
         </T>
       </View>
 
-      <View style={{ gap: space[1] }}>
+      {/* T-PD-25: each part is a card with its heading inside; the wording and the order are unchanged. */}
+      <Card gap={space[1]}>
         <SectionHead title={`Journey ${n} so far`} />
         <KeyValue k="Started from" v={started} />
         <KeyValue k="Equity now" v={formatUsd(p.equity_micro_usd)} />
@@ -104,9 +106,9 @@ export function KillSwitchScreen() {
         {followed.closed > 0 ? (
           <KeyValue k="Followed the plan" v={`${followed.followed} of ${followed.closed}`} />
         ) : null}
-      </View>
+      </Card>
 
-      <View style={{ gap: space[2] }}>
+      <Card gap={space[3]}>
         <SectionHead title="What happens" />
         {[
           // T-PD-13: a restart costs 5 USDC, paid in the same transaction; the first journey was free.
@@ -124,34 +126,36 @@ export function KillSwitchScreen() {
             </T>
           </View>
         ))}
-      </View>
+      </Card>
 
-      <View style={{ gap: space[2] }}>
+      <Card>
         <SectionHead title="What does not change" />
         <T tone={color.ink2} variant="note">
           Your plan, your access to the plan and diary, and today&apos;s trade count. A new journey does not give you more
           trades today.
         </T>
-      </View>
+      </Card>
 
       {/* T-PD-13: the fee, before the button. Its recipient is shown in full detail on the next screen, with the note. */}
-      <View style={{ gap: space[1] }}>
+      <Card gap={space[1]}>
         <KeyValue k="Restart fee" v="5 USDC, to tradefolio.fi" />
         <KeyValue k="Network fee" v="Solana's own small fee, paid in SOL from your wallet" />
         <T variant="meta">One payment per restart. Your first journey was free.</T>
-      </View>
+      </Card>
 
       <T variant="meta">{`Journey ${n} keeps running until the new note is confirmed on Solana. If you cancel in your wallet, nothing changes.`}</T>
 
       {orderWaiting ? (
         <Banner body="Check it in Play first. Then come back." kind="warning" title="An order is waiting to be confirmed" />
       ) : null}
-      <CheckRow
-        checked={understood}
-        disabled={orderWaiting}
-        label={killSwitchConsent(n)}
-        onChange={setUnderstood}
-      />
+      <Card>
+        <CheckRow
+          checked={understood}
+          disabled={orderWaiting}
+          label={killSwitchConsent(n)}
+          onChange={setUnderstood}
+        />
+      </Card>
       {/* Pinned above the tab bar, as "Save plan" is; the consent row above stays in the scroll. */}
       <PinnedFooter>
         <Button
@@ -163,7 +167,8 @@ export function KillSwitchScreen() {
           }}
           variant="destructive"
         />
-        <T style={{ textAlign: 'center' }} variant="meta">{`Next: choose the capital for journey ${n + 1}.`}</T>
+        {/* On glass, text is ink (ui/glass.tsx). */}
+        <T style={{ textAlign: 'center' }} tone={color.ink} variant="meta">{`Next: choose the capital for journey ${n + 1}.`}</T>
       </PinnedFooter>
     </Screen>
   )

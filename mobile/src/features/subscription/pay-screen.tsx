@@ -13,6 +13,7 @@ import { utcDate } from '@/features/data/format'
 import { KeyValue, shortAddress, TransactionRow } from '@/features/capital/ui'
 import { useOnMainnet } from '@/features/capital/use-capital'
 import { color, space } from '@/theme/tokens'
+import { Card } from '@/ui/card'
 import { Banner, Button, Notice, PinnedFooter, Screen, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
@@ -72,14 +73,15 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
   if (!v.form) {
     return (
       <Screen>
-        <View style={{ gap: space[3] }}>
+        {/* T-PD-25: the payment's state is one card; its actions follow. */}
+        <Card gap={space[3]}>
           <T accessibilityLiveRegion="polite" accessibilityRole="header" variant="claim">
             {v.title}
           </T>
           <T variant="body">{v.body}</T>
           {v.spinner ? <ActivityIndicator color={color.brand} style={{ alignSelf: 'flex-start' }} /> : null}
           {v.signature && flow.signature ? <TransactionRow signature={flow.signature} /> : null}
-        </View>
+        </Card>
         <View style={{ gap: space[2] }}>
           {v.primary ? <Button label={v.primary.label} onPress={() => act(v.primary!.action)} /> : null}
           {v.secondary ? (
@@ -185,7 +187,7 @@ function PayForm({
           One payment. 30 days. No automatic renewal.
         </T>
       </View>
-      <View>
+      <Card gap={0}>
         <KeyValue k="You get" v="My plan, the check and the diary for 30 days" />
         <KeyValue k="To" v={`tradefolio.fi · ${shortAddress(i.recipient)}`} />
         <KeyValue k="From" v={`Your wallet · ${shortAddress(wallet)}`} />
@@ -197,7 +199,7 @@ function PayForm({
           k="Your USDC"
           v={b?.usdc != null ? usdcText(b.usdc) : balances.isLoading ? <Skeleton height={18} style={{ width: 96 }} /> : '—'}
         />
-      </View>
+      </Card>
       <T selectable variant="meta">{`To, in full: ${i.recipient}`}</T>
       <T variant="note">
         You approve this one payment in your wallet. The app cannot take anything else, and tradefolio.fi never asks for a

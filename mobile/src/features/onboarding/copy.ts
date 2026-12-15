@@ -111,7 +111,8 @@ export const STEPS: readonly Step[] = [
   ),
   {
     bubble: "That's all 8! You start with paper money, so mistakes cost nothing real.",
-    button: 'Start',
+    // T-PD-25 §4: the last screen's primary button opens Play on its Learn view.
+    button: 'Start with Learn',
     id: 'ready',
     kind: 'hero',
   },
@@ -126,6 +127,8 @@ export const SMALL_PRINT = 'Paper trading uses virtual money. Historical researc
 export const PARADOX_ROW = 'The 8 paradoxes'
 
 export const SKIP = 'Skip'
+/** T-PD-25 §4: the last screen's secondary button, under "Start with Learn"; it opens Discover. */
+export const LOOK_AROUND = 'Look around'
 export const CHECK = 'Check'
 export const CONTINUE = 'Continue'
 

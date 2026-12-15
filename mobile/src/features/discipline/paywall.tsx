@@ -5,6 +5,7 @@ import { SignInPanel } from '@/features/auth/sign-in-panel'
 import { EndedLine, PAY_ROUTE, PaywallOffer, usePriceText } from '@/features/subscription/paywall-offer'
 import { usePaymentOutstanding } from '@/features/subscription/use-subscription'
 import { color, space } from '@/theme/tokens'
+import { Card } from '@/ui/card'
 import { AppBar, Button, Icon, type IconName, Notice, Screen, Skeleton } from '@/ui/primitives'
 import { DIARY_TITLE } from '@/ui/tabs'
 import { T } from '@/ui/text'
@@ -33,7 +34,7 @@ export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 
 
   if (access === 'checking') {
     return (
-      <Screen gap={space[4]} header={header}>
+      <Screen floating={header} gap={space[4]}>
         <View style={{ gap: space[3] }}>
           <Skeleton height={28} />
           <Skeleton height={72} />
@@ -45,7 +46,7 @@ export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 
   if (outstanding) {
     // A payment may be on Solana and is not settled: its state, not the offer, every time until it is ((e).1).
     return (
-      <Screen gap={space[4]} header={header}>
+      <Screen floating={header} gap={space[4]}>
         <Notice
           action={<Button label="See the payment" onPress={() => router.push(PAY_ROUTE)} />}
           body="Do not pay again. Open it to see whether Solana has confirmed it."
@@ -57,25 +58,30 @@ export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 
   }
 
   return (
-    <Screen gap={space[4]} header={header}>
+    <Screen floating={header} gap={space[4]}>
       <EndedLine />
-      <T accessibilityRole="header" variant="lead">
-        A plan you are held to
-      </T>
-      <T variant="body">
-        {`${price ? `${price} buys 30 days. ` : ''}With an active subscription and a saved plan, the app checks paper orders against your plan.`}
-      </T>
-      {LINES.map((l) => (
-        <View key={l.title} style={{ flexDirection: 'row', gap: space[3] }}>
-          <View style={{ paddingTop: 1 }}>
-            <Icon name={l.icon} size={20} tone={color.ink} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <T variant="noteStrong">{l.title}</T>
-            <T variant="note">{l.body}</T>
-          </View>
+      {/* T-PD-25: the offer's heading and its three parts are one card; the sign-in or the price follows. */}
+      <Card gap={space[4]}>
+        <View style={{ gap: space[2] }}>
+          <T accessibilityRole="header" variant="lead">
+            A plan you are held to
+          </T>
+          <T variant="body">
+            {`${price ? `${price} buys 30 days. ` : ''}With an active subscription and a saved plan, the app checks paper orders against your plan.`}
+          </T>
         </View>
-      ))}
+        {LINES.map((l) => (
+          <View key={l.title} style={{ flexDirection: 'row', gap: space[3] }}>
+            <View style={{ paddingTop: 1 }}>
+              <Icon name={l.icon} size={20} tone={color.ink} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <T variant="noteStrong">{l.title}</T>
+              <T variant="note">{l.body}</T>
+            </View>
+          </View>
+        ))}
+      </Card>
       {access === 'sign_in' ? (
         <SignInPanel why="Access goes with the wallet that pays, so sign in first." />
       ) : (

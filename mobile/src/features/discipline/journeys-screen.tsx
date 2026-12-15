@@ -1,9 +1,9 @@
 import { router } from 'expo-router'
-import { View } from 'react-native'
 
 import { microUsd } from '@/features/paper/paper-format'
 import { color, space } from '@/theme/tokens'
-import { PressableRow, Row, Screen, SectionHead } from '@/ui/primitives'
+import { Card, CardGroup, CardSection } from '@/ui/card'
+import { Row, Screen } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { breakSummaries, type EarlierJourney, forJourney } from './diary'
@@ -32,28 +32,30 @@ function JourneyList() {
   if (list.length === 0) {
     return (
       <Screen>
-        <T variant="body">No earlier journeys.</T>
+        <Card>
+          <T variant="body">No earlier journeys.</T>
+        </Card>
       </Screen>
     )
   }
   return (
     <Screen gap={space[4]}>
       {list.map((j) => (
-        <PressableRow
+        // T-PD-25: one card per ended journey; the whole card opens its trades.
+        <Card
           accessibilityLabel={`Journey ${j.journey}. Opens its trades.`}
+          gap={space[1]}
           key={j.journey}
           onPress={() => router.push({ params: { journey: String(j.journey) }, pathname: '/diary/journeys' })}
         >
-          <View style={{ gap: space[1] }}>
-            <T accessibilityRole="header" variant="bodyStrong">{`Journey ${j.journey}`}</T>
-            <KeyValue k="Capital" v={j.capitalMicro === null ? 'Not on this phone' : microUsd(j.capitalMicro)} />
-            <KeyValue
-              k="Final equity"
-              v={j.finalEquityMicro === null ? 'Not on this phone' : microUsd(j.finalEquityMicro)}
-            />
-            <KeyValue k="Followed the plan" v={followedText(j)} />
-          </View>
-        </PressableRow>
+          <T accessibilityRole="header" variant="verdict">{`Journey ${j.journey}`}</T>
+          <KeyValue k="Capital" v={j.capitalMicro === null ? 'Not on this phone' : microUsd(j.capitalMicro)} />
+          <KeyValue
+            k="Final equity"
+            v={j.finalEquityMicro === null ? 'Not on this phone' : microUsd(j.finalEquityMicro)}
+          />
+          <KeyValue k="Followed the plan" v={followedText(j)} />
+        </Card>
       ))}
       <T tone={color.muted} variant="meta">
         Read-only. Paper trades are virtual.
@@ -73,7 +75,7 @@ function JourneyEntries({ journey }: { journey: number }) {
     <Screen gap={space[4]}>
       <T accessibilityRole="header" variant="lead">{`Journey ${journey}`}</T>
       {summaries.length > 0 ? (
-        <View>
+        <CardGroup>
           {summaries.map((b) => (
             <Row
               end={`Trades ${b.from} to ${b.to}`}
@@ -84,20 +86,23 @@ function JourneyEntries({ journey }: { journey: number }) {
               }
             />
           ))}
-        </View>
+        </CardGroup>
       ) : null}
-      <SectionHead title="Trades" />
-      {entries.length === 0 ? (
-        <T tone={color.muted} variant="body">
-          No trades from this journey on this phone.
-        </T>
-      ) : (
-        <View>
-          {entries.map((e) => (
-            <TradeRow e={e} key={e.id} tz={tz} />
-          ))}
-        </View>
-      )}
+      <CardSection title="Trades">
+        {entries.length === 0 ? (
+          <Card>
+            <T tone={color.muted} variant="body">
+              No trades from this journey on this phone.
+            </T>
+          </Card>
+        ) : (
+          <CardGroup>
+            {entries.map((e) => (
+              <TradeRow e={e} key={e.id} tz={tz} />
+            ))}
+          </CardGroup>
+        )}
+      </CardSection>
     </Screen>
   )
 }

@@ -17,18 +17,23 @@ describe('Discover as cards (T-PD-23)', () => {
   const feed = read('features/signals/signal-feed.tsx')
   const setups = read('features/discover/setup-feed.tsx')
 
-  it('a light neutral page with a large title at the left; the freshness line moved under it', () => {
+  it('a light page with a large title at the left; the freshness line moved under it', () => {
     expect(discover).toContain('surface="sunk"')
-    expect(discover).toMatch(/<AppBar meta=\{markets\.data \? <FreshnessLine markets=\{markets\.data\} \/> : null\} title="Discover" \/>/)
+    // T-PD-25: the title row floats over the content (glass once it scrolls); the freshness line is muted text, which
+    // is not used on glass, so it is the first line of the page under the row.
+    expect(discover).toContain('floating={<AppBar title="Discover" />}')
+    expect(discover).toContain('header={markets.data ? <FreshnessLine markets={markets.data} /> : null}')
     const prim = read('ui/primitives.tsx')
-    expect(prim).toContain("backgroundColor: sunk ? color.paperSunk : color.paper")
-    // No mint wash on the neutral page, and the status-bar strip matches the page.
-    expect(prim).toContain('{sunk ? null : <Wash top={top} />}')
-    expect(prim).toContain('sunk ? { backgroundColor: color.paperSunk } : null')
+    // T-PD-25: the page is a soft vertical gradient on every screen; `sunk` is the same page.
+    expect(prim).toContain("const page = surface !== 'paper'")
+    expect(prim).toContain('backgroundColor: page ? pageTop : color.paper')
+    // No mint wash on the page, and the status-bar strip matches the page's top.
+    expect(prim).toContain('{page ? <PageWash /> : <Wash top={top} />}')
+    expect(prim).toContain('page ? { backgroundColor: pageTop } : null')
   })
 
-  it('a card is white, radius about 24 dp, one soft shadow, no border', () => {
-    expect(radius.card).toBe(24)
+  it('a card is white, radius 28 dp, one soft shadow, no border', () => {
+    expect(radius.card).toBe(28)
     const surface = card.slice(card.indexOf('const SURFACE'), card.indexOf('export function Card'))
     expect(surface).toContain('backgroundColor: color.paper')
     expect(surface).toContain('borderRadius: radius.card')
@@ -140,7 +145,7 @@ describe('Discover as cards (T-PD-23)', () => {
     // Errors and warnings: banners with the cards' radius.
     expect(discover).toMatch(/card\s+icon="wifi-off"\s+title="Market data unavailable"/)
     expect(feed.match(/^\s+card$/gm)).toHaveLength(2)
-    expect(read('ui/primitives.tsx')).toContain('borderRadius: card ? radius.card : radius.md')
+    expect(read('ui/primitives.tsx')).toContain('borderRadius: card || onPage ? radius.card : radius.md')
     // Empty: the no-match notice and the empty feed.
     expect(discover).toMatch(/<Card>\s*<Notice\s+body="Change the filter or your asset preferences in Profile\."/)
     expect(feed).toMatch(/function StateCard\([^)]*\) \{\s*return \(\s*<Card>/)

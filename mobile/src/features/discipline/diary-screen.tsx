@@ -5,6 +5,7 @@ import { useSignedIn } from '@/features/auth/sign-in-panel'
 import { useJourneys } from '@/features/capital/use-capital'
 import { EndingSoonLine } from '@/features/subscription/paywall-offer'
 import { color, radius, space } from '@/theme/tokens'
+import { Card, CardGroup, CardSection, Hero } from '@/ui/card'
 import { CoinMark } from '@/ui/coin'
 import {
   AppBar,
@@ -15,9 +16,10 @@ import {
   Note,
   Notice,
   PressableRow,
+  type QuickAction,
+  QuickActions,
   Row,
   Screen,
-  SectionHead,
 } from '@/ui/primitives'
 import { DIARY_TITLE } from '@/ui/tabs'
 import { T } from '@/ui/text'
@@ -49,7 +51,16 @@ import { useDiaryAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
 
 // The Diary tab (T-PD-01, PLAN_DIARY.md (b).7 and (d).1). The score, the four cells, the list and the 20-trade count
-// cover the current journey only.
+// cover the current journey only. T-PD-25: the screen opens with the plan's state as one centred figure and a row of
+// round actions under it; everything after is cards. Every fact, notice, number and action of the earlier screen is
+// kept (the "My plan" row became the figure and the first action).
+
+/** The round actions under the figure. Each opens a screen that was already reachable from here. */
+const ACTIONS: QuickAction[] = [
+  { icon: 'notebook-pen', label: 'My plan', onPress: () => router.push('/diary/plan') },
+  { icon: 'compass', label: 'Signals', onPress: () => router.push('/discover') },
+  { icon: 'plus', label: 'Paper trade', onPress: () => router.push('/play/new-trade') },
+]
 
 export const PROCESS_ICON: Record<ProcessLabel, { icon: IconName; tone: string }> = {
   broke: { icon: 'triangle-alert', tone: color.warn },
@@ -92,13 +103,17 @@ function DiaryOpen() {
   // Read-only, below the current journey (T-PD-08 B8, PLAN_DIARY.md (j).5).
   const earlierRow =
     earlier.length > 0 ? (
-      <Row end={`${earlier.length}`} label="Earlier journeys" onPress={() => router.push('/diary/journeys')} />
+      <CardGroup>
+        <Row end={`${earlier.length}`} label="Earlier journeys" onPress={() => router.push('/diary/journeys')} />
+      </CardGroup>
     ) : null
-  const journeyTag = <T tone={color.muted} variant="meta">{`Journey ${s.journey}`}</T>
+  const bar = <AppBar title={DIARY_TITLE} />
+  // Development only: a long press on the figure opens the check preview (no signal may be current while testing).
+  const preview = __DEV__ ? () => router.push('/diary/check-preview') : undefined
 
   if (s.readFailed) {
     return (
-      <Screen header={<AppBar title={DIARY_TITLE} />}>
+      <Screen floating={bar}>
         <Banner
           body="Nothing was deleted. Close the app and open it again."
           kind="error"
@@ -111,16 +126,19 @@ function DiaryOpen() {
   if (!s.plan) {
     // (b).7: no plan yet.
     return (
-      <Screen gap={space[4]} header={<AppBar title={DIARY_TITLE} />}>
-        <Pressable onLongPress={__DEV__ ? () => router.push('/diary/check-preview') : undefined}>
-          <T accessibilityRole="header" style={{ marginTop: space[4] }} variant="lead">
+      <Screen floating={bar} gap={space[4]}>
+        <Pressable accessible={false} onLongPress={preview}>
+          <Hero label="My plan" value="Not written" />
+        </Pressable>
+        <Card gap={space[3]}>
+          <T accessibilityRole="header" variant="lead">
             Write your plan first
           </T>
-        </Pressable>
-        <T tone={color.muted} variant="body">
-          Set limits to check and record paper trades.
-        </T>
-        <Button label="Write my plan" onPress={() => router.push('/diary/plan')} size="large" />
+          <T tone={color.muted} variant="body">
+            Set limits to check and record paper trades.
+          </T>
+          <Button label="Write my plan" onPress={() => router.push('/diary/plan')} size="large" />
+        </Card>
         <T style={{ textAlign: 'center' }} variant="meta">
           Following a plan can still mean a loss.
         </T>
@@ -134,10 +152,16 @@ function DiaryOpen() {
 
   const head = (
     <>
+      {/* The plan's state: its version, and the journey it belongs to. The first action opens it. */}
+      <Pressable accessible={false} onLongPress={preview}>
+        <Hero label="My plan" sub={`Journey ${s.journey}`} value={`Version ${s.plan.version}`} />
+      </Pressable>
+      <QuickActions actions={ACTIONS} />
       <EndingSoonLine />
-      <Row end={`Version ${s.plan.version}`} label="My plan" onPress={() => router.push('/diary/plan')} />
-      {/* T-PD-28 B: the coach. */}
-      <Row label="Coach" onPress={() => router.push('/diary/coach')} />
+      {/* T-PD-28 B: the coach. ("My plan" is the figure and the first action since T-PD-25.) */}
+      <CardGroup>
+        <Row label="Coach" onPress={() => router.push('/diary/coach')} />
+      </CardGroup>
       {atLimit ? (
         <Notice
           body={`You have placed ${s.tradesToday} of ${limit} trades. Paper orders open again at midnight.`}
@@ -145,32 +169,35 @@ function DiaryOpen() {
           title="Done for today"
         />
       ) : (
-        <Pressable
-          // Development only: a long press opens the check preview (no signal may be current while testing).
-          onLongPress={__DEV__ ? () => router.push('/diary/check-preview') : undefined}
-          style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 48 }}
-        >
-          <T tone={color.muted} variant="body">
-            Today
-          </T>
-          <T variant="bodyStrong">{`${s.tradesToday} of ${limit} trades`}</T>
-        </Pressable>
+        <Card>
+          <View
+            accessible
+            style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 32 }}
+          >
+            <T tone={color.muted} variant="body">
+              Today
+            </T>
+            <T variant="bodyStrong">{`${s.tradesToday} of ${limit} trades`}</T>
+          </View>
+        </Card>
       )}
     </>
   )
 
   if (placed.length === 0) {
     return (
-      <Screen gap={space[4]} header={<AppBar meta={journeyTag} title={DIARY_TITLE} />}>
-        {/* Founder finding: with a plan and no trades, the first line is the next step, in one sentence. */}
-        <T variant="bodyStrong">{DIARY_NEXT_STEP}</T>
+      <Screen floating={bar} gap={space[4]}>
         {head}
-        <T tone={color.muted} variant="body">
-          No trades in your diary yet.
-        </T>
-        <Button label="Browse signals" onPress={() => router.push('/discover')} />
-        {/* T-PD-16: signals can be days apart; a paper trade from your own idea is always possible. */}
-        <Button label="New paper trade" onPress={() => router.push('/play/new-trade')} variant="secondary" />
+        <Card gap={space[3]}>
+          {/* Founder finding: with a plan and no trades, the first line is the next step, in one sentence. */}
+          <T variant="bodyStrong">{DIARY_NEXT_STEP}</T>
+          <T tone={color.muted} variant="body">
+            No trades in your diary yet.
+          </T>
+          <Button label="Browse signals" onPress={() => router.push('/discover')} />
+          {/* T-PD-16: signals can be days apart; a paper trade from your own idea is always possible. */}
+          <Button label="New paper trade" onPress={() => router.push('/play/new-trade')} variant="secondary" />
+        </Card>
         {earlierRow}
       </Screen>
     )
@@ -184,20 +211,23 @@ function DiaryOpen() {
   const noPlan = noPlanCount(s.diary)
 
   return (
-    <Screen gap={space[4]} header={<AppBar meta={journeyTag} title={DIARY_TITLE} />}>
+    <Screen floating={bar} gap={space[4]}>
       {head}
 
-      <SectionHead title="Process" />
-      <View style={{ gap: 2 }}>
-        {view.figure ? <T variant="figure">{view.figure}</T> : null}
-        <T tone={view.figure ? color.ink2 : color.muted} variant={view.figure ? 'note' : 'body'}>
-          {view.line}
-        </T>
-      </View>
-      <Grid cells={cells} />
-      {noPlan > 0 ? (
-        <T variant="meta">{`${noPlan} ${noPlan === 1 ? 'trade was' : 'trades were'} placed without a plan. ${noPlan === 1 ? 'It is' : 'They are'} not counted.`}</T>
-      ) : null}
+      <CardSection title="Process">
+        <Card gap={space[3]}>
+          <View style={{ gap: 2 }}>
+            {view.figure ? <T variant="figure">{view.figure}</T> : null}
+            <T tone={view.figure ? color.ink2 : color.muted} variant={view.figure ? 'note' : 'body'}>
+              {view.line}
+            </T>
+          </View>
+          <Grid cells={cells} />
+          {noPlan > 0 ? (
+            <T variant="meta">{`${noPlan} ${noPlan === 1 ? 'trade was' : 'trades were'} placed without a plan. ${noPlan === 1 ? 'It is' : 'They are'} not counted.`}</T>
+          ) : null}
+        </Card>
+      </CardSection>
 
       {/* One row per block, by its exact range; a block is marked seen only when it is opened (T-PD-08 B8). */}
       {unopened.length > 0 ? (
@@ -212,7 +242,7 @@ function DiaryOpen() {
         />
       ) : null}
       {summaries.length > 0 ? (
-        <View>
+        <CardGroup>
           {summaries.map((b) => (
             <Row
               end={unopened.includes(b) ? 'Not opened' : undefined}
@@ -221,16 +251,17 @@ function DiaryOpen() {
               onPress={() => openSummary(s.journey, b.from)}
             />
           ))}
-        </View>
+        </CardGroup>
       ) : null}
       <T variant="meta">{summaryProgress(score.closed)}</T>
 
-      <SectionHead title="Trades" />
-      <View>
-        {placed.map((e) => (
-          <TradeRow e={e} key={e.id} tz={s.tz} />
-        ))}
-      </View>
+      <CardSection title="Trades">
+        <CardGroup>
+          {placed.map((e) => (
+            <TradeRow e={e} key={e.id} tz={s.tz} />
+          ))}
+        </CardGroup>
+      </CardSection>
       {earlierRow}
       <T variant="meta">Virtual trades · on this phone</T>
     </Screen>

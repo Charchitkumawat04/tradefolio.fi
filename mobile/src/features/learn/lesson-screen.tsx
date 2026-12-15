@@ -10,7 +10,8 @@ import { utcShort } from '@/features/data/format'
 import { useCandles, useMarkets } from '@/features/data/hooks'
 import { type AssetId, getLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { color, radius, space } from '@/theme/tokens'
-import { Attribution, Button, Divider, Notice, Screen, Segmented, Skeleton } from '@/ui/primitives'
+import { Card } from '@/ui/card'
+import { Attribution, Button, Divider, FooterGlass, Notice, Screen, Segmented, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { examplePayload, lessonExample, plainWindow } from './examples'
@@ -35,6 +36,7 @@ import {
 
 // T-PD-24 §2.2–2.6: one lesson. Title, short paragraphs, the chart with its markings (real completed hourly candles,
 // marked by detect.ts), the legend, the Mindset line and the notice. Previous and Next sit above the tab bar.
+// T-PD-25: the text, the chart, the example and the Mindset line are each a card; Previous and Next stand on glass.
 
 const CHART_MARKETS: AssetId[] = ['BTC', 'SOL', 'ETH']
 
@@ -59,19 +61,10 @@ export function LessonScreen() {
   const next = lessonByN(n + 1)
   const go = (to: number) => router.replace({ params: { id: String(to) }, pathname: '/play/learn/[id]' })
   const footer = (
-    <View
-      style={{
-        backgroundColor: color.paper,
-        flexDirection: 'row',
-        gap: space[3],
-        paddingBottom: space[3],
-        paddingHorizontal: space.gutter,
-        paddingTop: space[3],
-      }}
-    >
+    <FooterGlass style={{ flexDirection: 'row', gap: space[3] }}>
       {prev ? <Button label={PREVIOUS} onPress={() => go(prev.n)} style={{ flex: 1 }} variant="secondary" /> : null}
       {next ? <Button label={NEXT} onPress={() => go(next.n)} style={{ flex: 1 }} variant="primary" /> : null}
-    </View>
+    </FooterGlass>
   )
 
   return (
@@ -83,20 +76,32 @@ export function LessonScreen() {
         </T>
       </View>
       {lesson.paragraphs.length ? (
-        <View style={{ gap: space[3] }}>
+        <Card gap={space[3]}>
           {lesson.paragraphs.map((p) => (
             <T key={p} variant="body">
               {p}
             </T>
           ))}
-        </View>
+        </Card>
       ) : null}
-      {lesson.chart ? <LessonChart kind={lesson.chart} legend={lesson.legend} /> : null}
+      {lesson.chart ? (
+        <Card>
+          <LessonChart kind={lesson.chart} legend={lesson.legend} />
+        </Card>
+      ) : null}
       {lesson.n === 6 ? <OrderFlowExample /> : null}
-      {lesson.n === 7 ? <Checklist /> : null}
-      {lesson.n === 8 ? <BeforeAfter /> : null}
+      {lesson.n === 7 ? (
+        <Card>
+          <Checklist />
+        </Card>
+      ) : null}
+      {lesson.n === 8 ? (
+        <Card>
+          <BeforeAfter />
+        </Card>
+      ) : null}
       {lesson.mindset ? (
-        <View style={{ backgroundColor: color.brandTint, borderRadius: radius.md, gap: 4, padding: space[4] }}>
+        <View style={{ backgroundColor: color.brandTint, borderRadius: radius.card, gap: 4, padding: space[4] }}>
           <T variant="noteStrong">Mindset</T>
           <T variant="note">{lesson.mindset}</T>
         </View>
@@ -173,7 +178,7 @@ function LessonChart({ kind, legend }: { kind: ChartKind; legend: string[] }) {
 
 function OrderFlowExample() {
   return (
-    <View style={{ borderColor: color.line, borderRadius: radius.md, borderWidth: 1, gap: space[2], padding: space[4] }}>
+    <Card>
       <T variant="noteStrong">{HYPOTHETICAL}</T>
       {ORDER_FLOW_EXAMPLE.map(([k, v]) => (
         <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -181,7 +186,7 @@ function OrderFlowExample() {
           <T variant="mono">{v}</T>
         </View>
       ))}
-    </View>
+    </Card>
   )
 }
 
