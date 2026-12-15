@@ -208,3 +208,13 @@ describe('T-PD-12: a wallet that changed the payment is named in plain words', (
     )
   })
 })
+
+describe('T-PD-14 P1.1: held after conflicting answers', () => {
+  it('Status not confirmed, Check again only, never nothing-charged and never a pay button', () => {
+    const v = payView(st('held'), ctx)
+    expect(v.title).toBe('Status not confirmed')
+    expect(v.primary).toEqual({ action: 'check-again', label: 'Check again' })
+    expect(JSON.stringify(v)).not.toMatch(/nothing was charged|Try again/i)
+    expect(JSON.stringify(v)).not.toMatch(/"action":"(pay|try-again|review)"/)
+  })
+})

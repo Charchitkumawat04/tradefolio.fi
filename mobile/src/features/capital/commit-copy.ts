@@ -103,6 +103,17 @@ export function commitView(
           title: 'Written, not recorded yet',
         },
       }
+    case 'held':
+      // T-PD-14 P1.1: Solana said final; tradefolio.fi has not confirmed it. Check again only.
+      return {
+        ...BASE,
+        button: false,
+        locked: true,
+        notRecorded: {
+          body: 'Solana shows the note as written, but tradefolio.fi has not confirmed it yet. Do not commit again. Check again later.',
+          title: 'Status not confirmed',
+        },
+      }
     case 'refused':
       return {
         ...BASE,

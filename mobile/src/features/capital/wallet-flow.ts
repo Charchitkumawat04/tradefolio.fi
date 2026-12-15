@@ -41,6 +41,8 @@ export type FlowStatus =
   | 'confirming'
   /** Sent, but not recorded yet (not final in time, or the backend or the network could not be reached). */
   | 'unconfirmed'
+  /** T-PD-14 P1.1: Solana said final, the backend says not found or failed. Held: "Status not confirmed", Check again only. */
+  | 'held'
   /** The backend refused it for good. */
   | 'refused'
   /** Its blockhash expired and it never landed: nothing happened on Solana and no fee was charged. */
@@ -197,14 +199,30 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
     return true
   }
 
-  async function settle(p: PendingTx): Promise<void> {
-    set({ pending: p, signature: p.signature, status: 'sending' })
-    const finality = await waitForFinality(deps.rpc, p, {
-      budgetMs: deps.finalityBudgetMs,
-      now: deps.now,
-      pollMs: deps.pollMs ?? 2_000,
-      sleep: deps.sleep,
-    })
+  async function settle(input: PendingTx): Promise<void> {
+    let p = input
+    set({ pending: p, signature: p.signature, status: p.stage === 'final' ? 'confirming' : 'sending' })
+    // T-PD-14 P1.1: once Solana said finalized, that evidence is kept: no later chain lookup is made or believed.
+    const finality: Finality =
+      p.stage === 'final'
+        ? 'final'
+        : await waitForFinality(deps.rpc, p, {
+            budgetMs: deps.finalityBudgetMs,
+            now: deps.now,
+            pollMs: deps.pollMs ?? 2_000,
+            sleep: deps.sleep,
+          })
+    if (finality === 'final' && p.stage !== 'final') {
+      // Saved before any further I/O, so a restart retries only the identical verify.
+      const final: PendingTx = { ...p, stage: 'final' }
+      try {
+        deps.store.save(final)
+        p = final
+      } catch {
+        // the 'sent' record stays; it still blocks a new payment
+      }
+      set({ pending: p })
+    }
     if ((finality === 'expired' || finality === 'failed') && !deps.backendVerdict) {
       deps.store.clear(p.kind, p.wallet)
       set({ pending: null, status: finality === 'expired' ? 'expired' : 'failed-on-chain' })
@@ -234,6 +252,10 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       } else if (gone) {
         // The backend does not confirm the endpoint's word: the record stays, and "Check again" asks both again.
         set({ status: 'unconfirmed' })
+      } else if (p.stage === 'final' && deps.backendVerdict?.(error)) {
+        // T-PD-14 P1.1: Solana said final, the backend says not found or failed. Conflicting answers: held, never
+        // downgraded, and nothing on screen leads to signing again.
+        set({ status: 'held' })
       } else if (deps.isPermanent?.(error)) {
         const code = error instanceof ApiError ? error.code : 'REFUSED'
         const refused: PendingTx = { ...p, refusedCode: code, stage: 'refused' }
@@ -242,6 +264,25 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       } else {
         set({ status: 'unconfirmed' })
       }
+    }
+  }
+
+  /**
+   * T-PD-14 P1.1: "Check again" on a saved refusal asks the backend again with the identical body, and nothing else.
+   * Recorded → done. Anything else → the refusal and its signature stay, until dismissRefused().
+   */
+  async function recheckRefused(p: PendingTx): Promise<void> {
+    set({ pending: p, refusedCode: p.refusedCode, signature: p.signature, status: 'confirming' })
+    try {
+      const result = await deps.post(p)
+      deps.store.clear(p.kind, p.wallet)
+      set({ pending: null, refusedCode: null, result, status: 'done' })
+    } catch (error) {
+      const done = deps.alreadyDone ? await deps.alreadyDone(p, error).catch(() => null) : null
+      if (done !== null) {
+        deps.store.clear(p.kind, p.wallet)
+        set({ pending: null, refusedCode: null, result: done, status: 'done' })
+      } else set({ status: 'refused' })
     }
   }
 
@@ -349,7 +390,8 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         set({ ...INITIAL, status: 'unknown' })
         return
       }
-      await settle({ ...p, refusedCode: null, stage: 'sent' })
+      if (p.stage === 'refused') await recheckRefused(p)
+      else await settle(p)
     } finally {
       busy = false
     }

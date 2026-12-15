@@ -119,3 +119,10 @@ describe('T-PD-13: the restart fee, in words', () => {
     expect(all).not.toMatch(/refund|profit|earn|return on/i)
   })
 })
+
+describe('T-PD-14 P1.1: a held note', () => {
+  it('Status not confirmed, no commit button', () => {
+    const v = commitView(st('held'), kill)
+    expect(v).toMatchObject({ button: false, notRecorded: { title: 'Status not confirmed' } })
+  })
+})

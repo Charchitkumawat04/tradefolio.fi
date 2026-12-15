@@ -29,8 +29,11 @@ export interface PendingTx {
   signature: string
   blockhash: string
   createdAtMs: number
-  /** 'sent': not yet recorded by the backend. 'refused': the backend refused it for good (kept so it is shown). */
-  stage: 'sent' | 'refused'
+  /**
+   * 'sent': not yet recorded by the backend. 'final' (T-PD-14 P1.1): Solana reported it finalized; only the identical
+   * verify is retried and no later lookup downgrades it. 'refused': the backend refused it for good (kept so it is shown).
+   */
+  stage: 'sent' | 'final' | 'refused'
   refusedCode: string | null
   capital?: CapitalDetail
   payment?: PaymentDetail
@@ -104,7 +107,7 @@ export function parsePendingTx(raw: string): PendingTx | null {
       typeof v.blockhash === 'string' &&
       B58.test(v.blockhash) &&
       isInt(v.createdAtMs) &&
-      (v.stage === 'sent' || v.stage === 'refused') &&
+      (v.stage === 'sent' || v.stage === 'final' || v.stage === 'refused') &&
       (v.refusedCode === null || (typeof v.refusedCode === 'string' && CODE.test(v.refusedCode))) &&
       capital !== null &&
       payment !== null &&

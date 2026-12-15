@@ -162,6 +162,16 @@ export function payView(
         primary: { action: 'check-again', label: 'Check again' },
         signature: true,
       }
+    case 'held':
+      // T-PD-14 P1.1: Solana said final; tradefolio.fi has not confirmed it. Never "nothing was charged", never "pay".
+      return {
+        ...base(
+          'Status not confirmed',
+          'Solana shows this payment as complete, but tradefolio.fi has not confirmed it yet. Do not pay again. Keep the transaction signature below and check again later.',
+        ),
+        primary: { action: 'check-again', label: 'Check again' },
+        signature: true,
+      }
     case 'refused':
       return {
         ...base(

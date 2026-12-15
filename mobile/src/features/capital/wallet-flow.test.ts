@@ -104,7 +104,7 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
       }),
     )
     await flow.start({ amount: 1 })
-    expect(order).toEqual(['save:sent', 'send'])
+    expect(order).toEqual(['save:sent', 'send', 'save:final']) // T-PD-14 P1.1: finality saved before the verify
     expect(flow.getState().status).toBe('done')
     expect(flow.getState().result).toBe('recorded')
     expect(posted).toHaveLength(1)
@@ -567,5 +567,68 @@ describe('T-PD-13: a restart moves 5 USDC, so its record too waits for the backe
     await flow.start({ amount: 1 })
     expect(flow.getState().status).toBe('expired')
     expect(store.load('capital', wallet.address)).toBeNull()
+  })
+})
+
+describe('T-PD-14 P1.1: later lookups never erase earlier positive evidence', () => {
+  const verdict = (e: unknown) =>
+    e instanceof ApiError ? (e.code === 'TX_NOT_FOUND' ? 'not-found' : e.code === 'TX_FAILED' ? 'failed' : null) : null
+  const payDeps = (over: Partial<WalletTxFlowDeps<{ amount: number }, string>> = {}) =>
+    deps({
+      backendVerdict: verdict,
+      kind: 'payment',
+      prepare: async () => ({
+        built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+        detail: { payment: { amountDisplay: '12.00', recipient: labelAddress('recipient'), reference: labelAddress('reference'), tokenSymbol: 'USDC' } },
+      }),
+      ...over,
+    })
+
+  it('trace 1: finalized, verify 503; after a restart, missing history + invalid blockhash + 404: held, one send', async () => {
+    postResult = () => Promise.reject(new ApiError(503, 'RPC_UNAVAILABLE', 'x'))
+    const first = createWalletTxFlow(payDeps())
+    await first.start({ amount: 1 })
+    expect(first.getState().status).toBe('unconfirmed')
+    const saved = store.load('payment', wallet.address)
+    expect(saved !== null && saved !== 'unreadable' && saved.stage).toBe('final')
+
+    // a restart over the same store; every later read now misses it
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    const bodies: string[] = []
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const second = createWalletTxFlow(payDeps({ post: async (p) => (bodies.push(p.signature), postResult()) }))
+    second.resume()
+    await second.checkAgain()
+    expect(second.getState().status).toBe('held')
+    expect(store.load('payment', wallet.address)).not.toBeNull()
+    await second.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1)
+    expect(new Set(bodies)).toEqual(new Set([saved !== null && saved !== 'unreadable' ? saved.signature : '']))
+
+    postResult = async () => 'granted'
+    await second.checkAgain()
+    expect(second.getState().status).toBe('done')
+  })
+
+  it('trace 2: a saved refusal survives Check again with missing history and 404; one send; removed only on purpose', async () => {
+    postResult = () => Promise.reject(new ApiError(410, 'REFERENCE_EXPIRED', 'x'))
+    const first = createWalletTxFlow(payDeps({ isPermanent: () => true }))
+    await first.start({ amount: 1 })
+    expect(first.getState().status).toBe('refused')
+
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const second = createWalletTxFlow(payDeps({ isPermanent: () => true }))
+    second.resume()
+    await second.checkAgain()
+    expect(second.getState().status).toBe('refused')
+    const kept = store.load('payment', wallet.address)
+    expect(kept !== null && kept !== 'unreadable' && kept.stage).toBe('refused')
+    await second.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1)
+    second.dismissRefused()
+    expect(store.load('payment', wallet.address)).toBeNull()
   })
 })
