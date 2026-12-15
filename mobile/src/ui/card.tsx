@@ -1,11 +1,12 @@
-// T-PD-23: the cards of Discover. The founder asked for this pattern on Discover; the other screens keep rows and
-// sections on the page (primitives.tsx). A card is white on the `paperSunk` page, radius `lg`, one soft shadow, no
-// border. Short figures go two to a row; charts, signals and long notices take the full width.
+// The cards of every screen (T-PD-23 began them on Discover; T-PD-25 makes them the one design language). A card is
+// white on the `paperSunk` page, radius 24, one soft shadow, no border. Short figures go two to a row (`StatCard` in a
+// `CardGrid`); charts, signals, lists and long notices take the full width. A pressed card shrinks to 0.98.
 import { Children, type ReactNode } from 'react'
 import { Pressable, useWindowDimensions, View, type ViewStyle } from 'react-native'
 
 import { color, radius, shadow, space } from '@/theme/tokens'
 import { gridColumns, gridSlices } from '@/ui/card-grid'
+import { usePressScale } from '@/ui/motion'
 import { T } from '@/ui/text'
 
 /** Padding inside a card and the gap between two cards, in dp. */
@@ -17,7 +18,7 @@ export const FIGURE_CARD_MIN_HEIGHT = 124
 const SURFACE: ViewStyle = {
   backgroundColor: color.paper,
   borderCurve: 'continuous',
-  borderRadius: radius.lg,
+  borderRadius: radius.card,
   boxShadow: shadow.card,
   // Two cards in one row of a grid end at the same height, whatever each holds.
   flexGrow: 1,
@@ -42,28 +43,58 @@ export function Card({
   style?: ViewStyle
   gap?: number
 }) {
+  const press = usePressScale()
   if (!onPress) return <View style={[SURFACE, { gap, padding: CARD_PAD }, style]}>{children}</View>
   return (
-    <View style={[SURFACE, style]}>
-      <Pressable
-        accessibilityHint={accessibilityHint}
-        accessibilityLabel={accessibilityLabel}
-        accessibilityRole="button"
-        android_ripple={{ borderless: false, color: color.line, foreground: true }}
-        onPress={onPress}
-        style={({ pressed }) => ({
-          backgroundColor: pressed ? color.paperSunk : color.paper,
-          borderCurve: 'continuous',
-          borderRadius: radius.lg,
-          flexGrow: 1,
-          gap,
-          overflow: 'hidden',
-          padding: CARD_PAD,
-        })}
-      >
-        {children}
-      </Pressable>
-    </View>
+    <Pressable
+      accessibilityHint={accessibilityHint}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      onPress={onPress}
+      // The shadow belongs to the same view that scales, so the whole card shrinks to 0.98 as one piece.
+      style={({ pressed }) => [SURFACE, style, press(pressed)]}
+    >
+      {({ pressed }) => (
+        <View
+          style={{
+            backgroundColor: pressed ? color.paperSunk : color.paper,
+            borderCurve: 'continuous',
+            borderRadius: radius.card,
+            flexGrow: 1,
+            gap,
+            padding: CARD_PAD,
+          }}
+        >
+          {children}
+        </View>
+      )}
+    </Pressable>
+  )
+}
+
+/**
+ * A stat: a small label at the top, the large value lower in the card, one small muted line under it. Put two in a
+ * `CardGrid` row. With `onPress` the whole card is a button and needs `accessibilityLabel`.
+ */
+export function StatCard({
+  label,
+  value,
+  sub,
+  onPress,
+  accessibilityLabel,
+  accessibilityHint,
+}: {
+  label: ReactNode
+  value: ReactNode
+  sub?: ReactNode
+  onPress?: () => void
+  accessibilityLabel?: string
+  accessibilityHint?: string
+}) {
+  return (
+    <Card accessibilityHint={accessibilityHint} accessibilityLabel={accessibilityLabel} onPress={onPress}>
+      <Figure label={label} sub={sub} value={value} />
+    </Card>
   )
 }
 
@@ -113,14 +144,40 @@ export function CardGrid({ children }: { children: ReactNode }) {
   )
 }
 
-/** The start of a section: a short heading, and one line of description under it. The cards follow. */
-export function SectionIntro({ title, text }: { title: string; text?: string }) {
+/**
+ * The start of a section: a short heading, one line of description under it, and an optional slot at the right (a
+ * count, a text link). The cards follow.
+ */
+export function SectionHeader({ title, text, right }: { title: string; text?: string; right?: ReactNode }) {
   return (
-    <View style={{ gap: 2, marginTop: space[1] }}>
-      <T accessibilityRole="header" variant="verdict">
-        {title}
-      </T>
-      {text ? <T variant="meta">{text}</T> : null}
+    <View style={{ alignItems: 'flex-end', flexDirection: 'row', gap: space[3], marginTop: space[1] }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T accessibilityRole="header" variant="verdict">
+          {title}
+        </T>
+        {text ? <T variant="meta">{text}</T> : null}
+      </View>
+      {right}
+    </View>
+  )
+}
+
+/** The name T-PD-23 gave `SectionHeader`; kept so its call sites do not change. */
+export const SectionIntro = SectionHeader
+
+/**
+ * Rows grouped in one card (Profile's settings, a list of lessons). The card gives the side padding; each child is one
+ * row, with a hairline between it and the next.
+ */
+export function CardGroup({ children }: { children: ReactNode }) {
+  const items = Children.toArray(children)
+  return (
+    <View style={[SURFACE, { paddingHorizontal: CARD_PAD, paddingVertical: space[1] }]}>
+      {items.map((child, i) => (
+        <View key={i} style={i > 0 ? { borderTopColor: color.line, borderTopWidth: 1 } : null}>
+          {child}
+        </View>
+      ))}
     </View>
   )
 }
