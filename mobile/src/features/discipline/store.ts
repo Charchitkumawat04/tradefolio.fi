@@ -1,103 +1,155 @@
 import { useSyncExternalStore } from 'react'
-import { createMMKV } from 'react-native-mmkv'
+import { createMMKV, type MMKV } from 'react-native-mmkv'
 
-import { type DiaryEntry, syncEntries } from './diary'
-import { type PlanVersion, savePlanVersion, type TradingPlan } from './plan'
+import { secureKv } from '@/features/auth/secure-kv'
+import { sessionStore } from '@/features/auth/session-store'
 
-// The plan's versions and the diary, on this device only (T-PD-01 criterion 3). Nothing here is sent to the server.
-// Its own storage; Profile's "Clear local data" also clears it (PLAN_DIARY.md (b).8).
-const storage = createMMKV({ id: 'tradefolio-discipline' })
+import type { DiaryEntry } from './diary'
+import type { PlanVersion, TradingPlan } from './plan'
+import { createDisciplineCore, type DisciplineCore, type DisciplineState, type Kv, StoreRefused } from './store-core'
 
-const PLAN_KEY = 'plan-versions-v1'
-const DIARY_KEY = 'diary-v1'
-const OFFERED_KEY = 'plan-offered-v1'
-const SEEN_KEY = 'summaries-seen-v1'
+// The plan's versions and the diary, on this device only (T-PD-01 criterion 3), one scope per verified wallet and one
+// for a signed-out reader (T-PD-08 A1). Nothing here is sent to the server. The data is encrypted (AES-256) with a key
+// kept in the platform secure store (Android Keystore backed, this device only). Profile's "Clear local data" clears
+// every scope (PLAN_DIARY.md (b).8).
 
-interface State {
-  versions: PlanVersion[]
-  diary: DiaryEntry[]
-  planOffered: boolean
-  /** How many 20-trade summaries the user has opened (the next one shows as a panel until opened). */
-  summariesSeen: number
-  /** The diary could not be read from storage. */
-  readFailed: boolean
+export type StoreStatus = 'loading' | 'ready' | 'unreadable'
+export type State = DisciplineState & { status: StoreStatus }
+
+const KEY_NAME = 'discipline-store-key-v1'
+const STORE_ID = 'tradefolio-discipline-v2'
+/** The phone-wide, unencrypted store of before T-PD-08; moved into the first signed-in wallet, then emptied. */
+const LEGACY_ID = 'tradefolio-discipline'
+
+const mmkvKv = (m: MMKV): Kv => ({
+  clearAll: () => m.clearAll(),
+  getAllKeys: () => m.getAllKeys(),
+  getString: (k) => m.getString(k),
+  remove: (k) => void m.remove(k),
+  set: (k, v) => m.set(k, v),
+})
+
+function randomKey(): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('')
 }
 
-function load(): State {
-  let readFailed = false
-  const safe = <T>(key: string, fallback: T): T => {
-    try {
-      const raw = storage.getString(key)
-      return raw ? (JSON.parse(raw) as T) : fallback
-    } catch {
-      readFailed = true
-      return fallback
-    }
-  }
-  return {
-    diary: safe<DiaryEntry[]>(DIARY_KEY, []),
-    planOffered: storage.getBoolean(OFFERED_KEY) ?? false,
-    readFailed,
-    summariesSeen: storage.getNumber(SEEN_KEY) ?? 0,
-    versions: safe<PlanVersion[]>(PLAN_KEY, []),
-  }
+let core: DisciplineCore | null = null
+let bootFailed = false
+let snapshot: State = {
+  diary: [],
+  planOffered: false,
+  readFailed: false,
+  status: 'loading',
+  summariesSeen: 0,
+  versions: [],
+  wallet: null,
 }
-
-let state: State = load()
 const listeners = new Set<() => void>()
 
-function set(patch: Partial<State>) {
-  state = { ...state, ...patch }
-  if (patch.versions) storage.set(PLAN_KEY, JSON.stringify(patch.versions))
-  if (patch.diary) storage.set(DIARY_KEY, JSON.stringify(patch.diary))
-  if (patch.planOffered !== undefined) storage.set(OFFERED_KEY, patch.planOffered)
-  if (patch.summariesSeen !== undefined) storage.set(SEEN_KEY, patch.summariesSeen)
+function publish() {
+  if (bootFailed) {
+    snapshot = { ...snapshot, diary: [], readFailed: true, status: 'unreadable', versions: [] }
+  } else if (core && sessionStore.isHydrated()) {
+    const s = core.state()
+    snapshot = { ...s, status: s.readFailed ? 'unreadable' : 'ready' }
+  } else {
+    snapshot = { ...snapshot, diary: [], status: 'loading', versions: [] }
+  }
   listeners.forEach((l) => l())
 }
+
+/** Opens the scope of the session's wallet (or the guest's) whenever the session changes. */
+function follow() {
+  if (!core || !sessionStore.isHydrated()) return publish()
+  const wallet = sessionStore.snapshot()?.address ?? null
+  if (core.state().wallet !== wallet || snapshot.status === 'loading') core.open(wallet)
+  else publish()
+}
+
+async function boot() {
+  try {
+    let key = await secureKv.get(KEY_NAME)
+    if (!key) {
+      const fresh = randomKey()
+      await secureKv.set(KEY_NAME, fresh)
+      key = await secureKv.get(KEY_NAME)
+      if (key !== fresh) throw new Error('the store key was not kept')
+    }
+    const kv = mmkvKv(createMMKV({ encryptionKey: key, encryptionType: 'AES-256', id: STORE_ID }))
+    const legacy = mmkvKv(createMMKV({ id: LEGACY_ID }))
+    core = createDisciplineCore(kv, legacy)
+    bootFailed = false
+    core.subscribe(publish)
+    sessionStore.subscribe(follow)
+    follow()
+  } catch {
+    // Without the key the data cannot be read: shown as unreadable (never as empty) until a retry works.
+    bootFailed = true
+    publish()
+  }
+}
+void boot()
 
 function subscribe(l: () => void) {
   listeners.add(l)
   return () => void listeners.delete(l)
 }
 
+function ready(): DisciplineCore {
+  if (!core || snapshot.status !== 'ready') throw new StoreRefused('The plan and diary cannot be changed right now.')
+  return core
+}
+
 export function useDiscipline(): State {
-  return useSyncExternalStore(subscribe, () => state)
+  return useSyncExternalStore(subscribe, () => snapshot)
 }
 
 export function getDiscipline(): State {
-  return state
+  return snapshot
+}
+
+/** Reads the storage again: after a failed start (the key) or an unreadable plan or diary. */
+export function retryDiscipline() {
+  if (!core) void boot()
+  else follow()
 }
 
 /** The plan in force, or null when none is saved. */
-export function currentPlan(s: State = state): PlanVersion | null {
+export function currentPlan(s: State = snapshot): PlanVersion | null {
   return s.versions.at(-1) ?? null
 }
 
-export function savePlan(plan: TradingPlan, nowSec: number): PlanVersion {
-  const versions = savePlanVersion(state.versions, plan, nowSec)
-  set({ versions })
-  return versions.at(-1)!
+/** The entry with this id if it belongs to the wallet signed in now; otherwise null (T-PD-08 A1). */
+export function findEntry(id: string): DiaryEntry | null {
+  return core && snapshot.status === 'ready' ? core.findEntry(id) : null
 }
 
+export function savePlan(plan: TradingPlan, nowSec: number): PlanVersion {
+  return ready().savePlan(plan, nowSec)
+}
+
+/** A flag, not data: while the store is not ready it is simply not recorded. */
 export function markPlanOffered() {
-  if (!state.planOffered) set({ planOffered: true })
+  if (core && snapshot.status === 'ready') core.markPlanOffered()
 }
 
 export function addEntry(e: DiaryEntry) {
-  set({ diary: [...state.diary, e] })
+  ready().addEntry(e)
 }
 
 export function removeEntry(id: string) {
-  set({ diary: state.diary.filter((e) => e.id !== id) })
+  ready().removeEntry(id)
 }
 
 export function updateEntry(id: string, patch: Partial<DiaryEntry>) {
-  set({ diary: state.diary.map((e) => (e.id === id ? { ...e, ...patch } : e)) })
+  ready().updateEntry(id, patch)
 }
 
-export function syncDiary(orders: Parameters<typeof syncEntries>[1], found?: Parameters<typeof syncEntries>[2]) {
-  const diary = syncEntries(state.diary, orders, found)
-  if (diary !== state.diary) set({ diary })
+export function syncDiary(...a: Parameters<DisciplineCore['syncDiary']>) {
+  if (core && snapshot.status === 'ready') core.syncDiary(...a)
 }
 
 export function newEntryId(): string {
@@ -105,12 +157,14 @@ export function newEntryId(): string {
 }
 
 export function markSummarySeen(count: number) {
-  if (count > state.summariesSeen) set({ summariesSeen: count })
+  if (core && snapshot.status === 'ready') core.markSummarySeen(count)
 }
 
-/** Profile, "Clear local data": the plan, its versions and the diary go too. */
+/** Profile, "Clear local data": the plan, its versions and the diary of every wallet on this phone go too. */
 export function clearDiscipline() {
-  storage.clearAll()
-  state = { diary: [], planOffered: false, readFailed: false, summariesSeen: 0, versions: [] }
-  listeners.forEach((l) => l())
+  if (core) core.clearAll()
+  else createMMKV({ id: LEGACY_ID }).clearAll()
+  publish()
 }
+
+export { StoreRefused }

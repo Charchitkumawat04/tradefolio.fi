@@ -71,7 +71,8 @@ export function EntryScreen({ id }: { id: string }) {
 function EntryOpen({ id }: { id: string }) {
   const d = useDiscipline()
   const tz = deviceTz()
-  const e = d.diary.find((x) => x.id === id)
+  // T-PD-08 A1: an entry opened by id is shown only if it belongs to the wallet signed in now.
+  const e = d.diary.find((x) => x.id === id && x.wallet === (d.wallet ?? ''))
   const portfolio = usePortfolio()
   const { group } = useSignalGroup(e?.signalId ?? '')
 
