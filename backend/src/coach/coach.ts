@@ -107,7 +107,17 @@ export async function coachReply(db: D1Database, env: CoachEnv, fetchFn: typeof 
   } finally {
     clearTimeout(timer);
   }
-  if (!res.ok) throw new ApiError(502, "COACH_UPSTREAM_ERROR", "No reply. Try again.");
+  if (!res.ok) {
+    // Only the status and the provider's error code and type are logged: never the key, the prompt or any message text.
+    let code = "", type = "";
+    try {
+      const err = ((await res.json()) as any)?.error;
+      code = String(err?.code ?? "").slice(0, 60);
+      type = String(err?.type ?? "").slice(0, 60);
+    } catch { /* no body */ }
+    console.log(`coach upstream status=${res.status} code=${code} type=${type}`);
+    throw new ApiError(502, "COACH_UPSTREAM_ERROR", "No reply. Try again.");
+  }
   let reply: unknown;
   try {
     reply = ((await res.json()) as any)?.choices?.[0]?.message?.content;
