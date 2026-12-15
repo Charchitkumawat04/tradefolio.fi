@@ -334,8 +334,14 @@ export interface TodayLimits {
  * The hard limits that hold today: the smallest value among the version in force at the start of today and every
  * version saved today. A tighter limit therefore starts at once and a looser one at the next local midnight.
  */
-export function limitsForToday(versions: PlanVersion[], nowSec: number, tz: number): TodayLimits | null {
-  const start = localDayStart(nowSec, tz)
+export function limitsForToday(
+  versions: PlanVersion[],
+  nowSec: number,
+  tz: number,
+  /** T-PD-08 A4: the start of today's fixed window (daily-count.ts), so a zone change cannot start "tomorrow" early. */
+  dayStart: number = localDayStart(nowSec, tz),
+): TodayLimits | null {
+  const start = dayStart
   const before = versions.filter((v) => v.savedAt < start).at(-1)
   const today = versions.filter((v) => v.savedAt >= start && v.savedAt <= nowSec)
   const cands = [...(before ? [before] : []), ...today].map((v) => v.plan)

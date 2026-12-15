@@ -4,6 +4,7 @@ import { createMMKV, type MMKV } from 'react-native-mmkv'
 import { secureKv } from '@/features/auth/secure-kv'
 import { sessionStore } from '@/features/auth/session-store'
 
+import { type DayWindow, dayWindow, EMPTY_LEDGER } from './daily-count'
 import type { DiaryEntry } from './diary'
 import type { PlanVersion, TradingPlan } from './plan'
 import { createDisciplineCore, type DisciplineCore, type DisciplineState, type Kv, StoreRefused } from './store-core'
@@ -40,7 +41,9 @@ function randomKey(): string {
 let core: DisciplineCore | null = null
 let bootFailed = false
 let snapshot: State = {
+  day: null,
   diary: [],
+  ledger: EMPTY_LEDGER,
   planOffered: false,
   readFailed: false,
   status: 'loading',
@@ -156,6 +159,17 @@ export function updateEntry(id: string, patch: Partial<DiaryEntry>) {
 
 export function syncDiary(...a: Parameters<DisciplineCore['syncDiary']>) {
   if (core && snapshot.status === 'ready') core.syncDiary(...a)
+}
+
+/** A server list of this wallet's orders, fetched at `fetchedSec` (T-PD-08 A4). */
+export function recordOrders(...a: Parameters<DisciplineCore['recordOrders']>) {
+  if (core && snapshot.status === 'ready') core.recordOrders(...a)
+}
+
+/** Today's fixed window (A4); persisted when a new day starts. Without a ready store, computed only. */
+export function rollDay(nowSec: number, tz: number): DayWindow {
+  if (core && snapshot.status === 'ready') return core.rollDay(nowSec, tz)
+  return dayWindow(snapshot.day, nowSec, tz)
 }
 
 export function newEntryId(): string {

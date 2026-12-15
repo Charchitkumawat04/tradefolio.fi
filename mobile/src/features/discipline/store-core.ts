@@ -2,6 +2,7 @@
 // Pure: the key-value storage is passed in (an encrypted MMKV instance in the app, a Map in tests). store.ts wires it to
 // the session. Nothing here is sent to the server.
 
+import { type CountLedger, type DayWindow, dayWindow, EMPTY_LEDGER, recordServerOrders } from './daily-count'
 import { type DiaryEntry, syncEntries } from './diary'
 import { type PlanVersion, savePlanVersion, type TradingPlan } from './plan'
 
@@ -24,7 +25,7 @@ export function memoryKv(): Kv {
   }
 }
 
-export type Part = 'plan' | 'diary' | 'flags'
+export type Part = 'plan' | 'diary' | 'flags' | 'count'
 
 export interface DisciplineState {
   /** The wallet whose data this is; null for the signed-out (guest) scope. */
@@ -42,10 +43,16 @@ export interface DisciplineState {
   summariesSeen: number
   /** Same as status 'unreadable' (kept for the screens written before T-PD-08). */
   readFailed: boolean
+  /** Every order the server has listed for this wallet in the last days, for today's count (A4). */
+  ledger: CountLedger
+  /** Today's fixed window (A4); null before the first count. */
+  day: DayWindow | null
 }
 
 const EMPTY = (wallet: string | null): DisciplineState => ({
+  day: null,
   diary: [],
+  ledger: EMPTY_LEDGER,
   planOffered: false,
   readFailed: false,
   status: 'ready',
@@ -134,6 +141,25 @@ export function validEntry(e: unknown): e is DiaryEntry {
 
 export const validDiary = (x: unknown): x is DiaryEntry[] => Array.isArray(x) && x.every(validEntry)
 
+interface CountStore {
+  ledger: CountLedger
+  day: DayWindow | null
+}
+
+export function validCount(x: unknown): x is CountStore {
+  if (!isObj(x) || !isObj(x.ledger)) return false
+  const l = x.ledger
+  const day = x.day
+  return (
+    (l.serverOkTs === null || isInt(l.serverOkTs)) &&
+    Array.isArray(l.rows) &&
+    l.rows.every(
+      (r) => isObj(r) && typeof r.id === 'string' && isInt(r.ts) && typeof r.status === 'string' && typeof r.filled === 'boolean',
+    ) &&
+    (day === null || (isObj(day) && isInt(day.start) && isInt(day.end) && day.end > day.start))
+  )
+}
+
 // The keys of the phone-wide store before T-PD-08 (unprefixed, unencrypted instance).
 const LEGACY = { diary: 'diary-v1', offered: 'plan-offered-v1', plan: 'plan-versions-v1', seen: 'summaries-seen-v1' }
 const MIGRATED = 'migrated-from-phone-wide-v1'
@@ -141,7 +167,13 @@ const MIGRATED = 'migrated-from-phone-wide-v1'
 const scopeOf = (wallet: string | null) => (wallet ? `w:${wallet}:` : 'guest:')
 const keys = (wallet: string | null) => {
   const p = scopeOf(wallet)
-  return { diary: `${p}diary-v1`, offered: `${p}plan-offered-v1`, plan: `${p}plan-versions-v1`, seen: `${p}summaries-seen-v1` }
+  return {
+    count: `${p}count-v1`,
+    diary: `${p}diary-v1`,
+    offered: `${p}plan-offered-v1`,
+    plan: `${p}plan-versions-v1`,
+    seen: `${p}summaries-seen-v1`,
+  }
 }
 
 export class StoreRefused extends Error {
@@ -188,8 +220,9 @@ export function createDisciplineCore(kv: Kv, legacy: Kv | null) {
     } catch {
       bad.push('flags')
     }
+    const count = json<CountStore>('count', k.count, { day: null, ledger: EMPTY_LEDGER }, validCount)
     if (bad.length) return { ...EMPTY(wallet), readFailed: true, status: 'unreadable', unreadable: bad }
-    return { ...EMPTY(wallet), diary, planOffered, summariesSeen, versions }
+    return { ...EMPTY(wallet), day: count.day, diary, ledger: count.ledger, planOffered, summariesSeen, versions }
   }
 
   /** The phone-wide data of before, moved once into the wallet signed in at the first start that has one. */
@@ -251,6 +284,8 @@ export function createDisciplineCore(kv: Kv, legacy: Kv | null) {
     if (patch.diary) kv.set(k.diary, JSON.stringify(patch.diary))
     if (patch.planOffered !== undefined) kv.set(k.offered, String(patch.planOffered))
     if (patch.summariesSeen !== undefined) kv.set(k.seen, JSON.stringify(patch.summariesSeen))
+    if (patch.ledger || patch.day !== undefined)
+      kv.set(k.count, JSON.stringify({ day: patch.day ?? state.day, ledger: patch.ledger ?? state.ledger }))
     state = { ...state, ...patch }
     emit()
   }
@@ -275,6 +310,7 @@ export function createDisciplineCore(kv: Kv, legacy: Kv | null) {
       for (const part of state.unreadable) {
         if (part === 'plan') kv.remove(k.plan)
         if (part === 'diary') kv.remove(k.diary)
+        if (part === 'count') kv.remove(k.count)
         if (part === 'flags') {
           kv.remove(k.seen)
           kv.remove(k.offered)
@@ -293,6 +329,11 @@ export function createDisciplineCore(kv: Kv, legacy: Kv | null) {
       if (count > state.summariesSeen) commit({ summariesSeen: count })
     },
     open,
+    /** A server list of this wallet's orders, read at `fetchedSec` (A4). */
+    recordOrders(orders: Parameters<typeof recordServerOrders>[1], fetchedSec: number) {
+      if (state.ledger.serverOkTs !== null && fetchedSec < state.ledger.serverOkTs) return // an older answer
+      commit({ ledger: recordServerOrders(state.ledger, orders, fetchedSec) })
+    },
     removeEntry(id: string) {
       commit({ diary: state.diary.filter((e) => e.id !== id) })
     },
@@ -300,6 +341,12 @@ export function createDisciplineCore(kv: Kv, legacy: Kv | null) {
       const versions = savePlanVersion(state.versions, plan, nowSec)
       commit({ versions })
       return versions.at(-1)!
+    },
+    /** Today's window, kept once started (A4). Returns it; writes only when a new day begins. */
+    rollDay(nowSec: number, tz: number): DayWindow {
+      const day = dayWindow(state.day, nowSec, tz)
+      if (day !== state.day && state.status === 'ready') commit({ day })
+      return day
     },
     state: () => state,
     subscribe(l: () => void) {

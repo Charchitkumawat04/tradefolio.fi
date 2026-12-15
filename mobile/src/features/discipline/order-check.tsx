@@ -12,11 +12,22 @@ import { Field } from '@/ui/field'
 import { Banner, Button, Icon, type IconName, Note } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import { canPlace, type CheckOutcome, defaultChip, preTradeCheck, type RowState, tradesToday } from './check'
+import { canPlace, type CheckOutcome, defaultChip, preTradeCheck, type RowState } from './check'
+import { countToday } from './daily-count'
 import { applyOrder, buildEntry } from './diary'
-import { pct1, planFigures } from './plan'
+import { limitsForToday, pct1, planFigures } from './plan'
 import { useJourney } from './seams'
-import { addEntry, currentPlan, getDiscipline, markPlanOffered, newEntryId, removeEntry, updateEntry } from './store'
+import {
+  addEntry,
+  currentPlan,
+  getDiscipline,
+  markPlanOffered,
+  newEntryId,
+  recordOrders,
+  removeEntry,
+  rollDay,
+  updateEntry,
+} from './store'
 import { UNREADABLE_TITLE, UnreadableNotice } from './store-gate'
 import { useDiaryAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
@@ -35,6 +46,10 @@ export function initialChip(): number {
   const v = currentPlan(getDiscipline())
   return defaultChip(v ? planFigures(v.plan).positionUsd : null)
 }
+
+export const COUNT_UNTRUSTED_TITLE = "Could not check today's trades"
+export const COUNT_UNTRUSTED_BODY =
+  "Your daily limit needs a fresh list of your paper orders. Nothing was sent. Check your connection."
 
 /** The clock at the tap (an event, not a render). */
 const clock = () => Math.floor(Date.now() / 1000)
@@ -70,6 +85,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   const [reasoning, setReasoning] = useState('')
   const [reasonTouched, setReasonTouched] = useState(false)
   const [last, setLast] = useState<{ entryId: string; text: string } | null>(null)
+  const [countFailed, setCountFailed] = useState(false)
 
   const planV = access === 'open' ? s.plan : null
   const asset = assetOf(signal)
@@ -93,24 +109,21 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     const now = clock()
     let fresh: CheckOutcome | null = null
     if (planV) {
-      // Again at the tap, with a fresh clock and a fresh count, exactly as eligibility is (c).3.
+      // Again at the tap, with a fresh clock and a fresh count, exactly as eligibility is (c).3. T-PD-08 A4: by wallet
+      // and distinct order id across journeys, in today's fixed window, and only if a server list was read today.
       const latest = await portfolio.refetch().catch(() => null)
+      if (latest?.isSuccess && latest.data) recordOrders(latest.data.orders, Math.floor(latest.dataUpdatedAt / 1000))
       const st = getDiscipline()
-      const live = st.diary.filter(
-        (e) => (e.state === 'placed' || e.state === 'unknown') && e.orderStatus !== 'CANCELLED',
-      )
-      const count = Math.max(
-        tradesToday(now, s.tz, {
-          orders: latest?.data?.orders ?? null,
-          unconfirmedSendTimes: st.diary.filter((e) => e.state === 'unknown').map((e) => e.createdTs),
-        }),
-        tradesToday(now, s.tz, {
-          diarySendTimes: live.map((e) => e.createdTs),
-          orders: null,
-          unconfirmedSendTimes: [],
-        }),
-      )
-      const limits = s.limits!
+      const day = rollDay(now, s.tz)
+      const counted = countToday(day, st.ledger, st.diary, st.wallet ?? '')
+      if (!counted.trusted) {
+        setCountFailed(true)
+        return
+      }
+      setCountFailed(false)
+      const count = counted.count
+      const limits = limitsForToday(st.versions, now, s.tz, day.start)
+      if (!limits) return
       fresh = preTradeCheck({
         asset,
         limits,
@@ -320,7 +333,16 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     </View>
   )
 
-  const banner = outcome.hardBanner ? (
+  // T-PD-08 A4: no checked order goes out on a count that cannot be trusted.
+  const countUntrusted = !s.countTrusted || countFailed
+  const banner = countUntrusted ? (
+    <Banner
+      action={<Button label="Try again" onPress={() => void portfolio.refetch()} variant="text" />}
+      body={COUNT_UNTRUSTED_BODY}
+      kind="warning"
+      title={COUNT_UNTRUSTED_TITLE}
+    />
+  ) : outcome.hardBanner ? (
     <Banner body={outcome.hardBanner.body} kind="error" title={outcome.hardBanner.title} />
   ) : null
 
@@ -331,8 +353,8 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     block,
     button: (label) =>
       outcome.outcome === 'breaks'
-        ? { disabled: reasonMissing, label: 'This breaks my plan', variant: 'secondary' }
-        : { disabled: outcome.outcome === 'hard' || reasonMissing, label, variant: 'primary' },
+        ? { disabled: reasonMissing || countUntrusted, label: 'This breaks my plan', variant: 'secondary' }
+        : { disabled: outcome.outcome === 'hard' || reasonMissing || countUntrusted, label, variant: 'primary' },
     line: outcome.line ? (
       <T style={{ textAlign: 'center' }} variant="meta">
         {outcome.line}

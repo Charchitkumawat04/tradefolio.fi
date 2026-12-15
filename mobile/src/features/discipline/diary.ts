@@ -45,6 +45,8 @@ export interface DiaryEntry {
   orderStatus: OrderStatus | null
   /** The idempotency key of an unconfirmed send, to match it when "Check order" finds the order. */
   key: string | null
+  /** The order was seen filled at least once (T-PD-08 A4: a filled order cancelled later still counts today). */
+  filled?: boolean
   result: DiaryResult | null
 }
 
@@ -258,7 +260,16 @@ function matchSend(e: DiaryEntry, orders: OrderView[], linked: Set<string>): Ord
 
 /** The entry with what the server now says about its order. */
 export function applyOrder(e: DiaryEntry, o: OrderView): DiaryEntry {
-  const base: DiaryEntry = { ...e, key: null, orderId: o.id, orderStatus: o.status, state: 'placed' }
+  // Filled: seen filled before (flag or an earlier open/closed status), or filled in this answer. It changes only with
+  // the status, so it never needs its own write.
+  const filled =
+    !!e.filled ||
+    e.orderStatus === 'OPEN' ||
+    e.orderStatus === 'CLOSED' ||
+    (o.entry_ts ?? null) !== null ||
+    o.status === 'OPEN' ||
+    o.status === 'CLOSED'
+  const base: DiaryEntry = { ...e, filled, key: null, orderId: o.id, orderStatus: o.status, state: 'placed' }
   if (o.status === 'CLOSED') {
     return {
       ...base,
