@@ -133,3 +133,31 @@ No new code, no new field.
 - **A block time ahead of the backend clock is never accepted** (`POST /v1/subscription/verify` and `POST /v1/paper/capital/commit`). A finalized transaction whose block time is after backend time answers `409 TX_NOT_FINALIZED` ("try again in a few seconds"). Nothing is consumed (no intent spent, no nonce used, no reconciliation row), and the same request succeeds once backend time reaches the block time. A block time more than 120 s ahead stays `503 RPC_UNAVAILABLE` (implausible evidence), which is also retryable.
 - **The lower bound is one stated skew of 120 s on both flows.** A payment is accepted from its intent's issue time minus 120 s; a commitment memo from its message's issue time minus 120 s (it was 60 s). One second earlier gives `422 TX_TOO_OLD`. The reason: Solana's block time is a stake-weighted estimate that can trail the backend's clock. The skew grants nothing by itself, because the reference and the nonce are random and unknown before they are issued. Upper bounds are exact: `reference_expires_ts` and the message's `expires_ts`.
 - `422 TX_VERSION_UNSUPPORTED` keeps its code; its message now says to keep the signature and contact support, never to send again.
+
+### Result
+
+Code commit `c0ee3fd` (the contract note `00ab75d` came first). Every new P1 test was red before the code, and mutation-checked after it: with the fix removed, its tests fail.
+
+- **P1.1, refusals reconcile against the intent's own terms.** `backend/src/pay/subscription.ts:284–300`. On a final refusal, the credit is measured against the current configuration **and** the stored mint and recipient account of every intent of this wallet that the request (`reference`) or the transaction (memo or account key) names. The best positive credit is recorded once per signature (`INSERT OR IGNORE`, signature primary key), with the matched intent's reference. Nothing is granted.
+  - Tests, `backend/test/subscription.test.ts:265`, describe "QAS recheck P1.1: a refusal reconciles against the intent's own terms across a change of recipient", for both lookup forms (memo and `reference`):
+    - "found by memo: a late payment to the old recipient is recorded once and grants nothing" (and the same for reference): asked twice, one row, 0 grants
+    - "found by memo: an in-window payment to the old recipient still grants after the change" (and the same for reference)
+- **P1.2, no future block, exact windows.** `backend/src/lib/solana.ts:314`: a block time after backend time is `not_finalized`, so `409 TX_NOT_FINALIZED` with nothing consumed. More than 120 s ahead stays `503`. One stated lower skew, `CHAIN_CLOCK_SKEW_S = 120` (`backend/src/lib/solana.ts:258`), used by both flows (`backend/src/paper/capital.ts:115`; `backend/src/pay/subscription.ts:323`). Upper bounds are exact.
+  - Tests, both boundaries on both flows:
+    - `backend/test/subscription.test.ts:296`, describe "QAS recheck P1.2: the payment window, both boundaries": future block retryable then granted at equality; issue −120 s accepted, −121 s `TX_TOO_OLD`; expiry accepted, expiry +1 s `REFERENCE_EXPIRED`
+    - `backend/test/capital.test.ts:800`, describe "QAS recheck P1.2: the commitment window, both boundaries": future block retryable with the nonce unused, then 201; issue −120 s accepted, −121 s `TX_TOO_OLD`; expiry accepted, +1 s `CAPITAL_NONCE_EXPIRED`
+  - The `memoFlow` test helper now reports its transaction 10 s after the block lands. It used to report 5 s **before** the block time, which P1.2 now refuses.
+- **P2, RPC origins and redirects.** `backend/src/lib/solana.ts:75` `httpsOrigin`: the second endpoint is compared by parsed origin, so a trailing slash, a path, a query or letter case is the same endpoint, and credentials in the URL are refused. `:154`: `redirect: "manual"`, so a 3xx is `503 RPC_UNAVAILABLE`. Tests: "a second endpoint must be https and differ from the first, or payments fail closed" (extended with those cases), and "no RPC call follows a redirect (QAS recheck P2), and a redirect answer is a retryable 503".
+- **P2, no real wallet in tests.** The real mainnet taker address and its ATA are gone from the branch (`git grep` finds neither). They are replaced by "matches synthetic vectors for the classic token and Token-2022 programs (QAS recheck P2: no real wallet in this file)" (`backend/test/subscription.test.ts:378`). Its vectors were computed independently with `@solana/kit` `getProgramDerivedAddress` for `fixtureAddress("synthetic-taker")`. This loses the anchor to real chain data, but the program ids remain pinned against the app's swap code by the program-id test.
+- **P3, message only.** `TX_VERSION_UNSUPPORTED` now says not to send again, and to keep the signature and contact support.
+
+### Left open (one sentence each)
+
+- **Independent RPC providers:** single-provider mode still trusts that provider's finality and effects. Two operationally independent providers in `SOLANA_RPC_URL`/`SOLANA_RPC_URL_2` are a deployment check for paid production that code cannot prove.
+- **Cutover and retention:** a reference issued before migration `0009` has no stored terms and cannot redeem automatically, and housekeeping drops intents 7 days after issue. Drain or inventory open references before migrating, and keep a support late-claim path (reconciliation rows are never deleted).
+- **Payments default-on and paused verification:** `PAYMENTS_ENABLED` is on by default (founder decision), and switching it off also pauses verification of payments already made. Both are A0's call.
+- **Scheduled-job error text** (`backend/src/lib/limits.ts:166–171`) is stored truncated but not allow-listed. It holds no URL today, but an allow-list of codes would be safer.
+- **Reconciliation is a lead, not proof:** the row keeps the first wallet that reported the signature, which may not be the payer. Settle from the transaction itself and check earlier grants before paying anything back.
+- **Legacy start time:** journeys from migration `0007` still show the account's last update as their start. Marking it unknown needs `started_ts` to be nullable in `contracts/openapi.yaml` (A0).
+
+Commands in `backend/`: `npx tsc --noEmit` exits 0. `npx vitest run` exits 0: 19 files, 324 tests passed, 0 skipped.
