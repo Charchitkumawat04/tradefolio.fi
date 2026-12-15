@@ -54,7 +54,7 @@ export type FlowStatus =
   | 'done'
 
 /** T-PD-10 F1: no 'rejected': a JSON-RPC error to send does not prove nothing was sent. */
-export type NotSentReason = 'discarded' | 'expiring' | 'storage' | 'wallet-changed'
+export type NotSentReason = 'discarded' | 'expiring' | 'simulation' | 'storage' | 'wallet-changed'
 
 export interface FlowState<R> {
   status: FlowStatus
@@ -64,6 +64,8 @@ export interface FlowState<R> {
   notSent: NotSentReason | null
   /** T-PD-12: with 'discarded', what the wallet changed, in plain words (e.g. the program it added); null if not known. */
   walletChange: string | null
+  /** T-PD-15: with 'simulation', the kind of error Solana's simulation gave (e.g. InstructionError). */
+  simulationError: string | null
   prepareError: unknown
   result: R | null
 }
@@ -133,6 +135,7 @@ const INITIAL = {
   result: null,
   signature: null,
   status: 'idle' as FlowStatus,
+  simulationError: null,
   walletChange: null,
 }
 
@@ -305,6 +308,15 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         return
       }
       const { built } = prepared
+      // T-PD-15: simulate it ourselves first (Phantom's advice). A transaction that would fail is never shown to the
+      // wallet, which would block it as one it cannot simulate. An unreadable answer does not block: the wallet checks.
+      if (deps.rpc.simulate) {
+        const sim = await deps.rpc.simulate(getBase64EncodedWireTransaction(built.transaction)).catch(() => null)
+        if (sim && sim.err !== null) {
+          set({ notSent: 'simulation', simulationError: sim.err, status: 'not-sent' })
+          return
+        }
+      }
       set({ status: 'awaiting-wallet' })
 
       let signed: Transaction

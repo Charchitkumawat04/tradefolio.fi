@@ -26,6 +26,11 @@ export interface TxRpc {
   /** A classic SPL token account, or null when the account does not exist. */
   tokenAccount(address: string): Promise<TokenAccountInfo | null>
   accountExists(address: string): Promise<boolean>
+  /**
+   * T-PD-15: simulates the unsigned transaction (sigVerify false), as Phantom advises before signing. `err` is null when
+   * it would succeed, otherwise the kind of error. Throws when the node cannot answer.
+   */
+  simulate?(base64Wire: string): Promise<{ err: string | null; unitsConsumed: number | null }>
 }
 
 /**
@@ -90,6 +95,18 @@ export function createTxRpc(options: { url?: string; fetchImpl?: typeof fetch; t
       }
       if (r?.value === undefined) throw new Error('account: bad shape')
       return r.value !== null
+    },
+
+    async simulate(base64Wire) {
+      const r = (await result('simulateTransaction', [
+        base64Wire,
+        { commitment: 'confirmed', encoding: 'base64', replaceRecentBlockhash: false, sigVerify: false },
+      ])) as { value?: { err?: unknown; unitsConsumed?: unknown } }
+      if (!r?.value || !('err' in r.value)) throw new Error('simulate: bad shape')
+      const e = r.value.err
+      const err = e === null ? null : typeof e === 'string' ? e : typeof e === 'object' && e !== null ? (Object.keys(e)[0] ?? 'error') : 'error'
+      const u = r.value.unitsConsumed
+      return { err, unitsConsumed: typeof u === 'number' && Number.isSafeInteger(u) ? u : null }
     },
 
     async isBlockhashValid(blockhash) {

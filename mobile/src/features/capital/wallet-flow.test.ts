@@ -632,3 +632,33 @@ describe('T-PD-14 P1.1: later lookups never erase earlier positive evidence', ()
     expect(store.load('payment', wallet.address)).toBeNull()
   })
 })
+
+describe('T-PD-15: our own simulation runs before the wallet opens', () => {
+  it('a failed simulation: the wallet is not opened, nothing saved or sent, and the reason is kept', async () => {
+    let opened = false
+    const flow = createWalletTxFlow(
+      deps({
+        rpc: { ...fakeRpc(chain), simulate: async () => ({ err: 'InstructionError', unitsConsumed: 100_000 }) },
+        sign: async (tx) => ((opened = true), wallet.sign(tx)),
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState()).toMatchObject({ notSent: 'simulation', status: 'not-sent' })
+    expect(opened).toBe(false)
+    expect(chain.sent).toHaveLength(0)
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+  it('a simulation that cannot be read (network) does not block: the wallet still checks it', async () => {
+    const flow = createWalletTxFlow(
+      deps({ rpc: { ...fakeRpc(chain), simulate: async () => Promise.reject(new Error('rpc timeout')) } }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('done')
+    expect(chain.sent).toHaveLength(1)
+  })
+  it('a clean simulation goes on to the wallet', async () => {
+    const flow = createWalletTxFlow(deps({ rpc: { ...fakeRpc(chain), simulate: async () => ({ err: null, unitsConsumed: 137_167 }) } }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('done')
+  })
+})

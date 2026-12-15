@@ -19,13 +19,16 @@ import {
   COMPUTE_BUDGET_PROGRAM,
   computeBudgetInstructions,
   LIGHTHOUSE_PROGRAM,
+  COMMIT_UNIT_LIMIT,
   MAX_PRIORITY_FEE_LAMPORTS,
+  PAY_UNIT_LIMIT,
+  RESTART_UNIT_LIMIT,
   priorityFeeLamports,
   unitLimitData,
   unitPriceData,
   UNIT_PRICE_MICROLAMPORTS,
 } from './compute-budget'
-import { buildCommitmentTransaction, MEMO_PROGRAM } from './memo-tx'
+import { buildCommitmentTransaction, MAX_COMMITMENT_BYTES, MEMO_PROGRAM } from './memo-tx'
 import { labelAddress, labelBlockhash } from './test-keys'
 import { checkWalletReturn, programName } from './wallet-return'
 
@@ -56,7 +59,7 @@ function returned(ixs: Instruction[], over: { feePayer?: string; blockhash?: str
   )
   return new Uint8Array(compileTransaction(m).messageBytes)
 }
-const OURS = () => [...computeBudgetInstructions(100_000), memoIx()]
+const OURS = () => [...computeBudgetInstructions(COMMIT_UNIT_LIMIT), memoIx()]
 const check = (bytes: Uint8Array) => checkWalletReturn(ours().messageBytes, bytes, WALLET)
 
 describe('T-PD-12: our own compute budget', () => {
@@ -99,9 +102,9 @@ describe('T-PD-12: what the wallet returned is checked by structure, not bytes',
   })
 
   it.each<[string, () => Uint8Array, RegExp]>([
-    ['our memo text changed', () => returned([...computeBudgetInstructions(100_000), memoIx('changed')]), /changed or removed/],
-    ['our memo removed', () => returned(computeBudgetInstructions(100_000)), /changed or removed/],
-    ['our instructions reordered', () => returned([memoIx(), ...computeBudgetInstructions(100_000)]), /changed or removed/],
+    ['our memo text changed', () => returned([...computeBudgetInstructions(COMMIT_UNIT_LIMIT), memoIx('changed')]), /changed or removed/],
+    ['our memo removed', () => returned(computeBudgetInstructions(COMMIT_UNIT_LIMIT)), /changed or removed/],
+    ['our instructions reordered', () => returned([memoIx(), ...computeBudgetInstructions(COMMIT_UNIT_LIMIT)]), /changed or removed/],
     ['another fee payer', () => returned(OURS(), { feePayer: labelAddress('sponsor') }), /fee payer/],
     ['another blockhash', () => returned(OURS(), { blockhash: labelBlockhash('other') }), /blockhash/],
     [
@@ -141,5 +144,22 @@ describe('T-PD-12: what the wallet returned is checked by structure, not bytes',
   it('names programs in plain words', () => {
     expect(programName(COMPUTE_BUDGET_PROGRAM)).toBe('the Compute Budget program')
     expect(programName(LIGHTHOUSE_PROGRAM)).toBe('the Lighthouse program')
+  })
+})
+
+describe('T-PD-15: the unit limits cover what Solana measured', () => {
+  // Mainnet simulation, 2026-12-15: a 384-byte commitment note used 137,167 units (about 357 per byte). At 100,000
+  // (T-PD-12) the Memo program ran out (exceeded CUs meter), so the wallet could not simulate it and blocked the request.
+  const PER_BYTE = 360
+  it('the commitment limit covers the largest note the app accepts, with room for wallet assertions', () => {
+    expect(COMMIT_UNIT_LIMIT).toBeGreaterThanOrEqual(Math.ceil(1.5 * PER_BYTE * MAX_COMMITMENT_BYTES))
+    expect(COMMIT_UNIT_LIMIT).toBeGreaterThan(137_167 * 2)
+  })
+  it('the restart limit adds the fee transfer and the account create', () => {
+    expect(RESTART_UNIT_LIMIT).toBeGreaterThanOrEqual(COMMIT_UNIT_LIMIT + 60_000)
+  })
+  it('every priority fee stays under the cap', () => {
+    for (const u of [COMMIT_UNIT_LIMIT, RESTART_UNIT_LIMIT, PAY_UNIT_LIMIT])
+      expect(priorityFeeLamports(u, UNIT_PRICE_MICROLAMPORTS)).toBeLessThanOrEqual(MAX_PRIORITY_FEE_LAMPORTS)
   })
 })

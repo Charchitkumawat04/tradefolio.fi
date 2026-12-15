@@ -147,6 +147,8 @@ export function payView(
     case 'no-answer':
       return notSent('Your wallet did not answer.')
     case 'not-sent':
+      if (s.notSent === 'simulation')
+        return notSent("Solana's check of this payment failed before your wallet was opened, so it was not sent.") // NEW, T-PD-15
       if (s.notSent === 'discarded')
         return notSent(
           s.walletChange // T-PD-12

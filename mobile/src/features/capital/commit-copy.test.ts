@@ -126,3 +126,11 @@ describe('T-PD-14 P1.1: a held note', () => {
     expect(v).toMatchObject({ button: false, notRecorded: { title: 'Status not confirmed' } })
   })
 })
+
+describe('T-PD-15: a failed pre-sign simulation, in words', () => {
+  it('the commitment: Solana\'s check failed before the wallet opened', () => {
+    expect(commitView(st('not-sent', 'simulation' as never), kill).banner?.body).toBe(
+      'Solana\'s check of this note failed before your wallet was opened, so it was not sent. Nothing was written. Journey 2 continues.',
+    )
+  })
+})

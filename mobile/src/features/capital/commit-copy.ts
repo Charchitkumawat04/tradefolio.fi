@@ -86,6 +86,8 @@ export function commitView(
         ) // NEW
       if (s.notSent === 'wallet-changed') return notCommitted('Your wallet changed while it was open, so the note was not sent.') // NEW
       if (s.notSent === 'expiring') return notCommitted('The note was about to expire, so it was not sent.') // NEW, T-PD-10 F3
+      if (s.notSent === 'simulation')
+        return notCommitted("Solana's check of this note failed before your wallet was opened, so it was not sent.") // NEW, T-PD-15
       return notCommitted('The note could not be saved safely on this phone, so it was not sent.') // NEW
     case 'sending':
     case 'confirming':

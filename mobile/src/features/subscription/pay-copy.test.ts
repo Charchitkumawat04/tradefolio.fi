@@ -236,3 +236,11 @@ describe('T-PD-14 P2.3: unknown status never renders blank details', () => {
     expect(payView(st('unknown'), ctx).body).toMatch(/If it shows 12 USDC to 9aBc…4xYz, do not pay again\./)
   })
 })
+
+describe('T-PD-15: a failed pre-sign simulation, in words', () => {
+  it('the payment: Solana\'s check failed before the wallet opened', () => {
+    expect(JSON.stringify(payView(st('not-sent', { notSent: 'simulation' }), ctx))).toContain(
+      'Solana\'s check of this payment failed before your wallet was opened, so it was not sent. Nothing was sent and nothing was charged.',
+    )
+  })
+})
