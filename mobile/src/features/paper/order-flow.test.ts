@@ -109,6 +109,16 @@ describe('T-PD-08 A3: the order sent is the one that was checked', () => {
       expect(kv.data.size).toBe(0)
     }
   })
+  it('A6: sends with the idempotency key it is given (the one the diary entry already holds)', async () => {
+    const { deps, send } = setup()
+    await placeFromSignal(deps, 'sig1', 500, { key: 'ord_fromthediary0000000001' })
+    expect(send.mock.calls[0]![1]).toBe('ord_fromthediary0000000001')
+  })
+  it('a "Check order" that finds the order says which key it found', async () => {
+    const { deps, store } = setup()
+    await store.save(rec())
+    expect(await checkPendingOrder(deps)).toMatchObject({ key: 'ord_saved0001', kind: 'placed' })
+  })
   it('sends when they match', async () => {
     const { deps, send } = setup()
     const r = await placeFromSignal(deps, 'sig1', 500, { expect: { sl_pct: 0.01, tp_pct: 0.015 } })

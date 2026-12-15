@@ -33,7 +33,12 @@ import { isExpired, PendingStorageError, type PendingOrder, type PendingStore } 
 
 export type FlowResult =
   /** The server returned an order. Its `status` is what it is now (a lookup may find it OPEN, CLOSED or CANCELLED). */
-  | { kind: 'placed'; order: Order }
+  | {
+      kind: 'placed'
+      order: Order
+      /** Set when a "Check order" found it: the receipt key it was found by (T-PD-08 A6, to settle its diary entry). */
+      key?: string
+    }
   /** Definitely not placed: the app stopped before sending, or the server refused. `error` is an ApiError or OrderRefusal. */
   | { kind: 'not_placed'; error: unknown }
   /** Sent (or checked), but the answer is unknown. The order may exist; the saved record is kept. */
@@ -124,7 +129,7 @@ async function lookupSaved(deps: OrderFlowDeps, rec: PendingOrder): Promise<Flow
   try {
     const order = await deps.lookup(rec.key)
     await deps.store.clearIf(rec.wallet, rec.key).catch(() => undefined)
-    return { kind: 'placed', order }
+    return { key: rec.key, kind: 'placed', order }
   } catch (error) {
     if (isStaleSession(error)) return { kind: 'aborted' }
     // Including 404 ORDER_NOT_FOUND (T-A5-11): "no retained receipt at lookup time" is not proof that nothing was placed.
@@ -196,6 +201,8 @@ export function checkPendingOrder(deps: OrderFlowDeps): Promise<FlowResult> {
 export interface PlaceOptions {
   /** T-PD-08 A3: the exits the pre-trade check used; the order is refused if the reloaded signal's differ. */
   expect?: { sl_pct?: number; tp_pct?: number }
+  /** T-PD-08 A6: the idempotency key to send with, already saved in the diary entry; a new one when absent. */
+  key?: string
 }
 
 /** One signal plan, one preset size (whole virtual dollars). */
@@ -265,7 +272,7 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number, opt
     body: JSON.stringify(order),
     created_ts: deps.nowSec(),
     intent: `${signal.market_id} · ${signal.rule_name ?? signal.setup_id ?? 'signal'}`,
-    key: deps.newKey(),
+    key: opts.key ?? deps.newKey(),
     v: 1,
     wallet: deps.wallet,
   }

@@ -6,6 +6,7 @@ import { useSignedIn } from '@/features/auth/sign-in-panel'
 import { sessionStore } from '@/features/auth/session-store'
 import type { SignalRecord } from '@/features/data/api'
 import type { FlowResult } from '@/features/paper/order-flow'
+import { newIdempotencyKey } from '@/features/paper/paper-format'
 import { usePortfolio } from '@/features/paper/use-paper'
 import { plainRuleName } from '@/features/signals/plain-names'
 import { color, space } from '@/theme/tokens'
@@ -89,6 +90,8 @@ export interface CheckedOrder {
   signalId: string
   sizeUsd: number
   expect: { sl_pct?: number; tp_pct?: number }
+  /** T-PD-08 A6: the idempotency key, already saved in the diary entry before the POST. */
+  key: string
 }
 
 interface FormState {
@@ -215,6 +218,8 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   ): Promise<'sent' | 'not-written'> {
     const o = fresh.outcome
     const id = newEntryId()
+    // T-PD-08 A6: the exact receipt key is in the entry before the POST, so a restart can look the order up by it.
+    const key = newIdempotencyKey()
     let written = true
     try {
       addEntry(
@@ -223,6 +228,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
           confirmedBreak: confirmedBreak && o?.outcome === 'breaks',
           id,
           journey: fresh.seen.journey,
+          key,
           nowSec: clock(),
           planVersion: fresh.seen.planVersion,
           reasoning,
@@ -247,7 +253,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     }
     let r: FlowResult
     try {
-      r = await send({ expect: { sl_pct: signal.sl_pct, tp_pct: signal.tp_pct }, signalId: signal.id, sizeUsd })
+      r = await send({ expect: { sl_pct: signal.sl_pct, tp_pct: signal.tp_pct }, key, signalId: signal.id, sizeUsd })
     } catch {
       safely(() => removeEntry(id))
       return 'sent'

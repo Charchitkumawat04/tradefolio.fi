@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 
-import { usePortfolio } from '@/features/paper/use-paper'
+import { lookupOrderByKey, usePortfolio } from '@/features/paper/use-paper'
 
 import { countToday, dayWindow } from './daily-count'
-import { forJourney } from './diary'
+import { forJourney, keysToReconcile } from './diary'
 import { deviceTz, limitsForToday } from './plan'
 import { useJourney } from './seams'
-import { currentPlan, recordOrders, rollDay, syncDiary, useDiscipline } from './store'
+import { currentPlan, reconcileReceipt, recordOrders, rollDay, syncDiary, useDiscipline } from './store'
+
+/** Receipt keys already looked up in this app run (T-PD-08 A6). */
+const looked = new Set<string>()
 
 /** Unix seconds, refreshed every `ms` (the check rows recompute once a minute, (c).3). */
 export function useNowSec(ms = 60_000): number {
@@ -38,6 +41,20 @@ export function useDisciplineNow() {
       syncDiary(orders)
     }
   }, [orders, fetchedSec, ready])
+
+  // T-PD-08 A6: after a restart, sends still waiting for their answer are looked up by their exact key (a GET, never a
+  // POST), once per key per app run. Not found stays "unknown": a missing receipt is not proof nothing was placed.
+  const waiting = ready ? keysToReconcile(d.diary, d.wallet ?? '').join(',') : ''
+  useEffect(() => {
+    for (const key of waiting ? waiting.split(',') : []) {
+      if (looked.has(key)) continue
+      looked.add(key)
+      lookupOrderByKey(key).then(
+        (o) => reconcileReceipt(key, o),
+        () => looked.delete(key),
+      )
+    }
+  }, [waiting])
 
   // Today's window: computed here, kept by the store when a new day starts (never moved by a zone change).
   const day = dayWindow(d.day, now, tz)

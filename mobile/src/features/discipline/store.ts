@@ -161,6 +161,11 @@ export function syncDiary(...a: Parameters<DisciplineCore['syncDiary']>) {
   if (core && snapshot.status === 'ready') core.syncDiary(...a)
 }
 
+/** T-PD-08 A6: a receipt looked up by its exact idempotency key settles the entry holding that key, and no other. */
+export function reconcileReceipt(key: string, order: Parameters<DisciplineCore['syncDiary']>[0][number]) {
+  if (core && snapshot.status === 'ready') core.syncDiary([], { key, order })
+}
+
 /** A server list of this wallet's orders, fetched at `fetchedSec` (T-PD-08 A4). */
 export function recordOrders(...a: Parameters<DisciplineCore['recordOrders']>) {
   if (core && snapshot.status === 'ready') core.recordOrders(...a)

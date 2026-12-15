@@ -230,7 +230,7 @@ describe('applyOrder and syncEntries: the server order fills in the result later
   it('an unconfirmed send is matched by its key when "Check order" finds the order', () => {
     const u = entry({ key: 'k1', orderId: null, state: 'unknown' })
     expect(syncEntries([u], [], { key: 'k1', order: { id: 'srv', status: 'PENDING' } })[0]).toMatchObject({
-      key: null,
+      key: 'k1', // T-PD-08 A6: the exact idempotency key stays with the entry
       orderId: 'srv',
       orderStatus: 'PENDING',
       state: 'placed',
@@ -256,7 +256,7 @@ describe('journeys (kill switch, criterion 7)', () => {
   })
 })
 
-describe('an unconfirmed send is matched to its server order by coin, size and time', () => {
+describe('T-PD-08 A6: an unconfirmed send is never matched to an order by closeness in time or size', () => {
   const order = (id: string, created_ts: number, market_id = 'SOL-USD-1H', usd = 500) => ({
     created_ts,
     id,
@@ -265,9 +265,9 @@ describe('an unconfirmed send is matched to its server order by coin, size and t
     status: 'PENDING' as const,
   })
 
-  it('the same coin and size within five minutes of the send', () => {
+  it('not even the same coin and size four seconds after the send (only its key or order id can match it)', () => {
     const u = entry({ createdTs: 10_000, key: 'k', orderId: null, state: 'unknown' })
-    expect(syncEntries([u], [order('srv', 10_004)])[0]).toMatchObject({ orderId: 'srv', state: 'placed' })
+    expect(syncEntries([u], [order('srv', 10_004)])[0]).toMatchObject({ orderId: null, state: 'unknown' })
   })
 
   it('not another coin, another size, too far in time, or an order another entry already has', () => {

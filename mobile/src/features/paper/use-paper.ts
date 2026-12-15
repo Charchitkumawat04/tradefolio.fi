@@ -5,6 +5,7 @@ import { useActiveSession } from '@/features/auth/active-session'
 import { secureKv } from '@/features/auth/secure-kv'
 import { sessionStore } from '@/features/auth/session-store'
 import { api, ApiError, type Order, type Portfolio } from '@/features/data/api'
+import { reconcileReceipt } from '@/features/discipline/store'
 
 import { createCooldown } from './cooldown'
 import {
@@ -126,7 +127,16 @@ export function useCheckOrder() {
   return useMutation<FlowResult, unknown, void>({
     mutationFn: () => checkPendingOrder(flowDeps(captureSession(sessionStore))),
     onSettled: () => void qc.invalidateQueries({ queryKey: PAPER_KEY }),
+    // T-PD-08 A6: the diary entry holding this exact key is settled by it (never by time or size).
+    onSuccess: (r) => {
+      if (r.kind === 'placed' && r.key) reconcileReceipt(r.key, r.order)
+    },
   })
+}
+
+/** T-PD-08 A6: a read-only lookup of one receipt by its idempotency key (GET, never a POST). */
+export function lookupOrderByKey(key: string): Promise<Order> {
+  return paperCall(env, captureSession(sessionStore), (token, guard) => api.lookupOrder(token, key, guard))
 }
 
 /**
