@@ -1,5 +1,7 @@
 // T-PD-13: the 5 USDC restart fee, as the challenge states it, checked by the app before the wallet opens.
-import { describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
+
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { PINNED_MINT } from '@/features/subscription/instructions'
 import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
@@ -9,6 +11,10 @@ import { labelAddress } from './test-keys'
 
 const WALLET = labelAddress('user wallet')
 const RECIPIENT = labelAddress('recipient')
+// T-PD-14 P1.3: the build pins the payee; these tests pay this recipient.
+beforeEach(() => {
+  process.env.EXPO_PUBLIC_PAYEE_SHA256 = createHash('sha256').update(RECIPIENT, 'utf8').digest('hex')
+})
 
 async function fee(over: Record<string, unknown> = {}) {
   return {

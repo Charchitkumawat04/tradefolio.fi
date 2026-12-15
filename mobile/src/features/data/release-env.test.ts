@@ -77,3 +77,24 @@ describe('check:release-env (A08)', () => {
     expect(r.out).not.toContain('hunter2')
   })
 })
+
+describe('T-PD-14 P1.3: the payee digest is required when the paywall is on', () => {
+  const DIGEST = 'a'.repeat(64)
+  it('paywall on and no digest, or a malformed one: fails, naming the variable', () => {
+    for (const v of [undefined, '', 'abc', 'g'.repeat(64)]) {
+      const r = run({ ...GOOD, EXPO_PUBLIC_DIARY_PAYWALL: 'true', ...(v === undefined ? {} : { EXPO_PUBLIC_PAYEE_SHA256: v }) })
+      expect(r.code, String(v)).toBe(1)
+      expect(r.out).toMatch(/EXPO_PUBLIC_PAYEE_SHA256/)
+    }
+  })
+  it('paywall on with a 64-hex digest: passes, and the digest is never printed', () => {
+    const r = run({ ...GOOD, EXPO_PUBLIC_DIARY_PAYWALL: 'true', EXPO_PUBLIC_PAYEE_SHA256: DIGEST })
+    expect(r.code).toBe(0)
+    expect(r.out).not.toContain(DIGEST)
+  })
+  it('paywall off and no digest: passes with a note that restart fees and payments will be refused', () => {
+    const r = run(GOOD)
+    expect(r.code).toBe(0)
+    expect(r.out).toMatch(/EXPO_PUBLIC_PAYEE_SHA256 is not set/)
+  })
+})

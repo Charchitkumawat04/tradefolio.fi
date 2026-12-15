@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { getAddressDecoder } from '@solana/kit'
 import { beforeEach, describe, expect, it } from 'vitest'
 
@@ -14,6 +16,10 @@ import type { PaymentIntent } from './subscription-api'
 
 const WALLET = labelAddress('intent payer')
 const RECIPIENT = labelAddress('intent recipient')
+// T-PD-14 P1.3: the build pins the payee; these tests pay this recipient.
+beforeEach(() => {
+  process.env.EXPO_PUBLIC_PAYEE_SHA256 = createHash('sha256').update(RECIPIENT, 'utf8').digest('hex')
+})
 const REF_A = getAddressDecoder().decode(new Uint8Array(32).fill(3))
 const REF_B = getAddressDecoder().decode(new Uint8Array(32).fill(4))
 const NOW = 1_800_000_000

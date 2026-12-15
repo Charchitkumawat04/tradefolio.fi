@@ -15,7 +15,13 @@ const path = require('node:path')
 
 const dir = path.resolve(process.argv[2] || path.join(__dirname, '..'))
 const FILES = ['.env.production.local', '.env.local', '.env.production', '.env']
-const NAMES = ['EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_API_ORIGIN_PIN', 'EXPO_PUBLIC_DEVICE_LOOPBACK']
+const NAMES = [
+  'EXPO_PUBLIC_API_URL',
+  'EXPO_PUBLIC_API_ORIGIN_PIN',
+  'EXPO_PUBLIC_DEVICE_LOOPBACK',
+  'EXPO_PUBLIC_DIARY_PAYWALL',
+  'EXPO_PUBLIC_PAYEE_SHA256',
+]
 
 function parseEnvFile(text) {
   const out = {}
@@ -82,6 +88,19 @@ if (pinRaw) {
   }
 } else {
   console.log('Note: EXPO_PUBLIC_API_ORIGIN_PIN is not set. Set it to the deployed API origin for the final build.')
+}
+
+// T-PD-14 P1.3: the payee is pinned in the build by the hex SHA-256 of its address (src/features/subscription/payee.ts).
+// Required when the paywall is on. Without it the app pays nothing: subscriptions and restart fees are refused. Its value
+// is never printed.
+const paywallOn = ['1', 'true', 'on', 'yes'].includes((env.EXPO_PUBLIC_DIARY_PAYWALL || '').trim().toLowerCase())
+const payee = (env.EXPO_PUBLIC_PAYEE_SHA256 || '').trim().toLowerCase()
+if (payee && !/^[0-9a-f]{64}$/.test(payee)) {
+  problems.push('EXPO_PUBLIC_PAYEE_SHA256 is not 64 hex characters (the SHA-256 of the payee address).')
+} else if (!payee && paywallOn) {
+  problems.push('EXPO_PUBLIC_PAYEE_SHA256 is not set, and the paywall is on. Set it to the SHA-256 of the payee address.')
+} else if (!payee) {
+  console.log('Note: EXPO_PUBLIC_PAYEE_SHA256 is not set. This build will refuse every payment and every restart fee.')
 }
 
 if (problems.length) {

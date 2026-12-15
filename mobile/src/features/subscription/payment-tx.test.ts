@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import {
   type Address,
   getAddressDecoder,
@@ -6,7 +8,7 @@ import {
   getU64Decoder,
   getUtf8Decoder,
 } from '@solana/kit'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
   COMPUTE_BUDGET_PROGRAM,
@@ -36,6 +38,10 @@ import {
 
 const WALLET = labelAddress('payer wallet')
 const RECIPIENT = labelAddress('recipient owner')
+// T-PD-14 P1.3: the build pins the payee; these tests pay this recipient.
+beforeEach(() => {
+  process.env.EXPO_PUBLIC_PAYEE_SHA256 = createHash('sha256').update(RECIPIENT, 'utf8').digest('hex')
+})
 const REFERENCE = getAddressDecoder().decode(new Uint8Array(32).fill(9))
 const NOW = 1_800_000_000
 const LIFETIME = { blockhash: labelBlockhash('pay'), lastValidBlockHeight: 500n }

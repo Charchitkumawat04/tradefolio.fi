@@ -4,6 +4,7 @@
 // answer cannot make it pay anything else. Pure; no React imports.
 
 import { isAcceptableRecipient, PINNED_DECIMALS, PINNED_MINT } from '@/features/subscription/instructions'
+import { isPinnedPayee } from '@/features/subscription/payee'
 import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
 
 /** The only restart fee the app pays: 5 USDC, in base units (6 decimals). */
@@ -30,7 +31,10 @@ export class RestartFeeRefused extends Error {
 }
 
 /** The challenge's `restart_fee`, checked: null when there is none (journey 1, or the fee switched off). */
-export async function checkRestartFee(raw: unknown, ctx: { wallet: string; journey: number }): Promise<RestartFee | null> {
+export async function checkRestartFee(
+  raw: unknown,
+  ctx: { wallet: string; journey: number; /** T-PD-14 P1.3: default, the build's pin. */ payeeSha256?: string | null },
+): Promise<RestartFee | null> {
   const stop = (detail: string): never => {
     throw new RestartFeeRefused(detail)
   }
@@ -45,6 +49,7 @@ export async function checkRestartFee(raw: unknown, ctx: { wallet: string; journ
   if (o.decimals !== PINNED_DECIMALS) stop('decimals')
   if (!isAcceptableRecipient(o.recipient, ctx.wallet)) stop('recipient')
   const recipient = o.recipient as string
+  if (!(await isPinnedPayee(recipient, ctx.payeeSha256))) stop('payee')
   const recipientTokenAccount = await deriveAssociatedTokenAddress(recipient, PINNED_MINT)
   if (o.recipient_token_account !== recipientTokenAccount) stop('recipient token account')
   return {
