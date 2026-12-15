@@ -110,7 +110,32 @@ export class RpcDisagreement extends ApiError {
 
 const unavailable = () => new ApiError(503, "RPC_UNAVAILABLE", "The Solana network could not be reached. Nothing was recorded. Try again shortly.");
 
+/**
+ * T-PD-05 addendum: the transaction is a version this backend does not read (JSON-RPC -32015 at maxSupportedTransactionVersion 0).
+ * A final answer, not a retryable 503: the same signature will never verify.
+ */
+export class TxVersionUnsupported extends ApiError {
+  constructor() {
+    super(422, "TX_VERSION_UNSUPPORTED", "That transaction uses a version this server cannot read. Send it again from the app. Nothing was recorded.");
+  }
+}
+
+/** Public endpoints rate-limit bursts (HTTP 429 or JSON-RPC -32005). Retried at most twice inside one request, 150 ms then 300 ms. */
+export const RPC_RETRY_DELAYS_MS = [150, 300] as const;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 async function call(rpc: Rpc, method: string, params: unknown[]): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    const out = await callOnce(rpc, method, params);
+    if (out !== RATE_LIMITED) return out;
+    if (attempt >= RPC_RETRY_DELAYS_MS.length) throw unavailable();
+    await sleep(RPC_RETRY_DELAYS_MS[attempt]!);
+  }
+}
+
+const RATE_LIMITED = Symbol("rate-limited");
+
+async function callOnce(rpc: Rpc, method: string, params: unknown[]): Promise<unknown> {
   let res: Response;
   try {
     res = await rpc.fetch(rpc.url, {
@@ -120,12 +145,17 @@ async function call(rpc: Rpc, method: string, params: unknown[]): Promise<unknow
   } catch {
     throw unavailable();
   }
+  if (res.status === 429) return RATE_LIMITED;
   if (!res.ok) throw unavailable();
   let body: any;
   try {
     body = await res.json();
   } catch {
     throw unavailable();
+  }
+  if (body && typeof body === "object" && body.error && typeof body.error === "object") {
+    if (body.error.code === -32005) return RATE_LIMITED;
+    if (body.error.code === -32015) throw new TxVersionUnsupported();
   }
   if (!body || typeof body !== "object" || body.error !== undefined || !("result" in body)) throw unavailable();
   return body.result;

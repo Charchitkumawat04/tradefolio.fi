@@ -147,6 +147,47 @@ describe("RPC trust (T-PD-05 finding 3)", () => {
   }
 });
 
+describe("T-PD-05 addendum: rate-limited RPC and unsupported transaction versions", () => {
+  for (const kind of ["http", "rpc"] as const) {
+    it(`retries a rate limit (${kind === "http" ? "HTTP 429" : "error -32005"}) at most twice inside the request, then answers 503 RPC_UNAVAILABLE`, async () => {
+      const r = appWith();
+      const u = await session(r);
+      const p = await payment(r, u);
+      const lookups = () => rpc.calls.filter((c) => c.method !== "getGenesisHash").length;
+      control.limitKind = kind;
+      control.limited = 2; // two refusals, then an answer: granted within the same request
+      const t0 = Date.now();
+      expect((await verify(r, u, p.sig)).status).toBe(200);
+      expect(Date.now() - t0).toBeLessThan(2000);
+      const q = await payment(r, u);
+      const before = lookups();
+      control.limited = 3; // three refusals in a row: the bounded retry gives up
+      const t1 = Date.now();
+      const v = await verify(r, u, q.sig);
+      expect([v.status, v.json.code]).toEqual([503, "RPC_UNAVAILABLE"]);
+      expect(Date.now() - t1).toBeLessThan(2000);
+      expect(lookups() - before).toBe(3); // one call and two retries, no more
+      expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(1);
+      expect((await verify(r, u, q.sig)).status).toBe(200); // the intent is still usable
+    });
+  }
+
+  it("a version 1 payment is a final 422 TX_VERSION_UNSUPPORTED: nothing granted, recorded for reconciliation, no retry loop", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    entries.get(p.sig)!.version1 = true;
+    const v = await verify(r, u, p.sig);
+    expect([v.status, v.json.code]).toEqual([422, "TX_VERSION_UNSUPPORTED"]);
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(0);
+    expect((await entitlement(r, u)).json.active).toBe(false);
+    expect(await env.DB.prepare("SELECT signature, address, reason FROM payment_reconciliation").all()).toMatchObject({ results: [{ signature: p.sig, address: u.address, reason: "TX_VERSION_UNSUPPORTED" }] });
+    expect(rpc.calls.filter((c) => c.method === "getTransaction")).toHaveLength(1); // a final answer is not retried
+    expect((await verify(r, u, p.sig)).json.code).toBe("TX_VERSION_UNSUPPORTED"); // stable, and recorded once
+    expect(await count("SELECT COUNT(*) AS n FROM payment_reconciliation")).toBe(1);
+  });
+});
+
 describe("separate verify and read budgets (T-PD-05, review P2)", () => {
   it("an exhausted instructions budget never delays verifying a payment already made", async () => {
     const r = appWith();

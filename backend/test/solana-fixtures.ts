@@ -15,8 +15,10 @@ export const txSig = (): string => base58Encode(crypto.getRandomValues(new Uint8
 
 export type Status = "finalized" | "confirmed" | "processed" | null;
 /** `statusOver` replaces fields of the getSignatureStatuses entry (undefined values delete the field). */
-export interface Entry { status: Status; tx?: unknown; statusOver?: Record<string, unknown> }
-export interface RpcControl { fail: null | "throw" | "http" | "rpc-error" | "garbage"; genesis?: string }
+/** `version1`: getTransaction answers JSON-RPC error -32015 (version 1 is above maxSupportedTransactionVersion 0). */
+export interface Entry { status: Status; tx?: unknown; statusOver?: Record<string, unknown>; version1?: boolean }
+/** `limited`: the next N calls are rate-limited, as HTTP 429 or as JSON-RPC error -32005 (`limitKind`, default "http"). */
+export interface RpcControl { fail: null | "throw" | "http" | "rpc-error" | "garbage"; genesis?: string; limited?: number; limitKind?: "http" | "rpc" }
 /** Solana mainnet-beta's genesis hash (public). */
 export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 
@@ -28,6 +30,12 @@ export function fakeRpc(entries: Map<string, Entry>, control: RpcControl = { fai
   const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? "{}"));
     calls.push({ url: String(input), method: body.method, params: body.params });
+    if (control.limited && control.limited > 0) {
+      control.limited -= 1;
+      return control.limitKind === "rpc"
+        ? json({ jsonrpc: "2.0", id: body.id, error: { code: -32005, message: "Too many requests for a specific RPC call" } })
+        : new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, error: { code: 429, message: "Too many requests" } }), { status: 429, headers: { "content-type": "application/json" } });
+    }
     if (control.fail === "throw") throw new TypeError("network down");
     if (control.fail === "http") return new Response("bad gateway", { status: 502 });
     if (control.fail === "rpc-error") return json({ jsonrpc: "2.0", id: body.id, error: { code: -32005, message: "node is behind" } });
@@ -46,6 +54,9 @@ export function fakeRpc(entries: Map<string, Entry>, control: RpcControl = { fai
     }
     if (body.method === "getTransaction") {
       const e = entries.get(body.params[0]);
+      if (e?.version1 && e.status === "finalized") {
+        return json({ jsonrpc: "2.0", id: body.id, error: { code: -32015, message: "Transaction version (1) is not supported by the requesting client. Please try the request again with the following configuration parameter: \"maxSupportedTransactionVersion\": 1" } });
+      }
       return json({ jsonrpc: "2.0", id: body.id, result: e && e.status === "finalized" ? e.tx ?? null : null });
     }
     return json({ jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "method not found" } });

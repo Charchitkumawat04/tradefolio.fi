@@ -780,6 +780,22 @@ describe("kill switch: numbered journeys", () => {
     expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth)).status).toBe(201);
   });
 
+  it("T-PD-05 addendum: a version 1 memo transaction is a final 422 TX_VERSION_UNSUPPORTED; nothing written, the nonce stays usable", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+    const v1 = txSig();
+    entries.set(v1, { status: "finalized", version1: true, tx: memoTx({ sig: v1, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
+    T.now += 15;
+    const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: v1 }, u.auth);
+    expect([res.status, res.json.code]).toEqual([422, "TX_VERSION_UNSUPPORTED"]);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE nonce = ?1 AND used_ts IS NULL", ch.json.nonce)).toBe(1);
+    const v0 = txSig(); // the same message sent again as a version 0 transaction
+    entries.set(v0, { status: "finalized", tx: memoTx({ sig: v0, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
+    expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: v0 }, u.auth)).status).toBe(201);
+  });
+
   it("every account read carries the journey number", async () => {
     const r = appWith(PROD);
     const u = await session(r);

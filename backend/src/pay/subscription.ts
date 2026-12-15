@@ -4,7 +4,7 @@
 import { validAddress } from "../lib/auth.ts";
 import { base58Encode, randomBytes } from "../lib/encoding.ts";
 import { ApiError } from "../lib/errors.ts";
-import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, type Instruction, MEMO_PROGRAMS, recordedTransaction, type Rpc, rpcFrom, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type TokenBalance, tokenDelta, type Tx, validTxSignature } from "../lib/solana.ts";
+import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, type Instruction, MEMO_PROGRAMS, recordedTransaction, type Rpc, rpcFrom, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type TokenBalance, tokenDelta, type Tx, TxVersionUnsupported, validTxSignature } from "../lib/solana.ts";
 
 export const PERIOD_DAYS = 30;
 const PERIOD_S = PERIOD_DAYS * 86_400;
@@ -262,7 +262,15 @@ export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof
     if (!named) throw noRef();
   } else if (!(await db.prepare("SELECT 1 AS x FROM payment_references WHERE address = ?1 LIMIT 1").bind(address).first())) throw noRef();
 
-  const found = await recordedTransaction(db, cfg.rpc, signature, clock(), "payment", address);
+  const found = await recordedTransaction(db, cfg.rpc, signature, clock(), "payment", address).catch(async (e) => {
+    // T-PD-05 addendum: a version 1 transaction is not read. It may still be a real payment, so it is kept for reconciliation
+    // (amount and reference unknown until the founder reads it) and the answer is final, not a retry loop.
+    if (e instanceof TxVersionUnsupported) {
+      await db.prepare("INSERT OR IGNORE INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts) VALUES (?1,?2,?3,'unknown',?4,'TX_VERSION_UNSUPPORTED',?4)")
+        .bind(signature, address, named?.reference ?? "unknown", clock()).run();
+    }
+    throw e;
+  });
   if (found.kind === "not_found") throw refuse(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
   if (found.kind === "not_finalized") throw refuse(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
   const tx = found.tx;
