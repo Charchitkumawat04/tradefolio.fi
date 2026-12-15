@@ -6,6 +6,7 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useLocal } from '@/features/local/local-store'
+import { NoticeSync } from '@/features/notifications/notice-sync'
 import { entryRoute } from '@/features/onboarding/gate'
 import { color } from '@/theme/tokens'
 import { useTabTransition } from '@/ui/motion'
@@ -91,6 +92,8 @@ export default function TabsLayout() {
             state={state}
           />
         ) : null}
+        {/* T-PD-26: notifications from state the app has already fetched; renders nothing. */}
+        <NoticeSync />
       </View>
     </TabBarSpace.Provider>
   )

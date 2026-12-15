@@ -193,7 +193,11 @@ describe('Profile opens from a button, not from the bar (T-PD-23)', () => {
   it('it sits on the title row of every tab root, at the right, and nowhere else', () => {
     const appBar = prim.slice(prim.indexOf('export function AppBar'), prim.indexOf('export function SectionHead'))
     expect(appBar).toContain('profile = true,')
-    expect(appBar).toContain('right={profile ? <ProfileButton /> : null}')
+    // T-PD-26: the right slot holds the bell, then the profile button (rightmost).
+    const right = appBar.slice(appBar.indexOf('right={'), appBar.indexOf('title={title}'))
+    expect(right).toContain('profile ? (')
+    expect(right.indexOf('<NotificationsButton />')).toBeGreaterThan(-1)
+    expect(right.indexOf('<NotificationsButton />')).toBeLessThan(right.indexOf('<ProfileButton />'))
     // Title first, then the right slot, in one row (PageHeader, T-PD-25).
     const header = prim.slice(prim.indexOf('export function PageHeader'), prim.indexOf('export function AppBar'))
     expect(header.indexOf('variant="screenTitle"')).toBeLessThan(header.indexOf('{right ?'))

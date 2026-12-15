@@ -8,6 +8,7 @@ import { AppProviders } from '@/features/core/data-access/app-providers'
 import { color } from '@/theme/tokens'
 import { useAppFonts } from '@/theme/fonts'
 import { useStackTransition } from '@/ui/motion'
+import { nestedHeader } from '@/ui/stack-header'
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined)
 
@@ -34,6 +35,8 @@ export default function Layout() {
           options={{ animation: move.animation === 'none' ? 'none' : 'fade', gestureEnabled: false }}
         />
         <Stack.Screen name="index" />
+        {/* T-PD-26: in-app notifications, from the bell on each tab root. */}
+        <Stack.Screen name="notifications" options={{ ...nestedHeader, title: 'Notifications' }} />
       </Stack>
     </AppProviders>
   )

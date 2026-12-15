@@ -27,6 +27,8 @@ import {
 import { SvgXml } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { bellLabel } from '@/features/notifications/events'
+import { useUnreadNotices } from '@/features/notifications/store'
 import { color, font, glass, gradient, radius, shadow, space } from '@/theme/tokens'
 import { CARD_PAD, CARD_SURFACE, InCard } from '@/ui/card'
 import { DISCLOSURE_OPEN_BY_DEFAULT, disclosureA11yState, nextExpanded } from '@/ui/disclosure'
@@ -704,6 +706,34 @@ export function CircleButton({
 }
 
 /**
+ * T-PD-26: the bell left of the profile button on each tab root: the `brand` circle button with `bell`, and a dot when
+ * something is unread. Opens /notifications. The count comes from the notification store (no UI there, so no cycle).
+ */
+export function NotificationsButton() {
+  const unread = useUnreadNotices()
+  return (
+    <CircleButton label={bellLabel(unread)} onPress={() => router.push('/notifications')} testID="notifications-button">
+      <Icon name="bell" size={22} tone={color.onBrand} />
+      {unread > 0 ? (
+        <View
+          style={{
+            backgroundColor: color.down,
+            borderColor: color.paper,
+            borderRadius: radius.full,
+            borderWidth: 2,
+            height: 12,
+            position: 'absolute',
+            right: 8,
+            top: 8,
+            width: 12,
+          }}
+        />
+      ) : null}
+    </CircleButton>
+  )
+}
+
+/**
  * T-PD-23: opens Profile from the root of each tab. The `brand` circle button with the person icon in `onBrand`.
  * Profile is a route of the tab navigator with no item on the bar, so back returns to the tab it was opened from.
  */
@@ -786,7 +816,14 @@ export function AppBar({
     <PageHeader
       left={back ? <BackButton /> : null}
       meta={meta}
-      right={profile ? <ProfileButton /> : null}
+      right={
+        profile ? (
+          <>
+            <NotificationsButton />
+            <ProfileButton />
+          </>
+        ) : null
+      }
       title={title}
     />
   )
