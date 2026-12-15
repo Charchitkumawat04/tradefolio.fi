@@ -147,6 +147,28 @@ describe("RPC trust (T-PD-05 finding 3)", () => {
   }
 });
 
+describe("separate verify and read budgets (T-PD-05, review P2)", () => {
+  it("an exhausted instructions budget never delays verifying a payment already made", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    let last = 0;
+    for (let i = 0; i < 25 && last !== 429; i++) last = (await r.send(`/v1/subscription/payment-instructions?reference=${p.ins.reference}`, { headers: u.auth })).status;
+    expect(last).toBe(429);
+    expect((await verify(r, u, p.sig)).status).toBe(200);
+  });
+
+  it("authenticated reads have a bounded per-wallet budget", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const codes: number[] = [];
+    for (let i = 0; i < 121; i++) codes.push((await entitlement(r, u)).status);
+    expect(codes.slice(0, 120).every((c) => c === 200)).toBe(true);
+    expect(codes[120]).toBe(429);
+    expect((await verify(r, u, "1".repeat(64))).status).not.toBe(429); // reads and verification do not share a budget
+  });
+});
+
 describe("associated token account derivation", () => {
   it("matches vectors computed independently with @solana/addresses", async () => {
     for (const v of Object.values(ATA_VECTORS)) expect(await associatedTokenAddress(v.owner, USDC_MINT)).toBe(v.ata);
