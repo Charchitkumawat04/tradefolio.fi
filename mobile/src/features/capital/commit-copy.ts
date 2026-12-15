@@ -86,7 +86,12 @@ export function commitView(
         // NEW: no state in (f).3 covers a permanent refusal by the backend.
         refused: {
           // The backend's code is never shown: a plain sentence for every refusal (T-PD-07 part 3).
-          body: `tradefolio.fi could not accept this note. ${n === null ? 'Your paper capital is not set.' : `Journey ${n} continues.`} You can start again with a new note.`,
+          // T-PD-10 F7: TX_VERSION_UNSUPPORTED has its own plain sentence; no code is ever shown.
+          body: `tradefolio.fi could not accept this note${
+            s.refusedCode === 'TX_VERSION_UNSUPPORTED'
+              ? ': your wallet built a kind of transaction our server cannot check yet'
+              : ''
+          }. ${n === null ? 'Your paper capital is not set.' : `Journey ${n} continues.`} You can start again with a new note.`,
           title: 'Not recorded',
         },
       }

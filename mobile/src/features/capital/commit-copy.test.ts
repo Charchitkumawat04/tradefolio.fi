@@ -70,6 +70,18 @@ describe('the commitment screen states, (f).3 and (j).3', () => {
   it('a refusal never shows the backend code (T-PD-07 part 3)', () => {
     const text = JSON.stringify(commitView({ ...st('refused'), refusedCode: 'TX_VERSION_UNSUPPORTED' }, kill))
     expect(text).not.toMatch(/TX_VERSION_UNSUPPORTED|refused\)/)
-    expect(text).toMatch(/tradefolio\.fi could not accept this note\. Journey 2 continues\./)
+    expect(text).toMatch(/tradefolio\.fi could not accept this note[.:][^"]*Journey 2 continues\./)
+  })
+  it('T-PD-10 F7: TX_VERSION_UNSUPPORTED has its own plain final sentence; other codes keep the general one', () => {
+    const v = commitView({ ...st('refused'), refusedCode: 'TX_VERSION_UNSUPPORTED' }, first)
+    expect(v.refused?.body).toBe(
+      'tradefolio.fi could not accept this note: your wallet built a kind of transaction our server cannot check yet. Your paper capital is not set. You can start again with a new note.',
+    )
+    const other = commitView({ ...st('refused'), refusedCode: 'MEMO_MISMATCH' }, first)
+    expect(other.refused?.body).toBe(
+      'tradefolio.fi could not accept this note. Your paper capital is not set. You can start again with a new note.',
+    )
+    for (const code of ['TX_VERSION_UNSUPPORTED', 'MEMO_MISMATCH', 'CAPITAL_NONCE_EXPIRED', 'SOMETHING_NEW'])
+      expect(JSON.stringify(commitView({ ...st('refused'), refusedCode: code }, kill))).not.toContain(code)
   })
 })
