@@ -14,7 +14,7 @@ const MAX_ORDERS_LISTED = 100;
 
 interface Meta { id: string; market_id: string; setup_id: string | null; created_ts: number; key: string; closeRequested: boolean }
 interface Active { order: PaperOrder; meta: Meta }
-interface Account { address: string; epoch: number; starting: number; ledger: Ledger; active: Active | null; version: number }
+interface Account { address: string; epoch: number; starting: number; ledger: Ledger; active: Active | null; version: number; journey: number | null }
 interface BarRow { open_ts: number; close_ts: number; o: number; h: number; l: number; c: number; v: number | null; is_flat: number }
 const toBar = (r: BarRow): Bar => ({ openTs: r.open_ts, closeTs: r.close_ts, o: r.o, h: r.h, l: r.l, c: r.c, v: r.v, valid: r.is_flat === 0 });
 const COLS = "open_ts, close_ts, o, h, l, c, v, is_flat";
@@ -53,17 +53,38 @@ export type Clock = { (): number; sql?: string };
 
 /** The stored account, or null when the wallet has never placed an order (reads never create one, T3-02). */
 async function readAccount(db: D1Database, address: string): Promise<Account | null> {
-  const r = await db.prepare("SELECT epoch, starting_cash_micro_usd, ledger_json, active_json, version FROM paper_accounts WHERE address = ?1").bind(address)
-    .first<{ epoch: number; starting_cash_micro_usd: number; ledger_json: string; active_json: string | null; version: number }>();
+  const r = await db.prepare("SELECT epoch, starting_cash_micro_usd, ledger_json, active_json, version, journey FROM paper_accounts WHERE address = ?1").bind(address)
+    .first<{ epoch: number; starting_cash_micro_usd: number; ledger_json: string; active_json: string | null; version: number; journey: number }>();
   if (!r) return null;
-  return { address, epoch: r.epoch, starting: r.starting_cash_micro_usd, ledger: JSON.parse(r.ledger_json), active: r.active_json ? JSON.parse(r.active_json) : null, version: r.version };
+  return {
+    address, epoch: r.epoch, starting: r.starting_cash_micro_usd, ledger: JSON.parse(r.ledger_json), active: r.active_json ? JSON.parse(r.active_json) : null,
+    version: r.version, journey: r.journey,
+  };
 }
-const virtualAccount = (address: string): Account => ({ address, epoch: 0, starting: STARTING_CASH_MICRO_USD, ledger: createLedger(STARTING_CASH_MICRO_USD), active: null, version: -1 });
 
-/** Accounts are created only by an admitted order creation. */
+/** A wallet's capital commitment for one journey (T-PD-03). The latest one is the current journey. */
+export interface Commitment { journey: number; amount: number; committedTs: number }
+export async function latestCommitment(db: D1Database, address: string): Promise<Commitment | null> {
+  return db.prepare("SELECT journey, amount_micro_usd AS amount, committed_ts AS committedTs FROM capital_commitments WHERE address = ?1 ORDER BY journey DESC LIMIT 1")
+    .bind(address).first<Commitment>();
+}
+
+/** The account a wallet without a stored row is shown: its current commitment's capital, or the default when it has none. */
+async function virtualAccount(db: D1Database, address: string): Promise<Account> {
+  const c = await latestCommitment(db, address);
+  const starting = c?.amount ?? STARTING_CASH_MICRO_USD;
+  return { address, epoch: 0, starting, ledger: createLedger(starting), active: null, version: -1, journey: c?.journey ?? null };
+}
+
+/**
+ * Accounts are created only by an admitted order creation, always from the wallet's current commitment. T-PD-05 finding 4: a wallet
+ * with none is refused; no capital is ever created at run time (legacy capital comes only from migration 0007's backfill).
+ */
 async function ensureAccount(db: D1Database, address: string, now: number): Promise<void> {
-  await db.prepare("INSERT OR IGNORE INTO paper_accounts (address, epoch, starting_cash_micro_usd, ledger_json, version, updated_ts) VALUES (?1, 0, ?2, ?3, 0, ?4)")
-    .bind(address, STARTING_CASH_MICRO_USD, JSON.stringify(createLedger(STARTING_CASH_MICRO_USD)), now).run();
+  const c = await latestCommitment(db, address);
+  if (!c) throw new ApiError(409, "CAPITAL_NOT_COMMITTED", "Commit your paper capital before placing a virtual order.");
+  await db.prepare("INSERT OR IGNORE INTO paper_accounts (address, epoch, starting_cash_micro_usd, ledger_json, version, updated_ts, journey) VALUES (?1, 0, ?2, ?3, 0, ?4, ?5)")
+    .bind(address, c.amount, JSON.stringify(createLedger(c.amount)), now, c.journey).run();
 }
 
 interface Write { stmts: D1PreparedStatement[]; token: string }
@@ -105,9 +126,11 @@ const sqlNow = (clock: Clock): string => clock.sql ?? "unixepoch()";
 type Saved = "ok" | "lost" | "late";
 async function save(db: D1Database, acc: Account, now: number, token: string, extra: D1PreparedStatement[], clock: Clock, deadline: number | null = null): Promise<Saved> {
   const results = await db.batch([
-    db.prepare(`UPDATE paper_accounts SET epoch = ?2, ledger_json = ?3, active_json = ?4, version = version + 1, last_write = ?5, updated_ts = ?6
-                WHERE address = ?1 AND version = ?7 AND (?8 IS NULL OR ${sqlNow(clock)} < ?8)`)
-      .bind(acc.address, acc.epoch, JSON.stringify(acc.ledger), acc.active ? JSON.stringify(acc.active) : null, token, now, acc.version, deadline),
+    db.prepare(`UPDATE paper_accounts SET epoch_orders = CASE WHEN epoch = ?2 THEN epoch_orders ELSE 0 END, epoch = ?2, ledger_json = ?3, active_json = ?4, version = version + 1, last_write = ?5, updated_ts = ?6,
+                starting_cash_micro_usd = ?9, journey = ?10
+                WHERE address = ?1 AND version = ?7 AND (?8 IS NULL OR ${sqlNow(clock)} < ?8)
+                  AND ?10 IS COALESCE((SELECT MAX(journey) FROM capital_commitments WHERE address = ?1), ?10)`)
+      .bind(acc.address, acc.epoch, JSON.stringify(acc.ledger), acc.active ? JSON.stringify(acc.active) : null, token, now, acc.version, deadline, acc.starting, acc.journey),
     ...extra,
   ]);
   if ((results[0]!.meta.changes ?? 0) === 1) return "ok";
@@ -152,6 +175,83 @@ async function advance(db: D1Database, acc: Account, now: number, token: string)
 }
 
 /**
+ * Journey rollover (T-PD-03 kill switch), applied lazily like bar advancement: when the wallet holds a commitment for a later journey
+ * than its stored account, the account's journey is closed by the reset rules (pending and open orders cancelled as USER_CANCELLED,
+ * a new epoch, a fresh ledger at the new capital) and its final figures go to a read-only summary. A journey that never had an
+ * account row (committed and ended without trading) is summarized from its commitment. Every statement needs the write token.
+ */
+async function journeyCommitments(db: D1Database, acc: Account): Promise<{ own: Commitment | undefined; later: Commitment[] }> {
+  if (acc.version < 0 || acc.journey === null) return { own: undefined, later: [] };
+  const rows = (await db.prepare("SELECT journey, amount_micro_usd AS amount, committed_ts AS committedTs FROM capital_commitments WHERE address = ?1 AND journey >= ?2 ORDER BY journey")
+    .bind(acc.address, acc.journey).all<Commitment>()).results;
+  return { own: rows.find((r) => r.journey === acc.journey), later: rows.filter((r) => r.journey > acc.journey!) };
+}
+
+/**
+ * T-PD-05 finding 6: the old journey is closed as of its cutoff (the next commitment's time). The caller has advanced it only up to
+ * that cutoff; the mark is the last usable close at or before it; the open count comes from this same post-advance state.
+ */
+async function rollJourney(db: D1Database, acc: Account, cutoff: number, token: string, own: Commitment | undefined, later: Commitment[]): Promise<D1PreparedStatement[]> {
+  if (later.length === 0 || acc.journey === null) return [];
+  const now = cutoff;
+  const guard = "WHERE EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?13)";
+  const summary = (journey: number, epoch: number | null, capital: number, started: number, ended: number, cash: number, equity: number, pnl: number, fees: number, total: number, open: number) =>
+    db.prepare(`INSERT OR IGNORE INTO journey_summaries (address, journey, epoch, capital_micro_usd, started_ts, ended_ts, final_cash_micro_usd, final_equity_micro_usd,
+                  realized_pnl_micro_usd, fees_paid_micro_usd, orders_total, orders_open_at_end) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12 ${guard}`)
+      .bind(acc.address, journey, epoch, capital, started, ended, cash, equity, pnl, fees, total, open, token);
+  let mark: number | undefined;
+  if (acc.ledger.reservation?.status === "OPEN" && acc.active) {
+    const m = await db.prepare("SELECT c FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1").bind(acc.active.meta.market_id, now).first<{ c: number }>();
+    mark = m?.c ?? acc.ledger.reservation.position.entryPrice;
+  }
+  // The epoch's order count is kept on the account (finding 5: pruning order rows cannot change it); advancement never creates an
+  // order, and the save is fenced on this version. Whether one is still open comes from the advanced state.
+  const counts = await db.prepare("SELECT epoch_orders AS total FROM paper_accounts WHERE address = ?1 AND version = ?2").bind(acc.address, acc.version).first<{ total: number }>();
+  const openAtEnd = acc.active && (acc.active.order.status === "PENDING" || acc.active.order.status === "OPEN") ? 1 : 0;
+  const stmts = [summary(acc.journey, acc.epoch, acc.starting, own?.committedTs ?? 0, later[0]!.committedTs, acc.ledger.cashMicroUsd, equityMicroUsd(acc.ledger, mark),
+    acc.ledger.realizedPnlMicroUsd, acc.ledger.feesPaidMicroUsd, counts?.total ?? 0, openAtEnd)];
+  for (let i = 0; i < later.length - 1; i++) {
+    const j = later[i]!;
+    stmts.push(summary(j.journey, null, j.amount, j.committedTs, later[i + 1]!.committedTs, j.amount, j.amount, 0, 0, 0, 0));
+  }
+  const next = later[later.length - 1]!;
+  stmts.push(
+    eventStmt(db, acc.address, "JOURNEY_END", null, next.committedTs, { journey_from: acc.journey, journey_to: next.journey, epoch_from: acc.epoch, epoch_to: acc.epoch + 1, starting_cash_micro_usd: next.amount }, token),
+    db.prepare("UPDATE orders SET status = 'CANCELLED', cancel_reason = 'USER_CANCELLED' WHERE address = ?1 AND epoch = ?2 AND status IN ('PENDING','OPEN') AND EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?3)")
+      .bind(acc.address, acc.epoch, token),
+  );
+  acc.epoch += 1;
+  acc.ledger = createLedger(next.amount);
+  acc.active = null;
+  acc.starting = next.amount;
+  acc.journey = next.journey;
+  return stmts;
+}
+
+/**
+ * Everything that is due without a command: bar advancement, then any journey rollover. When a later commitment exists, the old
+ * journey is advanced only up to that commitment's time (its cutoff), never through `now` (T-PD-05 finding 6).
+ */
+async function catchUp(db: D1Database, acc: Account, now: number, token: string) {
+  const { own, later } = await journeyCommitments(db, acc);
+  const cutoff = later.length > 0 ? Math.min(now, later[0]!.committedTs) : now;
+  const adv = await advance(db, acc, cutoff, token);
+  const roll = await rollJourney(db, acc, cutoff, token, own, later);
+  return { stmts: [...adv.stmts, ...roll], dirty: adv.dirty || roll.length > 0 };
+}
+
+/**
+ * T-PD-05 finding 6: complete any pending journey transition, then confirm it is complete. A wallet whose stored account is behind
+ * its latest commitment is answered with a retryable conflict, never with a success or a history that skips the transition.
+ */
+export async function completeTransition(db: D1Database, address: string, clock: Clock): Promise<void> {
+  await syncAccount(db, address, clock);
+  const s = await db.prepare("SELECT a.journey AS stored, (SELECT MAX(journey) FROM capital_commitments WHERE address = ?1) AS latest FROM paper_accounts a WHERE a.address = ?1")
+    .bind(address).first<{ stored: number | null; latest: number | null }>();
+  if (s && s.latest !== null && s.stored !== s.latest) throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
+}
+
+/**
  * Load, advance with stored bars, run `fn`, save; retried on a lost race with a fresh clock reading each time. `fn` returns the
  * response and any extra statements (built with the given token). Valid advancement is persisted even when the command is
  * rejected (N04, T3-04): if `fn` throws, the advancement alone is saved with a bounded retry, then the error is rethrown.
@@ -164,9 +264,9 @@ async function transact<T>(
   for (let attempt = 0; attempt < 4; attempt++) {
     const now = clock();
     if (opts.create) await ensureAccount(db, address, now);
-    const acc = (await readAccount(db, address)) ?? virtualAccount(address);
+    const acc = (await readAccount(db, address)) ?? (await virtualAccount(db, address));
     const token = toHex(randomBytes(8));
-    const adv = await advance(db, acc, now, token);
+    const adv = await catchUp(db, acc, now, token);
     let out;
     try {
       out = await fn(acc, token, now);
@@ -199,7 +299,7 @@ async function persistAdvancement(db: D1Database, address: string, clock: Clock)
     const acc = await readAccount(db, address);
     if (!acc) return true;
     const token = toHex(randomBytes(8));
-    const adv = await advance(db, acc, now, token);
+    const adv = await catchUp(db, acc, now, token);
     if (!adv.dirty || (await save(db, acc, now, token, adv.stmts, clock)) === "ok") return true;
   }
   return false;
@@ -219,7 +319,7 @@ const rowView = (r: any): OrderView => ({
 });
 
 const portfolioView = (acc: Account, orders: OrderView[], mark: number | undefined, now: number) => ({
-  address: acc.address, starting_cash_micro_usd: acc.starting, cash_micro_usd: acc.ledger.cashMicroUsd, equity_micro_usd: equityMicroUsd(acc.ledger, mark),
+  address: acc.address, journey: acc.journey, starting_cash_micro_usd: acc.starting, cash_micro_usd: acc.ledger.cashMicroUsd, equity_micro_usd: equityMicroUsd(acc.ledger, mark),
   realized_pnl_micro_usd: acc.ledger.realizedPnlMicroUsd, fees_paid_micro_usd: acc.ledger.feesPaidMicroUsd, orders, as_of_ts: now,
 });
 
@@ -228,7 +328,7 @@ async function snapshotPortfolio(db: D1Database, address: string, clock: Clock) 
   for (let attempt = 0; attempt < 4; attempt++) {
     const now = clock();
     const stored = await readAccount(db, address);
-    if (!stored) return portfolioView(virtualAccount(address), [], undefined, now);
+    if (!stored) return portfolioView(await virtualAccount(db, address), [], undefined, now);
     const orders = await listOrders(db, stored);
     let mark: number | undefined;
     if (stored.ledger.reservation?.status === "OPEN" && stored.active) {
@@ -247,10 +347,15 @@ async function snapshotPortfolio(db: D1Database, address: string, clock: Clock) 
  * render from a snapshot. A lost advancement race is not an error for a read: whoever won persisted it.
  */
 export async function getPortfolio(db: D1Database, address: string, clock: Clock) {
+  await completeTransition(db, address, clock);
+  return snapshotPortfolio(db, address, clock);
+}
+
+/** Persist whatever is due (bar advancement, journey rollover) without a command. A lost race is fine: the winner persisted it. */
+export async function syncAccount(db: D1Database, address: string, clock: Clock): Promise<void> {
   await transact(db, address, clock, async () => ({ result: null, stmts: [], dirty: false })).catch((e) => {
     if (!(e instanceof ApiError && e.code === "CONFLICT")) throw e;
   });
-  return snapshotPortfolio(db, address, clock);
 }
 
 const int = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x);
@@ -259,7 +364,9 @@ const int = (x: unknown): x is number => typeof x === "number" && Number.isSafeI
  * Idempotency: a reused key returns the CURRENT projection of the order it first created (it may since have filled or closed),
  * scoped to the wallet, and survives resets. The request body is not fingerprinted: a different body under the same key is ignored.
  */
-export async function createOrder(db: D1Database, address: string, clock: Clock, key: string, body: Record<string, unknown>): Promise<{ status: 200 | 201; order: OrderView }> {
+export async function createOrder(
+  db: D1Database, address: string, clock: Clock, key: string, body: Record<string, unknown>,
+): Promise<{ status: 200 | 201; order: OrderView }> {
   const replayed = await replay(db, address, key, clock);
   if (replayed) return { status: 200, order: replayed };
   const market = typeof body.market_id === "string" ? getMarket(body.market_id) : undefined;
@@ -311,6 +418,7 @@ export async function createOrder(db: D1Database, address: string, clock: Clock,
         result: { status: 201 as const, order: view },
         stmts: [
           upsertOrder(db, acc, view, key, token), eventStmt(db, address, "RESERVE", id, accepted, placed.events[0], token),
+          db.prepare("UPDATE paper_accounts SET epoch_orders = epoch_orders + 1 WHERE address = ?1 AND last_write = ?2").bind(address, token),
           db.prepare("INSERT INTO idempotency_receipts (address, key, order_id, created_ts) SELECT ?1,?2,?3,?4 WHERE EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?5)")
             .bind(address, key, id, accepted, token),
         ],
@@ -389,6 +497,10 @@ export async function closeOrder(db: D1Database, address: string, clock: Clock, 
 
 export async function resetPortfolio(db: D1Database, address: string, clock: Clock) {
   return transact(db, address, clock, async (acc, token, now) => {
+    // T-PD-03: committed capital is fixed. The kill switch (a new on-chain commitment for the next journey) is the only restart.
+    if (await latestCommitment(db, address)) {
+      throw new ApiError(409, "CAPITAL_FIXED", "Your paper capital is committed and the portfolio cannot be reset. Use the kill switch to end this journey and start the next one.");
+    }
     // a reset of an untouched or never-created account writes nothing (N01, T3-02)
     const untouched = acc.version < 0 || (acc.active === null && acc.ledger.reservation === null && acc.ledger.cashMicroUsd === acc.starting
       && acc.ledger.realizedPnlMicroUsd === 0 && acc.ledger.feesPaidMicroUsd === 0

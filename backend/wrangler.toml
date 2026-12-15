@@ -24,3 +24,27 @@ SIWS_CHAIN_ID = "mainnet"
 # Comma-separated list of allowed browser origins. Empty = no CORS headers.
 CORS_ORIGINS = ""
 APP_VERSION = "0.1.0"
+# T-PD-03 paper capital (founder, 2026-12-15): the on-chain memo transaction is the required form ("message" is for tests only);
+# the user picks the amount once per journey within this range (micro-USD). Capital is always required before the first order
+# (T-PD-05 finding 4): no capital is created at run time; legacy capital comes only from migration 0007. CAPITAL_REQUIRED is kept
+# as documentation and must stay "true"; any other value is ignored (fail closed).
+# SOLANA_RPC_URL is a secret: `wrangler secret put SOLANA_RPC_URL` (https only; it may carry a provider key; it must serve mainnet,
+# checked by genesis hash). Optional SOLANA_RPC_URL_2 (secret, https, a different provider): when set, both must agree or nothing is granted.
+CAPITAL_COMMITMENT_FORM = "memo_tx"
+CAPITAL_REQUIRED = "true"
+# T-PD-13: every kill-switch restart (journey 2 and later) pays this many USDC base units (6 decimals) to PAYMENT_RECIPIENT, in the
+# commitment transaction itself. "0" switches the fee off. Missing or malformed: restarts answer 503 (fail closed). Journey 1 is free.
+RESTART_FEE_USDC_BASE_UNITS = "5000000"
+CAPITAL_MIN_MICRO_USD = "100000000"
+CAPITAL_MAX_MICRO_USD = "1000000000000"
+# T-PD-03 subscription (founder, 2026-12-15): 12.00 USDC for 30 days per payment, no automatic renewal. Payments ship on;
+# PAYMENTS_ENABLED = "false" (anything but "true") is the off switch. The mint is the public USDC mint, not a wallet.
+# Secrets, set at deploy and never committed: PAYMENT_RECIPIENT (the founder's wallet; payments are verified against its
+# associated USDC token account), SOLANA_RPC_URL, and optionally SUBSCRIPTION_ALLOWLIST (comma-separated test wallets).
+# Without PAYMENT_RECIPIENT or SOLANA_RPC_URL, instructions and verify answer 503 PAYMENTS_MISCONFIGURED.
+PAYMENTS_ENABLED = "true"
+PAYMENT_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+PAYMENT_AMOUNT = "12000000"
+PAYMENT_DECIMALS = "6"
+PAYMENT_TOKEN_SYMBOL = "USDC"
+PAYMENT_MAX_AGE_S = "86400"
