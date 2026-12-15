@@ -19,7 +19,9 @@ import {
 } from '@solana/kit'
 import { getAddMemoInstruction, LEGACY_MEMO_PROGRAM_ADDRESS_V3 } from '@solana-program/memo'
 
-import { COMMIT_UNIT_LIMIT, COMPUTE_BUDGET_PROGRAM, computeBudgetInstructions } from './compute-budget'
+import { COMMIT_UNIT_LIMIT, COMPUTE_BUDGET_PROGRAM, computeBudgetInstructions, RESTART_UNIT_LIMIT } from './compute-budget'
+import { RESTART_FEE_BASE_UNITS, type RestartFee } from './restart-fee'
+import { assertUsdcTransfer, usdcTransferInstructions, type UsdcTransfer } from './token-transfer'
 import { bytesEqual, decodeMessage, type PlainInstruction, TxShapeError } from './tx-shape'
 
 /**
@@ -118,7 +120,14 @@ export function killSwitchLine(ends: number, starts: number): string {
   return `Kill switch: this ends journey ${ends} and starts journey ${starts}.`
 }
 
-export function buildCommitmentTransaction(input: { wallet: string; memo: string; lifetime: Lifetime }): BuiltTransaction {
+/** T-PD-13: with `fee` (journey 2 and later), the 5 USDC restart fee goes in the same transaction, before the note. */
+export function buildCommitmentTransaction(input: {
+  wallet: string
+  memo: string
+  lifetime: Lifetime
+  fee?: RestartFee | null
+}): BuiltTransaction {
+  const fee = input.fee ?? null
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(address(input.wallet), m),
@@ -128,7 +137,8 @@ export function buildCommitmentTransaction(input: { wallet: string; memo: string
         m,
       ),
     // T-PD-12: our own unit limit and price first, so a wallet has less reason to add its own.
-    (m) => appendTransactionMessageInstructions(computeBudgetInstructions(COMMIT_UNIT_LIMIT), m),
+    (m) => appendTransactionMessageInstructions(computeBudgetInstructions(fee ? RESTART_UNIT_LIMIT : COMMIT_UNIT_LIMIT), m),
+    (m) => appendTransactionMessageInstructions(fee ? usdcTransferInstructions(feeTransfer(input.wallet, fee)) : [], m),
     (m) =>
       appendTransactionMessageInstruction(
         getAddMemoInstruction({ memo: input.memo }, { programAddress: address(MEMO_PROGRAM) }),
@@ -143,21 +153,32 @@ export function buildCommitmentTransaction(input: { wallet: string; memo: string
     messageBytes: new Uint8Array(transaction.messageBytes),
     transaction,
   }
-  assertCommitmentShape(built.messageBytes, { memo: input.memo, wallet: input.wallet })
+  assertCommitmentShape(built.messageBytes, { fee, memo: input.memo, wallet: input.wallet })
   return built
 }
 
+const feeTransfer = (wallet: string, fee: RestartFee): UsdcTransfer => ({ ...fee, wallet })
+
 /**
- * Exactly: fee payer = the wallet, the only signer; our unit limit and unit price (T-PD-12), then one Memo instruction
- * with no accounts whose data is the memo.
+ * Exactly: fee payer = the wallet, the only signer; our unit limit and unit price (T-PD-12); with `fee` (T-PD-13), the
+ * idempotent create of the recipient's USDC account and one transferChecked of exactly 5 USDC; then one Memo
+ * instruction with no accounts whose data is the memo.
  */
-export function assertCommitmentShape(messageBytes: Uint8Array, expect: { wallet: string; memo: string }): void {
+export function assertCommitmentShape(
+  messageBytes: Uint8Array,
+  expect: { wallet: string; memo: string; fee?: RestartFee | null },
+): void {
+  const fee = expect.fee ?? null
   const msg = decodeMessage(messageBytes)
   if (msg.feePayer !== expect.wallet) throw new TxShapeError('fee payer is not the wallet')
   if (msg.signers.length !== 1) throw new TxShapeError('more than one signer')
-  if (msg.instructions.length !== 3) throw new TxShapeError('not exactly the compute budget and one memo')
-  assertOwnComputeBudget(msg.instructions, COMMIT_UNIT_LIMIT)
-  const ix = msg.instructions[2]!
+  if (msg.instructions.length !== (fee ? 5 : 3)) throw new TxShapeError('not exactly the compute budget and one memo')
+  assertOwnComputeBudget(msg.instructions, fee ? RESTART_UNIT_LIMIT : COMMIT_UNIT_LIMIT)
+  if (fee) {
+    if (fee.amount !== RESTART_FEE_BASE_UNITS) throw new TxShapeError('restart fee amount')
+    assertUsdcTransfer(msg.instructions[2], msg.instructions[3], feeTransfer(expect.wallet, fee))
+  }
+  const ix = msg.instructions[fee ? 4 : 2]!
   if (ix.program !== MEMO_PROGRAM) throw new TxShapeError('the instruction is not the Memo program')
   if (ix.accounts.length !== 0) throw new TxShapeError('the memo names accounts')
   if (!bytesEqual(ix.data, new Uint8Array(getUtf8Encoder().encode(expect.memo))))

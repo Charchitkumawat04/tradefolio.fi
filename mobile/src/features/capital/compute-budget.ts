@@ -17,6 +17,8 @@ export const UNIT_PRICE_MICROLAMPORTS = 50_000n
 /** Unit limits, with room for a wallet's Lighthouse assertions. */
 export const COMMIT_UNIT_LIMIT = 100_000
 export const PAY_UNIT_LIMIT = 200_000
+/** T-PD-13: a restart commitment carries the 5 USDC fee transfer as well as its note. */
+export const RESTART_UNIT_LIMIT = 200_000
 /** The most priority fee the app accepts in what a wallet returns: 100,000 lamports = 0.0001 SOL. */
 export const MAX_PRIORITY_FEE_LAMPORTS = 100_000n
 /** Solana's base fee for one signature. */
