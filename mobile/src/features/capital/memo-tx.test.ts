@@ -13,6 +13,7 @@ import {
   checkCommitmentMessage,
   CommitmentRefused,
   killSwitchLine,
+  MAX_COMMITMENT_BYTES,
   MEMO_PROGRAM,
   parseUsdText,
 } from './memo-tx'
@@ -210,5 +211,50 @@ describe('the commitment transaction (criterion 1)', () => {
       ]
     })
     expect(() => decodeMessage(alt)).toThrow('address lookup tables are not allowed')
+  })
+})
+
+describe('T-PD-13 truth fix: the note names the restart fee when one is charged', () => {
+  const NO_FUNDS = 'This commits virtual capital. It moves no funds. It cannot be changed.'
+  const FEE = 'This commits virtual capital. Restart fee: 5.00 USDC to tradefolio.fi. It cannot be changed.'
+  const kill2 = { ...EXPECT, endsJourney: 1, journey: 2 }
+  const base = message({ journey: 2, kill: killSwitchLine(1, 2) })
+  const withFee = base.replace(NO_FUNDS, FEE)
+  it('with a fee: exactly the fee line is accepted', () => {
+    expect(checkCommitmentMessage(withFee, { ...kill2, restartFee: true })).toBe(withFee)
+  })
+  it('with a fee: "It moves no funds." is refused', () => {
+    expect(() => checkCommitmentMessage(base, { ...kill2, restartFee: true })).toThrow(new CommitmentRefused('unexpected line'))
+  })
+  it('without a fee (journey 1, or fee off): the fee line is refused and the old line accepted', () => {
+    expect(() => checkCommitmentMessage(withFee, kill2)).toThrow(new CommitmentRefused('unexpected line'))
+    expect(checkCommitmentMessage(base, kill2)).toBe(base)
+  })
+  it('any other fee wording or amount is refused', () => {
+    for (const line of [
+      'This commits virtual capital. Restart fee: 50.00 USDC to tradefolio.fi. It cannot be changed.',
+      'This commits virtual capital. Restart fee: 5.00 USDC to someone. It cannot be changed.',
+      'This commits virtual capital. Restart fee: 5.00 USDC to tradefolio.fi.',
+    ])
+      expect(() => checkCommitmentMessage(base.replace(NO_FUNDS, line), { ...kill2, restartFee: true })).toThrow(CommitmentRefused)
+  })
+  it('a fee note of 440 bytes is within the size the app accepts', () => {
+    expect(MAX_COMMITMENT_BYTES).toBeGreaterThanOrEqual(440)
+  })
+})
+
+describe('T-PD-13 truth fix: the challenge decides the note line by its fee', () => {
+  it('a fee in the challenge requires the fee line; none requires the old line', async () => {
+    const { checkChallenge, parseChallenge } = await import('./capital-api')
+    const NO_FUNDS = 'This commits virtual capital. It moves no funds. It cannot be changed.'
+    const FEE = 'This commits virtual capital. Restart fee: 5.00 USDC to tradefolio.fi. It cannot be changed.'
+    const note = message({ journey: 2, kill: killSwitchLine(1, 2) })
+    const raw = (memo: string, fee: unknown) =>
+      parseChallenge({ amount_micro_usd: 2_500_000_000, ends_journey: 1, expires_ts: 2_000_000_000, form: 'memo_tx', journey: 2, memo, message: memo, nonce: '0123456789abcdef0123456789abcdef', restart_fee: fee })
+    const expect2 = { amountMicroUsd: 2_500_000_000, endsJourney: 1, journey: 2, wallet: WALLET }
+    expect(() => checkChallenge(raw(note.replace(NO_FUNDS, FEE), { amount: '5.00' }), expect2, 1_900_000_000)).not.toThrow()
+    expect(() => checkChallenge(raw(note, { amount: '5.00' }), expect2, 1_900_000_000)).toThrow(CommitmentRefused)
+    expect(() => checkChallenge(raw(note, null), expect2, 1_900_000_000)).not.toThrow()
+    expect(() => checkChallenge(raw(note.replace(NO_FUNDS, FEE), null), expect2, 1_900_000_000)).toThrow(CommitmentRefused)
   })
 })

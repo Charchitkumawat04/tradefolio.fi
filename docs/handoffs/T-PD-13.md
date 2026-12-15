@@ -60,3 +60,24 @@ Packet: `docs/tasks/T-PD-13.md`, App section.
    - No device run.
    - The screens were type-checked and linted, not rendered.
    - The wording elsewhere (paywall, Profile, web FAQ) is EL's row.
+
+## Truth fix: the note's fee line, commit `0a9206a`
+
+Follows EL2's contract note (`agent/pay:docs/handoffs/T-PD-13.md`, "Truth fix").
+- **The rule** (`capital/memo-tx.ts` `checkCommitmentMessage`, `restartFee` option): when the challenge carries `restart_fee`, the fifth line must be exactly "This commits virtual capital. Restart fee: 5.00 USDC to tradefolio.fi. It cannot be changed."
+  - Without a fee (journey 1, or the fee switched off), it must be "This commits virtual capital. It moves no funds. It cannot be changed."
+  - "It moves no funds." together with a fee is refused, and so is any other amount, recipient or wording.
+- **Where it is decided:** `checkChallenge` (`capital/capital-api.ts`) sets `restartFee` from whether `restart_fee` is present. The fee itself is still checked by `checkRestartFee`.
+- **What is shown:** the screen shows the note word for word, as the backend issued it. The app never writes the text.
+- **Size:** 440 bytes is within the app's 512-byte limit. The 300,000/400,000 unit limits (T-PD-15) cover it, at about 157,000 units.
+- **Older notes:** a fee nonce issued with the old line before EL2's fix is now refused by the app. The user gets a new note; nothing is signed.
+
+**Tests:** `memo-tx.test.ts`, 6 new:
+- the fee line is accepted with a fee;
+- the old line is refused with a fee;
+- the fee line is refused without a fee, and the old line accepted;
+- other wordings and amounts are refused;
+- 440 bytes is within the limit;
+- `checkChallenge` decides the line by the challenge's fee.
+
+**Checks:** tsc 0, lint 0, vitest 0 (74 files, 1224 tests).

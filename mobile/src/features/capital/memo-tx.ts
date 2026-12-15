@@ -67,7 +67,14 @@ export function parseUsdText(text: string): number | null {
  */
 export function checkCommitmentMessage(
   memo: unknown,
-  expect: { wallet: string; journey: number; amountMicroUsd: number; endsJourney?: number | null },
+  expect: {
+    wallet: string
+    journey: number
+    amountMicroUsd: number
+    endsJourney?: number | null
+    /** T-PD-13: the challenge carries a restart fee, so the note must name it (and never say it moves no funds). */
+    restartFee?: boolean
+  },
 ): string {
   if (typeof memo !== 'string' || memo.length === 0) throw new CommitmentRefused('no message')
   if (getUtf8Encoder().encode(memo).length > MAX_COMMITMENT_BYTES) throw new CommitmentRefused('message too long')
@@ -92,7 +99,7 @@ export function checkCommitmentMessage(
     /^Wallet: \S+$/,
     /^Journey: \d+$/,
     /^Capital: \S+ USD \(virtual\)$/,
-    /^This commits virtual capital\. It moves no funds\. It cannot be changed\.$/,
+    expect.restartFee ? RESTART_FEE_LINE : NO_FUNDS_LINE,
     ...(ends === null ? [] : [/^Kill switch: /]),
     /^Chain ID: mainnet$/,
     /^Nonce: [0-9a-f]{32}$/,
@@ -113,6 +120,11 @@ export function assertOwnComputeBudget(ixs: PlainInstruction[], units: number): 
       throw new TxShapeError('compute budget')
   }
 }
+
+/** The fixed fifth line: journey 1, and any restart without a fee. */
+const NO_FUNDS_LINE = /^This commits virtual capital\. It moves no funds\. It cannot be changed\.$/
+/** T-PD-13 (EL2's contract note): the fifth line of a note whose transaction pays the 5 USDC restart fee. */
+const RESTART_FEE_LINE = /^This commits virtual capital\. Restart fee: 5\.00 USDC to tradefolio\.fi\. It cannot be changed\.$/
 
 const ISO_LINE = (name: string) => new RegExp(`^${name}: \\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$`)
 
