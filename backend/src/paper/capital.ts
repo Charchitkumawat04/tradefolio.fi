@@ -125,6 +125,11 @@ export async function issueCapitalChallenge(db: D1Database, env: CapitalEnv, add
     throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "Your paper capital for this journey is committed and cannot be changed. Use the kill switch to start the next journey.");
   }
   const journey = (current?.journey ?? 0) + 1;
+  // T-PD-21: while an unmatched restart fee is open (not yet reconciled), no restart is quoted: the answer is that receipt instead.
+  if (journey > 1) {
+    const hold = await openHold(db, address);
+    if (hold) throw holdError(hold, { current_journey: current?.journey ?? null });
+  }
   const nonce = toHex(randomBytes(16));
   const expires = now + CAPITAL_NONCE_TTL_S;
   // T-PD-13: journey 2 and later pay the restart fee. Its terms are fixed on the nonce now, so a later config change cannot alter them.
@@ -268,15 +273,31 @@ function feePaid(tx: Tx, address: string, message: string, fee: RestartFee): big
   return paid > 0n ? paid : 0n;
 }
 
-/** Record a paid receipt that started no journey (once per signature); returns the body fields that tell the app not to pay again. */
-async function keepReceipt(db: D1Database, address: string, nonce: string, sig: string, tx: Tx, paid: bigint, reason: string, now: number) {
-  await db.prepare("INSERT OR IGNORE INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts) VALUES (?1,?2,?3,?4,?5,?6,?7)")
+const receiptFields = (sig: string, paid: bigint) => ({ signature: sig, unmatched_fee: { signature: sig, amount: usdcText(paid), base_units: paid.toString() } });
+
+/**
+ * Record a paid receipt that started no journey (once per signature); returns the body fields that tell the app not to pay again.
+ * T-PD-21: the row is a hold on the wallet's paid restarts until reconciliation sets `resolved_ts`. A signature that granted a journey
+ * never gets a row: the insert itself checks it, so a lost race against an identical commit cannot record its winning signature.
+ */
+export async function keepReceipt(db: D1Database, address: string, nonce: string, sig: string, tx: Tx, paid: bigint, reason: string, now: number) {
+  await db.prepare(`INSERT OR IGNORE INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts)
+                    SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE NOT EXISTS (SELECT 1 FROM capital_commitments WHERE tx_signature = ?1)`)
     .bind(sig, address, `restart:${nonce}`, paid.toString(), tx.blockTime, reason, now).run();
-  return { signature: sig, unmatched_fee: { signature: sig, amount: usdcText(paid), base_units: paid.toString() } };
+  return receiptFields(sig, paid);
 }
 
 const unmatched = (details: Record<string, unknown>) => new ApiError(409, "RESTART_FEE_UNMATCHED",
   "This payment reached tradefolio.fi but could not start a journey. It is recorded; do not pay again. Contact support with its signature.", {}, details);
+
+/** T-PD-21: an open hold is a recorded restart-fee receipt that reconciliation has not resolved. Bound as ?1 = wallet. */
+const OPEN_HOLD = "address = ?1 AND reference LIKE 'restart:%' AND resolved_ts IS NULL";
+interface HoldRow { signature: string; amount: string }
+async function openHold(db: D1Database, address: string): Promise<HoldRow | null> {
+  return db.prepare(`SELECT signature, amount FROM payment_reconciliation WHERE ${OPEN_HOLD} ORDER BY recorded_ts, signature LIMIT 1`).bind(address).first<HoldRow>();
+}
+const holdError = (h: HoldRow, extra: Record<string, unknown> = {}) =>
+  unmatched({ ...receiptFields(h.signature, /^\d+$/.test(h.amount) ? BigInt(h.amount) : 0n), ...extra });
 
 /**
  * Verify the proof(s) for an issued message and record the commitment. Whatever proof is sent is verified; the configured form says
@@ -306,6 +327,18 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   }
   const fee = feeOf(row);
   const current = await latestCommitment(db, address);
+  // T-PD-21: while a hold is open, no restart is granted. Another paid receipt reported meanwhile is recorded too, never dropped.
+  if (row.journey > 1) {
+    const hold = await openHold(db, address);
+    if (hold) {
+      if (fee && typeof txSig === "string" && txSig !== hold.signature && rpc) {
+        const found = await recordedTransaction(db, rpc, txSig, now, "capital", address);
+        const paid = found.kind === "ok" ? feePaid(found.tx, address, row.message, fee) : 0n;
+        if (found.kind === "ok" && paid > 0n) await keepReceipt(db, address, nonce!, txSig, found.tx, paid, "RESTART_FEE_HELD", now);
+      }
+      throw holdError(hold, { current_journey: current?.journey ?? null });
+    }
+  }
   const taken = (current?.journey ?? 0) >= row.journey;
   // T-PD-17: a paid receipt for a journey that another receipt already started (or for a used note) is kept, not refused away.
   if (fee && typeof txSig === "string" && (taken || row.used_ts !== null) && rpc) {
@@ -316,7 +349,7 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
     if (found.kind === "not_found") throw new ApiError(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
     if (found.kind === "not_finalized") throw new ApiError(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
     const paid = feePaid(found.tx, address, row.message, fee);
-    if (paid > 0n) throw unmatched(await keepReceipt(db, address, nonce!, txSig, found.tx, paid, "RESTART_FEE_UNMATCHED", now));
+    if (paid > 0n) throw unmatched({ ...(await keepReceipt(db, address, nonce!, txSig, found.tx, paid, "RESTART_FEE_UNMATCHED", now)), current_journey: current?.journey ?? null });
   }
   if (taken) throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "This journey's capital is already committed and cannot be changed.");
   if (row.used_ts !== null) throw new ApiError(409, "CAPITAL_NONCE_USED", "This commitment request was already used.");
@@ -369,17 +402,29 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   }
 
   // T-PD-17: a paid receipt that loses the write below to a concurrent commit is kept and answered RESTART_FEE_UNMATCHED.
+  // T-PD-21 P1.2: first re-read the winner. The same nonce and signature won: this is an identical concurrent retry, answered as a
+  // sequential retry is (finish the transition, 201), with no reconciliation row. Otherwise the answer carries the current journey.
+  const currentJourney = async () => ({ current_journey: (await latestCommitment(db, address))?.journey ?? null });
+  const sameWinner = async () => {
+    const w = await db.prepare("SELECT nonce, tx_signature FROM capital_commitments WHERE address = ?1 AND journey = ?2").bind(address, row.journey)
+      .first<{ nonce: string | null; tx_signature: string | null }>();
+    return w !== null && w.nonce === nonce && typeof txSig === "string" && w.tx_signature === txSig;
+  };
   const keepIfPaid = async (reason: string) => {
     const paid = fee && landedTx && typeof txSig === "string" ? feePaid(landedTx, address, row.message, fee) : 0n;
-    if (paid > 0n) throw unmatched(await keepReceipt(db, address, nonce!, txSig as string, landedTx!, paid, reason, now));
+    if (paid > 0n) throw unmatched({ ...(await keepReceipt(db, address, nonce!, txSig as string, landedTx!, paid, reason, now)), ...(await currentJourney()) });
   };
+  const restartGuard = row.journey > 1 ? 1 : 0;
   // One transaction: consume the nonce (still unexpired at write time), insert this journey's commitment, and, when the wallet has no
   // stored account in an earlier journey, close the previous journey's summary from its commitment (nothing was traded in it).
   const ts = clock();
   let results: D1Result[];
   try {
     results = await db.batch([
-      db.prepare("UPDATE capital_nonces SET used_ts = ?1 WHERE nonce = ?2 AND address = ?3 AND used_ts IS NULL AND expires_ts + ?4 > max(?1, unixepoch())").bind(ts, nonce, address, deadline - row.expires_ts),
+      // T-PD-21: a restart is never granted while a hold is open, checked in the same statement that consumes the nonce
+      db.prepare(`UPDATE capital_nonces SET used_ts = ?1 WHERE nonce = ?2 AND address = ?3 AND used_ts IS NULL AND expires_ts + ?4 > max(?1, unixepoch())
+                    AND (?5 = 0 OR NOT EXISTS (SELECT 1 FROM payment_reconciliation WHERE address = ?3 AND reference LIKE 'restart:%' AND resolved_ts IS NULL))`)
+        .bind(ts, nonce, address, deadline - row.expires_ts, restartGuard),
       db.prepare(`INSERT INTO capital_commitments (address, journey, amount_micro_usd, committed_ts, nonce, message, signature, tx_signature, legacy, restart_fee_base_units)
                   SELECT ?1,?2,?3,?4,?5,?6,?7,?8,0,?9 WHERE changes() = 1`).bind(address, row.journey, row.amount_micro_usd, ts, nonce, row.message, signature, txSig ?? null, fee?.baseUnits.toString() ?? null),
       db.prepare(`INSERT OR IGNORE INTO journey_summaries (address, journey, epoch, capital_micro_usd, started_ts, ended_ts, final_cash_micro_usd, final_equity_micro_usd,
@@ -390,17 +435,33 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
     ]);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
+    if (/UNIQUE|PRIMARY KEY/i.test(msg) && await sameWinner()) {
+      await completeTransition(db, address, clock);
+      return capitalView(db, env, address);
+    }
     if (/UNIQUE|PRIMARY KEY/i.test(msg) && /tx_signature/.test(msg)) throw new ApiError(409, "TX_ALREADY_USED", "That transaction already committed capital.");
     if (/UNIQUE|PRIMARY KEY/i.test(msg)) {
       await keepIfPaid("RESTART_FEE_UNMATCHED");
-      throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "This journey's capital is already committed and cannot be changed.");
+      throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "This journey's capital is already committed and cannot be changed.", {}, await currentJourney());
     }
     throw e;
   }
   if ((results[0]!.meta.changes ?? 0) !== 1) {
+    if (await sameWinner()) {
+      await completeTransition(db, address, clock);
+      return capitalView(db, env, address);
+    }
     const cur = await db.prepare("SELECT used_ts FROM capital_nonces WHERE nonce = ?1").bind(nonce).first<{ used_ts: number | null }>();
+    if (cur?.used_ts == null && restartGuard) { // a hold opened while this receipt was verified: keep this receipt too, grant nothing
+      const hold = await openHold(db, address);
+      if (hold) {
+        const paid = fee && landedTx && typeof txSig === "string" ? feePaid(landedTx, address, row.message, fee) : 0n;
+        if (paid > 0n) await keepReceipt(db, address, nonce!, txSig as string, landedTx!, paid, "RESTART_FEE_HELD", now);
+        throw holdError(hold, await currentJourney());
+      }
+    }
     await keepIfPaid(cur?.used_ts != null ? "RESTART_FEE_UNMATCHED" : "RESTART_FEE_LANDED_LATE");
-    if (cur?.used_ts != null) throw new ApiError(409, "CAPITAL_NONCE_USED", "This commitment request was already used.");
+    if (cur?.used_ts != null) throw new ApiError(409, "CAPITAL_NONCE_USED", "This commitment request was already used.", {}, await currentJourney());
     throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
   }
   // Close the previous journey before answering (T-PD-05 finding 6). The commitment is recorded and blocks orders in the old journey
