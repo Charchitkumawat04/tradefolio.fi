@@ -115,7 +115,7 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
 
   return (
     <View className="gap-5">
-      <Card className="w-full gap-3 p-4">
+      <Card className="w-full gap-3 rounded-[28px] p-4">
         <Card.Body className="gap-3">
           <View className="gap-1">
             <View className="flex-row items-center justify-between gap-3">
@@ -160,7 +160,7 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
               <Text className="text-sm font-semibold uppercase text-neutral-500 dark:text-neutral-400">
                 {group.title}
               </Text>
-              <Card className="w-full gap-3 p-4">
+              <Card className="w-full gap-3 rounded-[28px] p-4">
                 <Card.Body className="gap-4">
                   {group.transactions.map((transaction) => {
                     const explorerUrl = getExplorerUrl({

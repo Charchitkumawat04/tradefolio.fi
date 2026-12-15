@@ -65,6 +65,17 @@ export const gradient = {
     /** dp, under the status bar, full width, behind the content. */
     height: 200,
   },
+  /**
+   * The page every card stands on (T-PD-25): a soft vertical gradient, mint at the top, a warm neutral at the bottom,
+   * drawn once behind the scrolling content. Every stop keeps `muted` text at 4.5 : 1 or more.
+   */
+  page: {
+    stops: [
+      { color: '#E8F3EE', offset: 0 },
+      { color: '#EEF2F0', offset: 0.42 },
+      { color: '#F3F4F2', offset: 1 },
+    ],
+  },
 } as const
 
 /** SIMPLE_CHANGES.md §1.5. Rows, sections and screens have no radius: they are not boxes. */
@@ -73,8 +84,8 @@ export const radius = {
   sm: 12,
   /** Banners. */
   md: 16,
-  /** A card (T-PD-25), on every screen. */
-  card: 24,
+  /** A card (T-PD-25), on every screen. A0's addition asked for a large radius, about 28 to 32. */
+  card: 28,
   /** The panel after a challenge answer; a dialog. */
   lg: 26,
   /** The top corners of a bottom sheet. */
@@ -120,6 +131,8 @@ export const motion = {
  */
 export const shadow = {
   card: '0px 6px 20px rgba(11,42,34,0.06), 0px 1px 3px rgba(11,42,34,0.05)',
+  /** The active tab's pill, raised inside the glass bar (T-PD-25): a short shadow under it and a lit top edge. */
+  raised: '0px 2px 6px rgba(11,42,34,0.28), inset 0px 1px 0px rgba(255,255,255,0.28)',
 } as const
 
 /**

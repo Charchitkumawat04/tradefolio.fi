@@ -8,7 +8,16 @@
 // Text on glass is `ink` (or `onBrand` on a brand fill). `muted` is not used on glass: over dark content it drops
 // under 4.5 : 1.
 import { BlurView } from 'expo-blur'
-import { type ComponentRef, type ReactNode, type RefObject, useEffect, useState } from 'react'
+import {
+  type ComponentProps,
+  type ComponentRef,
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useState,
+} from 'react'
 import { AccessibilityInfo, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 
 import { color, glass } from '@/theme/tokens'
@@ -49,6 +58,12 @@ export function useReduceTransparency() {
   return plain
 }
 
+/**
+ * The blur target of the screen a glass surface floats over. `Screen` provides it to its floating header and its
+ * pinned footer, and clears it for the scrolling content: a blur view must never sit inside the view it blurs.
+ */
+export const GlassTarget = createContext<RefObject<ComponentRef<typeof View> | null> | null>(null)
+
 /** Real blur exists on iOS and on Android 12 and later. */
 export const CAN_BLUR = Platform.OS === 'ios' || (Platform.OS === 'android' && Number(Platform.Version) >= 31)
 
@@ -75,10 +90,13 @@ export function GlassSurface({
   style?: StyleProp<ViewStyle>
   blurTarget?: RefObject<ComponentRef<typeof View> | null>
   edge?: boolean
-  onLayout?: React.ComponentProps<typeof View>['onLayout']
-  accessibilityRole?: React.ComponentProps<typeof View>['accessibilityRole']
+  onLayout?: ComponentProps<typeof View>['onLayout']
+  accessibilityRole?: ComponentProps<typeof View>['accessibilityRole']
 }) {
-  const mode = glassMode({ canBlur: CAN_BLUR, hasTarget: !!blurTarget, reduceTransparency: useReduceTransparency() })
+  const fromScreen = useContext(GlassTarget)
+  const target = blurTarget ?? fromScreen ?? undefined
+  const plain = useReduceTransparency()
+  const mode = glassMode({ canBlur: CAN_BLUR, hasTarget: !!target, reduceTransparency: plain })
   const radius = StyleSheet.flatten(style)?.borderRadius
   return (
     <View
@@ -95,7 +113,7 @@ export function GlassSurface({
         <>
           <BlurView
             blurMethod="dimezisBlurViewSdk31Plus"
-            blurTarget={blurTarget}
+            blurTarget={target}
             intensity={glass.blur}
             style={StyleSheet.absoluteFill}
             tint="light"

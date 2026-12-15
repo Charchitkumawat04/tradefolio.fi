@@ -18,9 +18,11 @@ export function PlayScreen() {
   if (seenView !== params.view) {
     setSeenView(params.view)
     if (params.view === 'portfolio') setSub('portfolio')
+    // T-PD-25 §4: the introduction's "Start with Learn" opens the Learn view, also when Play was already open.
+    if (params.view === 'learn') setSub('learn')
   }
   return (
-    <Screen header={<AppBar title="Play" />}>
+    <Screen floating={<AppBar title="Play" />}>
       <Segmented
         accessibilityLabel="Play views"
         onChange={setSub}

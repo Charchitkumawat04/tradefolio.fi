@@ -6,8 +6,9 @@ import { usePortfolio } from '@/features/paper/use-paper'
 import { GradeBadge } from '@/features/signals/signal-card'
 import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
 import { color, space } from '@/theme/tokens'
+import { Card } from '@/ui/card'
 import { CoinMark } from '@/ui/coin'
-import { Icon, type IconName, PressableRow, Screen, SectionHead } from '@/ui/primitives'
+import { Icon, type IconName, Screen, SectionHead } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { ROW_NAME } from './check'
@@ -84,7 +85,9 @@ function EntryOpen({ id }: { id: string }) {
   if (!e) {
     return (
       <Screen>
-        <T variant="body">This entry is not on this phone.</T>
+        <Card>
+          <T variant="body">This entry is not on this phone.</T>
+        </Card>
       </Screen>
     )
   }
@@ -121,28 +124,31 @@ function EntryOpen({ id }: { id: string }) {
         </T>
       </View>
 
+      {/* T-PD-25: each part of the entry is a card with its heading inside. */}
       {/* Two separate rows, never one verdict (T-PD-08 B4): following the plan is not called a good trade. */}
-      <View>
-        <KeyValue icon={PROCESS_ICON[p]} k="Process" v={PROCESS_TEXT[p]} />
-        <KeyValue k="Result" v={resultText(e)} />
-        {/* T-PD-18: when a pending order's fill shows. */}
-        {e.state === 'placed' && e.orderStatus === 'PENDING' ? <T variant="meta">{PENDING_FILL_LINE}</T> : null}
-      </View>
-      {note ? (
-        <T tone={color.ink2} variant="note">
-          {note}
-        </T>
-      ) : null}
+      <Card gap={space[2]}>
+        <View>
+          <KeyValue icon={PROCESS_ICON[p]} k="Process" v={PROCESS_TEXT[p]} />
+          <KeyValue k="Result" v={resultText(e)} />
+          {/* T-PD-18: when a pending order's fill shows. */}
+          {e.state === 'placed' && e.orderStatus === 'PENDING' ? <T variant="meta">{PENDING_FILL_LINE}</T> : null}
+        </View>
+        {note ? (
+          <T tone={color.ink2} variant="note">
+            {note}
+          </T>
+        ) : null}
+      </Card>
 
       {e.reasoning ? (
-        <>
+        <Card>
           <SectionHead title="Why this trade" />
           <T variant="body">{`“${e.reasoning}”`}</T>
-        </>
+        </Card>
       ) : null}
 
       {e.planVersion !== null ? (
-        <>
+        <Card gap={space[3]}>
           <SectionHead title="Checks at entry" />
           {/* T-PD-08 B10 (UXR cuts 16–20): one line for the override and the version checked against. */}
           <T tone={color.muted} variant="meta">
@@ -185,11 +191,11 @@ function EntryOpen({ id }: { id: string }) {
               </View>
             ))}
           </View>
-        </>
+        </Card>
       ) : null}
 
       {trade.length > 0 ? (
-        <>
+        <Card>
           <SectionHead title="The trade" />
           <View>
             {trade.map(([k, v]) => (
@@ -199,28 +205,26 @@ function EntryOpen({ id }: { id: string }) {
           {order?.status === 'CLOSED' && order.exit_reason ? (
             <T variant="meta">{`${EXIT_TEXT[order.exit_reason]}.`}</T>
           ) : null}
-        </>
+        </Card>
       ) : null}
 
       {isOwnIdea(e) ? (
-        <>
+        <Card>
           {/* T-PD-16: no signal behind it, so no link to one. */}
           <SectionHead title="The idea" />
           <T variant="bodyStrong">{`${e.asset} · ${e.claim}`}</T>
-        </>
+        </Card>
       ) : (
-        <>
+        <Card
+          accessibilityLabel={`${e.asset}, ${e.claim}. Opens the signal.`}
+          onPress={() => router.push({ params: { id: e.signalId }, pathname: '/discover/signal/[id]' })}
+        >
           <SectionHead title="The signal" />
-          <PressableRow
-            accessibilityLabel={`${e.asset}, ${e.claim}. Opens the signal.`}
-            onPress={() => router.push({ params: { id: e.signalId }, pathname: '/discover/signal/[id]' })}
-          >
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[3] }}>
-              <T style={{ flex: 1 }} variant="bodyStrong">{`${e.asset} · ${e.claim}`}</T>
-              <Icon name="chevron-right" size={20} tone={color.lineStrong} />
-            </View>
-          </PressableRow>
-        </>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[3] }}>
+            <T style={{ flex: 1 }} variant="bodyStrong">{`${e.asset} · ${e.claim}`}</T>
+            <Icon name="chevron-right" size={20} tone={color.lineStrong} />
+          </View>
+        </Card>
       )}
       {/* The grade saved when the trade was placed; an older entry without one shows none rather than today's. */}
       {e.grade ? <GradeBadge grade={e.grade} withKind /> : null}

@@ -24,8 +24,8 @@ describe('T-PD-25 primitives', () => {
     }
   })
 
-  it('Card: white, radius 24, soft shadow, no border', () => {
-    expect(radius.card).toBe(24)
+  it('Card: white, radius 28 (the packet said 24; A0\'s addition asked for about 28 to 32), soft shadow, no border', () => {
+    expect(radius.card).toBe(28)
     const surface = card.slice(card.indexOf('const SURFACE'), card.indexOf('export function Card'))
     expect(surface).toContain('backgroundColor: color.paper')
     expect(surface).toContain('borderRadius: radius.card')

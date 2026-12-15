@@ -35,7 +35,7 @@ export function ToolsUiActionCard({
   const submitDisabled = !text.trim() || isLoading
 
   return (
-    <Card className="w-full gap-3 p-4">
+    <Card className="w-full gap-3 rounded-[28px] p-4">
       <Card.Body className="gap-4">
         <View className="gap-1">
           <Card.Title className="text-xl font-bold">{title}</Card.Title>
