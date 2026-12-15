@@ -8,10 +8,10 @@ Style: the green simple app, exactly as `docs/design/SIMPLE_CHANGES.md` section 
 |---|---|---|
 | (a) | Navigation | Ready |
 | (b) | My plan | Ready |
-| (c) | Pre-trade check | Next |
-| (d) | Diary | Next |
-| (e) | Paywall | After (d) |
-| (f) | Capital commitment | After (e) |
+| (c) | Pre-trade check | Ready |
+| (d) | Diary | Ready |
+| (e) | Paywall | Next |
+| (f) | Capital commitment | Next |
 
 **Marks used below.** **[M]** means it must be in today's build. **[L]** means leave it out if time is short, and say so in the handoff.
 
@@ -253,7 +253,7 @@ Line under the heading, in `meta`, `muted`: **"Short sentences you can answer ye
 
 ### (b).5 Fact lines (these do not stop saving)
 
-Each is a `Notice`, `tone="warning"`, `triangle-alert`, under its group, with no title and no button. They state arithmetic and stop there.
+Each is a `Notice`, `tone="warning"` (the warning Banner), under its group. The text below is its `title`; it has no body and no button. They state arithmetic and stop there.
 
 | Under group | When | Text |
 |---|---|---|
@@ -307,3 +307,352 @@ Opening My plan with nothing saved shows the screen of (b).2 with every box empt
 Stack header "Earlier versions". A list, newest first. Each row: **"Version 2"** in `bodyStrong`; under it in `meta`, `muted`, **"Saved 15 Dec 2026, 14:05. In use until 16 Dec 2026, 09:30."** (the newest reads "In use now."). Tapping a row opens the plan screen read-only: every field disabled, no Save button, and at the top a `Notice`: **"Version 2. You cannot edit an earlier version."** Versions are never deleted by the user except through Profile, "Clear data".
 
 Profile's "Clear data" alert gains one sentence: **"This also deletes your plan and your diary from this phone."**
+
+---
+
+## (c) The pre-trade check
+
+It lives inside `PaperOrderCard` on the signal screen, between the size chips and the button. It appears only when a plan is saved (and, with the paywall on, the wallet is entitled). Otherwise the card is as it is today, plus the one-time offer of (c).7.
+
+### (c).1 Two words that must not collide **[M]**
+
+The card today says "Paper trade this plan", meaning the signal's stop and target. With "My plan" on the same card that reads two ways. So, on this card only:
+
+| Today | Becomes |
+|---|---|
+| "Paper trade this plan" | **"Paper trade this signal"** |
+| "… Stop and target are this plan's percentages applied to the latest close at the moment you tap. 1×, long." | **"… Stop and target are this signal's percentages applied to the latest close at the moment you tap. 1×, long."** |
+| "To place a paper trade from this plan, sign in so it is saved to your wallet address." | **"To place a paper trade from this signal, sign in so it is saved to your wallet address."** |
+
+Nothing else in that paragraph changes, and it stays whole and visible before the button. From here on, "my plan" always means the user's plan. These are three word changes to existing risk copy: QAS should see them.
+
+### (c).2 Layout, every check passing
+
+```
+┌──────────────────────────────────────────┐
+│ ▤ Paper trade this signal                │  bodyStrong
+│ ( $100 ) ( $500 ) ( $1,000 ) ( $2,500 )  │  Chips, as today
+│                                          │
+│ Check against my plan          My plan ›│  noteStrong + Text button
+│ ✓ Size                                   │
+│   $500.00, within your $500.00 position  │
+│   size.                                  │
+│ ✓ Loss at the stop                       │
+│   $7.50 before fees, within your $10.00  │
+│   limit.                                 │
+│ ✓ Trades today                           │
+│   This is trade 2 of 3.                  │
+│ ✓ My hours                               │
+│   SOL, 09:00 to 17:00. It is 14:05.      │
+│                                          │
+│ My rules                                 │  noteStrong
+│ Tick each rule this trade follows.       │  meta, muted
+│ [✓] I enter only after the hourly        │  checkbox rows
+│     candle closes.                       │
+│ [✓] I do not add to a losing trade.      │
+│                                          │
+│ Why this trade?                          │  Field, text
+│ ┌──────────────────────────────────────┐ │
+│ │ Breakout held on the retest.         │ │
+│ └──────────────────────────────────────┘ │
+│                                          │
+│ Virtual money only. The order stays      │  meta (existing paragraph)
+│ pending until the next hourly bar ...    │
+│                                          │
+│ [      Place paper order · $500      ]   │  Primary
+│ Follows my plan.                         │  meta, centred
+└──────────────────────────────────────────┘
+```
+
+Order inside the card: heading; chips; the four computed rows; the rules; the reason; the existing paragraph; any existing notice (pending order, order open, error, result); the button; the line under the button.
+
+**Chips.** The four sizes stay. With a plan saved, the chip selected at first is the largest one that is not above the plan's position size; if all four are above it, $100.
+
+**Heading row.** "Check against my plan" in `noteStrong`. At its end a Text button **"My plan"** that opens `diary/plan`.
+
+### (c).3 The four computed rows
+
+Each row: an icon 18 dp, the name in `noteStrong`, `ink`, and under it one sentence in `note`, `ink2`. The text is always ink; only the icon carries colour, and the icon's shape differs too.
+
+| State | Icon | Colour |
+|---|---|---|
+| Passes | `circle-check` | `up` |
+| Does not match (can be overridden) | `triangle-alert` | `warn` |
+| Past a hard limit | `octagon-x` (add to the vendored set) | `down` |
+
+Accessible label of a row: the state in words, then the name, then the sentence. "Passes. Size. $500.00, within your $500.00 position size." / "Does not match. …" / "Past a hard limit. …"
+
+| # | Name | What is compared | Passes | Fails |
+|---|---|---|---|---|
+| 1 | Size | The chip's size against the plan's position size (margin per trade × leverage). Passes when size ≤ position size | "$500.00, within your $500.00 position size." | "$1,000.00, above your $500.00 position size." |
+| 2 | Loss at the stop **(hard)** | The chip's size × this signal's stop per cent, against "Most I will lose on one trade". Passes when it is ≤ the limit | "$7.50 before fees, within your $10.00 limit." | "$15.00 before fees, above your $10.00 limit." |
+| 3 | Trades today **(hard)** | Paper orders placed since midnight, the user's time, not counting any cancelled before it filled or refused by the server, against "Most trades in a day". Passes when placed < limit | "This is trade 2 of 3." | "You have placed 3 of 3 today." |
+| 4 | My hours | The signal's coin and the phone's time now, against that coin's block in "When I trade" | With hours: "SOL, 09:00 to 17:00. It is 14:05." With "Any time": "SOL, any time." | Outside: "SOL, 09:00 to 17:00. It is 21:14." Coin off: "ETH is not in your plan." |
+
+Why size is compared with position size and not with margin: the paper engine is 1×, so a paper order of the plan's position size loses the same dollars at the stop as the leveraged trade the plan describes.
+
+The rows recompute when the chip changes and once a minute. They are computed again at the tap, with a fresh clock and a fresh count, exactly as eligibility already is; the tap's result is what the diary stores.
+
+Under row 2, when the plan has a stop loss or take profit and it differs from the signal's, one line in `meta`, `muted`, not a check and never marking the trade: **"This signal's stop is 1.5% and its target 3.0%. Your plan says 1.0% and 2.0%. The paper order uses the signal's."** **[L]**
+
+### (c).4 My rules and the reason
+
+**My rules.** Heading "My rules" in `noteStrong`; under it in `meta`, `muted`: **"Tick each rule this trade follows."** One checkbox row per rule, in the plan's order, all unticked at first, the whole row tappable, 48 dp at least. Accessible role checkbox, label the rule's text. A plan with no rules shows no "My rules" block at all.
+
+A rule left unticked is a check that does not match, the same weight as Size or My hours.
+
+**The reason.** A `Field`, text, one line that grows to three, label **"Why this trade?"**, placeholder **"What you see now, in one line."**, up to 140 characters, counter from 120. It is needed for every order placed with a plan, whether or not the checks pass. Empty at the tap: the button stays disabled and under the field, in `meta`, `down`: **"Write one line before you place the order."** (shown only after the user has tried the button or left the field empty once).
+
+### (c).5 The button and the three outcomes
+
+| Outcome | When | Button | Line under the button (`meta`, centred) |
+|---|---|---|---|
+| Follows the plan | All four rows pass and every rule is ticked | Primary, **"Place paper order · $500"** (as today) | "Follows my plan." |
+| Breaks the plan | No hard limit is passed, and Size or My hours fails or a rule is unticked | Secondary, **"This breaks my plan"** | "Does not match: size, my hours, 1 rule." |
+| Past a hard limit | Row 2 or row 3 fails | Primary, disabled, **"Place paper order · $500"** | none; the Banner below replaces it |
+
+Existing states (wait, a waiting order, an order already open, not signed in) keep their own labels and come first, as today.
+
+**Breaks the plan.** Tapping "This breaks my plan" opens a system alert:
+
+- Title: **"Place a trade that breaks your plan?"**
+- Body: **"It does not match: size, my hours, 1 rule. The diary will mark it "Broke the plan" whatever the result."**
+- Buttons: **"Go back"** (the cancel style, and the default) and **"Place it anyway"**.
+
+"Go back" closes the alert and changes nothing. "Place it anyway" places the order through the existing flow. The list after "It does not match:" names, in this order and only those that apply: "size", "my hours", then "1 rule" or "2 rules".
+
+**Past a hard limit.** A danger `Notice` (the error Banner) above the button. No button anywhere on the card places the order.
+
+| Which | Title | Body |
+|---|---|---|
+| Loss at the stop | "Past your loss limit" | "At $1,000.00 this trade loses $15.00 at the stop. Your limit is $10.00. Sizes up to $666.00 stay within it." |
+| Trades today | "Done for today" | "You have placed 3 of 3 trades today. Your plan stops here. Paper orders open again at midnight." |
+| Both | "Done for today" | The trades-today body only |
+
+"Sizes up to $666.00" is the limit ÷ the signal's stop per cent, rounded down to the dollar. If that is below $100.00, the last sentence becomes: **"No size on this card stays within it."**
+
+There is no override, no "just this once" and no link to the plan inside these Banners. A looser limit saved now starts tomorrow ((b).6).
+
+### (c).6 After the order is placed
+
+The existing order result notice shows, unchanged. Under it, one line in `note`, `ink2`, with a Text button:
+
+- **"In your diary as: Followed the plan."** + **"Open entry"**
+- **"In your diary as: Broke the plan (size, my hours)."** + **"Open entry"**
+
+The ticks and the reason clear. If the order was refused by the server, nothing is written to the diary and the count for today does not rise.
+
+### (c).7 No plan saved: the offer, once
+
+Paper trading works exactly as today. Once, above the order card, a `Note` panel:
+
+- Title: **"Hold your trades to a plan"**
+- Body: **"Write your size, your stop and your daily limit once. Each paper trade is then checked against them."**
+- Primary button inside the panel: **"Write my plan"** (opens `diary/plan`). Text button: **"Not now"**.
+
+After either button it never shows again on this phone. The Diary tab keeps its own empty state ((b).7).
+
+---
+
+## (d) The diary
+
+### (d).1 The Diary tab, with a plan
+
+```
+┌──────────────────────────────────────────┐
+│ Diary                                    │  AppBar
+├──────────────────────────────────────────┤
+│ My plan                     Version 2  › │  Row
+│ Today                    1 of 3 trades   │  key and value row
+│                                          │
+│ Process                                  │  SectionHead
+│ 80%                                      │  figure
+│ 8 of 10 closed trades followed the plan. │  note
+│                                          │
+│             Profit        Loss           │  label
+│ ┌──────────────┬──────────────┐          │
+│ │ Followed     │ Followed     │          │  brandTint
+│ │ the plan     │ the plan     │          │
+│ │ 5            │ 3            │          │  figureSmall
+│ ├──────────────┼──────────────┤          │
+│ │ Broke        │ Broke        │          │  paperSunk
+│ │ the plan     │ the plan     │          │
+│ │ 1            │ 1            │          │
+│ └──────────────┴──────────────┘          │
+│ Rows are your process. Columns are the   │  meta, muted
+│ result after costs. Only the rows are    │
+│ up to you.                               │
+│                                          │
+│ Summary after 20 closed trades. 10 to    │  meta, muted
+│ go.                                      │
+│                                          │
+│ Trades                                   │  SectionHead
+│ (S) SOL · 15 Dec, 14:05                › │
+│     ✓ Followed the plan                  │
+│     Result: −$6.10 after costs           │
+│ (B) BTC · 15 Dec, 10:02                › │
+│     ⚠ Broke the plan                     │
+│     Open                                 │
+└──────────────────────────────────────────┘
+```
+
+**Row "My plan".** End text "Version 2". Opens `diary/plan`.
+
+**Row "Today".** Key "Today", value **"1 of 3 trades"**. At the limit the row is replaced by neutral text on the page (a neutral `Notice`, `circle-check` icon, not a warning): title **"Done for today"**, body **"You have placed 3 of 3 trades. Your plan stops here. Paper orders open again at midnight."** Reaching the limit is the plan working, so it is never amber or red.
+
+**Process score.** The share of closed trades that followed the plan, to the whole per cent, in `figure`, `ink`. Under it in `note`, `ink2`: **"8 of 10 closed trades followed the plan."** The count always shows with the per cent.
+
+| Closed trades with a plan | What shows |
+|---|---|
+| 0 | In place of the figure, in `body`, `muted`: **"No closed trades yet."** The grid shows four zeros. |
+| 1 to 4 | The figure is the count, not a per cent: **"2 of 3"**, and under it **"closed trades followed the plan."** |
+| 5 or more | The per cent and the count, as drawn |
+
+The score has one colour at every value. No badge, streak, level or praise at 100%, and no warning at a low value.
+
+**The four cells.** Two columns headed **"Profit"** and **"Loss"** in `label`, `muted`. Two rows. Each cell: its process label in `meta`, its count in `figureSmall`, `ink`. The top row (followed the plan) has `brandTint` fill; the bottom row has `paperSunk` fill. **The two columns look the same**: no green for profit, no red for loss. Radius `md` on the outer corners, 2 dp `paper` gap between cells.
+
+- "Profit" means a result above $0.00 after fees and slippage. Anything else is under "Loss".
+- Accessible label of a cell: "Followed the plan, loss: 3 trades."
+- Under the grid, in `meta`, `muted`: **"Rows are your process. Columns are the result after costs. Only the rows are up to you."**
+
+**Summary line.** In `meta`, `muted`: **"Summary after 20 closed trades. 10 to go."** When a summary is ready and unopened, a `Note` panel takes its place: title **"20 trades closed"**, body **"See which checks you kept and which you broke."**, Primary button **"Open summary"**. Once opened, it becomes a Row **"Last 20 trades"** with end text "Trades 1 to 20".
+
+**Trades list.** Newest first. Each row, whole row tappable:
+
+1. Coin logo 32 dp; **"SOL · 15 Dec, 14:05"** in `bodyStrong` (the time the order was placed, the user's time).
+2. The process label with its icon, in `note`: `circle-check` in `up` and **"Followed the plan"**, or `triangle-alert` in `warn` and **"Broke the plan"**, or `circle-minus` in `muted` and **"No plan at the time"**. The text is `ink`.
+3. The result in `note`, `ink2`: **"Result: +$4.20 after costs"**, **"Result: −$6.10 after costs"**, or the state: **"Waiting to fill"**, **"Open"**, **"Cancelled before it filled"**. The result is ink in both directions.
+
+Foot of the list, in `meta`, `muted`: **"Kept on this phone. Paper trades are virtual."**
+
+**What counts.**
+
+| Trade | In the score and the grid | In "Today" |
+|---|---|---|
+| Closed, placed with a plan | Yes | Yes, on the day it was placed |
+| Open or waiting, placed with a plan | No, until it closes. Its process label already shows | Yes |
+| Cancelled before it filled | No | No |
+| Placed with no plan saved (or with the paywall closed) | No. If any exist, one line under the grid: **"3 trades were placed without a plan. They are not counted."** | No |
+
+**Empty states.**
+
+- No plan: (b).7.
+- A plan, no trades: the Rows "My plan" and "Today" ("0 of 3 trades"), then **"No trades in your diary yet."** in `bodyStrong`, **"Place a paper trade from any signal. It is checked against your plan and written here."** in `body`, `muted`, and a Primary button **"Browse signals"** to Discover. No score, no grid.
+- The diary cannot be read from the phone: an error Banner, title **"Could not read your diary"**, body **"Nothing was deleted. Close the app and open it again."**
+
+### (d).2 One diary entry
+
+Stack header "Diary entry".
+
+```
+┌──────────────────────────────────────────┐
+│ ‹  Diary entry                           │
+├──────────────────────────────────────────┤
+│ (S) SOL paper trade                      │  claim
+│ Placed 15 Dec 2026, 14:05 · $500.00      │  meta, muted
+│                                          │
+│ ┌──────────────────────────────────────┐ │  Note panel
+│ │ A good trade that lost               │ │
+│ │ You followed your plan. The loss is  │ │
+│ │ one result. The plan is what you can │ │
+│ │ repeat.                              │ │
+│ └──────────────────────────────────────┘ │
+│ Process           ✓ Followed the plan    │  key and value rows
+│ Result            −$6.10 after costs     │
+│                                          │
+│ Why this trade                           │  SectionHead
+│ "Breakout held on the retest."           │  body
+│                                          │
+│ Checks at entry                          │  SectionHead
+│ ✓ Size                                   │
+│   $500.00, within your $500.00 ...       │
+│ ✓ Loss at the stop ...                   │
+│ ✓ Trades today ...                       │
+│ ✓ My hours ...                           │
+│ ✓ Rule 1: I enter only after the ...     │
+│ ✓ Rule 2: I do not add to a losing ...   │
+│ Checked against version 2 of my plan.  › │  Row
+│                                          │
+│ The trade                                │  SectionHead
+│ Filled             15 Dec, 15:00         │
+│ Entry              $182.40               │
+│ Stop / target      $179.66 / $187.87     │
+│ Closed             15 Dec, 19:00, stop   │
+│ Exit               $179.61               │
+│ Fees               $1.00                 │
+│ Result after costs −$6.10                │
+│                                          │
+│ The signal                               │  SectionHead
+│ SOL · <rule name>                      › │  Row, opens the signal
+│ ◷ <the signal's grade line, as built>    │  GradeLine
+│ Historical research, not financial       │  the full notice, as built
+│ advice. Past results don't guarantee ... │
+└──────────────────────────────────────────┘
+```
+
+**Top.** Coin logo, **"SOL paper trade"** in `claim`. Under it in `meta`, `muted`: **"Placed 15 Dec 2026, 14:05 · $500.00"**.
+
+**The Note panel** appears once the trade is closed. The same mint panel and the same green title in all four cases: nothing in its look tells a profit from a loss or a kept plan from a broken one. The words do that.
+
+| Process | Result | Title | Body |
+|---|---|---|---|
+| Followed | Profit | "A good trade" | "You followed your plan. The profit is one result. The plan is what you can repeat." |
+| Followed | Loss | "A good trade that lost" | "You followed your plan. The loss is one result. The plan is what you can repeat." |
+| Broke | Profit | "A broken plan that paid" | "You broke your plan: size, my hours. The profit does not change that. The same decision can lose next time." |
+| Broke | Loss | "A broken plan" | "You broke your plan: size, my hours. Look at the check, not at the size of the loss." |
+
+While the trade is open or waiting there is no panel; in its place one line in `note`, `ink2`: **"Followed the plan. The result is not in yet, and it will not change this."** or **"Broke the plan: size, my hours. The result is not in yet, and it will not change this."** For a trade with no plan: **"Placed without a plan, so there is nothing to check it against."**
+
+**Process and Result** are two key and value rows, never joined into one sentence or one badge. Process: the label with its icon. Result: **"+$4.20 after costs"**, **"−$6.10 after costs"**, **"Open"**, **"Waiting to fill"**, **"Cancelled before it filled"**. Result text is `ink`.
+
+**Why this trade.** The reason exactly as typed, in quotation marks, in `body`. It cannot be edited after the order is placed: the entry records what was known at entry.
+
+**Checks at entry.** The four rows of (c).3 with the sentences as they were at the tap, then one row per rule: `circle-check` and **"Rule 1: I enter only after the hourly candle closes."** for a ticked rule, `triangle-alert` and the same text for an unticked one (accessible label "Not ticked. Rule 1 …"). Under them a Row **"Checked against version 2 of my plan."** that opens that version read-only (**[L]**: without the versions screen it is plain text in `meta`, `muted`).
+
+For a trade confirmed through "This breaks my plan", one line above the rows in `meta`, `muted`: **"You confirmed "This breaks my plan" before placing it."**
+
+**The trade.** Key and value rows, figures straight from the paper engine, no new arithmetic: "Filled", "Entry", "Stop / target", "Closed" (the time and one of **"stop"**, **"target"**, **"time limit"**, **"closed by you"**), "Exit", "Fees", "Result after costs". Rows without a value yet are left out.
+
+**The signal.** A Row naming the signal as Discover names it, opening the signal screen; under it the signal's grade line and the full notice, both as the built components show them, unchanged. A diary entry never shows a signal without them.
+
+### (d).3 The 20-trade summary
+
+Made when the 20th, 40th, 60th closed trade with a plan closes. Counted on the phone. Stack header "Last 20 trades".
+
+```
+┌──────────────────────────────────────────┐
+│ ‹  Last 20 trades                        │
+├──────────────────────────────────────────┤
+│ Trades 1 to 20                           │  claim
+│ 2 Dec to 15 Dec 2026                     │  meta, muted
+│                                          │
+│ 16 of 20                                 │  figure
+│ followed the plan.                       │  note
+│                                          │
+│ [ the four cells, for these 20 ]         │
+│                                          │
+│ Checks you broke                         │  SectionHead
+│ My hours                        3 times  │
+│ Size                            2 times  │
+│ Rule 2: I do not add to a      2 times   │
+│ losing trade.                            │
+│                                          │
+│ Limits that held                         │  SectionHead
+│ Daily limit reached             4 days   │
+│ Orders stopped by a hard limit  2 times  │
+│                                          │
+│ Result of the 20                         │  SectionHead
+│ −$12.40 after costs                      │  bodyStrong
+│ Twenty trades are too few to show        │  meta, muted
+│ whether a setup works.                   │
+│                                          │
+│ Counted from your diary. Nothing here    │  meta, muted
+│ is an estimate.                          │
+└──────────────────────────────────────────┘
+```
+
+- **"Checks you broke"**: one key and value row per check broken at least once in these 20, most often first; ties in the order Size, My hours, then rules by number. Value **"1 time"** or **"3 times"**. One trade can add to several rows. If none: **"No check was broken in these 20 trades."** in `body`, and no list.
+- **"Limits that held"** **[L]**: "Daily limit reached", the number of days in this span on which the trades placed equalled the day's limit. "Orders stopped by a hard limit" needs a counter that rises once per signal on which the card showed a hard-limit Banner; if that is not stored, leave that row out and keep the first.
+- **"Result of the 20"** comes last and small on purpose. `ink` in both directions.
+- Earlier summaries **[L]**: at the foot, Rows "Trades 1 to 20", "Trades 21 to 40", newest first.
