@@ -63,9 +63,16 @@ export const LIMITS = {
   // capital challenge and commit (T-PD-03): a commit may cost two RPC calls
   capitalWallet: { max: 30, windowS: 600 },
   capitalGlobal: { max: 600, windowS: 600 },
-  // subscription instructions and verify (T-PD-03): a verify may cost two RPC calls
+  // subscription instructions (T-PD-03): no RPC call
   payWallet: { max: 20, windowS: 600 },
   payGlobal: { max: 600, windowS: 600 },
+  // subscription verification (T-PD-05): its own budget, so asking for instructions can never delay verifying a payment already
+  // made; a verify may cost two to four RPC calls
+  payVerifyWallet: { max: 30, windowS: 600 },
+  payVerifyGlobal: { max: 600, windowS: 600 },
+  // authenticated reads of capital, journeys, entitlement and intents (T-PD-05, review P2)
+  readWallet: { max: 120, windowS: 600 },
+  readGlobal: { max: 6000, windowS: 600 },
 } as const;
 
 /**

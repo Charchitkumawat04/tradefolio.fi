@@ -73,26 +73,71 @@ export async function entitlement(db: D1Database, env: PayEnv, address: string, 
 }
 
 /**
- * What to pay, from configuration only, with a one-time reference bound to this wallet. An unspent reference issued in the first
- * half of the acceptance window is reused, so repeated calls do not grow the table.
+ * What to pay (T-PD-05 finding 7): each purchase gets its own durable intent, a one-time reference bound to this wallet, stored with
+ * the terms it was issued with and its expiry. `reference` reads an existing pending intent back (a retry of the same purchase).
  */
-export async function paymentInstructions(db: D1Database, env: PayEnv, fetchFn: typeof fetch, address: string, now: number) {
-  const cfg = await payConfig(env, fetchFn);
-  let ref = await db.prepare("SELECT reference, created_ts FROM payment_references WHERE address = ?1 AND used_signature IS NULL AND created_ts > ?2 ORDER BY created_ts DESC LIMIT 1")
-    .bind(address, now - Math.floor(cfg.maxAgeS / 2)).first<{ reference: string; created_ts: number }>();
-  if (!ref) {
-    ref = { reference: base58Encode(randomBytes(32)), created_ts: now };
-    await db.prepare("INSERT INTO payment_references (reference, address, created_ts) VALUES (?1, ?2, ?3)").bind(ref.reference, address, now).run();
-  }
-  const memo = memoFor(ref.reference);
+export const MAX_OPEN_INTENTS = 10;
+
+interface IntentRow {
+  reference: string; address: string; created_ts: number; used_signature: string | null; used_ts: number | null; expires_ts: number | null;
+  recipient: string | null; recipient_ata: string | null; mint: string | null; amount: string | null; decimals: number | null; symbol: string | null;
+}
+const INTENT_COLUMNS = "reference, address, created_ts, used_signature, used_ts, expires_ts, recipient, recipient_ata, mint, amount, decimals, symbol";
+const unknownIntent = () => new ApiError(404, "PAYMENT_INTENT_UNKNOWN", "No such payment for this wallet.");
+
+/** The terms an intent was issued with, or null for a row without terms (issued before migration 0009). */
+function termsOf(row: IntentRow) {
+  if (row.expires_ts === null || !row.recipient || !row.recipient_ata || !row.mint || !row.amount || !/^[1-9]\d{0,18}$/.test(row.amount) || row.decimals === null) return null;
+  return { recipient: row.recipient, recipientAta: row.recipient_ata, mint: row.mint, amount: BigInt(row.amount), decimals: row.decimals, symbol: row.symbol ?? "USDC", expiresTs: row.expires_ts };
+}
+
+async function intentOf(db: D1Database, address: string, reference: string): Promise<IntentRow | null> {
+  const row = await db.prepare(`SELECT ${INTENT_COLUMNS} FROM payment_references WHERE reference = ?1`).bind(reference).first<IntentRow>();
+  return row && row.address === address ? row : null;
+}
+
+function instructionsBody(row: IntentRow) {
+  const t = termsOf(row)!;
+  const memo = memoFor(row.reference);
   const q = [
-    ["amount", formatUnits(cfg.amount, cfg.decimals)], ["spl-token", cfg.mint], ["reference", ref.reference], ["label", LABEL], ["message", PAY_MESSAGE], ["memo", memo],
+    ["amount", formatUnits(t.amount, t.decimals)], ["spl-token", t.mint], ["reference", row.reference], ["label", LABEL], ["message", PAY_MESSAGE], ["memo", memo],
   ].map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join("&");
   return {
-    recipient: cfg.recipient, recipient_token_account: cfg.recipientAta, mint: cfg.mint, token_symbol: cfg.symbol, decimals: cfg.decimals,
-    amount: cfg.amount.toString(), amount_display: display(cfg.amount, cfg.decimals), period_days: PERIOD_DAYS, auto_renew: false,
-    reference: ref.reference, memo, reference_expires_ts: ref.created_ts + cfg.maxAgeS, solana_pay_url: `solana:${cfg.recipient}?${q}`,
+    recipient: t.recipient, recipient_token_account: t.recipientAta, mint: t.mint, token_symbol: t.symbol, decimals: t.decimals,
+    amount: t.amount.toString(), amount_display: display(t.amount, t.decimals), period_days: PERIOD_DAYS, auto_renew: false,
+    reference: row.reference, memo, reference_expires_ts: t.expiresTs, solana_pay_url: `solana:${t.recipient}?${q}`,
   };
+}
+
+export async function paymentInstructions(db: D1Database, env: PayEnv, fetchFn: typeof fetch, address: string, now: number, reference?: string | null) {
+  const cfg = await payConfig(env, fetchFn);
+  if (reference !== undefined && reference !== null) {
+    const row = validAddress(reference) ? await intentOf(db, address, reference) : null;
+    const t = row ? termsOf(row) : null;
+    if (!row || !t || row.used_signature !== null || now >= t.expiresTs) throw unknownIntent();
+    return instructionsBody(row);
+  }
+  const open = await db.prepare("SELECT COUNT(*) AS n FROM payment_references WHERE address = ?1 AND used_signature IS NULL AND expires_ts > ?2").bind(address, now).first<{ n: number }>();
+  if ((open?.n ?? 0) >= MAX_OPEN_INTENTS) throw new ApiError(429, "TOO_MANY_OPEN_PAYMENTS", "Too many unfinished payments. Finish one or wait until they expire.");
+  const row: IntentRow = {
+    reference: base58Encode(randomBytes(32)), address, created_ts: now, used_signature: null, used_ts: null, expires_ts: now + cfg.maxAgeS,
+    recipient: cfg.recipient, recipient_ata: cfg.recipientAta, mint: cfg.mint, amount: cfg.amount.toString(), decimals: cfg.decimals, symbol: cfg.symbol,
+  };
+  await db.prepare("INSERT INTO payment_references (reference, address, created_ts, expires_ts, recipient, recipient_ata, mint, amount, decimals, symbol) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)")
+    .bind(row.reference, address, now, row.expires_ts, row.recipient, row.recipient_ata, row.mint, row.amount, row.decimals, row.symbol).run();
+  return instructionsBody(row);
+}
+
+/** Pending, paid or expired: the wallet's own intent only. */
+export async function paymentIntent(db: D1Database, address: string, reference: string, now: number) {
+  const row = validAddress(reference) ? await intentOf(db, address, reference) : null;
+  if (!row) throw unknownIntent();
+  const t = termsOf(row);
+  const status = row.used_signature !== null ? "paid" : t && now < t.expiresTs ? "pending" : "expired";
+  const paid = row.used_signature !== null
+    ? await db.prepare("SELECT paid_ts FROM subscription_payments WHERE signature = ?1").bind(row.used_signature).first<{ paid_ts: number }>()
+    : null;
+  return { reference: row.reference, status, expires_ts: row.expires_ts, signature: row.used_signature, paid_ts: paid?.paid_ts ?? null };
 }
 
 const refuse = (status: number, code: string, message: string) => new ApiError(status, code, message);
@@ -189,26 +234,32 @@ export function attributePayment(tx: Tx, cfg: { mint: string; decimals: number; 
   return amount;
 }
 
-/** Which of the wallet's unspent references this transaction carries, in a memo or as an account key. */
-function carriedReference(tx: Tx, refs: { reference: string; created_ts: number }[]) {
-  const memos = new Set([...tx.instructions, ...tx.inner].filter((i) => MEMO_PROGRAMS.has(i.programId) && typeof i.parsed === "string").map((i) => i.parsed as string));
-  const keys = new Set(tx.keys.map((k) => k.pubkey));
-  return refs.find((r) => memos.has(memoFor(r.reference)) || keys.has(r.reference)) ?? null;
+/** References the transaction names: the reference of each tradefolio.fi memo, and each account key (Solana Pay). Bounded. */
+function namedReferences(tx: Tx): string[] {
+  const prefix = memoFor("");
+  const fromMemo = [...tx.instructions, ...tx.inner]
+    .filter((i) => MEMO_PROGRAMS.has(i.programId) && typeof i.parsed === "string" && (i.parsed as string).startsWith(prefix))
+    .map((i) => (i.parsed as string).slice(prefix.length));
+  return [...new Set([...fromMemo, ...tx.keys.map((k) => k.pubkey)])].filter((r) => validAddress(r)).slice(0, 90);
 }
 
 /**
  * Grant 30 days for a finalized payment, only if every check holds; otherwise refuse with a specific code and write nothing.
- * Cheap checks (format, replay, an unspent reference exists) run before any RPC call.
+ * T-PD-05 finding 7: the payment belongs to exactly one of this wallet's intents (named in the body, or the one the transaction
+ * carries), is checked against that intent's own terms, and must have landed before the intent expired. A second genuine payment for
+ * an intent that is already paid grants nothing and is recorded for reconciliation. Cheap checks run before any RPC call.
  */
-export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof fetch, address: string, signature: unknown, clock: () => number) {
+export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof fetch, address: string, signature: unknown, clock: () => number, reference?: unknown) {
   const cfg = await payConfig(env, fetchFn);
   if (!validTxSignature(signature)) throw refuse(400, "INVALID_SIGNATURE", "signature must be a base58 transaction signature.");
   const redeemed = () => refuse(409, "SIGNATURE_ALREADY_REDEEMED", "That payment was already redeemed.");
   if (await db.prepare("SELECT 1 AS x FROM subscription_payments WHERE signature = ?1").bind(signature).first()) throw redeemed();
-  const refs = (await db.prepare("SELECT reference, created_ts FROM payment_references WHERE address = ?1 AND used_signature IS NULL ORDER BY created_ts DESC LIMIT 20")
-    .bind(address).all<{ reference: string; created_ts: number }>()).results;
-  const noRef = () => refuse(422, "REFERENCE_MISSING", "The payment does not carry an unused payment reference issued to this wallet.");
-  if (refs.length === 0) throw noRef();
+  const noRef = () => refuse(422, "REFERENCE_MISSING", "The payment does not carry a payment reference issued to this wallet.");
+  let named: IntentRow | null = null;
+  if (reference !== undefined && reference !== null) {
+    named = typeof reference === "string" && validAddress(reference) ? await intentOf(db, address, reference) : null;
+    if (!named) throw noRef();
+  } else if (!(await db.prepare("SELECT 1 AS x FROM payment_references WHERE address = ?1 LIMIT 1").bind(address).first())) throw noRef();
 
   const found = await finalizedTransaction(cfg.rpc, signature, clock());
   if (found.kind === "not_found") throw refuse(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
@@ -216,20 +267,37 @@ export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof
   const tx = found.tx;
   const now = clock();
   if (tx.failed) throw refuse(422, "TX_FAILED", "That transaction failed on chain. Nothing was paid.");
-  if (tx.blockTime === null || tx.blockTime < now - cfg.maxAgeS) throw refuse(422, "TX_TOO_OLD", "That transaction is too old to redeem.");
+  if (tx.blockTime < now - cfg.maxAgeS) throw refuse(422, "TX_TOO_OLD", "That transaction is too old to redeem.");
 
-  const received = attributePayment(tx, cfg, address);
+  // Exactly one of this wallet's intents, looked up directly by the references the transaction names.
+  const names = namedReferences(tx);
+  const mine = names.length === 0 ? [] : (await db.prepare(`SELECT ${INTENT_COLUMNS} FROM payment_references WHERE address = ?1 AND reference IN (${names.map((_, i) => `?${i + 2}`).join(",")})`)
+    .bind(address, ...names).all<IntentRow>()).results;
+  if (mine.length > 1) throw refuse(422, "AMBIGUOUS_PAYMENT", "The transaction carries more than one of this wallet's payment references.");
+  const intent = mine[0] ?? null;
+  if (!intent || (named && named.reference !== intent.reference)) throw noRef();
+  const terms = termsOf(intent);
+  if (!terms) throw refuse(422, "REFERENCE_EXPIRED", "That payment reference has expired. Nothing was granted.");
 
-  const ref = carriedReference(tx, refs);
-  if (!ref) throw noRef();
-  if (tx.blockTime < ref.created_ts - CLOCK_SKEW_S) throw refuse(422, "TX_TOO_OLD", "That transaction is older than its payment reference.");
+  const received = attributePayment(tx, terms, address);
+  if (tx.blockTime < intent.created_ts - CLOCK_SKEW_S) throw refuse(422, "TX_TOO_OLD", "That transaction is older than its payment reference.");
+  if (tx.blockTime > terms.expiresTs) throw refuse(422, "REFERENCE_EXPIRED", "The payment landed after its payment reference expired. Nothing was granted.");
 
-  // One transaction: spend the reference, then record the payment only if that changed a row. The signature is the primary key.
+  const alreadyPaid = async () => {
+    await db.prepare("INSERT OR IGNORE INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts) VALUES (?1,?2,?3,?4,?5,'INTENT_ALREADY_PAID',?6)")
+      .bind(signature, address, intent.reference, received.toString(), tx.blockTime, clock()).run();
+    return refuse(409, "REFERENCE_ALREADY_PAID", "This payment reference was already paid by another transaction. This payment was recorded for the team to settle by hand. Nothing more was granted.");
+  };
+  if (intent.used_signature !== null) throw await alreadyPaid();
+
+  // One transaction: spend the intent (still unpaid, and the payment landed before its expiry), then record the payment only if that
+  // changed a row. The signature is the primary key.
   const ts = clock();
   let results: D1Result[];
   try {
     results = await db.batch([
-      db.prepare("UPDATE payment_references SET used_signature = ?1, used_ts = ?2 WHERE reference = ?3 AND address = ?4 AND used_signature IS NULL").bind(signature, ts, ref.reference, address),
+      db.prepare("UPDATE payment_references SET used_signature = ?1, used_ts = ?2 WHERE reference = ?3 AND address = ?4 AND used_signature IS NULL AND expires_ts >= ?5")
+        .bind(signature, ts, intent.reference, address, tx.blockTime),
       db.prepare(`INSERT INTO subscription_payments (signature, address, amount, paid_ts, expires_ts)
                   SELECT ?1, ?2, ?3, ?4, max(?5, COALESCE((SELECT MAX(expires_ts) FROM subscription_payments WHERE address = ?2), 0)) + ?6 WHERE changes() = 1`)
         .bind(signature, address, received.toString(), tx.blockTime, ts, PERIOD_S),
@@ -240,7 +308,7 @@ export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof
   }
   if ((results[1]!.meta.changes ?? 0) !== 1) {
     if (await db.prepare("SELECT 1 AS x FROM subscription_payments WHERE signature = ?1").bind(signature).first()) throw redeemed();
-    throw noRef();
+    throw await alreadyPaid(); // another signature paid this intent in the meantime
   }
   return { ...(await entitlement(db, env, address, ts)), signature };
 }

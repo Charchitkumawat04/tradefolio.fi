@@ -8,7 +8,7 @@ import { getQuote } from "./lib/quote.ts";
 import { type Clock, closeOrder, createOrder, getPortfolio, lookupOrderByKey, resetPortfolio } from "./paper/paper.ts";
 import { capitalPolicy, capitalView, commitCapital, issueCapitalChallenge, journeyHistory } from "./paper/capital.ts";
 import { rpcFrom } from "./lib/solana.ts";
-import { entitlement, paymentInstructions, paymentsOpen, verifyPayment } from "./pay/subscription.ts";
+import { entitlement, paymentInstructions, paymentIntent, paymentsOpen, verifyPayment } from "./pay/subscription.ts";
 import { evidenceFor, experimentLookup, MARKER_DEFAULT_LIMIT, parseMarkerPaging, parseSetupId, setupFeed } from "./research/setups.ts";
 import { freshness, getMarket, type MarketConfig, MARKETS, sourceFor } from "./lib/markets.ts";
 
@@ -318,13 +318,20 @@ export function createApp(deps: AppDeps = {}) {
   const capitalThrottle = (db: D1Database, address: string, now: number) =>
     admit(db, "capital", `wallet:${address}`, LIMITS.capitalWallet, LIMITS.capitalGlobal, now);
 
+  // T-PD-05 (review P2): authenticated reads have their own bounded budget, separate from writes and verification.
+  const readThrottle = (db: D1Database, address: string, now: number) => admit(db, "read", `wallet:${address}`, LIMITS.readWallet, LIMITS.readGlobal, now);
+
   app.get("/v1/paper/capital", async (c) => {
-    const { address } = await authenticate(c.env, c.req.header("authorization"), c.get("now"));
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await readThrottle(c.env.DB, address, now);
     return c.json(await capitalView(c.env.DB, c.env, address));
   });
 
   app.get("/v1/paper/journeys", async (c) => {
-    const { address } = await authenticate(c.env, c.req.header("authorization"), c.get("now"));
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await readThrottle(c.env.DB, address, now);
     return c.json(await journeyHistory(c.env.DB, address));
   });
 
@@ -351,7 +358,15 @@ export function createApp(deps: AppDeps = {}) {
   app.get("/v1/subscription", async (c) => {
     const now = c.get("now");
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await readThrottle(c.env.DB, address, now);
     return c.json(await entitlement(c.env.DB, c.env, address, now));
+  });
+
+  app.get("/v1/subscription/payment-intents/:reference", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    await readThrottle(c.env.DB, address, now);
+    return c.json(await paymentIntent(c.env.DB, address, c.req.param("reference"), now));
   });
 
   app.get("/v1/subscription/payment-instructions", async (c) => {
@@ -359,7 +374,7 @@ export function createApp(deps: AppDeps = {}) {
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
     if (!paymentsOpen(c.env)) throw notOpen();
     await payThrottle(c.env.DB, address, now);
-    return c.json(await paymentInstructions(c.env.DB, c.env, netFetch, address, now));
+    return c.json(await paymentInstructions(c.env.DB, c.env, netFetch, address, now, c.req.query("reference") ?? null));
   });
 
   app.post("/v1/subscription/verify", async (c) => {
@@ -367,8 +382,8 @@ export function createApp(deps: AppDeps = {}) {
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
     const body = await readObject(c);
     if (!paymentsOpen(c.env)) throw notOpen();
-    await payThrottle(c.env.DB, address, now);
-    return c.json(await verifyPayment(c.env.DB, c.env, netFetch, address, body.signature, clock));
+    await admit(c.env.DB, "payverify", `wallet:${address}`, LIMITS.payVerifyWallet, LIMITS.payVerifyGlobal, now);
+    return c.json(await verifyPayment(c.env.DB, c.env, netFetch, address, body.signature, clock, body.reference));
   });
 
   app.post("/v1/paper/positions/:orderId/close", async (c) => {

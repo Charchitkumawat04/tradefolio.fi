@@ -148,7 +148,7 @@ describe("payments switched off", () => {
 });
 
 describe("payment instructions", () => {
-  it("come from configuration, with a one-time reference bound to the wallet and reused until spent", async () => {
+  it("come from configuration, with a new reference (intent) per purchase; a retry of the same purchase reads the same intent", async () => {
     const r = appWith();
     const u = await session(r);
     const a = await instructions(r, u);
@@ -166,10 +166,34 @@ describe("payment instructions", () => {
     expect(url.pathname).toBe(REC.owner);
     expect(Object.fromEntries(url.searchParams)).toEqual({ amount: "12", "spl-token": USDC_MINT, reference: a.json.reference, label: "tradefolio.fi", message: "tradefolio.fi plan and diary, 30 days", memo: a.json.memo });
     T.now += 60;
-    expect((await instructions(r, u)).json.reference).toBe(a.json.reference);
+    // T-PD-05 finding 7: a second purchase gets its own intent; a retry of the first reads the same body back
+    const second = await instructions(r, u);
+    expect(second.json.reference).not.toBe(a.json.reference);
+    const retry = await r.send(`/v1/subscription/payment-instructions?reference=${a.json.reference}`, { headers: u.auth });
+    expect(retry.json).toEqual(a.json);
     const v = await session(r);
+    expect((await r.send(`/v1/subscription/payment-instructions?reference=${a.json.reference}`, { headers: v.auth })).json.code).toBe("PAYMENT_INTENT_UNKNOWN");
     expect((await instructions(r, v)).json.reference).not.toBe(a.json.reference);
-    expect(await count("SELECT COUNT(*) AS n FROM payment_references")).toBe(2);
+    expect(await count("SELECT COUNT(*) AS n FROM payment_references")).toBe(3);
+  });
+
+  it("stores each intent's terms, so a later price change does not change what an open intent requires", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    const raised = appWith({ PAYMENT_AMOUNT: "15000000" });
+    expect((await r.send(`/v1/subscription/payment-instructions?reference=${p.ins.reference}`, { headers: u.auth })).json.amount).toBe("12000000");
+    expect((await verify(raised, u, p.sig)).status).toBe(200);
+  });
+
+  it("refuses an 11th open intent for one wallet", async () => {
+    const r = appWith();
+    const u = await session(r);
+    for (let i = 0; i < 10; i++) expect((await instructions(r, u)).status).toBe(200);
+    const more = await instructions(r, u);
+    expect([more.status, more.json.code]).toEqual([429, "TOO_MANY_OPEN_PAYMENTS"]);
+    T.now += DAY + 1; // they expire
+    expect((await instructions(r, await session(r, u))).status).toBe(200);
   });
 
   it("a misconfigured payment setting is a clear 503, never a half-built answer", async () => {
@@ -295,7 +319,7 @@ describe("payment verification", () => {
     const sig = txSig(); // a second transaction reusing the spent reference
     entries.set(sig, { status: "finalized", tx: tokenPayTx({ sig, payer: u.address, dstAta: REC.ata, dstOwner: REC.owner, mint: USDC_MINT, amount: 12_000_000n, memos: [ok.ins.memo], blockTime: T.now - 5 }) });
     const spent = await verify(r, u, sig);
-    expect([spent.status, spent.json.code]).toEqual([422, "REFERENCE_MISSING"]);
+    expect([spent.status, spent.json.code]).toEqual([409, "REFERENCE_ALREADY_PAID"]); // T-PD-05: recorded for reconciliation, nothing granted
     expect((await instructions(r, u)).json.reference).not.toBe(ok.ins.reference); // a fresh one is issued after use
   });
 
@@ -476,5 +500,99 @@ describe("complete chain evidence (T-PD-05 finding 1)", () => {
     const p = await payment(r, u, { err: { InstructionError: [0, "Custom"] } });
     const v = await verify(r, u, p.sig);
     expect([v.status, v.json.code]).toEqual([422, "TX_FAILED"]);
+  });
+});
+
+describe("one intent per purchase (T-PD-05 finding 7)", () => {
+  const intent = (r: R, u: Session, ref: string) => r.send(`/v1/subscription/payment-intents/${ref}`, { headers: u.auth });
+  const payWith = (u: Session, memo: string, blockTime = T.now - 5, extra: Partial<Parameters<typeof tokenPayTx>[0]> = {}) => {
+    const sig = txSig();
+    entries.set(sig, { status: "finalized", tx: tokenPayTx({ sig, payer: u.address, dstAta: REC.ata, dstOwner: REC.owner, mint: USDC_MINT, amount: 12_000_000n, memos: [memo], blockTime, ...extra }) });
+    return sig;
+  };
+
+  it("two purchases each get their own intent and each payment its own 30 days", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const a = (await instructions(r, u)).json;
+    const b = (await instructions(r, u)).json;
+    expect(a.reference).not.toBe(b.reference);
+    const sa = payWith(u, a.memo);
+    const sb = payWith(u, b.memo);
+    expect((await verify(r, u, sa)).status).toBe(200);
+    const vb = await r.post("/v1/subscription/verify", { signature: sb, reference: b.reference }, u.auth);
+    expect(vb.status).toBe(200);
+    expect(vb.json.until_ts).toBe(T.now + 60 * DAY);
+  });
+
+  it("reads pending, then paid, then a pending intent becomes expired", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const a = (await instructions(r, u)).json;
+    expect((await intent(r, u, a.reference)).json).toEqual({ reference: a.reference, status: "pending", expires_ts: a.reference_expires_ts, signature: null, paid_ts: null });
+    const sig = payWith(u, a.memo);
+    expect((await verify(r, u, sig)).status).toBe(200);
+    expect((await intent(r, u, a.reference)).json).toMatchObject({ status: "paid", signature: sig, paid_ts: T.now - 5 });
+    const b = (await instructions(r, u)).json;
+    T.now = b.reference_expires_ts;
+    expect((await intent(r, await session(r, u), b.reference)).json.status).toBe("expired");
+    const other = await session(r);
+    expect((await intent(r, other, a.reference)).status).toBe(404);
+    expect((await intent(r, other, a.reference)).json.code).toBe("PAYMENT_INTENT_UNKNOWN");
+  });
+
+  it("a second genuine payment for an already paid intent grants nothing and is recorded for reconciliation", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const a = (await instructions(r, u)).json;
+    expect((await verify(r, u, payWith(u, a.memo))).status).toBe(200);
+    const second = payWith(u, a.memo);
+    const v = await verify(r, u, second);
+    expect([v.status, v.json.code]).toEqual([409, "REFERENCE_ALREADY_PAID"]);
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM payment_reconciliation WHERE signature = ?1 AND reference = ?2 AND address = ?3", second, a.reference, u.address)).toBe(1);
+    expect((await verify(r, u, second)).json.code).toBe("REFERENCE_ALREADY_PAID"); // asking again records it once
+    expect(await count("SELECT COUNT(*) AS n FROM payment_reconciliation")).toBe(1);
+  });
+
+  it("a payment that landed after the intent expired is refused; one that landed before is granted even when verified later", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const a = (await instructions(r, u)).json;
+    const late = payWith(u, a.memo, a.reference_expires_ts + 10);
+    T.now = a.reference_expires_ts + 60;
+    const s = await session(r, u);
+    const v = await verify(r, s, late);
+    expect([v.status, v.json.code]).toEqual([422, "REFERENCE_EXPIRED"]);
+    const b = (await instructions(r, s)).json;
+    const onTime = payWith(u, b.memo, b.reference_expires_ts - 60);
+    T.now = b.reference_expires_ts + 30; // verified after expiry, landed before
+    const s2 = await session(r, u);
+    expect((await verify(r, s2, onTime)).status).toBe(200);
+  });
+
+  it("an intent named in the body must be the one the transaction carries; two of the wallet's intents in one transaction are ambiguous", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const a = (await instructions(r, u)).json;
+    const b = (await instructions(r, u)).json;
+    const sig = payWith(u, a.memo);
+    const wrong = await r.post("/v1/subscription/verify", { signature: sig, reference: b.reference }, u.auth);
+    expect([wrong.status, wrong.json.code]).toEqual([422, "REFERENCE_MISSING"]);
+    const both = payWith(u, a.memo, T.now - 5, { memos: [a.memo, b.memo] });
+    const amb = await verify(r, u, both);
+    expect([amb.status, amb.json.code]).toEqual([422, "AMBIGUOUS_PAYMENT"]);
+    expect(await count("SELECT COUNT(*) AS n FROM payment_references WHERE used_signature IS NOT NULL")).toBe(0);
+    expect((await verify(r, u, sig)).status).toBe(200);
+  });
+
+  it("a payment of one signature replayed is still refused by the unique signature, separately from a second payment", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const a = (await instructions(r, u)).json;
+    const sig = payWith(u, a.memo);
+    expect((await verify(r, u, sig)).status).toBe(200);
+    expect((await verify(r, u, sig)).json.code).toBe("SIGNATURE_ALREADY_REDEEMED");
+    expect(await count("SELECT COUNT(*) AS n FROM payment_reconciliation")).toBe(0);
   });
 });
