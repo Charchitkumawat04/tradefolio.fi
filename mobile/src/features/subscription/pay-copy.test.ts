@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { FlowStatus } from '@/features/capital/wallet-flow'
 
-import { keptRefusal, payBlockers, payView } from './pay-copy'
+import { depositLine, keptRefusal, payBlockers, payView } from './pay-copy'
 
 describe('T-PD-10 F2: a refused payment stays on "Plan and diary" until removed on purpose', () => {
   const rec = (over: Record<string, unknown> = {}) =>
@@ -157,6 +157,24 @@ describe('the disabled button, (e).3', () => {
   })
   it('a balance that cannot be read blocks with its own reason', () => {
     expect(payBlockers({ ...b, usdc: null }).unreadable).toBe(true)
+  })
+})
+
+describe("T-PD-10 F4: the one-time deposit for the recipient's USDC account is its own line, not a network fee", () => {
+  it('names the deposit and its amount in SOL when the account does not exist yet', () => {
+    expect(depositLine(2_039_280n)).toEqual({
+      k: 'One-time account deposit',
+      v: "0.00203928 SOL, to open tradefolio.fi's USDC account",
+    })
+  })
+  it('no line when the account exists', () => {
+    expect(depositLine(0n)).toBeNull()
+  })
+  it('too little SOL names the deposit too when there is one', () => {
+    const b = { amount: 12_000_000n, lamports: 10_000n, needLamports: 2_044_280n, price: '12 USDC', usdc: 12_000_000n, usdcText: '12.00 USDC' }
+    expect(payBlockers({ ...b, depositLamports: 2_039_280n }).sol).toBe(
+      "Your wallet has too little SOL for Solana's network fee and the one-time account deposit.",
+    )
   })
 })
 

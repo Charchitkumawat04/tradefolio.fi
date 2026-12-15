@@ -166,6 +166,8 @@ export interface PayBalances {
   usdc: bigint | null
   lamports: bigint | null
   needLamports: bigint
+  /** T-PD-10 F4: the one-time deposit to open the recipient's USDC account; 0 when it exists. */
+  depositLamports: bigint
 }
 
 /** The wallet's own USDC (its canonical account; none = 0), its SOL, and the SOL the payment needs. */
@@ -181,7 +183,8 @@ export function usePayBalances(wallet: string | null, i: PaymentInstructions | u
         txRpc.accountExists((i as PaymentInstructions).recipientTokenAccount),
       ])
       const usdc = acct === null ? 0n : acct.mint === PINNED_MINT && acct.owner === w ? acct.amount : null
-      return { lamports, needLamports: FEE_LAMPORTS + (recipientExists ? 0n : TOKEN_ACCOUNT_RENT_LAMPORTS), usdc }
+      const depositLamports = recipientExists ? 0n : TOKEN_ACCOUNT_RENT_LAMPORTS
+      return { depositLamports, lamports, needLamports: FEE_LAMPORTS + depositLamports, usdc }
     },
     queryKey: ['pay-balances', wallet ?? 'none', i?.recipientTokenAccount ?? 'none'],
     retry: 1,

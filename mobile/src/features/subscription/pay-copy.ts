@@ -163,18 +163,37 @@ export function payView(
   }
 }
 
+/** Lamports as SOL, exact, without trailing zeros ("0.00203928"). */
+function solText(lamports: bigint): string {
+  const whole = lamports / 1_000_000_000n
+  const frac = (lamports % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '')
+  return frac ? `${whole}.${frac}` : `${whole}`
+}
+
+/**
+ * T-PD-10 F4: when the recipient's USDC account does not exist, the payment also opens it, and the payer funds it once.
+ * That deposit is named with its amount, on its own line, never as part of the network fee.
+ */
+export function depositLine(depositLamports: bigint): { k: string; v: string } | null {
+  if (depositLamports <= 0n) return null
+  return { k: 'One-time account deposit', v: `${solText(depositLamports)} SOL, to open tradefolio.fi's USDC account` }
+}
+
 /** (e).3: why the pay button is disabled, as warning banner titles, USDC first. */
 export function payBlockers(b: {
   usdc: bigint | null
   lamports: bigint | null
   needLamports: bigint
+  /** T-PD-10 F4: the one-time account deposit inside needLamports (0 when the account exists). */
+  depositLamports?: bigint
   amount: bigint
   usdcText: string | null
   price: string
 }): { usdc: string | null; sol: string | null; unreadable: boolean } {
   if (b.usdc === null || b.lamports === null) return { sol: null, unreadable: true, usdc: null }
+  const forWhat = (b.depositLamports ?? 0n) > 0n ? "Solana's network fee and the one-time account deposit" : "Solana's network fee"
   return {
-    sol: b.lamports < b.needLamports ? "Your wallet has too little SOL for Solana's network fee." : null,
+    sol: b.lamports < b.needLamports ? `Your wallet has too little SOL for ${forWhat}.` : null,
     unreadable: false,
     usdc: b.usdc < b.amount ? `You have ${b.usdcText ?? '0.00 USDC'}. This needs ${b.price}.` : null,
   }

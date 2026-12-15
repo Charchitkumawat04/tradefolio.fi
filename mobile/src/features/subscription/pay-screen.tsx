@@ -16,7 +16,7 @@ import { Banner, Button, Notice, Screen, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { PaymentStopped, type PaymentInstructions } from './instructions'
-import { payBlockers, payView, type PayAction } from './pay-copy'
+import { depositLine, payBlockers, payView, type PayAction } from './pay-copy'
 import { AlreadyPaid } from './intent'
 import { usdcText, usePayBalances, usePayFlow, usePayInstructions, useSubscription } from './use-subscription'
 
@@ -162,6 +162,7 @@ function PayForm({
   const blockers = b
     ? payBlockers({
         amount: i.amount,
+        depositLamports: b.depositLamports,
         lamports: b.lamports,
         needLamports: b.needLamports,
         price: i.priceText,
@@ -170,6 +171,7 @@ function PayForm({
       })
     : null
   const unreadable = balances.isError || blockers?.unreadable === true
+  const deposit = b ? depositLine(b.depositLamports) : null
   const canPay = onMainnet && !!blockers && !unreadable && !blockers.usdc && !blockers.sol && !flowBusy
 
   return (
@@ -186,6 +188,7 @@ function PayForm({
         <KeyValue k="From" v={`Your wallet · ${shortAddress(wallet)}`} />
         <KeyValue k="Network" v={onMainnet ? 'Solana' : cluster.label} />
         <KeyValue k="Network fee" v="Set by Solana, paid in SOL" />
+        {deposit ? <KeyValue k={deposit.k} v={deposit.v} /> : null}
         <KeyValue k="Renewal" v="None" />
         <KeyValue
           k="Your USDC"
