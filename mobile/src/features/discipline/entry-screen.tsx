@@ -134,11 +134,10 @@ function EntryOpen({ id }: { id: string }) {
       {e.planVersion !== null ? (
         <>
           <SectionHead title="Checks at entry" />
-          {e.confirmedBreak ? (
-            <T tone={color.muted} variant="meta">
-              You confirmed “This breaks my plan” before placing it.
-            </T>
-          ) : null}
+          {/* T-PD-08 B10 (UXR cuts 16–20): one line for the override and the version checked against. */}
+          <T tone={color.muted} variant="meta">
+            {e.confirmedBreak ? `Override confirmed · plan v${e.planVersion}` : `Plan v${e.planVersion}`}
+          </T>
           <View style={{ gap: space[3] }}>
             {e.rows.map((r) => (
               <View
@@ -176,7 +175,6 @@ function EntryOpen({ id }: { id: string }) {
               </View>
             ))}
           </View>
-          <T tone={color.muted} variant="meta">{`Checked against version ${e.planVersion} of my plan.`}</T>
         </>
       ) : null}
 

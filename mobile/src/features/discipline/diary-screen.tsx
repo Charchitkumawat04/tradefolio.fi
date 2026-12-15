@@ -132,7 +132,7 @@ function DiaryOpen() {
       <Row end={`Version ${s.plan.version}`} label="My plan" onPress={() => router.push('/diary/plan')} />
       {atLimit ? (
         <Notice
-          body={`You have placed ${s.tradesToday} of ${limit} trades. Your plan stops here. Paper orders open again at midnight.`}
+          body={`You have placed ${s.tradesToday} of ${limit} trades. Paper orders open again at midnight.`}
           icon="circle-check"
           title="Done for today"
         />
@@ -158,7 +158,7 @@ function DiaryOpen() {
         <View style={{ gap: space[2], marginTop: space[4] }}>
           <T variant="bodyStrong">No trades in your diary yet.</T>
           <T tone={color.muted} variant="body">
-            Place a paper trade from any signal. It is checked against your plan and written here.
+            Choose a current signal in Discover to place a paper trade.
           </T>
         </View>
         <Button label="Browse signals" onPress={() => router.push('/discover')} />
@@ -186,7 +186,6 @@ function DiaryOpen() {
         </T>
       </View>
       <Grid cells={cells} />
-      <T variant="meta">Rows are your process. Columns are the result after costs. Only the rows are up to you.</T>
       {noPlan > 0 ? (
         <T variant="meta">{`${noPlan} ${noPlan === 1 ? 'trade was' : 'trades were'} placed without a plan. ${noPlan === 1 ? 'It is' : 'They are'} not counted.`}</T>
       ) : null}
@@ -201,9 +200,7 @@ function DiaryOpen() {
             />
           }
           title={`${unopened[0]!.to} trades closed`}
-        >
-          See which checks you kept and which you broke.
-        </Note>
+        />
       ) : null}
       {summaries.length > 0 ? (
         <View>
@@ -226,7 +223,7 @@ function DiaryOpen() {
         ))}
       </View>
       {earlierRow}
-      <T variant="meta">Kept on this phone. Paper trades are virtual.</T>
+      <T variant="meta">Virtual trades · on this phone</T>
     </Screen>
   )
 }

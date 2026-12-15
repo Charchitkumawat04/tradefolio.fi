@@ -14,11 +14,12 @@ import type { DiaryAccess } from './access'
 // (PLAN_DIARY.md (e).1, wording T-PD-07 with QAS's corrections). The price block, the Pay button and its closed and
 // error states are T-PD-04's PaywallOffer: the amount is the backend's, never typed in the app.
 
+// T-PD-08 B10 (UXR cut 25): one short line each; the T-PD-07 facts stay.
 const LINES: { icon: IconName; title: string; body: string }[] = [
-  { body: 'Your size, stop, daily limit, hours and rules, written once.', icon: 'notebook-pen', title: 'My plan' },
-  { body: 'Before each paper order. Two limits cannot be overridden.', icon: 'circle-check', title: 'The check' },
+  { body: 'Size, stop, limits, hours and rules', icon: 'notebook-pen', title: 'My plan' },
+  { body: 'Paper orders block at loss and daily limits', icon: 'circle-check', title: 'The check' },
   {
-    body: 'Separates following the plan from the trade’s result. Trades without a plan aren’t graded.',
+    body: 'Plan followed? · Result after costs. Trades without a plan aren’t graded.',
     icon: 'receipt',
     title: 'The diary',
   },
@@ -80,11 +81,11 @@ export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 
         <PaywallOffer />
       )}
       <T style={{ textAlign: 'center' }} variant="meta">
-        It does not make a trade profitable. It shows whether you kept your own plan.
+        It does not make a trade profitable.
       </T>
       <T variant="meta">
-        Signals, evidence and history challenges are free. Paper trading needs no subscription. Solana charges a network
-        fee in SOL to set or restart paper capital.
+        Free: signals, evidence, history challenges and paper trading. Solana charges a network fee in SOL to set or
+        restart paper capital.
       </T>
     </Screen>
   )

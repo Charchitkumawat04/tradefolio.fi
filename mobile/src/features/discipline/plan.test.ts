@@ -277,24 +277,24 @@ describe('limitsForToday: (b).6, a looser hard limit starts at the next midnight
   })
 })
 
-describe('savedBanner', () => {
+describe('savedBanner (T-PD-08 B10: shorter; the pending-limit timing kept)', () => {
   const at = ist(14, 5)
   it('plain save', () => {
     expect(savedBanner({ pendingLoss: null, pendingTrades: null, version: 2 }, at, IST, { loss: 10, trades: 3 })).toBe(
-      'Plan saved. Version 2, 15 Dec 2026.',
+      'Saved · v2 · 15 Dec 2026.',
     )
   })
-  it('one limit loosened', () => {
+  it('one limit loosened: today and tomorrow both named', () => {
     expect(savedBanner({ pendingLoss: null, pendingTrades: 5, version: 3 }, at, IST, { loss: 10, trades: 3 })).toBe(
-      "Plan saved. Version 3, 15 Dec 2026. The looser limit starts tomorrow; today's stays at 3 trades.",
+      'Saved · v3 · 15 Dec 2026. Today: 3 trades. Tomorrow: 5.',
     )
     expect(savedBanner({ pendingLoss: 20, pendingTrades: null, version: 3 }, at, IST, { loss: 10, trades: 3 })).toBe(
-      "Plan saved. Version 3, 15 Dec 2026. The looser limit starts tomorrow; today's stays at $10.00 a trade.",
+      'Saved · v3 · 15 Dec 2026. Loss limit today: $10.00. Tomorrow: $20.00.',
     )
   })
   it('both loosened', () => {
     expect(savedBanner({ pendingLoss: 20, pendingTrades: 5, version: 3 }, at, IST, { loss: 10, trades: 3 })).toBe(
-      'Plan saved. Version 3, 15 Dec 2026. The looser limits start tomorrow.',
+      'Saved · v3 · 15 Dec 2026. Today: 3 trades, $10.00 loss limit. Tomorrow: 5, $20.00.',
     )
   })
 })

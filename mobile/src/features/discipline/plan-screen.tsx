@@ -56,11 +56,13 @@ import { useNowSec } from './use-discipline'
 
 // "My plan" (T-PD-01 P1, PLAN_DIARY.md part (b)). Stored on this phone only; each save keeps the previous version.
 
-const MODE_HELP: Record<MarginMode, string> = {
-  cross: 'All available money backs every trade.',
-  isolated: 'Each trade risks only its own margin.',
-  spot: 'Spot uses no leverage.',
+// T-PD-08 B10 (UXR cuts 02–05b, 12): spot's fixed 1× says itself; one line per mode, then the paper rule once.
+const MODE_HELP: Record<MarginMode, string | null> = {
+  cross: 'Cross: all available money backs every trade.',
+  isolated: 'Isolated: each trade risks only its own margin.',
+  spot: null,
 }
+const PAPER_RULE = 'Paper orders: 1× long only, regardless of mode, leverage or market.'
 
 /** The form's order, for "the first thing that blocks a save" (T-PD-08 B5). */
 const FIELD_ORDER: PlanField[] = [
@@ -258,15 +260,9 @@ function PlanEditor() {
       gap={space[4]}
       scrollRef={scrollRef}
     >
-      <T tone={color.muted} variant="note">
-        Write your setup once. Every paper trade is checked against it.
-      </T>
-
       {/* Capital */}
       <SectionHead title="Capital" />
-      <View onLayout={at('capitalUsd')}>
-        {num('capitalUsd', 'Trading capital', '$', '0.00', { helper: 'The money you trade with, in US dollars.' })}
-      </View>
+      <View onLayout={at('capitalUsd')}>{num('capitalUsd', 'Trading capital (USD)', '$', '0.00')}</View>
       <View onLayout={at('availableUsd')}>
         {num('availableUsd', 'Available to trade', '$', '0.00', {
           computed:
@@ -278,13 +274,9 @@ function PlanEditor() {
         })}
       </View>
       <View onLayout={at('monthlyTargetPct')}>
-        {num('monthlyTargetPct', 'Monthly target', '%', '0.0', {
-          computed:
-            fig.monthlyTargetMicro !== null && plan.capitalUsd !== null
-              ? `That is ${microUsd(fig.monthlyTargetMicro)} a month on ${usd(plan.capitalUsd)}.`
-              : null,
-          helper: 'Your own aim. No trade is judged by it.',
-          optional: true,
+        {num('monthlyTargetPct', 'Monthly target · optional, not checked', '%', '0.0', {
+          accessibilityLabel: 'Monthly target, per cent. Optional, not checked.',
+          computed: fig.monthlyTargetMicro !== null ? `${microUsd(fig.monthlyTargetMicro)}/month` : null,
         })}
       </View>
 
@@ -302,7 +294,8 @@ function PlanEditor() {
           ]}
           value={form.marginMode}
         />
-        <T variant="meta">{MODE_HELP[form.marginMode]}</T>
+        {MODE_HELP[form.marginMode] ? <T variant="meta">{MODE_HELP[form.marginMode]}</T> : null}
+        <T variant="meta">{PAPER_RULE}</T>
       </View>
       {spot ? (
         <Field
@@ -324,19 +317,15 @@ function PlanEditor() {
                 ? `Position size: ${microUsd(fig.positionMicro)}.`
                 : `Position size: ${microUsd(fig.positionMicro)} (margin × leverage).`
               : null,
-          helper: 'The money you put into one trade.',
         })}
       </View>
       {factsFor('position')}
 
       {/* Hard limits: required, so ahead of the optional exits (T-PD-08 B5, UXR P2.1). */}
-      <SectionHead title="Hard limits" />
-      <T tone={color.muted} variant="note">
-        The app will not place a paper order past these two.
-      </T>
+      <SectionHead spoken="Hard limits. Paper orders past these are blocked." title="Hard limits · orders blocked" />
       <View onLayout={at('maxLossPerTradeUsd')}>
         {num('maxLossPerTradeUsd', 'Loss limit at the stop, before fees', '$', '0.00', {
-          computed: fig.maxLossPctTenths !== null ? `That is ${tenths(fig.maxLossPctTenths)}% of your capital.` : null,
+          computed: fig.maxLossPctTenths !== null ? `${tenths(fig.maxLossPctTenths)}% of capital` : null,
           extra: pendingLossNote,
         })}
       </View>
@@ -353,7 +342,7 @@ function PlanEditor() {
       {factsFor('limits')}
 
       {/* Exit */}
-      <SectionHead title="Exit" />
+      <SectionHead title="Exit (% from entry)" />
       {/* A pair that stacks when there is no room for both, at 360 dp or with larger text (T-PD-08 B7). */}
       <View
         onLayout={at('stopLossPct', 'takeProfitPct')}
@@ -374,14 +363,13 @@ function PlanEditor() {
           {`At the stop, a ${microUsd(fig.positionMicro)} position loses ${microUsd(fig.lossAtStopMicro)} before fees.`}
         </T>
       ) : null}
-      <T variant="meta">Both are measured from your entry price.</T>
       {factsFor('exit')}
 
       {/* When I trade */}
       <View onLayout={at('coins')}>
         <SectionHead title="When I trade" />
       </View>
-      <T variant="meta">{`Times are in your phone's time zone (${gmtLabel(tz)}).`}</T>
+      <T variant="meta">{`Hours · phone time (${gmtLabel(tz)})`}</T>
       {COIN_ORDER.map((a) => (
         <CoinBlock asset={a} form={form} key={a} onChange={(c) => set('coins', { ...form.coins, [a]: c })} />
       ))}
@@ -396,12 +384,7 @@ function PlanEditor() {
 
       {/* My rules */}
       <SectionHead title="My rules" />
-      <T variant="meta">Short sentences you can answer yes or no to before a trade.</T>
-      {form.rules.length === 0 ? (
-        <T tone={color.muted} variant="body">
-          No rules yet.
-        </T>
-      ) : null}
+      <T variant="meta">Yes/no rules</T>
       {/* The rule's text gets the full width; its actions sit below it (T-PD-08 B7, UXR P2.2). */}
       {form.rules.map((r, i) => (
         <View key={r.id} style={{ gap: 2 }}>
@@ -463,17 +446,7 @@ function PlanEditor() {
         {form.rules.length >= MAX_RULES ? <T variant="meta">10 rules is the most. Fewer is easier to keep.</T> : null}
       </View>
 
-      {/* Foot */}
-      <View style={{ flexDirection: 'row', gap: space[3] }}>
-        <View style={{ paddingTop: 1 }}>
-          <Icon name="info" size={20} tone={color.ink} />
-        </View>
-        <T style={{ flex: 1 }} variant="note">
-          Paper trades stay 1×, long only. Leverage, margin mode and market describe your own trading; the app does not
-          apply them.
-        </T>
-      </View>
-      <T variant="meta">Saved on this phone only. Nothing here is sent to our server.</T>
+      <T variant="meta">Saved on this phone only.</T>
     </Screen>
   )
 }

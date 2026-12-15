@@ -100,9 +100,6 @@ function SummaryOpen({ journey: asked, from }: { journey?: number; from?: number
           Twenty trades are too few to show whether a setup works.
         </T>
       </View>
-      <T tone={color.muted} variant="meta">
-        Counted from your diary. Nothing here is an estimate.
-      </T>
     </Screen>
   )
 }

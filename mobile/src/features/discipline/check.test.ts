@@ -96,23 +96,21 @@ describe('the three outcomes (c).5', () => {
     })
     expect(o.outcome).toBe('hard')
     expect(o.hardBanner).toEqual({
-      body: 'At $1,000.00 this trade loses $15.00 at the stop. Your limit is $10.00. Sizes up to $666.00 stay within it.',
+      body: '$15.00 > $10.00 before fees. Sizes up to $666.00 stay within it.',
       title: 'Past your loss limit',
     })
   })
 
   it('when no chip size stays within the limit, it says so', () => {
     const o = preTradeCheck({ ...base, limits: { ...LIMITS, maxLossPerTradeUsd: 1 }, sizeUsd: 100 })
-    expect(o.hardBanner?.body).toBe(
-      'At $100.00 this trade loses $1.50 at the stop. Your limit is $1.00. No size on this card stays within it.',
-    )
+    expect(o.hardBanner?.body).toBe('$1.50 > $1.00 before fees. No size on this card stays within it.')
   })
 
   it('trades today at the limit is hard: done for today, and it wins over the loss banner', () => {
     const o = preTradeCheck({ ...base, sizeUsd: 1000, tradesToday: 3 })
     expect(rows(o).trades).toMatchObject({ state: 'hard', text: 'You have placed 3 of 3 today.' })
     expect(o.hardBanner).toEqual({
-      body: 'You have placed 3 of 3 trades today. Your plan stops here. Paper orders open again at midnight.',
+      body: 'You have placed 3 of 3 trades today. Paper orders open again at midnight.',
       title: 'Done for today',
     })
   })

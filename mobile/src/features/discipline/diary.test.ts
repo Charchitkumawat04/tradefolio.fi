@@ -147,9 +147,10 @@ describe('fourCell, processScore and scoreView: closed trades with a plan only',
 
 describe('summaryProgress', () => {
   it('says how many closed trades remain before the next summary', () => {
-    expect(summaryProgress(10)).toBe('Summary after 20 closed trades. 10 to go.')
-    expect(summaryProgress(20)).toBe('Summary after 40 closed trades. 20 to go.')
-    expect(summaryProgress(39)).toBe('Summary after 40 closed trades. 1 to go.')
+    // T-PD-08 B10 (UXR cuts 14–18).
+    expect(summaryProgress(10)).toBe('Next summary: 10 more closes')
+    expect(summaryProgress(20)).toBe('Next summary: 20 more closes')
+    expect(summaryProgress(39)).toBe('Next summary: 1 more close')
   })
 })
 

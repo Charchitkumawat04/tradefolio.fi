@@ -173,14 +173,16 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
   let hardBanner: CheckOutcome['hardBanner'] = null
   if (!tradesOk) {
     hardBanner = {
-      body: `You have placed ${i.tradesToday} of ${maxTrades} trades today. Your plan stops here. Paper orders open again at midnight.`,
+      body: `You have placed ${i.tradesToday} of ${maxTrades} trades today. Paper orders open again at midnight.`,
       title: 'Done for today',
     }
   } else if (!lossOk) {
     const maxSize = largestSizeWithin(limit, i.stopPct)
+    // T-PD-08 B10 (UXR cuts 07–13): the row above already says the size and the stop; the banner keeps the comparison
+    // and the size that recovers.
     hardBanner = {
       body:
-        `At ${microUsd(size)} this trade loses ${microUsd(loss)} at the stop. Your limit is ${microUsd(limit)}. ` +
+        `${microUsd(loss)} > ${microUsd(limit)} before fees. ` +
         (maxSize >= ORDER_CHIPS[0]
           ? `Sizes up to ${usd(maxSize)} stay within it.`
           : 'No size on this card stays within it.'),

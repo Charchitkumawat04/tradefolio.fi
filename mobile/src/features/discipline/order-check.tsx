@@ -198,7 +198,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
         }
         title="Hold your trades to a plan"
       >
-        Write your size, your stop and your daily limit once. Each paper trade is then checked against them.
+        Check paper trades against your size, stop and daily limit.
       </Note>
     ) : null
 
@@ -265,8 +265,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
       ))}
       {outcome.rules.length > 0 ? (
         <View style={{ gap: space[1] }}>
-          <T variant="noteStrong">My rules</T>
-          <T variant="meta">Tick each rule this trade follows.</T>
+          <T variant="noteStrong">Tick rules followed</T>
           {outcome.rules.map((r) => (
             <Pressable
               accessibilityLabel={`Rule ${r.n}: ${r.text}`}

@@ -433,11 +433,11 @@ export function savedBanner(
   tz: number,
   today: { trades: number; loss: number },
 ): string {
-  const head = `Plan saved. Version ${s.version}, ${dateLabel(savedAt, tz)}.`
-  if (s.pendingTrades !== null && s.pendingLoss !== null) return `${head} The looser limits start tomorrow.`
-  if (s.pendingTrades !== null)
-    return `${head} The looser limit starts tomorrow; today's stays at ${today.trades} trades.`
-  if (s.pendingLoss !== null)
-    return `${head} The looser limit starts tomorrow; today's stays at ${usd(today.loss)} a trade.`
+  // T-PD-08 B10 (UXR cuts 04/05): short, and a loosened limit still says what holds today and what starts tomorrow.
+  const head = `Saved · v${s.version} · ${dateLabel(savedAt, tz)}.`
+  if (s.pendingTrades !== null && s.pendingLoss !== null)
+    return `${head} Today: ${today.trades} trades, ${usd(today.loss)} loss limit. Tomorrow: ${s.pendingTrades}, ${usd(s.pendingLoss)}.`
+  if (s.pendingTrades !== null) return `${head} Today: ${today.trades} trades. Tomorrow: ${s.pendingTrades}.`
+  if (s.pendingLoss !== null) return `${head} Loss limit today: ${usd(today.loss)}. Tomorrow: ${usd(s.pendingLoss)}.`
   return head
 }

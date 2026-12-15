@@ -147,7 +147,8 @@ export const BLOCK = 20
 
 export function summaryProgress(closedWithPlan: number): string {
   const next = (Math.floor(closedWithPlan / BLOCK) + 1) * BLOCK
-  return `Summary after ${next} closed trades. ${next - closedWithPlan} to go.`
+  const left = next - closedWithPlan
+  return `Next summary: ${left} more ${left === 1 ? 'close' : 'closes'}`
 }
 
 export interface BreakSummary {
