@@ -242,7 +242,7 @@ cd mobile
 npm install
 export EXPO_PUBLIC_API_URL=https://<your-worker-origin>       # bare https origin
 export EXPO_PUBLIC_API_ORIGIN_PIN=https://<your-worker-origin> # optional pin; must equal the API origin
-npm test                                                       # vitest (1,598 tests)
+npm test                                                       # vitest (1,599 tests)
 npm run check:release-env                                      # release gate for the variables above
 npm run android                                                # development build (needs a device or emulator)
 ```
