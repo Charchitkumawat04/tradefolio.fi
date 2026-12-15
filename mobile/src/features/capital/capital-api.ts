@@ -103,7 +103,7 @@ export function parseChallenge(x: unknown): Challenge & { message: unknown; form
 
 /** The challenge must be the memo form, for what the user chose, with a message that says exactly that. */
 export function checkChallenge(
-  c: Challenge & { message: unknown; form: unknown },
+  c: Challenge & { message: unknown; form: unknown; restartFeeRaw?: unknown },
   expect: { wallet: string; journey: number; amountMicroUsd: number; endsJourney: number | null },
   nowSec: number,
 ): Challenge {
@@ -113,7 +113,8 @@ export function checkChallenge(
   if (c.journey !== expect.journey || c.endsJourney !== expect.endsJourney) throw bad('challenge journey')
   if (c.amountMicroUsd !== expect.amountMicroUsd) throw bad('challenge amount')
   if (c.expiresTs <= nowSec) throw new ApiError(409, 'CAPITAL_NONCE_EXPIRED', 'The note expired.')
-  checkCommitmentMessage(c.memo, expect)
+  // T-PD-13: a fee in the challenge requires the note line that names it; no fee requires "It moves no funds."
+  checkCommitmentMessage(c.memo, { ...expect, restartFee: c.restartFeeRaw !== null && c.restartFeeRaw !== undefined })
   return {
     amountMicroUsd: c.amountMicroUsd,
     endsJourney: c.endsJourney,
