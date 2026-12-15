@@ -1,13 +1,22 @@
-import { type Address, getBase64Encoder, getTransactionDecoder, type Transaction } from '@solana/kit'
+import {
+  type Address,
+  getBase64Encoder,
+  getCompiledTransactionMessageDecoder,
+  getCompiledTransactionMessageEncoder,
+  getTransactionDecoder,
+  type Transaction,
+} from '@solana/kit'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { ApiError } from '@/features/data/api'
 
+import { LIGHTHOUSE_PROGRAM } from './compute-budget'
 import { buildCommitmentTransaction } from './memo-tx'
 import { createKvPendingTxStore, memoryKv, type PendingTx } from './pending-tx'
 import type { SignatureStatus, TxRpc } from './solana-rpc'
 import { RpcRejected } from './solana-rpc'
 import { labelAddress, labelBlockhash, testWallet, type TestWallet } from './test-keys'
+import { decodeMessage } from './tx-shape'
 import { assertShownIsUsable, createWalletTxFlow, ShowAgain, type WalletTxFlowDeps } from './wallet-flow'
 
 const MEMO = 'tradefolio.fi paper capital commitment\nhello'
@@ -150,6 +159,53 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     }
     expect(chain.sent).toHaveLength(0)
     expect(store.load('capital', wallet.address)).toBeNull()
+  })
+
+  /** A wallet that adds one instruction for `program` at the end (accounts: `extra`, read-only) and signs what it changed. */
+  function addingWallet(program: string, extra: string[] = [], data = new Uint8Array([7])) {
+    return async (tx: Transaction): Promise<Transaction> => {
+      type M = { staticAccounts: string[]; header: Record<string, number>; instructions: unknown[] }
+      const m = structuredClone(getCompiledTransactionMessageDecoder().decode(tx.messageBytes)) as unknown as M
+      const at = (a: string) => (m.staticAccounts.includes(a) ? m.staticAccounts.indexOf(a) : (m.staticAccounts.push(a), m.header.numReadonlyNonSignerAccounts!++, m.staticAccounts.length - 1))
+      const programAddressIndex = at(program)
+      m.instructions.push({ accountIndices: extra.map(at), data, programAddressIndex })
+      const messageBytes = new Uint8Array(getCompiledTransactionMessageEncoder().encode(m as never))
+      return wallet.sign({ messageBytes, signatures: { [wallet.address]: null } } as unknown as Transaction)
+    }
+  }
+
+  it('T-PD-12: a wallet that adds a Lighthouse assertion: checked, saved, sent once, as the wallet signed it', async () => {
+    const flow = createWalletTxFlow(deps({ sign: addingWallet(LIGHTHOUSE_PROGRAM, [labelAddress('a token account')]) }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('done')
+    expect(chain.sent).toHaveLength(1)
+    const sent = getTransactionDecoder().decode(getBase64Encoder().encode(chain.sent[0]!))
+    expect(decodeMessage(new Uint8Array(sent.messageBytes)).instructions.map((ix) => ix.program).at(-1)).toBe(LIGHTHOUSE_PROGRAM)
+  })
+
+  it('T-PD-12: a wallet that adds a System instruction: not sent, nothing saved, and the screen is told which program', async () => {
+    const flow = createWalletTxFlow(deps({ sign: addingWallet('11111111111111111111111111111111') }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState()).toMatchObject({ notSent: 'discarded', status: 'not-sent' })
+    expect(flow.getState().walletChange).toMatch(/the System Program/)
+    expect(chain.sent).toHaveLength(0)
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+
+  it('T-PD-12: the signature must verify over the bytes the wallet returned', async () => {
+    const flow = createWalletTxFlow(
+      deps({
+        sign: async (tx) => {
+          const changed = await addingWallet(LIGHTHOUSE_PROGRAM)(tx)
+          // signed over our original bytes, but returning the changed ones
+          const sig = await wallet.signBytes(new Uint8Array(tx.messageBytes))
+          return { ...changed, signatures: { [wallet.address]: sig } } as unknown as Transaction
+        },
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState().notSent).toBe('discarded')
+    expect(chain.sent).toHaveLength(0)
   })
 
   it('sends nothing when the connected wallet changed while the wallet app was open', async () => {

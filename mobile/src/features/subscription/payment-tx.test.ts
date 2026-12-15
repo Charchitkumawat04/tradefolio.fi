@@ -8,6 +8,13 @@ import {
 } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
 
+import {
+  COMPUTE_BUDGET_PROGRAM,
+  PAY_UNIT_LIMIT,
+  unitLimitData,
+  unitPriceData,
+  UNIT_PRICE_MICROLAMPORTS,
+} from '@/features/capital/compute-budget'
 import { labelAddress, labelBlockhash } from '@/features/capital/test-keys'
 import { TxShapeError } from '@/features/capital/tx-shape'
 import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
@@ -117,12 +124,18 @@ describe('the payment transaction (criterion 3)', () => {
     expect(m.header.numSignerAccounts).toBe(1) // the wallet is the only signer
     expect(m.lifetimeToken).toBe(LIFETIME.blockhash)
     expect(m.addressTableLookups ?? []).toEqual([])
-    expect(m.instructions).toHaveLength(3)
-    const [create, transfer, memo] = m.instructions.map((ix) => ({
+    // T-PD-12: our own unit limit and price first.
+    expect(m.instructions).toHaveLength(5)
+    const [limit, price, create, transfer, memo] = m.instructions.map((ix) => ({
       accounts: (ix.accountIndices ?? []).map((k) => keys[k]),
       data: ix.data ?? new Uint8Array(),
       program: keys[ix.programAddressIndex],
     }))
+
+    expect([limit!.program, price!.program]).toEqual([COMPUTE_BUDGET_PROGRAM, COMPUTE_BUDGET_PROGRAM])
+    expect([limit!.accounts, price!.accounts]).toEqual([[], []])
+    expect(limit!.data).toEqual(unitLimitData(PAY_UNIT_LIMIT))
+    expect(price!.data).toEqual(unitPriceData(UNIT_PRICE_MICROLAMPORTS))
 
     expect(create!.program).toBe('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
     expect(create!.accounts).toEqual([WALLET, i.recipientTokenAccount, RECIPIENT, PINNED_MINT, SYSTEM_PROGRAM, TOKEN_PROGRAM])
@@ -141,7 +154,7 @@ describe('the payment transaction (criterion 3)', () => {
 
     // No System transfer, no other program, nothing else.
     expect(new Set(m.instructions.map((ix) => keys[ix.programAddressIndex]))).toEqual(
-      new Set([ASSOCIATED_TOKEN_PROGRAM, TOKEN_PROGRAM, MEMO_PROGRAM]),
+      new Set([COMPUTE_BUDGET_PROGRAM, ASSOCIATED_TOKEN_PROGRAM, TOKEN_PROGRAM, MEMO_PROGRAM]),
     )
     expect(Object.keys(b.transaction.signatures)).toEqual([WALLET])
     expect(b.transaction.signatures[WALLET as Address]).toBeNull()
@@ -161,16 +174,16 @@ describe('the payment transaction (criterion 3)', () => {
   }
 
   it.each([
-    ['a larger amount', (m: M) => (m.instructions[1]!.data![1] = 0xff), 'transfer data'],
-    ['other decimals', (m: M) => (m.instructions[1]!.data![9] = 9), 'transfer data'],
-    ['a plain transfer instead of transferChecked', (m: M) => (m.instructions[1]!.data![0] = 3), 'transfer data'],
-    ['another memo', (m: M) => (m.instructions[2]!.data = new TextEncoder().encode('tradefolio.fi subscription x')), 'memo'],
+    ['a larger amount', (m: M) => (m.instructions[3]!.data![1] = 0xff), 'transfer data'],
+    ['other decimals', (m: M) => (m.instructions[3]!.data![9] = 9), 'transfer data'],
+    ['a plain transfer instead of transferChecked', (m: M) => (m.instructions[3]!.data![0] = 3), 'transfer data'],
+    ['another memo', (m: M) => (m.instructions[4]!.data = new TextEncoder().encode('tradefolio.fi subscription x')), 'memo'],
     ['a missing memo', (m: M) => void m.instructions.pop(), 'not exactly three instructions'],
-    ['a fourth instruction', (m: M) => void m.instructions.push({ ...m.instructions[2]! }), 'not exactly three instructions'],
+    ['a fourth instruction', (m: M) => void m.instructions.push({ ...m.instructions[4]! }), 'not exactly three instructions'],
     [
       'the transfer pointed at another account',
       (m: M) => {
-        const idx = m.instructions[1]!.accountIndices![2]!
+        const idx = m.instructions[3]!.accountIndices![2]!
         m.staticAccounts[idx] = labelAddress('attacker ata')
       },
       'transfer accounts',

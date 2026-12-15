@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { assertContract, b64, call, clock, H, HOUR, newWallet, post, resetDb } from "./helpers.ts";
+import { assertContract, b64, call, clock, H, HOUR, grandfather, newWallet, post, resetDb } from "./helpers.ts";
 import { MARKER_MAX_LIMIT } from "../src/research/setups.ts";
 
 const enc = new TextEncoder();
@@ -13,6 +13,7 @@ async function session() {
   const bytes = enc.encode(ch.message);
   const r = await post("/v1/auth/verify", { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) });
   expect(r.status).toBe(200);
+  await grandfather(w.address); // T-PD-05: stands for a wallet migration 0007 grandfathered
   return { address: w.address, auth: { authorization: `Bearer ${r.json.token}` } };
 }
 
@@ -191,7 +192,7 @@ describe("paper ledger", () => {
     expect((await placeOrder(u.auth, order())).json.code).toBe("DATA_STALE");
   });
 
-  it("cancels a pending order and releases cash; reset restarts the epoch and keeps history in the ledger", async () => {
+  it("cancels a pending order and releases cash; reset is refused once capital is committed (T-PD-03) and history stays in the ledger", async () => {
     const u = await session();
     await bar(H, P, P + 1_000_000, P - 1_000_000, P);
     const o = await placeOrder(u.auth, order());
@@ -205,13 +206,13 @@ describe("paper ledger", () => {
     const p = await call("/v1/paper/portfolio", { headers: u.auth });
     expect(p.json.cash_micro_usd).toBe(p.json.starting_cash_micro_usd);
     await placeOrder(u.auth, order());
+    // T-PD-03: the first order gave this wallet a legacy commitment, so its capital is fixed; the kill switch is the only restart
     const reset = await post("/v1/paper/reset", {}, u.auth);
-    expect(reset.status).toBe(200);
-    assertContract("/v1/paper/reset", "post", 200, reset.json);
-    expect(reset.json.orders).toEqual([]);
-    expect(reset.json.cash_micro_usd).toBe(reset.json.starting_cash_micro_usd);
+    expect(reset.status).toBe(409);
+    expect(reset.json.code).toBe("CAPITAL_FIXED");
+    assertContract("/v1/paper/reset", "post", 409, reset.json);
     const kinds = await env.DB.prepare("SELECT kind FROM ledger_events WHERE address = ?1").bind(u.address).all<{ kind: string }>();
-    expect(kinds.results.map((e) => e.kind)).toContain("RESET");
+    expect(kinds.results.map((e) => e.kind)).not.toContain("RESET");
     expect(kinds.results.length).toBeGreaterThan(2); // history retained
   });
 
@@ -263,7 +264,7 @@ describe("paper ledger", () => {
     expect(p.json.orders[0].cancel_reason).toBe("BARRIERS_AT_FILL");
     expect(p.json.cash_micro_usd).toBe(p.json.starting_cash_micro_usd);
     const v = await post("/v1/paper/reset", {}, u.auth);
-    expect(v.status).toBe(200);
+    expect(v.json.code).toBe("CAPITAL_FIXED"); // T-PD-03: no reset needed, the cancelled order left no reservation
     // a budget too small to buy one nano-unit at a very high price, with barriers that still bracket the fill
     const BIG = 2 * 10 ** 15;
     await bar(H + 3 * HOUR, BIG, BIG + 2_000_000, BIG - 2_000_000, BIG);

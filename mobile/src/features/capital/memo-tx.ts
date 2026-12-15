@@ -1,4 +1,4 @@
-// The paper-capital commitment transaction (T-PD-04 criterion 1): one instruction only, the SPL Memo program, carrying
+// The paper-capital commitment transaction (T-PD-04 criterion 1): our compute budget (T-PD-12), then one SPL Memo, carrying
 // the commitment message exactly as the backend issued it. The fee payer, and the only signer, is the user's wallet.
 // No transfer and no other program. The message is checked first: it must be a tradefolio.fi commitment naming this
 // wallet, the journey and the amount the user chose, so a wrong server answer cannot make the wallet write anything else.
@@ -7,6 +7,7 @@
 import {
   address,
   appendTransactionMessageInstruction,
+  appendTransactionMessageInstructions,
   type Blockhash,
   compileTransaction,
   createTransactionMessage,
@@ -18,7 +19,8 @@ import {
 } from '@solana/kit'
 import { getAddMemoInstruction, LEGACY_MEMO_PROGRAM_ADDRESS_V3 } from '@solana-program/memo'
 
-import { bytesEqual, decodeMessage, TxShapeError } from './tx-shape'
+import { COMMIT_UNIT_LIMIT, COMPUTE_BUDGET_PROGRAM, computeBudgetInstructions } from './compute-budget'
+import { bytesEqual, decodeMessage, type PlainInstruction, TxShapeError } from './tx-shape'
 
 /**
  * The SPL Memo program the backend accepts (MemoSq4g…). `@solana-program/memo` 0.15 defaults to a newer program id that
@@ -100,6 +102,16 @@ export function checkCommitmentMessage(
   return memo
 }
 
+/** T-PD-12: the first two instructions are exactly our unit limit and our unit price, with no accounts. */
+export function assertOwnComputeBudget(ixs: PlainInstruction[], units: number): void {
+  const want = computeBudgetInstructions(units)
+  for (let k = 0; k < 2; k++) {
+    const ix = ixs[k]
+    if (!ix || ix.program !== COMPUTE_BUDGET_PROGRAM || ix.accounts.length !== 0 || !bytesEqual(ix.data, new Uint8Array(want[k]!.data!)))
+      throw new TxShapeError('compute budget')
+  }
+}
+
 const ISO_LINE = (name: string) => new RegExp(`^${name}: \\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$`)
 
 export function killSwitchLine(ends: number, starts: number): string {
@@ -115,6 +127,8 @@ export function buildCommitmentTransaction(input: { wallet: string; memo: string
         { blockhash: input.lifetime.blockhash as Blockhash, lastValidBlockHeight: input.lifetime.lastValidBlockHeight },
         m,
       ),
+    // T-PD-12: our own unit limit and price first, so a wallet has less reason to add its own.
+    (m) => appendTransactionMessageInstructions(computeBudgetInstructions(COMMIT_UNIT_LIMIT), m),
     (m) =>
       appendTransactionMessageInstruction(
         getAddMemoInstruction({ memo: input.memo }, { programAddress: address(MEMO_PROGRAM) }),
@@ -133,13 +147,17 @@ export function buildCommitmentTransaction(input: { wallet: string; memo: string
   return built
 }
 
-/** Exactly: fee payer = the wallet, the only signer; one Memo instruction with no accounts whose data is the memo. */
+/**
+ * Exactly: fee payer = the wallet, the only signer; our unit limit and unit price (T-PD-12), then one Memo instruction
+ * with no accounts whose data is the memo.
+ */
 export function assertCommitmentShape(messageBytes: Uint8Array, expect: { wallet: string; memo: string }): void {
   const msg = decodeMessage(messageBytes)
   if (msg.feePayer !== expect.wallet) throw new TxShapeError('fee payer is not the wallet')
   if (msg.signers.length !== 1) throw new TxShapeError('more than one signer')
-  if (msg.instructions.length !== 1) throw new TxShapeError('not exactly one instruction')
-  const ix = msg.instructions[0]!
+  if (msg.instructions.length !== 3) throw new TxShapeError('not exactly the compute budget and one memo')
+  assertOwnComputeBudget(msg.instructions, COMMIT_UNIT_LIMIT)
+  const ix = msg.instructions[2]!
   if (ix.program !== MEMO_PROGRAM) throw new TxShapeError('the instruction is not the Memo program')
   if (ix.accounts.length !== 0) throw new TxShapeError('the memo names accounts')
   if (!bytesEqual(ix.data, new Uint8Array(getUtf8Encoder().encode(expect.memo))))

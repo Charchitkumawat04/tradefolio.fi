@@ -23,6 +23,8 @@ export interface PlainMessage {
   signers: string[]
   blockhash: string
   instructions: PlainInstruction[]
+  /** Every account of the message with its role (T-PD-12: an added instruction may not make another one writable). */
+  accounts: PlainAccount[]
 }
 
 export class TxShapeError extends Error {
@@ -75,6 +77,7 @@ export function decodeMessage(messageBytes: Uint8Array): PlainMessage {
     }
   })
   return {
+    accounts: keys.map((_, i) => role(i)),
     blockhash: m.lifetimeToken,
     feePayer: keys[0] as string,
     instructions,
