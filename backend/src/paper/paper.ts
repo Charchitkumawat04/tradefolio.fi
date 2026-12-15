@@ -3,7 +3,7 @@
 import { ApiError } from "../lib/errors.ts";
 import { randomBytes, toHex } from "../lib/encoding.ts";
 import { getMarket } from "../lib/markets.ts";
-import { applyLedgerEvents, createLedger, equityMicroUsd, placeOrder, requestManualClose, step } from "../signals/engine.ts";
+import { applyLedgerEvents, createLedger, equityMicroUsd, lossAtStopMicroUsd, MAX_LEVERAGE, placeOrder, requestManualClose, step } from "../signals/engine.ts";
 import type { Bar, Ledger, LedgerEvent, PaperOrder } from "../signals/engine.ts";
 import { COSTS, HOUR } from "../signals/rules.ts";
 import { parseSetupId, SETUP_MARKETS } from "../research/setups.ts";
@@ -24,6 +24,27 @@ export interface OrderView {
   sl_price: number; tp_price: number; horizon_bars: number; created_ts: number; entry_ts: number | null; entry_price: number | null;
   exit_ts: number | null; exit_price: number | null; exit_reason: string | null; cancel_reason: string | null; fees_micro_usd: number;
   pnl_micro_usd: number | null; close_requested: boolean;
+  // T-PD-27: leverage. `notional_micro_usd` stays the margin taken from paper cash.
+  side: "long" | "short"; leverage: number;
+  /** margin × leverage until filled; then the filled quantity × entry price (the entry fee comes out of the margin, so slightly less) */
+  position_notional_micro_usd: number;
+  /** null at 1x and until filled */
+  liquidation_price: number | null;
+  /** what closing at the stop would lose (notional × stop distance + both fees), from the fill; null until filled */
+  loss_at_stop_micro_usd: number | null;
+}
+
+/** T-PD-27: the leverage fields, derived from the stored order fields (rows written before T-PD-27 are 1x). */
+function leverageFields(direction: string, margin: number, leverage: number | null | undefined, qtyNano: number | null, entryPrice: number | null,
+  slPrice: number, liquidation: number | null | undefined) {
+  const lev = leverage ?? 1;
+  const filled = qtyNano !== null && entryPrice !== null;
+  return {
+    side: (direction === "SHORT" ? "short" : "long") as "long" | "short", leverage: lev,
+    position_notional_micro_usd: filled ? Number(BigInt(qtyNano) * BigInt(entryPrice) / 1_000_000_000n) : margin * lev,
+    liquidation_price: liquidation ?? null,
+    loss_at_stop_micro_usd: filled ? lossAtStopMicroUsd(margin, lev, entryPrice, slPrice, COSTS.feeBpsPerSide) : null,
+  };
 }
 
 const CANCEL: Record<string, string | null> = {
@@ -45,6 +66,8 @@ export function viewOf(a: Active, userCancelled = false): OrderView {
     cancel_reason: userCancelled ? "USER_CANCELLED" : o.status === "CANCELLED" ? CANCEL[o.reason] ?? null : null,
     fees_micro_usd: closed ? o.settlement.fees : entry ? entry.entryFeeMicroUsd : 0, pnl_micro_usd: closed ? o.settlement.netPnl : null,
     close_requested: a.meta.closeRequested,
+    ...leverageFields(req.direction, req.notionalMicroUsd, req.leverage, entry ? entry.qtyNano : null, entry ? entry.entryPrice : null,
+      entry ? entry.slPrice : req.slPrice, entry ? entry.liquidationPrice : null),
   };
 }
 
@@ -96,14 +119,15 @@ function guard(db: D1Database, address: string, token: string) {
 function upsertOrder(db: D1Database, acc: Account, v: OrderView, key: string, token: string) {
   return db.prepare(
     `INSERT INTO orders (id, address, idempotency_key, status, market_id, setup_id, direction, notional_micro_usd, qty_nano, sl_price, tp_price, horizon_bars,
-       created_ts, entry_ts, entry_price, exit_ts, exit_price, exit_reason, fees_micro_usd, pnl_micro_usd, close_requested, epoch, cancel_reason)
-     SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23
+       created_ts, entry_ts, entry_price, exit_ts, exit_price, exit_reason, fees_micro_usd, pnl_micro_usd, close_requested, epoch, cancel_reason, leverage, liquidation_price)
+     SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?25,?26
      WHERE EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?2 AND last_write = ?24)
      ON CONFLICT(id) DO UPDATE SET status=excluded.status, qty_nano=excluded.qty_nano, sl_price=excluded.sl_price, tp_price=excluded.tp_price, entry_ts=excluded.entry_ts,
        entry_price=excluded.entry_price, exit_ts=excluded.exit_ts, exit_price=excluded.exit_price, exit_reason=excluded.exit_reason, fees_micro_usd=excluded.fees_micro_usd,
-       pnl_micro_usd=excluded.pnl_micro_usd, close_requested=excluded.close_requested, cancel_reason=excluded.cancel_reason`,
+       pnl_micro_usd=excluded.pnl_micro_usd, close_requested=excluded.close_requested, cancel_reason=excluded.cancel_reason, liquidation_price=excluded.liquidation_price`,
   ).bind(v.id, acc.address, key, v.status, v.market_id, v.setup_id, v.direction, v.notional_micro_usd, v.qty_nano, v.sl_price, v.tp_price, v.horizon_bars, v.created_ts,
-    v.entry_ts, v.entry_price, v.exit_ts, v.exit_price, v.exit_reason, v.fees_micro_usd, v.pnl_micro_usd, v.close_requested ? 1 : 0, acc.epoch, v.cancel_reason, token);
+    v.entry_ts, v.entry_price, v.exit_ts, v.exit_price, v.exit_reason, v.fees_micro_usd, v.pnl_micro_usd, v.close_requested ? 1 : 0, acc.epoch, v.cancel_reason, token,
+    v.leverage, v.liquidation_price);
 }
 
 function eventStmt(db: D1Database, address: string, kind: string, orderId: string | null, ts: number, payload: unknown, token: string) {
@@ -315,7 +339,8 @@ const rowView = (r: any): OrderView => ({
   id: r.id, status: r.status, market_id: r.market_id, setup_id: r.setup_id, direction: r.direction, notional_micro_usd: r.notional_micro_usd, qty_nano: r.qty_nano,
   sl_price: r.sl_price, tp_price: r.tp_price, horizon_bars: r.horizon_bars, created_ts: r.created_ts, entry_ts: r.entry_ts, entry_price: r.entry_price,
   exit_ts: r.exit_ts, exit_price: r.exit_price, exit_reason: r.exit_reason, cancel_reason: r.cancel_reason, fees_micro_usd: r.fees_micro_usd,
-  pnl_micro_usd: r.pnl_micro_usd, close_requested: r.close_requested === 1,
+  pnl_micro_usd: r.pnl_micro_usd, close_requested: r.close_requested === 1 || r.close_requested === true,
+  ...leverageFields(r.direction, r.notional_micro_usd, r.leverage, r.qty_nano, r.entry_price, r.sl_price, r.liquidation_price),
 });
 
 const portfolioView = (acc: Account, orders: OrderView[], mark: number | undefined, now: number) => ({
@@ -371,10 +396,15 @@ export async function createOrder(
   if (replayed) return { status: 200, order: replayed };
   const market = typeof body.market_id === "string" ? getMarket(body.market_id) : undefined;
   if (!market || !SETUP_MARKETS.some((m) => m.id === market.id)) throw new ApiError(400, "INVALID_MARKET", "market_id must be SOL-USD-1H, BTC-USD-1H or ETH-USD-1H.");
-  if (body.direction !== "LONG" && body.direction !== "SHORT") throw new ApiError(400, "BAD_REQUEST", "direction must be LONG or SHORT.");
+  // T-PD-27: `side` ("long" | "short") may stand in for `direction`; when both are sent they must agree.
+  if (body.side !== undefined && body.side !== "long" && body.side !== "short") throw new ApiError(422, "INVALID_SIDE", "side must be long or short.");
+  const direction = body.direction ?? (body.side === undefined ? undefined : (body.side as string).toUpperCase());
+  if (direction !== "LONG" && direction !== "SHORT") throw new ApiError(400, "BAD_REQUEST", "direction must be LONG or SHORT.");
+  if (body.side !== undefined && (body.side as string).toUpperCase() !== direction) throw new ApiError(422, "INVALID_SIDE", "side and direction disagree.");
   const leverage = body.leverage === undefined ? 1 : body.leverage;
-  if (leverage !== 1) throw new ApiError(422, "UNSUPPORTED_LEVERAGE", "Only 1x is supported.");
+  if (!int(leverage) || leverage < 1 || leverage > MAX_LEVERAGE) throw new ApiError(422, "INVALID_LEVERAGE", `leverage must be a whole number from 1 to ${MAX_LEVERAGE}.`);
   if (!int(body.notional_micro_usd) || body.notional_micro_usd < 1_000_000) throw new ApiError(422, "INVALID_AMOUNT", "notional_micro_usd must be an integer of at least 1,000,000.");
+  if (leverage > 1 && (body.sl_price === undefined || body.sl_price === null)) throw new ApiError(422, "STOP_REQUIRED", "A stop is required above 1x.");
   if (!int(body.sl_price) || !int(body.tp_price) || body.sl_price < 1 || body.tp_price < 1) throw new ApiError(422, "INVALID_SL_TP", "sl_price and tp_price must be positive integers.");
   if (!int(body.horizon_bars) || body.horizon_bars < 1 || body.horizon_bars > 720) throw new ApiError(400, "BAD_REQUEST", "horizon_bars must be an integer from 1 to 720.");
   let setupId: string | null = null;
@@ -382,7 +412,6 @@ export async function createOrder(
     if (typeof body.setup_id !== "string" || !parseSetupId(body.setup_id)) throw new ApiError(400, "INVALID_SETUP_ID", "setup_id is not a known setup.");
     setupId = body.setup_id;
   }
-  const direction = body.direction;
   const request = { notional: body.notional_micro_usd, sl: body.sl_price, tp: body.tp_price, horizon: body.horizon_bars };
 
   try {
@@ -402,10 +431,11 @@ export async function createOrder(
       let placed;
       try {
         placed = placeOrder(acc.ledger, {
-          id, direction, horizonBars: request.horizon, notionalMicroUsd: request.notional, leverage: 1, slPrice: request.sl, tpPrice: request.tp, intervalSeconds: HOUR, entryDelayBars: 1,
+          id, direction, horizonBars: request.horizon, notionalMicroUsd: request.notional, leverage, slPrice: request.sl, tpPrice: request.tp, intervalSeconds: HOUR, entryDelayBars: 1,
         } as any, toBar(bar), COSTS);
       } catch (e) {
         const msg = e instanceof Error ? e.message : "";
+        if (/liquidation/i.test(msg)) throw new ApiError(422, "STOP_BEYOND_LIQUIDATION", "The stop is at or beyond the liquidation price. Move it nearer to the price.");
         if (/barrier/i.test(msg)) throw new ApiError(422, "INVALID_SL_TP", "Stop and target must be on either side of the latest close.");
         if (/cash/i.test(msg)) throw new ApiError(422, "INSUFFICIENT_CASH", "Not enough virtual cash.");
         throw new ApiError(400, "BAD_REQUEST", "The order is not valid.");
@@ -443,10 +473,10 @@ async function receiptView(db: D1Database, address: string, key: string): Promis
   if (!rc) return null;
   const row = await db.prepare("SELECT * FROM orders WHERE id = ?1 AND address = ?2").bind(rc.order_id, address).first<any>();
   if (row) return rowView(row);
-  if (rc.order_json) return JSON.parse(rc.order_json) as OrderView;
+  if (rc.order_json) return rowView(JSON.parse(rc.order_json)); // T-PD-27: copies frozen before leverage existed are 1x
   // pruned between the two reads: the copy was written in the same transaction as the delete, so look once more
   const again = await db.prepare("SELECT order_json FROM idempotency_receipts WHERE address = ?1 AND key = ?2").bind(address, key).first<{ order_json: string | null }>();
-  if (again?.order_json) return JSON.parse(again.order_json) as OrderView;
+  if (again?.order_json) return rowView(JSON.parse(again.order_json));
   throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
 }
 

@@ -13,6 +13,8 @@ export interface Entry {
   readonly entryPrice: number;
   readonly slPrice: number;
   readonly tpPrice: number;
+  /** T-PD-27: leveraged paper positions only; absent or null means none (research trades, 1x long). */
+  readonly liquidationPrice?: number | null;
 }
 
 export type ExecutionState<Fill extends Entry> = { readonly status: 'PENDING' } | {
@@ -51,7 +53,21 @@ export function checkNextBar(bar: Bar, previous: Bar, intervalSeconds: number): 
   return true;
 }
 
+/**
+ * T-PD-27: an exit whose reference reached the liquidation price closes at the liquidation price instead (loss capped at the margin
+ * by settlement). The checks keep their order; because a stop is always nearer than liquidation, a bar that reaches both inside the
+ * bar closes at the stop, and only an open or a gap beyond liquidation liquidates.
+ */
 function matchExit(bar: Bar, entry: Entry, direction: Direction, clock: Clock, horizon: number,
+  gap: boolean, manualCloseTs: number | undefined): Exit | undefined {
+  const exit = matchBarrierExit(bar, entry, direction, clock, horizon, gap, manualCloseTs);
+  const liq = entry.liquidationPrice;
+  if (exit === undefined || liq === undefined || liq === null) return exit;
+  const reached = direction === 'LONG' ? exit.reference <= liq : exit.reference >= liq;
+  return reached ? { ts: exit.ts, reference: liq, reason: 'LIQUIDATED' } : exit;
+}
+
+function matchBarrierExit(bar: Bar, entry: Entry, direction: Direction, clock: Clock, horizon: number,
   gap: boolean, manualCloseTs: number | undefined): Exit | undefined {
   const long = direction === 'LONG';
   if (gap) {

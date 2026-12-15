@@ -43,6 +43,8 @@ CAPITAL_MAX_MICRO_USD = "1000000000000"
 # associated USDC token account), SOLANA_RPC_URL, and optionally SUBSCRIPTION_ALLOWLIST (comma-separated test wallets).
 # Without PAYMENT_RECIPIENT or SOLANA_RPC_URL, instructions and verify answer 503 PAYMENTS_MISCONFIGURED.
 PAYMENTS_ENABLED = "true"
+# T-PD-27 B: the diary coach (POST /v1/diary/coach) answers 503 COACH_NOT_CONFIGURED until both the OPENAI_API_KEY secret and a
+# COACH_MODEL var are set. Neither is set here: A0 and the founder choose the model and set the key.
 PAYMENT_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 PAYMENT_AMOUNT = "12000000"
 PAYMENT_DECIMALS = "6"

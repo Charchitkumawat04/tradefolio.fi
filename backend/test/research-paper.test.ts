@@ -174,7 +174,7 @@ describe("paper ledger", () => {
     const code = async (over: Record<string, unknown>) => (await placeOrder(u.auth, order(over))).json?.code;
     expect(await code({ notional_micro_usd: 10 })).toBe("INVALID_AMOUNT");
     expect(await code({ notional_micro_usd: 99_000_000_000_000 })).toBe("INSUFFICIENT_CASH");
-    expect(await code({ leverage: 3 })).toBe("UNSUPPORTED_LEVERAGE");
+    expect(await code({ leverage: 126 })).toBe("INVALID_LEVERAGE"); // T-PD-27: 1 to 125 is accepted
     expect(await code({ sl_price: 101_000_000 })).toBe("INVALID_SL_TP");
     const bad = async (body: unknown, headers: Record<string, string>, want: string) => {
       const r = await post("/v1/paper/orders", body, { ...u.auth, ...headers });
