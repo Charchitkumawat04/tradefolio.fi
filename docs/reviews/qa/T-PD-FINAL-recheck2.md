@@ -1,0 +1,9 @@
+FAIL
+
+QAS · `2a644d6` after both reverts · P1 findings 1, 5 and 6 only. **Hold paid restarts and coach.**
+
+1. **PARTIAL — Paid restart.** `backend/src/paper/capital.ts:155-167`, `mobile/src/features/capital/use-capital.ts:237-244`, `mobile/src/features/capital/wallet-flow.ts:392`: hold checks remain, but two concurrent refreshes returned the identical payable nonce and terms. With different blockhashes and two approvals, both 5 USDC transfers can land. Atomically reserve one signing attempt per wallet/journey before signing and retain it through uncertain sends until reconciliation.
+5. **PARTIAL — Journey P&L.** `backend/src/paper/paper.ts:363-377`, `backend/src/lib/limits.ts:83,134`, `mobile/src/features/paper/trade-summary.ts:149-155,183-187`: 101 closes correctly netted −$100. After 90-day cleanup pruned the $200 loss, the card said “No losing paper trade yet”; after the 100 wins aged out, the ring hid the −$100 net. Persist per-epoch aggregates at close and render ledger net independently of retained rows.
+6. **PARTIAL — Coach output.** `backend/src/coach/guard.ts:27-42`, `backend/src/coach/coach.ts:129-134`: T-PD-33 replaced both prior examples, but of 24 additional original advice sentences passed individually through `coachReply` as mocked OpenAI replies, only 11 were replaced; 13 returned unchanged with valid signatures, including “Please sell your entire TEST position.” and “Double your position on the next candle.” Render only approved feedback types with validated record references; fall back on all other output.
+
+`git merge main --quiet` fast-forwarded to `2a644d6`. Clean `git archive` export: `npm ci`, `CI=1 npx tsc --noEmit` and `CI=1 npx vitest run` each exited 0 in both projects. Backend 384/384 (21 files); mobile 1,599/1,599 (101 files); no skips. Offline probes used migrated in-memory SQLite and mock replies, not live payments, a live model or a device.
