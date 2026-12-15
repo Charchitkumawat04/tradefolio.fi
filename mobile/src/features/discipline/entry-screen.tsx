@@ -1,10 +1,215 @@
-import { Screen } from '@/ui/primitives'
+import { router } from 'expo-router'
+import { View } from 'react-native'
+
+import { useSignalGroup } from '@/features/data/hooks'
+import { EXIT_TEXT, priceMicro, signedMicroUsd } from '@/features/paper/paper-format'
+import { usePortfolio } from '@/features/paper/use-paper'
+import { GradeBadge } from '@/features/signals/signal-card'
+import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
+import { color, space } from '@/theme/tokens'
+import { CoinMark } from '@/ui/coin'
+import { Icon, type IconName, Note, PressableRow, Screen, SectionHead } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-export function EntryScreen({ id }: { id: string }) {
+import { ROW_NAME } from './check'
+import { entryNote, PROCESS_TEXT, processLabel, resultText } from './diary'
+import { PROCESS_ICON, shortDate } from './diary-screen'
+import { DiaryLocked } from './paywall'
+import { dateLabel, deviceTz, timeLabel, usd } from './plan'
+import { useDiscipline } from './store'
+import { useDiaryAccess } from './use-access'
+
+// One diary entry (T-PD-01 P3, PLAN_DIARY.md (d).2). Read-only: the entry records what was known at entry.
+
+const ROW_ICON: Record<'pass' | 'mismatch' | 'hard', { icon: IconName; tone: string; words: string }> = {
+  hard: { icon: 'octagon-x', tone: color.down, words: 'Past a hard limit.' },
+  mismatch: { icon: 'triangle-alert', tone: color.warn, words: 'Does not match.' },
+  pass: { icon: 'circle-check', tone: color.up, words: 'Passes.' },
+}
+
+const EXIT_SHORT = {
+  GAP: 'data gap',
+  MANUAL: 'closed by you',
+  SL: 'stop',
+  TIMEOUT: 'time limit',
+  TP: 'target',
+} as const
+
+/** A key and value row. The two values sit in separate rows, never joined into one sentence or badge. */
+export function KeyValue({ k, v, icon }: { k: string; v: string; icon?: { icon: IconName; tone: string } }) {
   return (
-    <Screen>
-      <T variant="body">{id}</T>
+    <View
+      accessibilityLabel={`${k}: ${v}`}
+      accessible
+      style={{
+        alignItems: 'center',
+        flexDirection: 'row',
+        gap: space[3],
+        justifyContent: 'space-between',
+        minHeight: 40,
+      }}
+    >
+      <T style={{ flex: 1 }} tone={color.muted} variant="body">
+        {k}
+      </T>
+      <View style={{ alignItems: 'center', flexDirection: 'row', flexShrink: 0, gap: 6, maxWidth: '60%' }}>
+        {icon ? <Icon name={icon.icon} size={16} tone={icon.tone} /> : null}
+        <T style={{ flexShrink: 1, textAlign: 'right' }} variant="bodyStrong">
+          {v}
+        </T>
+      </View>
+    </View>
+  )
+}
+
+export function EntryScreen({ id }: { id: string }) {
+  const access = useDiaryAccess()
+  if (access !== 'open') return <DiaryLocked access={access} />
+  return <EntryOpen id={id} />
+}
+
+function EntryOpen({ id }: { id: string }) {
+  const d = useDiscipline()
+  const tz = deviceTz()
+  const e = d.diary.find((x) => x.id === id)
+  const portfolio = usePortfolio()
+  const { group } = useSignalGroup(e?.signalId ?? '')
+
+  if (!e) {
+    return (
+      <Screen>
+        <T variant="body">This entry is not on this phone.</T>
+      </Screen>
+    )
+  }
+
+  const order = e.orderId ? portfolio.data?.orders.find((o) => o.id === e.orderId) : undefined
+  const p = processLabel(e)
+  const note = entryNote(e)
+
+  // Figures straight from the paper engine; rows without a value yet are left out.
+  const trade: [string, string][] = []
+  if (order?.entry_ts) trade.push(['Filled', `${shortDate(order.entry_ts, tz)}, ${timeLabel(order.entry_ts, tz)}`])
+  if (order?.entry_price) trade.push(['Entry', priceMicro(order.entry_price)])
+  if (order?.entry_ts && order.sl_price && order.tp_price)
+    trade.push(['Stop / target', `${priceMicro(order.sl_price)} / ${priceMicro(order.tp_price)}`])
+  if (order?.status === 'CLOSED' && order.exit_ts)
+    trade.push([
+      'Closed',
+      `${shortDate(order.exit_ts, tz)}, ${timeLabel(order.exit_ts, tz)}${order.exit_reason ? `, ${EXIT_SHORT[order.exit_reason]}` : ''}`,
+    ])
+  if (order?.exit_price) trade.push(['Exit', priceMicro(order.exit_price)])
+  if (order && order.fees_micro_usd > 0) trade.push(['Fees', priceMicro(order.fees_micro_usd)])
+  if (order?.status === 'CLOSED' && order.pnl_micro_usd != null)
+    trade.push(['Result after costs', signedMicroUsd(order.pnl_micro_usd)])
+
+  return (
+    <Screen gap={space[4]}>
+      <View style={{ gap: space[1] }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[3] }}>
+          <CoinMark asset={e.asset} size={28} />
+          <T accessibilityRole="header" variant="claim">{`${e.asset} paper trade`}</T>
+        </View>
+        <T tone={color.muted} variant="meta">
+          {`Journey ${e.journey ?? 1} · Placed ${dateLabel(e.createdTs, tz)}, ${timeLabel(e.createdTs, tz)} · ${usd(e.sizeUsd)}`}
+        </T>
+      </View>
+
+      {'title' in note ? (
+        <Note title={note.title}>{note.body}</Note>
+      ) : (
+        <T tone={color.ink2} variant="note">
+          {note.line}
+        </T>
+      )}
+
+      <View>
+        <KeyValue icon={PROCESS_ICON[p]} k="Process" v={PROCESS_TEXT[p]} />
+        <KeyValue k="Result" v={resultText(e)} />
+      </View>
+
+      {e.reasoning ? (
+        <>
+          <SectionHead title="Why this trade" />
+          <T variant="body">{`“${e.reasoning}”`}</T>
+        </>
+      ) : null}
+
+      {e.planVersion !== null ? (
+        <>
+          <SectionHead title="Checks at entry" />
+          {e.confirmedBreak ? (
+            <T tone={color.muted} variant="meta">
+              You confirmed “This breaks my plan” before placing it.
+            </T>
+          ) : null}
+          <View style={{ gap: space[3] }}>
+            {e.rows.map((r) => (
+              <View
+                accessibilityLabel={`${ROW_ICON[r.state].words} ${ROW_NAME[r.id]}. ${r.text}`}
+                accessible
+                key={r.id}
+                style={{ flexDirection: 'row', gap: space[2] }}
+              >
+                <View style={{ paddingTop: 1 }}>
+                  <Icon name={ROW_ICON[r.state].icon} size={18} tone={ROW_ICON[r.state].tone} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <T variant="noteStrong">{ROW_NAME[r.id]}</T>
+                  <T tone={color.ink2} variant="note">
+                    {r.text}
+                  </T>
+                </View>
+              </View>
+            ))}
+            {e.rules.map((r) => (
+              <View
+                accessibilityLabel={`${r.ticked ? 'Ticked.' : 'Not ticked.'} Rule ${r.n}: ${r.text}`}
+                accessible
+                key={r.id}
+                style={{ flexDirection: 'row', gap: space[2] }}
+              >
+                <View style={{ paddingTop: 1 }}>
+                  <Icon
+                    name={r.ticked ? 'circle-check' : 'triangle-alert'}
+                    size={18}
+                    tone={r.ticked ? color.up : color.warn}
+                  />
+                </View>
+                <T style={{ flex: 1 }} variant="note">{`Rule ${r.n}: ${r.text}`}</T>
+              </View>
+            ))}
+          </View>
+          <T tone={color.muted} variant="meta">{`Checked against version ${e.planVersion} of my plan.`}</T>
+        </>
+      ) : null}
+
+      {trade.length > 0 ? (
+        <>
+          <SectionHead title="The trade" />
+          <View>
+            {trade.map(([k, v]) => (
+              <KeyValue k={k} key={k} v={v} />
+            ))}
+          </View>
+          {order?.status === 'CLOSED' && order.exit_reason ? (
+            <T variant="meta">{`${EXIT_TEXT[order.exit_reason]}.`}</T>
+          ) : null}
+        </>
+      ) : null}
+
+      <SectionHead title="The signal" />
+      <PressableRow
+        accessibilityLabel={`${e.asset}, ${e.claim}. Opens the signal.`}
+        onPress={() => router.push({ params: { id: e.signalId }, pathname: '/discover/signal/[id]' })}
+      >
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[3] }}>
+          <T style={{ flex: 1 }} variant="bodyStrong">{`${e.asset} · ${e.claim}`}</T>
+          <Icon name="chevron-right" size={20} tone={color.lineStrong} />
+        </View>
+      </PressableRow>
+      {group ? <GradeBadge grade={group.grade} withKind /> : null}
+      <T variant="meta">{SIGNAL_NOTICE}</T>
     </Screen>
   )
 }

@@ -54,12 +54,7 @@ export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 
             </View>
           ))}
           {access === 'sign_in' ? (
-            <>
-              <T tone={color.ink2} variant="note">
-                Access goes with the wallet that pays, so sign in first.
-              </T>
-              <SignInPanel why="Access goes with the wallet that pays, so sign in first." />
-            </>
+            <SignInPanel why="Access goes with the wallet that pays, so sign in first." />
           ) : (
             <Notice
               body="You cannot pay in this build, and nothing here takes money."

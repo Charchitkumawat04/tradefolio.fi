@@ -79,9 +79,11 @@ function DiaryOpen() {
     // (b).7: no plan yet.
     return (
       <Screen gap={space[4]} header={<AppBar title="Diary" />}>
-        <T accessibilityRole="header" style={{ marginTop: space[4] }} variant="lead">
-          Write your plan first
-        </T>
+        <Pressable onLongPress={__DEV__ ? () => router.push('/diary/check-preview') : undefined}>
+          <T accessibilityRole="header" style={{ marginTop: space[4] }} variant="lead">
+            Write your plan first
+          </T>
+        </Pressable>
         <T tone={color.muted} variant="body">
           Decide your size, your stop and your daily limit while you are calm. The app then checks each paper trade
           against them and keeps a diary of whether you followed your plan.

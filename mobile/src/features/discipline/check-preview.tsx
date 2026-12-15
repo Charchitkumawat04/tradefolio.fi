@@ -8,6 +8,10 @@ import { Button, Chip, Notice, Screen, Section } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { initialChip, usePlanCheck } from './order-check'
+import { SAMPLE_PREFIX, sampleEntries } from './sample-diary'
+import { useJourney } from './seams'
+import { addEntry, currentPlan, getDiscipline, removeEntry } from './store'
+import { deviceTz } from './plan'
 
 // Development only (route diary/check-preview, wrapped in DevOnly): the pre-trade check of the order card, drawn for a
 // fixed sample signal so its states can be seen when no signal is current. The button sends nothing.
@@ -35,6 +39,7 @@ const SAMPLE: SignalRecord = {
 export function CheckPreview() {
   const [sizeUsd, setSizeUsd] = useState<number>(initialChip)
   const plan = usePlanCheck(SAMPLE, sizeUsd)
+  const journey = useJourney()
   const action = plan.button(`Place paper order · ${microUsd(usdToMicro(sizeUsd), 0)}`)
   return (
     <Screen gap={space[4]}>
@@ -71,6 +76,22 @@ export function CheckPreview() {
         />
         {plan.line}
       </Section>
+      <Button
+        label="Add 21 sample trades to the diary"
+        onPress={() => {
+          const v = currentPlan(getDiscipline())
+          if (!v) return
+          for (const e of sampleEntries(v, Math.floor(Date.now() / 1000), deviceTz(), journey, 'sample')) addEntry(e)
+        }}
+        variant="secondary"
+      />
+      <Button
+        label="Remove the sample trades"
+        onPress={() => {
+          for (const e of getDiscipline().diary) if (e.id.startsWith(SAMPLE_PREFIX)) removeEntry(e.id)
+        }}
+        variant="text"
+      />
     </Screen>
   )
 }
