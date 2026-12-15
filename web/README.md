@@ -1,6 +1,6 @@
 # tradefolio.fi landing page
 
-A static single page (HTML + CSS + a little vanilla JS), bundled with Vite 8.3.8. The page follows the "Checked" design system in `../DESIGN.md`. Its two fonts, Literata and Libre Franklin, are self-hosted by the build from `@fontsource-variable` (SIL OFL 1.1). The page makes no third-party request at runtime; its only external URLs are links (GitHub, CoinGecko).
+A static single page (HTML + CSS + a little vanilla JS), bundled with Vite 8.3.8. The display face is General Sans, loaded from Fontshare's hosted CSS (`api.fontshare.com`, `cdn.fontshare.com`) under the ITF Free Font License v2.0; the font files are not committed because §02 of that licence forbids redistribution (see `../design/REFERENCE.md`). All other fonts are self-hosted OFL faces from `@fontsource` (Instrument Serif, Inter, Geist Mono, plus Instrument Sans as the display fallback). The Fontshare requests are the only third-party requests at runtime.
 
 ```sh
 cd web

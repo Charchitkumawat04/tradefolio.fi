@@ -1,0 +1,8 @@
+PASS — T-DT-13 round 2 · QAS · `agent/web` · `163256c..cff3b5b`
+
+- **4 · PASS — Notices.** In source and built HTML, the hero `discover.png` and Discover `detail.png` each have the full three-sentence notice in their own `figcaption` (`web/index.html:119,168`). The dated example keeps its separate full notice at :128. The Play screenshot is a challenge, not a signal.
+- **5 · PASS — Claims and numbers.** Both screenshots are unchanged assets. The hero now matches the 12 Dec 15:00 UTC ETH 24h breakout, 2,781 cases, stop first. The detail alt text describes the existing 11 Dec 72h-average trigger. No new product claim or figure. Costs, virtual-only money limits, eligible study window, gaps/no fills and unopened final test remain intact (:151–152,226–232).
+- **5 · PASS — Verification steps.** The three steps at :272–274 match `cdc4dd1:web/index.html:211–213` except “above” replaces “below” to reflect hash placement. Both platform commands, delete/do not install on mismatch, and optional `apksigner` certificate comparison are preserved.
+- **8 · PASS — Release and build.** Both buttons (:107,254) use the exact `cdc4dd1` GitHub asset `v0.1.3-hackathon/tradefolio-fi.apk`. Version 0.1.3 and 48.6 MB match. The APK and certificate SHA-256 values (:259,263) each occur once in built HTML and match `163256c` and `cdc4dd1` byte-for-byte. Each copy button names and targets the correct hash.
+
+From `../web`, extracted `git archive cff3b5b web` into an empty temporary directory. In its `web/`, `npm ci` and `npm run build` both exited **0**. Compared source and `dist/index.html` to the pinned references; no live APK download or installation.
