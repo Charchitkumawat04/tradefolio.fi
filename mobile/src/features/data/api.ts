@@ -268,7 +268,8 @@ export interface Session {
 }
 
 export type OrderStatus = 'PENDING' | 'OPEN' | 'CLOSED' | 'CANCELLED'
-export type ExitReason = 'TP' | 'SL' | 'TIMEOUT' | 'MANUAL' | 'GAP'
+// T-PD-27: LIQUIDATED, a leveraged paper position closed at its liquidation price.
+export type ExitReason = 'TP' | 'SL' | 'TIMEOUT' | 'MANUAL' | 'GAP' | 'LIQUIDATED'
 export type CancelReason =
   'ENTRY_BAR_MISSING' | 'ENTRY_BAR_INVALID' | 'USER_CANCELLED' | 'BARRIERS_AT_FILL' | 'SIZE_TOO_SMALL'
 
@@ -276,8 +277,12 @@ export interface OrderRequest {
   market_id: string
   setup_id?: string | null
   direction: 'LONG' | 'SHORT'
+  /** The margin taken from paper capital (T-PD-27 §A.2); the position is this × leverage. */
   notional_micro_usd: number
-  leverage?: 1
+  /** T-PD-27 with the founder's change: a whole number 1 to 125 (default 1 on the server). */
+  leverage?: number
+  /** T-PD-27: sent with `direction`, always the same way round. */
+  side?: 'long' | 'short'
   sl_price: number
   tp_price: number
   horizon_bars: number
@@ -304,6 +309,11 @@ export interface Order {
   fees_micro_usd: number
   pnl_micro_usd?: number | null
   close_requested?: boolean
+  /** T-PD-27 §A.8; absent from servers before it (then: long or short by `direction`, 1×). */
+  side?: 'long' | 'short'
+  leverage?: number
+  notional_usd?: number
+  liquidation_price?: number | null
 }
 
 export interface Portfolio {
@@ -496,7 +506,7 @@ export function isContractOrder(x: unknown): x is Order {
     optional(o.exit_ts, isInt) &&
     optional(o.exit_price, isInt) &&
     optional(o.pnl_micro_usd, isInt) &&
-    optional(o.exit_reason, (v) => ['TP', 'SL', 'TIMEOUT', 'MANUAL', 'GAP'].includes(v as string)) &&
+    optional(o.exit_reason, (v) => ['TP', 'SL', 'TIMEOUT', 'MANUAL', 'GAP', 'LIQUIDATED'].includes(v as string)) &&
     optional(o.cancel_reason, (v) =>
       ['ENTRY_BAR_MISSING', 'ENTRY_BAR_INVALID', 'USER_CANCELLED', 'BARRIERS_AT_FILL', 'SIZE_TOO_SMALL'].includes(
         v as string,

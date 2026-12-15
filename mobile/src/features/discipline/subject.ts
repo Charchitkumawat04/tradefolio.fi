@@ -16,6 +16,9 @@ export interface TradeSubject {
   grade: EvidenceGrade | null
   /** True for the user's own idea: the exits are the user's, not a signal's. */
   own: boolean
+  /** T-PD-28: what the order is sent as; kept on the diary entry. */
+  side?: 'long' | 'short'
+  leverage?: number
 }
 
 export function signalSubject(s: SignalRecord): TradeSubject {

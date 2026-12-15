@@ -11,7 +11,7 @@ import { Icon, type IconName, PressableRow, Screen, SectionHead } from '@/ui/pri
 import { T } from '@/ui/text'
 
 import { ROW_NAME } from './check'
-import { entryNote, PROCESS_TEXT, processLabel, resultText } from './diary'
+import { entryNote, entryPosition, PROCESS_TEXT, processLabel, resultText } from './diary'
 import { PROCESS_ICON, shortDate } from './diary-screen'
 import { DiaryLocked } from './paywall'
 import { dateLabel, deviceTz, timeLabel, usd } from './plan'
@@ -31,6 +31,7 @@ const ROW_ICON: Record<'pass' | 'mismatch' | 'hard', { icon: IconName; tone: str
 
 const EXIT_SHORT = {
   GAP: 'data gap',
+  LIQUIDATED: 'liquidated',
   MANUAL: 'closed by you',
   SL: 'stop',
   TIMEOUT: 'time limit',
@@ -117,7 +118,7 @@ function EntryOpen({ id }: { id: string }) {
           <T accessibilityRole="header" variant="claim">{`${e.asset} paper trade`}</T>
         </View>
         <T tone={color.muted} variant="meta">
-          {`Journey ${e.journey ?? 1} · Placed ${dateLabel(e.createdTs, tz)}, ${timeLabel(e.createdTs, tz)} · ${usd(e.sizeUsd)}`}
+          {`Journey ${e.journey ?? 1} · Placed ${dateLabel(e.createdTs, tz)}, ${timeLabel(e.createdTs, tz)} · ${entryPosition(e, order)} · ${usd(e.sizeUsd)}`}
         </T>
       </View>
 

@@ -52,6 +52,23 @@ export interface DiaryEntry {
   /** The order was seen filled at least once (T-PD-08 A4: a filled order cancelled later still counts today). */
   filled?: boolean
   result: DiaryResult | null
+  /** T-PD-28: long or short, as sent; absent on entries written before it (they were long). */
+  side?: 'long' | 'short'
+  /** T-PD-28: the leverage sent; absent means 1×. `sizeUsd` is then the position size (margin × leverage). */
+  leverage?: number
+}
+
+/**
+ * T-PD-28 A.7: "Long 3×", "Short 2×". The server's order wins when it says (T-PD-27 §A.8); else what the entry was sent
+ * with; else, for an older order, its direction at 1×.
+ */
+export function entryPosition(
+  e: Pick<DiaryEntry, 'side' | 'leverage'>,
+  o?: Pick<Order, 'direction' | 'side' | 'leverage'> | null,
+): string {
+  const side = o?.side ?? e.side ?? (o?.direction === 'SHORT' ? 'short' : 'long')
+  const leverage = o?.leverage ?? e.leverage ?? 1
+  return `${side === 'short' ? 'Short' : 'Long'} ${leverage}×`
 }
 
 /**
@@ -359,7 +376,7 @@ export function buildEntry(a: {
   journey: number
   wallet: string
   nowSec: number
-  signal: { id: string; market_id: string }
+  signal: { id: string; market_id: string; side?: 'long' | 'short'; leverage?: number }
   claim: string
   sizeUsd: number
   planVersion: number | null
@@ -392,5 +409,7 @@ export function buildEntry(a: {
     sizeUsd: a.sizeUsd,
     state: 'sending',
     wallet: a.wallet,
+    ...(a.signal.side ? { side: a.signal.side } : {}),
+    ...(a.signal.leverage ? { leverage: a.signal.leverage } : {}),
   }
 }

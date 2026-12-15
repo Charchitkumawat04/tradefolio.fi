@@ -5,8 +5,10 @@ import { View } from 'react-native'
 import { SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
 import { SetCapitalButton, useNeedsCapital } from '@/features/capital/set-capital'
 import { MARKET_IDS } from '@/features/data/api'
+import { toChartCandles } from '@/features/charts/tv/overlays'
+import { type ChartPayload, TvChart } from '@/features/charts/tv/tv-chart'
 import { useCandles } from '@/features/data/hooks'
-import { useOrderSize, usePlanCheck } from '@/features/discipline/order-check'
+import { usePlanCheck } from '@/features/discipline/order-check'
 import { ownIdeaSubject } from '@/features/discipline/subject'
 import { useDiaryAccess } from '@/features/discipline/use-access'
 import { useDisciplineNow } from '@/features/discipline/use-discipline'
@@ -14,25 +16,26 @@ import { OrderResultNotice, PendingOrderNotice } from '@/features/paper/order-re
 import {
   levelsLine,
   OWN_IDEA_NOTICE,
-  OWN_IDEA_SUMMARY,
   type OwnAsset,
   ownIdeaDefaults,
-  ownIdeaPreview,
   parseHours,
   parsePct,
-  validateOwnIdea,
 } from '@/features/paper/own-idea'
-import { hasActiveOrder, microUsd, ORDER_SIZES_USD, priceMicro, usdToMicro } from '@/features/paper/paper-format'
+import { hasActiveOrder, priceMicro } from '@/features/paper/paper-format'
+import { openLabel, parseLeverage, parseMargin, positionLabel, readout, type Side, STOP_BEYOND, ticketLevels, validateTicket } from '@/features/paper/ticket'
+import { LeverageField, MarginField, ReadoutRows, SideSwitch, TicketNotice } from '@/features/paper/ticket-form'
 import { useCooldownSeconds, usePendingOrder, usePlaceOwnIdea, usePortfolio } from '@/features/paper/use-paper'
 import { Field } from '@/ui/field'
-import { Button, Chip, Notice, Screen, Section, Segmented } from '@/ui/primitives'
+import { Button, Notice, Screen, Section, Segmented, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 const ASSETS: OwnAsset[] = ['SOL', 'BTC', 'ETH']
 
 /**
- * T-PD-16: "New paper trade", from the user's own idea, when no signal is live. Long 1×, virtual. The tap goes through
- * the same plan check, diary entry, idempotency key and order flow as a signal order, with `setup_id: null`.
+ * T-PD-16: "New paper trade", from the user's own idea. T-PD-28 A: in the common futures-ticket order (market, chart,
+ * ticket): long or short, leverage 1× to 125× (typed, with quick buttons), a margin from the paper balance, stop, target
+ * and time limit, with a live read-out. Virtual. The tap goes through the same plan check (at the position size, so the
+ * loss at the stop is the real one), diary entry, idempotency key and order flow as a signal order, with `setup_id: null`.
  */
 export function NewTradeScreen() {
   const { session, signedIn } = useSignedIn()
@@ -71,6 +74,9 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
   // changes it (it opened on SOL with an empty stop when the plan allowed only BTC).
   const defaults = ownIdeaDefaults(plan)
   const [assetPick, setAsset] = useState<OwnAsset | null>(null)
+  const [side, setSide] = useState<Side>('long')
+  const [leverageText, setLeverage] = useState('1')
+  const [marginText, setMargin] = useState('')
   const [stopText, setStop] = useState<string | null>(null)
   const [targetText, setTarget] = useState<string | null>(null)
   const [hoursText, setHours] = useState<string | null>(null)
@@ -79,21 +85,35 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
   const target = targetText ?? defaults.target
   const hours = hoursText ?? defaults.hours
   const [touched, setTouched] = useState(false)
-  const [sizeUsd, setSizeUsd] = useOrderSize()
 
   const marketId = MARKET_IDS[asset]
-  const candles = useCandles(marketId, 5)
+  const candles = useCandles(marketId, 500)
   const close = candles.data?.candles.at(-1)?.c ?? null
+  const portfolio = usePortfolio()
+  const cash = portfolio.data?.cash_micro_usd ?? null
+
+  const leverage = parseLeverage(leverageText)
+  const margin = parseMargin(marginText)
   const sl = parsePct(stop)
   const tp = parsePct(target)
-  const preview = ownIdeaPreview(close, sl, tp)
-  const form = validateOwnIdea({ asset, hours, sizeUsd, stop, target })
+  const lev = leverage ?? 1
+  const levels = close === null || sl === null || tp === null ? null : ticketLevels(close, side, sl, tp)
+  const r = readout({ closeMicro: close, leverage: lev, marginUsd: margin, side, slPct: sl })
+  const form = validateTicket({ asset, cashMicro: cash, hours, leverage: leverageText, margin: marginText, side, stop, target })
 
-  const portfolio = usePortfolio()
   const pending = usePendingOrder(wallet)
   const waiting = useCooldownSeconds(wallet)
   const place = usePlaceOwnIdea()
-  const check = usePlanCheck(ownIdeaSubject({ market_id: marketId, sl_pct: sl ?? undefined, tp_pct: tp ?? undefined }), sizeUsd)
+  // The plan check runs at the position size (margin × leverage): its loss at the stop is the position's.
+  const positionUsd = (margin ?? 0) * lev
+  const check = usePlanCheck(
+    {
+      ...ownIdeaSubject({ market_id: marketId, sl_pct: sl ?? undefined, tp_pct: tp ?? undefined }),
+      leverage: lev,
+      side,
+    },
+    positionUsd,
+  )
 
   // After placing: the Paper portfolio, where the pending order shows.
   const placed = place.data?.kind === 'placed'
@@ -101,9 +121,32 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
     if (placed) router.dismissTo({ params: { view: 'portfolio' }, pathname: '/play' })
   }, [placed])
 
+  const slPrice = levels?.sl_price ?? null
+  const tpPrice = levels?.tp_price ?? null
+  const series = candles.data?.candles
+  // No manual memo: the React Compiler memoizes this, and TvChart sends only a changed payload.
+  const last = series?.at(-1)?.c ?? null
+  const chart: ChartPayload | null =
+    !series?.length || last === null
+      ? null
+      : {
+      candles: toChartCandles(series),
+      plan:
+        slPrice !== null && tpPrice !== null
+          ? {
+              lines: [
+                { kind: 'target', price: tpPrice / 1e6, title: 'Target' },
+                { kind: 'entry', price: last / 1e6, title: 'Last close' },
+                { kind: 'stop', price: slPrice / 1e6, title: 'Stop' },
+              ],
+            }
+          : null,
+      visibleBars: 72,
+    }
+
   const busy = portfolio.data ? hasActiveOrder(portfolio.data.orders) : false
   const blocked = busy || !!pending || pending === undefined || waiting > 0 || close === null
-  const label = 'Place paper trade'
+  const label = openLabel(side)
   const action = blocked
     ? {
         disabled: true,
@@ -111,7 +154,12 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
         variant: 'primary' as const,
       }
     : check.button(label)
-  const err = (f: 'stop' | 'target' | 'hours') => (touched && !form.ok && form.field === f ? form.why : null)
+  // Shown as soon as it is true, before any send: a stop at or past liquidation, a margin over the balance, a leverage
+  // outside 1–125. The rest after the first tap.
+  const live = (f: string) =>
+    !form.ok && form.field === f && (form.why === STOP_BEYOND || f === 'leverage' || (f === 'margin' && marginText !== ''))
+  const err = (f: 'margin' | 'leverage' | 'stop' | 'target' | 'hours') =>
+    !form.ok && form.field === f && (touched || live(f)) ? form.why : null
 
   function onPress() {
     setTouched(true)
@@ -120,36 +168,36 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
     check.onPress((o) => place.mutateAsync({ expectCloseMicro: close, key: o.key, spec }))
   }
 
+  const away = side === 'long' ? 'below' : 'above'
+  const toward = side === 'long' ? 'above' : 'below'
   return (
     <Screen>
       <View style={{ gap: 14 }}>
         {check.offer}
+        <Segmented
+          accessibilityLabel="Market"
+          onChange={(k) => setAsset(k as OwnAsset)}
+          options={ASSETS.map((a) => ({ key: a, label: a }))}
+          value={asset}
+        />
+        {chart ? (
+          <TvChart accessibilityLabel={`${asset} hourly candles with the stop and target`} height={240} hint={false} payload={chart} />
+        ) : candles.isError ? (
+          <T variant="meta">The chart could not be loaded.</T>
+        ) : (
+          <Skeleton height={240} />
+        )}
         <Section>
           <T accessibilityRole="header" variant="bodyStrong">
-            Market
+            {`${asset} · ${positionLabel(side, lev)}`}
           </T>
-          <Segmented
-            accessibilityLabel="Market"
-            onChange={(k) => setAsset(k as OwnAsset)}
-            options={ASSETS.map((a) => ({ key: a, label: a }))}
-            value={asset}
-          />
-          <T variant="noteStrong">Long, 1×</T>
-          <T variant="noteStrong">Size (virtual)</T>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {ORDER_SIZES_USD.map((v) => (
-              <Chip
-                accessibilityLabel={`${microUsd(usdToMicro(v), 0)} virtual`}
-                key={v}
-                label={microUsd(usdToMicro(v), 0)}
-                onPress={() => setSizeUsd(v)}
-                selected={sizeUsd === v}
-              />
-            ))}
-          </View>
+          <SideSwitch onChange={setSide} side={side} />
+          <LeverageField error={err('leverage')} onChange={setLeverage} text={leverageText} />
+          <MarginField cashMicro={cash} error={err('margin')} onChange={setMargin} text={marginText} />
           <Field
-            accessibilityLabel="Stop, percent below the entry"
+            accessibilityLabel={`Stop, percent ${away} the entry`}
             error={err('stop')}
+            helper={lev > 1 ? 'Required above 1×.' : null}
             keyboardType="decimal-pad"
             label="Stop"
             onChangeText={setStop}
@@ -157,7 +205,7 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
             value={stop}
           />
           <Field
-            accessibilityLabel="Target, percent above the entry"
+            accessibilityLabel={`Target, percent ${toward} the entry`}
             error={err('target')}
             keyboardType="decimal-pad"
             label="Target"
@@ -175,22 +223,18 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
             suffix="hours"
             value={hours}
           />
+          <ReadoutRows r={r} />
         </Section>
 
         <Section>
           {check.block}
-          {OWN_IDEA_SUMMARY.map((line) => (
-            <T key={line} variant="meta">
-              {line}
-            </T>
-          ))}
           {close === null ? (
             <T variant="meta">{candles.isError ? 'The last hourly close could not be loaded.' : 'Loading the last hourly close…'}</T>
           ) : (
             <T variant="meta">{levelsLine(close)}</T>
           )}
-          {preview ? (
-            <T variant="noteStrong">{`Stop ${priceMicro(preview.sl_price)} · Target ${priceMicro(preview.tp_price)}`}</T>
+          {levels ? (
+            <T variant="noteStrong">{`Stop ${priceMicro(levels.sl_price)} · Target ${priceMicro(levels.tp_price)}`}</T>
           ) : null}
           <PendingOrderNotice />
           {busy ? (
@@ -211,7 +255,8 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
           <OrderResultNotice result={placed ? undefined : place.data} />
           {check.after}
           {blocked ? null : check.banner}
-          <T variant="noteStrong">{OWN_IDEA_NOTICE}</T>
+          <TicketNotice />
+          <T variant="meta">{OWN_IDEA_NOTICE}</T>
           <Button
             disabled={action.disabled}
             icon="receipt"
