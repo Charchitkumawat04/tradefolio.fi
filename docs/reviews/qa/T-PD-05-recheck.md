@@ -1,6 +1,18 @@
-FAIL
+PASS
 
-# T-PD-05 / T-PD-10 backend recheck — QAS
+# T-PD-05 / T-PD-10 — final backend code recheck
+
+`agent/pay` **1df9413** (code **c0ee3fd**). The branch advanced while I reviewed the app. This verdict supersedes the earlier `69b00d9` result below. **No open P0/P1 in the scoped backend fixes. Not a deployment or wallet-app pass.**
+
+- **P1.1 fixed.** `backend/src/pay/subscription.ts:284-300`. Repeated my old-recipient probe after rotation using both explicit reference and memo-only lookup. For each, two submissions of the same late credit returned `REFERENCE_EXPIRED` twice, exactly one reconciliation row with the matching reference and 12,000,000 units, zero grants. In-window credit to the original account still granted.
+- **P1.2 fixed.** `backend/src/lib/solana.ts:311-314`, `backend/src/paper/capital.ts:115`, `backend/src/pay/subscription.ts:323`. Independently tested payment and commitment at verification time +1 s: each returned `TX_NOT_FINALIZED` with null `used_ts`, then succeeded unchanged at equality. Both now use the stated 120 s lower skew, no upper extension. Boundary tests passed. Findings 1 and 7 now pass; 2, 4, 5 and 6 remain fixed. Finding 3 passes the narrower packet controls, not independent proof of settlement.
+- **RPC and item 9.** `backend/src/lib/solana.ts:75-91,129,154`: same-origin slash variant now refused in my probe, manual redirects, unsupported-version copy says not to resend. `backend/test/subscription.test.ts:378-384` replaces the public taker pair with synthetic vectors. Neither prior literal remains in that test; the older commit still contains them. Scanned the added lines and re-ran the pinned-tree key/assignment check: zero matches. No private recipient, key or configured provider URL identified in the reviewed additions or captured log. Standard identifiers, synthetic vectors and the pre-existing public documentation URLs are not operator secrets.
+- **Fresh run:** same export and environment as below with `git archive c0ee3fd backend packages contracts fixtures research/evidence` and a new temporary directory. `npm ci` **0** (124 packages), `npx tsc --noEmit` **0**, `npx vitest run` **0** (**324/324, 19 files, 0 skipped**); `node --input-type=commonjs` regression probes **0**. `git diff --exit-code c0ee3fd 1df9413 -- backend packages contracts fixtures research/evidence` **0**; only handoff changed. `git diff --exit-code 52ea2bd 1df9413 -- packages/engine backend/src/signals` **0**.
+- **Deployment gates remain:** confirm independent providers and merchant, inspect outstanding pre-0009 references, preserve claims beyond seven days, handle verification pauses, check claimant against actual payer, redact job errors and distinguish estimated legacy starts. No live settings, production logs or D1 concurrency verified.
+
+---
+
+## Historical evidence — FAIL at 69b00d9 only
 
 `agent/pay` **69b00d9** (code `03dc778`), against `main` **469c8b8** T-PD-03 review and T-PD-05/10 packets. Paths relative to `backend/`. Independent offline checks, not a production approval. No P0 found.
 
