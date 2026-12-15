@@ -42,6 +42,8 @@ async function session(r = appWith(), existing?: Awaited<ReturnType<typeof newWa
   return { ...w, auth: { authorization: `Bearer ${v.json.token}` } };
 }
 type Session = Awaited<ReturnType<typeof session>>;
+/** T-PD-37: the attempt a paid restart reserves its note with and commits with */
+const ATT = "att_test_attempt_000001";
 
 async function bar(closeTs: number, o = P, h = P + USD, l = P - USD, c = P) {
   await env.DB.prepare("INSERT OR REPLACE INTO candles (market_id, open_ts, close_ts, o, h, l, c, v, is_flat, first_seen_ts) VALUES (?1,?2,?3,?4,?5,?6,?7,NULL,0,?8)")
@@ -348,7 +350,7 @@ describe("capital commitment: memo transaction", () => {
       tx: memoTx({ sig, signer: opts.signer ?? u.address, memo: (opts.memo ?? ((m) => m))(ch.memo), blockTime: T.now + 5, err: opts.err, extra: opts.extra, before: opts.before, inner: opts.inner, keys: opts.keys, meta: opts.meta }),
     });
     T.now += 10; // reported after it landed (QAS recheck P1.2: a block time ahead of the backend clock is not accepted)
-    const body: Record<string, unknown> = { nonce: ch.nonce, tx_signature: sig };
+    const body: Record<string, unknown> = { nonce: ch.nonce, tx_signature: sig, attempt_id: ATT };
     if (opts.sign) { const bytes = enc.encode(ch.message); Object.assign(body, { signed_message: b64(bytes), signature: b64(await u.sign(bytes)) }); }
     return { ch, sig, body };
   }
@@ -416,7 +418,7 @@ describe("capital commitment: memo transaction", () => {
     const sig = txSig();
     entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.memo, blockTime: ch.expires_ts + 1 }) });
     T.now = ch.expires_ts + 60;
-    const landedLate = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: sig }, u.auth);
+    const landedLate = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: sig, attempt_id: ATT }, u.auth);
     expect([landedLate.status, landedLate.json.code]).toEqual([409, "CAPITAL_NONCE_EXPIRED"]);
 
     const f = await memoFlow(r, u);
@@ -536,7 +538,7 @@ describe("capital commitment: memo transaction", () => {
     const u = await session(r);
     const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth)).json;
     for (const bad of ["abc", "0OIl".repeat(22), 42]) {
-      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: bad }, u.auth);
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: bad, attempt_id: ATT }, u.auth);
       expect([res.status, res.json.code]).toEqual([400, "INVALID_TX_SIGNATURE"]);
     }
     expect(rpc.calls).toHaveLength(0);
@@ -565,7 +567,7 @@ describe("capital commitment: memo transaction", () => {
       expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address), name).toBe(0);
       const good = txSig();
       entries.set(good, { status: "finalized", tx: memoTx({ sig: good, signer: u.address, memo: f.ch.memo, blockTime: T.now }) });
-      expect((await r.post("/v1/paper/capital/commit", { nonce: f.ch.nonce, tx_signature: good }, u.auth)).status, name).toBe(201);
+      expect((await r.post("/v1/paper/capital/commit", { nonce: f.ch.nonce, tx_signature: good, attempt_id: ATT }, u.auth)).status, name).toBe(201);
     }
   });
 });
@@ -579,7 +581,7 @@ describe("kill switch: numbered journeys", () => {
     const sig = txSig();
     entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
     T.now += 15;
-    return { ch: ch.json, res: await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth) };
+    return { ch: ch.json, res: await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig, attempt_id: ATT }, u.auth) };
   }
   const summaries = async (r: ReturnType<typeof appWith>, u: Session) => (await r.send("/v1/paper/journeys", { headers: u.auth })).json;
 
@@ -626,16 +628,16 @@ describe("kill switch: numbered journeys", () => {
     const r = appWith(PROD);
     const u = await session(r);
     expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
-    const a = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 3_000 * USD, restart: true }, u.auth);
-    const b = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 9_000 * USD, restart: true }, u.auth);
+    const a = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 3_000 * USD, restart: true, reserve: { attempt_id: ATT } }, u.auth);
+    const b = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 9_000 * USD, restart: true, reserve: { attempt_id: ATT } }, u.auth);
     expect(a.json.journey).toBe(2);
     expect(b.json.journey).toBe(2);
     const sa = txSig();
     const sb = txSig();
     entries.set(sa, { status: "finalized", tx: memoTx({ sig: sa, signer: u.address, memo: a.json.memo, blockTime: T.now }) });
     entries.set(sb, { status: "finalized", tx: memoTx({ sig: sb, signer: u.address, memo: b.json.memo, blockTime: T.now }) });
-    expect((await r.post("/v1/paper/capital/commit", { nonce: a.json.nonce, tx_signature: sa }, u.auth)).status).toBe(201);
-    const late = await r.post("/v1/paper/capital/commit", { nonce: b.json.nonce, tx_signature: sb }, u.auth);
+    expect((await r.post("/v1/paper/capital/commit", { nonce: a.json.nonce, tx_signature: sa, attempt_id: ATT }, u.auth)).status).toBe(201);
+    const late = await r.post("/v1/paper/capital/commit", { nonce: b.json.nonce, tx_signature: sb, attempt_id: ATT }, u.auth);
     expect([late.status, late.json.code]).toEqual([409, "CAPITAL_ALREADY_COMMITTED"]);
     expect((await r.send("/v1/paper/capital", { headers: u.auth })).json).toMatchObject({ journey: 2, amount_micro_usd: 3_000 * USD });
   });
@@ -656,7 +658,7 @@ describe("kill switch: numbered journeys", () => {
   it("a legacy account can use the kill switch, and restart without a commitment is just journey 1", async () => {
     const r = appWith(PROD);
     const u = await session(r);
-    const first = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD, restart: true }, u.auth);
+    const first = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD, restart: true, reserve: { attempt_id: ATT } }, u.auth);
     expect([first.json.journey, first.json.ends_journey]).toEqual([1, null]);
     await bar(H);
     await grandfather(u.address); // T-PD-05: legacy capital exists only from migration 0007
@@ -818,12 +820,12 @@ describe("kill switch: numbered journeys", () => {
     const sig = txSig();
     entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now }) }); // the second endpoint has not seen it
     T.now += 15;
-    const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth);
+    const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig, attempt_id: ATT }, u.auth);
     expect([res.status, res.json.code]).toEqual([503, "RPC_DISAGREEMENT"]);
     expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
     expect(await env.DB.prepare("SELECT purpose, address, seen FROM rpc_disagreements WHERE signature = ?1").bind(sig).first()).toEqual({ purpose: "capital", address: u.address, seen: 1 });
     entries2.set(sig, entries.get(sig)!);
-    expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth)).status).toBe(201);
+    expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig, attempt_id: ATT }, u.auth)).status).toBe(201);
   });
 
   it("T-PD-05 addendum: a version 1 memo transaction is a final 422 TX_VERSION_UNSUPPORTED; nothing written, the nonce stays usable", async () => {
@@ -833,13 +835,13 @@ describe("kill switch: numbered journeys", () => {
     const v1 = txSig();
     entries.set(v1, { status: "finalized", version1: true, tx: memoTx({ sig: v1, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
     T.now += 15;
-    const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: v1 }, u.auth);
+    const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: v1, attempt_id: ATT }, u.auth);
     expect([res.status, res.json.code]).toEqual([422, "TX_VERSION_UNSUPPORTED"]);
     expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE nonce = ?1 AND used_ts IS NULL", ch.json.nonce)).toBe(1);
     const v0 = txSig(); // the same message sent again as a version 0 transaction
     entries.set(v0, { status: "finalized", tx: memoTx({ sig: v0, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
-    expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: v0 }, u.auth)).status).toBe(201);
+    expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: v0, attempt_id: ATT }, u.auth)).status).toBe(201);
   });
 
   describe("QAS recheck P1.2: the commitment window, both boundaries", () => {
@@ -848,7 +850,7 @@ describe("kill switch: numbered journeys", () => {
       const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
       const sig = txSig();
       entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: blockTimeOf(issued, ch.json.expires_ts) }) });
-      return { ch: ch.json, sig, commit: () => r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth) };
+      return { ch: ch.json, sig, commit: () => r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig, attempt_id: ATT }, u.auth) };
     }
 
     it("a block time ahead of the backend clock is retryable, the nonce stays unused, and it commits once backend time catches up", async () => {
@@ -906,14 +908,14 @@ describe("kill switch: numbered journeys", () => {
     const reconcile = (u: Session) => env.DB.prepare("UPDATE payment_reconciliation SET resolved_ts = ?2 WHERE address = ?1 AND resolved_ts IS NULL").bind(u.address, T.now).run();
     async function restart(r: ReturnType<typeof appWith>, u: Session, edit: (t: Tx) => void = () => {}, opts: { created?: boolean; before?: unknown[]; after?: unknown[]; amount?: bigint } = {}) {
       await reconcile(u); // T-PD-21: an earlier case's paid refusal is a hold; support reconciles it before the next case
-      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true, reserve: { attempt_id: ATT } }, u.auth);
       expect(ch.status).toBe(200);
       const sig = txSig();
       const tx = restartFeeTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now, feeAta: REC.ata, feeOwner: REC.owner, ...opts });
       edit(tx);
       entries.set(sig, { status: "finalized", tx });
       T.now += 15;
-      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth);
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig, attempt_id: ATT }, u.auth);
       return { ch: ch.json, sig, res };
     }
     const nothingWritten = async (u: Session, nonce: string) => {
@@ -929,7 +931,7 @@ describe("kill switch: numbered journeys", () => {
       const sig = txSig();
       entries.set(sig, { status: "finalized", tx: restartFeeTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now, feeAta: REC.ata, feeOwner: REC.owner }) });
       T.now += 15;
-      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth);
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig, attempt_id: ATT }, u.auth);
       expect([res.status, res.json.code]).toEqual([422, "TX_EXTRA_INSTRUCTION"]);
       await journeyOne(r, u);
     });
@@ -968,7 +970,7 @@ describe("kill switch: numbered journeys", () => {
       const off = appWith({ ...FEE, RESTART_FEE_USDC_BASE_UNITS: "0" });
       const v = await session(off);
       await journeyOne(off, v);
-      const free = await off.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, v.auth);
+      const free = await off.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true, reserve: { attempt_id: ATT } }, v.auth);
       expect(free.json.restart_fee).toBeNull();
       expect(lines(free.json.message)[4]).toBe(OLD_LINE);
     });
@@ -977,14 +979,14 @@ describe("kill switch: numbered journeys", () => {
       const r = appWith(FEE);
       const u = await session(r);
       await journeyOne(r, u);
-      const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth)).json;
+      const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true, reserve: { attempt_id: ATT } }, u.auth)).json;
       const old = ch.message.replace(FEE_LINE, OLD_LINE);
       expect(old).not.toBe(ch.message);
       await env.DB.prepare("UPDATE capital_nonces SET message = ?1 WHERE nonce = ?2").bind(old, ch.nonce).run();
       const sig = txSig();
       entries.set(sig, { status: "finalized", tx: restartFeeTx({ sig, signer: u.address, memo: old, blockTime: T.now, feeAta: REC.ata, feeOwner: REC.owner }) });
       T.now += 15;
-      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: sig }, u.auth);
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: sig, attempt_id: ATT }, u.auth);
       expect(res.status).toBe(201);
       expect(await env.DB.prepare("SELECT message FROM capital_commitments WHERE address = ?1 AND journey = 2").bind(u.address).first()).toEqual({ message: old });
     });
@@ -1059,8 +1061,8 @@ describe("kill switch: numbered journeys", () => {
       await journeyOne(r, u);
       const first = await restart(r, u);
       expect(first.res.status).toBe(201);
-      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
-      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: first.sig }, u.auth);
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true, reserve: { attempt_id: ATT } }, u.auth);
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: first.sig, attempt_id: ATT }, u.auth);
       expect([res.status, res.json.code]).toEqual([409, "TX_ALREADY_USED"]);
       expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(2);
     });
@@ -1081,12 +1083,12 @@ describe("kill switch: numbered journeys", () => {
       const r = appWith(FEE);
       const u = await session(r);
       await journeyOne(r, u);
-      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true, reserve: { attempt_id: ATT } }, u.auth);
       const off = appWith({ ...FEE, RESTART_FEE_USDC_BASE_UNITS: "0" });
       const sig = txSig();
       entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
       T.now += 15;
-      const res = await off.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth);
+      const res = await off.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig, attempt_id: ATT }, u.auth);
       expect([res.status, res.json.code]).toEqual([422, "RESTART_FEE_INVALID"]);
     });
 
@@ -1096,7 +1098,7 @@ describe("kill switch: numbered journeys", () => {
         const r = appWith({ ...FEE, ...bad });
         const u = await session(r);
         await journeyOne(r, u);
-        const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
+        const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true, reserve: { attempt_id: ATT } }, u.auth);
         expect([ch.status, ch.json.code], JSON.stringify(bad)).toEqual([503, "RESTART_FEE_MISCONFIGURED"]);
       }
     });
@@ -1105,7 +1107,7 @@ describe("kill switch: numbered journeys", () => {
       const r = appWith({ ...FEE, CAPITAL_COMMITMENT_FORM: "message" });
       const u = await session(r);
       expect((await commit(r, u, 2_500 * USD)).status).toBe(201);
-      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true, reserve: { attempt_id: ATT } }, u.auth);
       const bytes = enc.encode(ch.json.message);
       const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, signed_message: b64(bytes), signature: b64(await u.sign(bytes)) }, u.auth);
       expect([res.status, res.json.code]).toEqual([422, "RESTART_FEE_INVALID"]);
@@ -1113,7 +1115,10 @@ describe("kill switch: numbered journeys", () => {
 
     describe("T-PD-17: a paid restart is never lost", () => {
       type App = ReturnType<typeof appWith>;
-      const challenge = (r: App, u: Session, amount = 5_000 * USD) => r.post("/v1/paper/capital/challenge", { amount_micro_usd: amount, restart: true }, u.auth);
+      /** T-PD-37: the app's attempt for this wallet (one per review); paid restarts reserve the note with it and commit with it */
+      const attemptFor = (_u: Session) => ATT;
+      const challenge = (r: App, u: Session, amount = 5_000 * USD) =>
+        r.post("/v1/paper/capital/challenge", { amount_micro_usd: amount, restart: true, reserve: { attempt_id: attemptFor(u) } }, u.auth);
       /** a finalized fee transaction for `memo`, landed at `blockTime`, on the fake chain */
       const land = (u: Session, memo: string, blockTime: number, edit: (t: Tx) => void = () => {}) => {
         const sig = txSig();
@@ -1122,7 +1127,7 @@ describe("kill switch: numbered journeys", () => {
         entries.set(sig, { status: "finalized", tx });
         return sig;
       };
-      const report = (r: App, u: Session, nonce: string, sig: string) => r.post("/v1/paper/capital/commit", { nonce, tx_signature: sig }, u.auth);
+      const report = (r: App, u: Session, nonce: string, sig: string) => r.post("/v1/paper/capital/commit", { nonce, tx_signature: sig, attempt_id: attemptFor(u) }, u.auth);
       const recon = (sig: string) => env.DB.prepare("SELECT address, reference, amount, reason FROM payment_reconciliation WHERE signature = ?1").bind(sig).first();
       const paid = (sig: string) => ({ signature: sig, amount: "5.00", base_units: "5000000" });
       const commitments = (u: Session) => count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1 AND journey = 2", u.address);
@@ -1314,6 +1319,93 @@ describe("kill switch: numbered journeys", () => {
           } });
           return appWith({ ...FEE, DB: db as any });
         }
+
+        describe("T-PD-37 finding 1: one signing attempt per wallet and journey", () => {
+          const reserve = (r: App, u: Session, attempt_id: string) =>
+            r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true, reserve: { attempt_id } }, u.auth);
+          const commitWith = (r: App, u: Session, nonce: string, sig: string, attempt_id?: string) =>
+            r.post("/v1/paper/capital/commit", { nonce, tx_signature: sig, ...(attempt_id ? { attempt_id } : {}) }, u.auth);
+          const A = "attempt_aaaaaaaaaaaa", B = "attempt_bbbbbbbbbbbb";
+
+          it("concurrent reserving challenges: exactly one succeeds, the rest answer RESTART_SIGNING_IN_PROGRESS", async () => {
+            const r = appWith(FEE);
+            const u = await session(r);
+            await journeyOne(r, u);
+            const ids = ["attempt_concurrent_1", "attempt_concurrent_2", "attempt_concurrent_3", "attempt_concurrent_4"];
+            const all = await Promise.all(ids.map((id) => reserve(r, u, id)));
+            expect(all.filter((x) => x.status === 200)).toHaveLength(1);
+            for (const x of all.filter((y) => y.status !== 200)) {
+              expect([x.status, x.json.code]).toEqual([409, "RESTART_SIGNING_IN_PROGRESS"]);
+              expect(x.json.nonce).toBeUndefined();
+              expect(x.json.retry_after_s).toBeGreaterThan(0);
+            }
+          });
+
+          it("deterministically: B is refused while A holds the note; A may refresh; B takes over only after 600 s with nothing reported", async () => {
+            const r = appWith(FEE);
+            const u = await session(r);
+            await journeyOne(r, u);
+            const a = await reserve(r, u, A);
+            expect(a.status).toBe(200);
+            const b = await reserve(r, u, B);
+            expect([b.status, b.json.code, b.json.retry_after_s]).toEqual([409, "RESTART_SIGNING_IN_PROGRESS", 600]);
+            expect((await reserve(r, u, A)).json.nonce).toBe(a.json.nonce); // the same attempt refreshes its note
+            T.now += 599;
+            expect((await reserve(r, u, B)).status).toBe(409);
+            T.now += 2;
+            const taken = await reserve(r, u, B);
+            expect([taken.status, taken.json.nonce]).toEqual([200, a.json.nonce]);
+            expect((await reserve(r, u, A)).status).toBe(409); // A lost it
+          });
+
+          it("a reported transaction keeps the reservation past 600 s; the commit must carry the holding attempt", async () => {
+            const r = appWith(FEE);
+            const u = await session(r);
+            await journeyOne(r, u);
+            const a = (await reserve(r, u, A)).json;
+            const sig = land(u, a.memo, T.now + 1);
+            T.now += 15;
+            // no attempt, or another attempt: refused; this paid receipt is kept as unmatched (a hold), never dropped
+            const wrong = await commitWith(r, u, a.nonce, sig, B);
+            expect([wrong.status, wrong.json.code]).toEqual([409, "RESTART_FEE_UNMATCHED"]);
+            expect(await commitments(u)).toBe(0); // no journey 2
+          });
+
+          it("the holding attempt commits; a report fixes the reservation so it does not lapse", async () => {
+            const r = appWith(FEE);
+            const u = await session(r);
+            await journeyOne(r, u);
+            const a = (await reserve(r, u, A)).json;
+            const pending = land(u, a.memo, T.now + 1, () => {}); // reported while not yet final
+            T.now += 15;
+            const noAttempt = await commitWith(r, u, a.nonce, "1".repeat(64));
+            expect([noAttempt.status, noAttempt.json.code]).toEqual([409, "RESTART_SIGNING_IN_PROGRESS"]);
+            const ok = await commitWith(r, u, a.nonce, pending, A);
+            expect(ok.status).toBe(201);
+            expect(await commitments(u)).toBe(1); // journey 2 granted once
+          });
+
+          it("reported but unresolved: B cannot take the note even after 600 s", async () => {
+            const r = appWith(FEE);
+            const u = await session(r);
+            await journeyOne(r, u);
+            const a = (await reserve(r, u, A)).json;
+            await env.DB.prepare("UPDATE capital_nonces SET reported_ts = ?2 WHERE nonce = ?1").bind(a.nonce, T.now).run(); // an uncertain send
+            T.now += 700; // past 600 s, inside the note's lifetime
+            const b = await reserve(r, u, B);
+            expect([b.status, b.json.code]).toEqual([409, "RESTART_SIGNING_IN_PROGRESS"]);
+          });
+
+          it("journey 1 is unaffected: reserve is ignored and no attempt is needed", async () => {
+            const r = appWith(FEE);
+            const u = await session(r);
+            const first = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD, reserve: { attempt_id: A } }, u.auth);
+            expect([first.status, first.json.restart_fee]).toEqual([200, null]);
+            await journeyOne(r, u);
+            const bad = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true, reserve: { attempt_id: "short" } }, u.auth);
+            expect(bad.status).toBe(400);
+          });
+        });
 
         it("T-PD-30 finding 1: a refusal recorded between the hold read and the quote insert yields the held receipt, not a payable note", async () => {
           let who = "";

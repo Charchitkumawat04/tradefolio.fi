@@ -120,6 +120,12 @@ export async function issueCapitalChallenge(db: D1Database, env: CapitalEnv, add
     throw new ApiError(422, "CAPITAL_OUT_OF_RANGE", `amount_micro_usd must be whole cents from ${usd(policy.min_micro_usd)} to ${usd(policy.max_micro_usd)} USD.`);
   }
   if (body.restart !== undefined && typeof body.restart !== "boolean") throw new ApiError(400, "BAD_REQUEST", "restart must be true or false.");
+  let attempt: string | null = null;
+  if (body.reserve !== undefined) {
+    const r = body.reserve as Record<string, unknown> | null;
+    attempt = typeof r === "object" && r !== null && !Array.isArray(r) ? attemptOf(r.attempt_id) : null;
+    if (!attempt) throw new ApiError(400, "BAD_REQUEST", "reserve.attempt_id must be 16 to 64 characters of A-Z, a-z, 0-9, _ or -.");
+  }
   const current = await latestCommitment(db, address);
   if (current && body.restart !== true) {
     throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "Your paper capital for this journey is committed and cannot be changed. Use the kill switch to start the next journey.");
@@ -163,6 +169,21 @@ export async function issueCapitalChallenge(db: D1Database, env: CapitalEnv, add
     const held = await openHold(db, address);
     if (held) throw holdError(held, { current_journey: current?.journey ?? null });
     throw new ApiError(409, "CONFLICT", "Your journey changed. Try again.");
+  }
+  if (attempt) {
+    // T-PD-37 finding 1: one atomic statement takes the note for this attempt, only if it is free, already this attempt's, or a lapsed
+    // reservation (older than 600 s with no transaction reported). Still conditioned on no hold and the current journey.
+    const took = await db.prepare(`UPDATE capital_nonces SET reserve_attempt = ?4, reserve_ts = ?6
+       WHERE nonce = ?1 AND ${OUTSTANDING} AND ${PAYABLE}
+         AND (reserve_attempt IS NULL OR reserve_attempt = ?4 OR (reserve_ts <= ?6 - ${RESTART_RESERVATION_S} AND reported_ts IS NULL))`)
+      .bind(out.nonce, address, journey, attempt, null, now).run();
+    if ((took.meta.changes ?? 0) !== 1) {
+      const held = await openHold(db, address);
+      if (held) throw holdError(held, { current_journey: current?.journey ?? null });
+      const cur = await db.prepare("SELECT reserve_ts, reported_ts FROM capital_nonces WHERE nonce = ?1").bind(out.nonce).first<{ reserve_ts: number | null; reported_ts: number | null }>();
+      const left = cur?.reported_ts == null && cur?.reserve_ts != null ? cur.reserve_ts + RESTART_RESERVATION_S - now : RESTART_RESERVATION_S;
+      throw signingInProgress(Math.max(1, left));
+    }
   }
   return view(out.nonce, out.amount_micro_usd, out.message, out.expires_ts, feeOf(out));
 }
@@ -211,7 +232,15 @@ function tokensMoved(tx: Tx): boolean {
 interface NonceRow {
   nonce: string; address: string; journey: number; amount_micro_usd: number; message: string; issued_ts: number; expires_ts: number; used_ts: number | null;
   restart_fee_base_units: string | null; restart_fee_recipient: string | null; restart_fee_token_account: string | null;
+  reserve_attempt?: string | null;
 }
+
+/** T-PD-37 finding 1: a reservation lapses after this long, but only if no transaction was reported for the note. */
+export const RESTART_RESERVATION_S = 600;
+const attemptOf = (x: unknown): string | null => (typeof x === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(x) ? x : null);
+const signingInProgress = (retryAfter: number) =>
+  new ApiError(409, "RESTART_SIGNING_IN_PROGRESS", "A restart is already being signed for this wallet. Do not approve it twice.",
+    { "retry-after": String(retryAfter) }, { retry_after_s: retryAfter });
 
 const feeOf = (row: NonceRow): RestartFee | null =>
   row.restart_fee_base_units && row.restart_fee_recipient && row.restart_fee_token_account
@@ -324,7 +353,7 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
 
   const now = clock();
   const row = nonce ? await db.prepare(`SELECT address, journey, amount_micro_usd, message, issued_ts, expires_ts, used_ts, restart_fee_base_units, restart_fee_recipient,
-                                               restart_fee_token_account FROM capital_nonces WHERE nonce = ?1`).bind(nonce).first<NonceRow>() : null;
+                                               restart_fee_token_account, reserve_attempt FROM capital_nonces WHERE nonce = ?1`).bind(nonce).first<NonceRow>() : null;
   if (!row || row.address !== address) throw new ApiError(422, "CAPITAL_NONCE_UNKNOWN", "Unknown commitment request. Ask for a new one.");
   // T-PD-05 finding 6: a retry of the same commit (same nonce, same transaction) is idempotent: it completes the journey transition
   // if that is still pending and answers as the first time did.
@@ -370,6 +399,23 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   if (now >= deadline) throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
 
   if (fee && txSig === undefined) throw new ApiError(422, "RESTART_FEE_INVALID", "This restart costs a fee, paid in the commitment transaction. Nothing was recorded.");
+  if (fee && typeof txSig === "string") {
+    // T-PD-37 finding 1: a paid restart commits only with the attempt that holds the note's reservation. A paid receipt from any other
+    // attempt is kept as unmatched (a hold), never dropped; anything else is refused while the reservation stands.
+    const attemptId = attemptOf(body.attempt_id);
+    if (!attemptId || row.reserve_attempt == null || attemptId !== row.reserve_attempt) {
+      if (rpc) {
+        const found = await recordedTransaction(db, rpc, txSig, now, "capital", address);
+        const paid = found.kind === "ok" ? feePaid(found.tx, address, row.message, fee) : 0n;
+        if (found.kind === "ok" && paid > 0n) {
+          throw unmatched({ ...(await keepReceipt(db, address, nonce!, txSig, found.tx, paid, "RESTART_FEE_UNMATCHED", now)), current_journey: current?.journey ?? null });
+        }
+      }
+      throw signingInProgress(RESTART_RESERVATION_S);
+    }
+    // from now on the reservation stays until the receipt is committed or held: it no longer lapses
+    await db.prepare("UPDATE capital_nonces SET reported_ts = COALESCE(reported_ts, ?2) WHERE nonce = ?1").bind(nonce, now).run();
+  }
   if (policy.form === "message" && txSig !== undefined && !fee) throw new ApiError(422, "TX_NOT_ACCEPTED", "This server is configured for a signed message, not a transaction.");
   if (policy.form === "memo_tx" && txSig === undefined) throw new ApiError(422, "TX_REQUIRED", "Commit with the on-chain memo transaction.");
   if (policy.form === "message" && (!signedB64 || !sigB64)) throw new ApiError(422, "SIGNATURE_REQUIRED", "signed_message and signature are required.");
