@@ -19,7 +19,9 @@ Capital to trade; monthly target in per cent; margin mode; what is available to 
 
 ## Paper capital
 
-The user picks their paper trading capital once and commits it with their wallet in an on-chain memo transaction (no money is sent; Solana charges its network fee). After that it is fixed: no change, no reset.
+The user picks their paper trading capital once and commits it with their wallet in an on-chain memo transaction (no money is sent; Solana charges its network fee). After that it is fixed: no change, no quiet reset.
+
+**Kill switch (founder, 2026-12-15).** The user can end the current journey and restart. It is the only way to start over. It closes the current paper account, keeps that journey's diary and results as read-only history, and requires a new capital commitment in a new on-chain memo transaction. Journeys are numbered, and the number is always shown, so a restart is a recorded decision and never a way to hide a result.
 
 ## The eight paradoxes the app should help with
 
