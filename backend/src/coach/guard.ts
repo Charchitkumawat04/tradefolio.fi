@@ -46,7 +46,7 @@ const b64url = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Arra
 
 /**
  * The signing key. There is no server-only session secret (session tokens are random and the client holds them, so they cannot key a
- * MAC the client must not forge), so it is derived from the server-only OpenAI key, which is always present when the coach runs.
+ * MAC the client must not forge), so it is derived from the server-only Anthropic API key, which is always present when the coach runs.
  */
 async function replyKey(secret: string): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);

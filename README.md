@@ -107,8 +107,8 @@ All CoinGecko traffic goes through the backend (`backend/src/lib/ingest.ts`, `ba
   - **No funding cost is modelled.**
 - **In-app notifications** for paper fills and closes, plan access and a held restart receipt. They are built from what the app already fetched: no
   push, no background work.
-- **AI Coach (OpenAI).** It reviews your past paper decisions; it does not tell you what to trade.
-  - It asks for your consent first. Your messages in the chat and your last 30 paper trades are sent to OpenAI to write the reply.
+- **AI Coach (Anthropic, Claude).** It reviews your past paper decisions; it does not tell you what to trade.
+  - It asks for your consent first. Your messages in the chat and your last 30 paper trades are sent to Anthropic (Claude) to write the reply.
   - It gives feedback on past decisions only. A reply that tells you to trade, predicts price or promises a result is replaced on the
     server by a fixed sentence.
   - The server signs each reply, and the app must send it back unchanged: altered turns are refused.
@@ -229,7 +229,7 @@ npm install
 cp .dev.vars.example .dev.vars          # then set COINGECKO_API_KEY=<your CoinGecko key>
 npx wrangler d1 migrations apply DB --local
 npm run dev                             # wrangler dev --test-scheduled; prints the local URL
-npm test                                # vitest, mocks only, no live CoinGecko, Solana or OpenAI calls (384 tests)
+npm test                                # vitest, mocks only, no live CoinGecko, Solana or Anthropic calls (385 tests)
 npm run typecheck
 ```
 
@@ -280,7 +280,7 @@ From `STATUS.md` ("Not verified / open") and the reviews:
   held, and the app fetches a fresh quote just before opening the wallet, but there is no exclusive reservation before signing.
 - **A held restart payment is released by hand** after reconciliation.
 - **The P2 items of QAS T-PD-17-recheck remain open.**
-- **The AI Coach** depends on OpenAI. Its output check is a fixed list of patterns, and it is off whenever the key or model is not set.
+- **The AI Coach** depends on the Anthropic API (Claude). Its output check is a fixed list of patterns, and it is off whenever the key or model is not set.
 - The README itself is a draft for the submission.
 
 ## Notes on this public repository
