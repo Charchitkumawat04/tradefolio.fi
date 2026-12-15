@@ -49,6 +49,8 @@ export interface DiaryEntry {
   orderStatus: OrderStatus | null
   /** The idempotency key of an unconfirmed send, to match it when "Check order" finds the order. */
   key: string | null
+  /** The order was seen filled at least once (T-PD-08 A4: a filled order cancelled later still counts today). */
+  filled?: boolean
   result: DiaryResult | null
 }
 
@@ -270,24 +272,29 @@ type OrderView = Pick<Order, 'id' | 'status'> &
     >
   >
 
-/** How far apart a send and the order it created may be, in seconds. */
-const MATCH_WINDOW = 300
-
-/** An unconfirmed send's order: same coin, same size, created within five minutes of the send, not linked elsewhere. */
-function matchSend(e: DiaryEntry, orders: OrderView[], linked: Set<string>): OrderView | undefined {
-  return orders.find(
-    (o) =>
-      !linked.has(o.id) &&
-      o.market_id?.split('-')[0] === e.asset &&
-      o.notional_micro_usd === Math.round(e.sizeUsd) * 1_000_000 &&
-      o.created_ts !== undefined &&
-      Math.abs(o.created_ts - e.createdTs) <= MATCH_WINDOW,
-  )
+/**
+ * T-PD-08 A6: the keys of this wallet's sends that are still waiting for their answer (sending or unknown, no order id),
+ * to look up by key after a restart. An entry is never matched to an order by closeness in time or size.
+ */
+export function keysToReconcile(entries: DiaryEntry[], wallet: string): string[] {
+  return entries
+    .filter((e) => e.wallet === wallet && !e.orderId && !!e.key && (e.state === 'sending' || e.state === 'unknown'))
+    .map((e) => e.key as string)
 }
 
 /** The entry with what the server now says about its order. */
 export function applyOrder(e: DiaryEntry, o: OrderView): DiaryEntry {
-  const base: DiaryEntry = { ...e, key: null, orderId: o.id, orderStatus: o.status, state: 'placed' }
+  // Filled: seen filled before (flag or an earlier open/closed status), or filled in this answer. It changes only with
+  // the status, so it never needs its own write.
+  const filled =
+    !!e.filled ||
+    e.orderStatus === 'OPEN' ||
+    e.orderStatus === 'CLOSED' ||
+    (o.entry_ts ?? null) !== null ||
+    o.status === 'OPEN' ||
+    o.status === 'CLOSED'
+  // The key stays: it is the exact receipt this entry was sent with (T-PD-08 A6).
+  const base: DiaryEntry = { ...e, filled, orderId: o.id, orderStatus: o.status, state: 'placed' }
   if (o.status === 'CLOSED') {
     return {
       ...base,
@@ -316,7 +323,8 @@ const sameResult = (a: DiaryResult | null, b: DiaryResult | null) =>
 
 /**
  * Entries brought up to date with the server's orders. Returns the same array when nothing changed (so the store does
- * not write). `found` is the answer of a "Check order" for an unconfirmed send: matched by its key.
+ * not write). `found` is a receipt looked up by key ("Check order", or the lookup after a restart): it settles only the
+ * entry holding that exact key. Nothing else ever links an entry to an order (T-PD-08 A6).
  */
 export function syncEntries(
   entries: DiaryEntry[],
@@ -324,15 +332,10 @@ export function syncEntries(
   found?: { key: string; order: OrderView },
 ): DiaryEntry[] {
   const byId = new Map(orders.map((o) => [o.id, o]))
-  const linked = new Set(entries.map((e) => e.orderId).filter((id): id is string => !!id))
   let changed = false
   const next = entries.map((e) => {
     let o = e.orderId ? byId.get(e.orderId) : undefined
-    if (!o && found && e.key === found.key && e.state !== 'placed') o = found.order
-    if (!o && e.state === 'unknown') {
-      o = matchSend(e, orders, linked)
-      if (o) linked.add(o.id)
-    }
+    if (!o && found && e.key === found.key && !e.orderId) o = found.order
     if (!o) return e
     const u = applyOrder(e, o)
     if (
@@ -366,6 +369,8 @@ export function buildEntry(a: {
   reasoning: string
   /** The signal's grade at the tap. */
   grade?: EvidenceGrade | null
+  /** T-PD-08 A6: the idempotency key the order will be sent with, saved here before the POST. */
+  key?: string | null
 }): DiaryEntry {
   return {
     asset: (a.signal.market_id.split('-')[0] ?? 'SOL') as AssetId,
@@ -375,7 +380,7 @@ export function buildEntry(a: {
     grade: a.grade ?? null,
     id: a.id,
     journey: a.journey,
-    key: null,
+    key: a.key ?? null,
     orderId: null,
     orderStatus: null,
     planVersion: a.planVersion,

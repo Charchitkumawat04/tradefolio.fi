@@ -1,9 +1,17 @@
 // What the pay screen shows (PLAN_DIARY.md (e).3 and (e).4). Pure, so every state's words are tested. Copy marked NEW
 // is not in the design document and is listed in the T-PD-04 handoff for DL.
 
+import type { PendingTx } from '@/features/capital/pending-tx'
 import type { FlowStatus, NotSentReason } from '@/features/capital/wallet-flow'
 
-export type PayAction = 'try-again' | 'not-now' | 'check-again' | 'checked-nothing-sent' | 'continue'
+export type PayAction =
+  | 'try-again'
+  | 'not-now'
+  | 'check-again'
+  | 'checked-nothing-sent'
+  | 'continue'
+  | 'dismiss-refused'
+  | 'show-renewed'
 
 export interface PayView {
   /** The pay screen itself (no attempt yet). */
@@ -19,6 +27,21 @@ export interface PayView {
 }
 
 const NOTHING = 'Nothing was sent and nothing was charged.'
+
+/**
+ * T-PD-10 F2: a refused payment kept on this phone, for "Plan and diary". Shown until the user removes it on purpose;
+ * null when there is none (or the record cannot be read, which the pay screen itself handles).
+ */
+export function keptRefusal(
+  p: PendingTx | 'unreadable' | null,
+): { title: string; body: string; signature: string } | null {
+  if (p === null || p === 'unreadable' || p.stage !== 'refused') return null
+  return {
+    body: `We could not accept this payment: ${refusalReason(p.refusedCode)}. Nothing is unlocked. Do not pay again. Keep the transaction signature below.`,
+    signature: p.signature,
+    title: 'Payment not accepted',
+  }
+}
 
 /** The backend's reason in plain words. Its own text is never shown (review A09); these are ours, per code. */
 export function refusalReason(code: string | null): string {
@@ -65,7 +88,14 @@ const base = (title: string, body: string): PayView => ({
 })
 
 export function payView(
-  s: { status: FlowStatus; notSent: NotSentReason | null; refusedCode: string | null; prepareFailed: boolean },
+  s: {
+    status: FlowStatus
+    notSent: NotSentReason | null
+    refusedCode: string | null
+    prepareFailed: boolean
+    /** T-PD-10 F5: the instructions on screen had to be renewed before signing; they are shown again first. */
+    prepareRenewed?: boolean
+  },
   ctx: { price: string; to: string; until: string; hasPlan: boolean },
 ): PayView {
   const notSent = (lead: string): PayView => ({
@@ -75,6 +105,11 @@ export function payView(
   switch (s.status) {
     case 'idle':
     case 'preparing':
+      if (s.prepareRenewed && s.status === 'idle')
+        return {
+          ...base('Check the payment again', 'The payment request was renewed. Nothing was sent. Check it, then pay.'),
+          primary: { action: 'show-renewed', label: 'Show it' },
+        }
       if (s.prepareFailed && s.status === 'idle') return notSent('Could not reach Solana. Check your connection.')
       return { ...base('', ''), form: true }
     case 'awaiting-wallet':
@@ -88,11 +123,12 @@ export function payView(
     case 'no-answer':
       return notSent('Your wallet did not answer.')
     case 'not-sent':
-      if (s.notSent === 'rejected') return notSent('Solana refused the payment before it was sent.') // NEW
       if (s.notSent === 'discarded') return notSent('Your wallet returned something other than this payment, so it was not sent.') // NEW
       if (s.notSent === 'wallet-changed') return notSent('Your wallet changed while it was open, so the payment was not sent.') // NEW
+      if (s.notSent === 'expiring') return notSent('The payment request was about to expire, so the payment was not sent.') // NEW, T-PD-10 F3
       return notSent('The payment could not be saved safely on this phone, so it was not sent.') // NEW
     case 'expired':
+      // T-PD-10 F1: shown only after the backend, on its own endpoints, also found no such transaction.
       return notSent('Solana did not take the payment in time.') // NEW: its blockhash expired, so it can never land
     case 'failed-on-chain':
       // NEW: it landed and failed; no USDC moved, Solana kept its fee.
@@ -125,8 +161,10 @@ export function payView(
           'Payment not accepted',
           `We could not accept this payment: ${refusalReason(s.refusedCode)}. Nothing is unlocked. Do not pay again. Keep the transaction signature below.`,
         ),
+        primary: { action: 'check-again', label: 'Check again' },
         signature: true,
-        text: { action: 'check-again', label: 'Check again' },
+        // T-PD-10 F2: kept on this phone (and on "Plan and diary") until the user removes it on purpose.
+        text: { action: 'dismiss-refused', label: 'Remove from this phone' },
       }
     case 'unknown':
       return {
@@ -144,18 +182,37 @@ export function payView(
   }
 }
 
+/** Lamports as SOL, exact, without trailing zeros ("0.00203928"). */
+function solText(lamports: bigint): string {
+  const whole = lamports / 1_000_000_000n
+  const frac = (lamports % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '')
+  return frac ? `${whole}.${frac}` : `${whole}`
+}
+
+/**
+ * T-PD-10 F4: when the recipient's USDC account does not exist, the payment also opens it, and the payer funds it once.
+ * That deposit is named with its amount, on its own line, never as part of the network fee.
+ */
+export function depositLine(depositLamports: bigint): { k: string; v: string } | null {
+  if (depositLamports <= 0n) return null
+  return { k: 'One-time account deposit', v: `${solText(depositLamports)} SOL, to open tradefolio.fi's USDC account` }
+}
+
 /** (e).3: why the pay button is disabled, as warning banner titles, USDC first. */
 export function payBlockers(b: {
   usdc: bigint | null
   lamports: bigint | null
   needLamports: bigint
+  /** T-PD-10 F4: the one-time account deposit inside needLamports (0 when the account exists). */
+  depositLamports?: bigint
   amount: bigint
   usdcText: string | null
   price: string
 }): { usdc: string | null; sol: string | null; unreadable: boolean } {
   if (b.usdc === null || b.lamports === null) return { sol: null, unreadable: true, usdc: null }
+  const forWhat = (b.depositLamports ?? 0n) > 0n ? "Solana's network fee and the one-time account deposit" : "Solana's network fee"
   return {
-    sol: b.lamports < b.needLamports ? "Your wallet has too little SOL for Solana's network fee." : null,
+    sol: b.lamports < b.needLamports ? `Your wallet has too little SOL for ${forWhat}.` : null,
     unreadable: false,
     usdc: b.usdc < b.amount ? `You have ${b.usdcText ?? '0.00 USDC'}. This needs ${b.price}.` : null,
   }

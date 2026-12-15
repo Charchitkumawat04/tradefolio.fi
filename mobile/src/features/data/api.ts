@@ -361,6 +361,8 @@ interface RequestOptions {
   rawBody?: boolean
   headers?: Record<string, string>
   timeoutMs?: number
+  /** Given the HTTP Date header of a successful answer (null when absent): the server's time (T-PD-10 F9). */
+  onDate?: (header: string | null) => void
 }
 
 export function parseRetryAfter(value: string | null | undefined): number | null {
@@ -433,6 +435,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       parseRetryAfter(res.headers?.get?.('retry-after')),
     )
   }
+  opts.onDate?.(res.headers?.get?.('date') ?? null)
   if (res.status === 204) return undefined as T
   try {
     return (await res.json()) as T

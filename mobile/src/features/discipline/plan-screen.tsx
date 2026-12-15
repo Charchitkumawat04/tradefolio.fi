@@ -51,6 +51,7 @@ import {
 } from './plan'
 import { currentPlan, savePlan, useDiscipline } from './store'
 import { DiaryLocked } from './paywall'
+import { WhenStoreReady } from './store-gate'
 import { useDiaryAccess } from './use-access'
 import { useNowSec } from './use-discipline'
 
@@ -101,7 +102,11 @@ const newRuleId = () => `r-${Date.now().toString(36)}-${(ruleSeq += 1)}`
 export function PlanScreen() {
   const access = useDiaryAccess()
   if (access !== 'open') return <DiaryLocked access={access} />
-  return <PlanEditor />
+  return (
+    <WhenStoreReady>
+      <PlanEditor />
+    </WhenStoreReady>
+  )
 }
 
 function PlanEditor() {

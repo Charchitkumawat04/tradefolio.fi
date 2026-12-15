@@ -16,6 +16,7 @@ import { PROCESS_ICON, shortDate } from './diary-screen'
 import { DiaryLocked } from './paywall'
 import { dateLabel, deviceTz, timeLabel, usd } from './plan'
 import { useDiscipline } from './store'
+import { WhenStoreReady } from './store-gate'
 import { useDiaryAccess } from './use-access'
 
 // One diary entry (T-PD-01 P3, PLAN_DIARY.md (d).2). Read-only: the entry records what was known at entry.
@@ -64,13 +65,18 @@ export function KeyValue({ k, v, icon }: { k: string; v: string; icon?: { icon: 
 export function EntryScreen({ id }: { id: string }) {
   const access = useDiaryAccess()
   if (access !== 'open') return <DiaryLocked access={access} />
-  return <EntryOpen id={id} />
+  return (
+    <WhenStoreReady>
+      <EntryOpen id={id} />
+    </WhenStoreReady>
+  )
 }
 
 function EntryOpen({ id }: { id: string }) {
   const d = useDiscipline()
   const tz = deviceTz()
-  const e = d.diary.find((x) => x.id === id)
+  // T-PD-08 A1: an entry opened by id is shown only if it belongs to the wallet signed in now.
+  const e = d.diary.find((x) => x.id === id && x.wallet === (d.wallet ?? ''))
   const portfolio = usePortfolio()
 
   if (!e) {

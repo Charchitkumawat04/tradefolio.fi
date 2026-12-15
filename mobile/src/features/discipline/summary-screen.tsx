@@ -15,6 +15,7 @@ import { DiaryLocked } from './paywall'
 import { dateLabel, deviceTz } from './plan'
 import { useJourney } from './seams'
 import { useDiscipline } from './store'
+import { WhenStoreReady } from './store-gate'
 import { markBlockSeen, useSeenBlocks } from './summary-seen'
 import { useDiaryAccess } from './use-access'
 
@@ -25,7 +26,11 @@ import { useDiaryAccess } from './use-access'
 export function SummaryScreen({ journey, from }: { journey?: number; from?: number }) {
   const access = useDiaryAccess()
   if (access !== 'open') return <DiaryLocked access={access} />
-  return <SummaryOpen from={from} journey={journey} />
+  return (
+    <WhenStoreReady>
+      <SummaryOpen from={from} journey={journey} />
+    </WhenStoreReady>
+  )
 }
 
 function SummaryOpen({ journey: asked, from }: { journey?: number; from?: number }) {

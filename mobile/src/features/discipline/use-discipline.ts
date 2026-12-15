@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 
-import { usePortfolio } from '@/features/paper/use-paper'
+import { lookupOrderByKey, usePortfolio } from '@/features/paper/use-paper'
 
-import { tradesToday } from './check'
-import { type DiaryEntry, forJourney } from './diary'
+import { countToday, dayWindow } from './daily-count'
+import { forJourney, keysToReconcile } from './diary'
 import { deviceTz, limitsForToday } from './plan'
 import { useJourney } from './seams'
-import { currentPlan, syncDiary, useDiscipline } from './store'
+import { currentPlan, reconcileReceipt, recordOrders, rollDay, syncDiary, useDiscipline } from './store'
+
+/** Receipt keys already looked up in this app run (T-PD-08 A6). */
+const looked = new Set<string>()
 
 /** Unix seconds, refreshed every `ms` (the check rows recompute once a minute, (c).3). */
 export function useNowSec(ms = 60_000): number {
@@ -18,16 +21,9 @@ export function useNowSec(ms = 60_000): number {
   return now
 }
 
-/** Sends this phone made that may have created an order: placed or unconfirmed, not cancelled before it filled. */
-function sendTimes(entries: DiaryEntry[]): number[] {
-  return entries
-    .filter((e) => (e.state === 'placed' || e.state === 'unknown') && e.orderStatus !== 'CANCELLED')
-    .map((e) => e.createdTs)
-}
-
 /**
  * Everything the Diary tab and the order card read: the plan in force, today's limits and trade count, and the
- * current journey's entries. Keeps the diary in step with the portfolio's orders while it is loaded.
+ * current journey's entries. Keeps the diary and today's count (T-PD-08 A4) in step with the portfolio's orders.
  */
 export function useDisciplineNow() {
   const d = useDiscipline()
@@ -37,18 +33,42 @@ export function useDisciplineNow() {
   const tz = deviceTz()
 
   const orders = portfolio.data?.orders
+  const fetchedSec = Math.floor(portfolio.dataUpdatedAt / 1000)
+  const ready = d.status === 'ready'
   useEffect(() => {
-    if (orders) syncDiary(orders)
-  }, [orders])
+    if (orders && ready) {
+      recordOrders(orders, fetchedSec)
+      syncDiary(orders)
+    }
+  }, [orders, fetchedSec, ready])
+
+  // T-PD-08 A6: after a restart, sends still waiting for their answer are looked up by their exact key (a GET, never a
+  // POST), once per key per app run. Not found stays "unknown": a missing receipt is not proof nothing was placed.
+  const waiting = ready ? keysToReconcile(d.diary, d.wallet ?? '').join(',') : ''
+  useEffect(() => {
+    for (const key of waiting ? waiting.split(',') : []) {
+      if (looked.has(key)) continue
+      looked.add(key)
+      lookupOrderByKey(key).then(
+        (o) => reconcileReceipt(key, o),
+        () => looked.delete(key),
+      )
+    }
+  }, [waiting])
+
+  // Today's window: computed here, kept by the store when a new day starts (never moved by a zone change).
+  const day = dayWindow(d.day, now, tz)
+  useEffect(() => {
+    if (ready) rollDay(now, tz)
+  }, [now, tz, ready])
 
   const plan = currentPlan(d)
-  const limits = limitsForToday(d.versions, now, tz)
-  const count = tradesToday(now, tz, {
-    diarySendTimes: sendTimes(d.diary),
-    orders: orders ?? null,
-    unconfirmedSendTimes: d.diary.filter((e) => e.state === 'unknown').map((e) => e.createdTs),
-  })
+  const limits = limitsForToday(d.versions, now, tz, day.start)
+  const count = countToday(day, d.ledger, d.diary, d.wallet ?? '')
   return {
+    /** Today's count can be used for the daily limit only when a server list was read today (A4). */
+    countTrusted: count.trusted,
+    day,
     diary: forJourney(d.diary, journey),
     journey,
     limits,
@@ -56,8 +76,11 @@ export function useDisciplineNow() {
     plan,
     planOffered: d.planOffered,
     readFailed: d.readFailed,
+    /** loading, ready or unreadable (T-PD-08 A2): only 'ready' may be read as "no plan" or "no entries". */
+    status: d.status,
     summariesSeen: d.summariesSeen,
-    tradesToday: count,
+    tradesToday: count.count,
     tz,
+    wallet: d.wallet,
   }
 }

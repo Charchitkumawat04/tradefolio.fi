@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native'
 
 import { type SignInFlow, SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
 import { SetCapitalButton, useNeedsCapital } from '@/features/capital/set-capital'
-import { initialChip, usePlanCheck } from '@/features/discipline/order-check'
+import { useOrderSize, usePlanCheck } from '@/features/discipline/order-check'
 import type { SignalRecord } from '@/features/data/api'
 import { canPaperTrade } from '@/features/paper/order-plan'
 import { OrderResultNotice, PendingOrderNotice } from '@/features/paper/order-result'
@@ -36,7 +36,7 @@ export function PaperOrderCard({
   const place = usePlaceOrder()
   const pending = usePendingOrder(wallet)
   const waiting = useCooldownSeconds(wallet)
-  const [sizeUsd, setSizeUsd] = useState<number>(initialChip)
+  const [sizeUsd, setSizeUsd] = useOrderSize()
   const [showFills, setShowFills] = useState(false)
   // The pre-trade check against the user's plan, and the diary entry (T-PD-01, PLAN_DIARY.md (c)).
   const plan = usePlanCheck(signal, sizeUsd)
@@ -171,7 +171,7 @@ export function PaperOrderCard({
         icon="receipt"
         label={action.label}
         loading={place.isPending}
-        onPress={() => plan.onPress(() => place.mutateAsync({ signalId: signal.id, sizeUsd }))}
+        onPress={() => plan.onPress((order) => place.mutateAsync(order))}
         variant={action.variant}
       />
       {blocked ? null : plan.line}

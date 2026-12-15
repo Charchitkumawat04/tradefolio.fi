@@ -3,10 +3,14 @@
 // `features/discipline` needs to change.
 
 import {
+  useCapital,
   useCommittedCapitalUsd as useCommittedCapitalUsdFromBackend,
   useJourney as useJourneyFromBackend,
 } from '@/features/capital/use-capital'
-import { useEntitlement as useEntitlementFromBackend } from '@/features/subscription/use-subscription'
+import {
+  useEntitlementAtTap as useEntitlementAtTapFromBackend,
+  useEntitlement as useEntitlementFromBackend,
+} from '@/features/subscription/use-subscription'
 
 import type { Entitlement } from './access'
 
@@ -20,6 +24,11 @@ import type { Entitlement } from './access'
  */
 export function useEntitlement(): Entitlement | 'error' | undefined {
   return useEntitlementFromBackend()
+}
+
+/** T-PD-08 A5/A7: a function that reads the entitlement from the backend again, now (at a tap or on focus). */
+export function useEntitlementAtTap(): () => Promise<Entitlement | 'error' | undefined> {
+  return useEntitlementAtTapFromBackend()
 }
 
 /**
@@ -36,4 +45,18 @@ export function useCommittedCapitalUsd(): number | null {
  */
 export function useJourney(): number {
   return useJourneyFromBackend()
+}
+
+/**
+ * T-PD-08 A3: the journey read again at the tap (the capital is refetched); the last known one if that read fails, since
+ * the backend itself refuses an order from a wallet whose commitment it does not have.
+ */
+export function useJourneyAtTap(): () => Promise<number> {
+  const capital = useCapital()
+  const refetch = capital.refetch
+  const known = capital.data?.journey ?? 1
+  return async () => {
+    const r = await refetch().catch(() => null)
+    return r?.data?.journey ?? known
+  }
 }

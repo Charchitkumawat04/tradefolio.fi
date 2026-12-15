@@ -33,7 +33,12 @@ import { isExpired, PendingStorageError, type PendingOrder, type PendingStore } 
 
 export type FlowResult =
   /** The server returned an order. Its `status` is what it is now (a lookup may find it OPEN, CLOSED or CANCELLED). */
-  | { kind: 'placed'; order: Order }
+  | {
+      kind: 'placed'
+      order: Order
+      /** Set when a "Check order" found it: the receipt key it was found by (T-PD-08 A6, to settle its diary entry). */
+      key?: string
+    }
   /** Definitely not placed: the app stopped before sending, or the server refused. `error` is an ApiError or OrderRefusal. */
   | { kind: 'not_placed'; error: unknown }
   /** Sent (or checked), but the answer is unknown. The order may exist; the saved record is kept. */
@@ -124,7 +129,7 @@ async function lookupSaved(deps: OrderFlowDeps, rec: PendingOrder): Promise<Flow
   try {
     const order = await deps.lookup(rec.key)
     await deps.store.clearIf(rec.wallet, rec.key).catch(() => undefined)
-    return { kind: 'placed', order }
+    return { key: rec.key, kind: 'placed', order }
   } catch (error) {
     if (isStaleSession(error)) return { kind: 'aborted' }
     // Including 404 ORDER_NOT_FOUND (T-A5-11): "no retained receipt at lookup time" is not proof that nothing was placed.
@@ -193,12 +198,24 @@ export function checkPendingOrder(deps: OrderFlowDeps): Promise<FlowResult> {
   })
 }
 
-/** One signal plan, one preset size (whole virtual dollars). */
-export function placeFromSignal(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Promise<FlowResult> {
-  return withWalletLock(deps.wallet, () => place(deps, signalId, sizeUsd))
+export interface PlaceOptions {
+  /** T-PD-08 A3: the exits the pre-trade check used; the order is refused if the reloaded signal's differ. */
+  expect?: { sl_pct?: number; tp_pct?: number }
+  /** T-PD-08 A6: the idempotency key to send with, already saved in the diary entry; a new one when absent. */
+  key?: string
 }
 
-async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Promise<FlowResult> {
+/** One signal plan, one preset size (whole virtual dollars). */
+export function placeFromSignal(
+  deps: OrderFlowDeps,
+  signalId: string,
+  sizeUsd: number,
+  opts: PlaceOptions = {},
+): Promise<FlowResult> {
+  return withWalletLock(deps.wallet, () => place(deps, signalId, sizeUsd, opts))
+}
+
+async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number, opts: PlaceOptions): Promise<FlowResult> {
   if (!deps.valid()) return { kind: 'aborted' }
   let seconds = deps.cooldownSeconds()
   if (seconds > 0) return { kind: 'cooling', seconds }
@@ -225,6 +242,12 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Pr
       error: new OrderRefusal('This signal is no longer in the feed, so no order was placed.'),
       kind: 'not_placed',
     }
+  if (opts.expect && (opts.expect.sl_pct !== signal.sl_pct || opts.expect.tp_pct !== signal.tp_pct)) {
+    return {
+      error: new OrderRefusal("This signal's stop or target changed since it was checked, so no order was placed."),
+      kind: 'not_placed',
+    }
+  }
   const check = canPaperTrade(signal, deps.nowSec())
   if (!check.ok) return { error: new OrderRefusal(`${check.why} No order was placed.`), kind: 'not_placed' }
   const levels = close === null ? null : orderLevels(close, signal.sl_pct!, signal.tp_pct!)
@@ -249,7 +272,7 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Pr
     body: JSON.stringify(order),
     created_ts: deps.nowSec(),
     intent: `${signal.market_id} · ${signal.rule_name ?? signal.setup_id ?? 'signal'}`,
-    key: deps.newKey(),
+    key: opts.key ?? deps.newKey(),
     v: 1,
     wallet: deps.wallet,
   }

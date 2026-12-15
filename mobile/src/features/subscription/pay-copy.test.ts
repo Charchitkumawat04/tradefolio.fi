@@ -2,7 +2,33 @@ import { describe, expect, it } from 'vitest'
 
 import type { FlowStatus } from '@/features/capital/wallet-flow'
 
-import { payBlockers, payView } from './pay-copy'
+import { depositLine, keptRefusal, payBlockers, payView } from './pay-copy'
+
+describe('T-PD-10 F2: a refused payment stays on "Plan and diary" until removed on purpose', () => {
+  const rec = (over: Record<string, unknown> = {}) =>
+    ({
+      blockhash: 'b',
+      createdAtMs: 1,
+      kind: 'payment',
+      refusedCode: 'REFERENCE_EXPIRED',
+      signature: 'S1g',
+      stage: 'refused',
+      wallet: 'w',
+      ...over,
+    }) as Parameters<typeof keptRefusal>[0]
+  it('shows the signature and the reason in plain words, never the code', () => {
+    const v = keptRefusal(rec())!
+    expect(v.signature).toBe('S1g')
+    expect(v.title).toBe('Payment not accepted')
+    expect(v.body).not.toContain('REFERENCE_EXPIRED')
+    expect(v.body).toContain('Keep the transaction signature below.')
+  })
+  it('nothing for no record, an unreadable one, or one still being sent', () => {
+    expect(keptRefusal(null)).toBeNull()
+    expect(keptRefusal('unreadable')).toBeNull()
+    expect(keptRefusal(rec({ stage: 'sent' }))).toBeNull()
+  })
+})
 
 const ctx = { hasPlan: false, price: '12 USDC', to: '9aBc…4xYz', until: '14 Jan 2027' }
 const st = (status: FlowStatus, extra: Partial<Parameters<typeof payView>[0]> = {}) => ({
@@ -53,6 +79,27 @@ describe('the pay screen after the tap, (e).4', () => {
       'We could not accept this payment: it was not paid in USDC. Nothing is unlocked. Do not pay again. Keep the transaction signature below.',
     )
     expect(v.signature).toBe(true)
+  })
+  it('T-PD-10 F5: instructions renewed before signing are shown first, never signed unseen', () => {
+    const v = payView(st('idle', { prepareFailed: true, prepareRenewed: true }), ctx)
+    expect(v.form).toBe(false)
+    expect(v.title).toBe('Check the payment again')
+    expect(v.body).toBe('The payment request was renewed. Nothing was sent. Check it, then pay.')
+    expect(v.primary).toEqual({ action: 'show-renewed', label: 'Show it' })
+  })
+  it('T-PD-10 F3: too close to its expiry after the wallet returned: not sent, in its own words', () => {
+    const v = payView(st('not-sent', { notSent: 'expiring' }), ctx)
+    expect(v.body).toContain('The payment request was about to expire, so the payment was not sent.')
+    expect(v.primary?.action).toBe('try-again')
+  })
+  it('T-PD-10 F2: a refusal is removed only on purpose, by its own button; nothing on it pays or leaves silently', () => {
+    const v = payView(st('refused', { refusedCode: 'REFERENCE_EXPIRED' }), ctx)
+    const actions = [v.primary, v.secondary, v.text].filter(Boolean).map((a) => a!.action)
+    expect(actions).toContain('dismiss-refused')
+    expect(actions).not.toContain('try-again')
+    expect(actions).not.toContain('not-now')
+    expect(actions).not.toContain('continue')
+    expect(v.text).toEqual({ action: 'dismiss-refused', label: 'Remove from this phone' })
   })
   it('T-PD-05: every 422 and 409 refusal of verify has its own plain reason, never the server text or a code', () => {
     const codes = [
@@ -117,6 +164,24 @@ describe('the disabled button, (e).3', () => {
   })
   it('a balance that cannot be read blocks with its own reason', () => {
     expect(payBlockers({ ...b, usdc: null }).unreadable).toBe(true)
+  })
+})
+
+describe("T-PD-10 F4: the one-time deposit for the recipient's USDC account is its own line, not a network fee", () => {
+  it('names the deposit and its amount in SOL when the account does not exist yet', () => {
+    expect(depositLine(2_039_280n)).toEqual({
+      k: 'One-time account deposit',
+      v: "0.00203928 SOL, to open tradefolio.fi's USDC account",
+    })
+  })
+  it('no line when the account exists', () => {
+    expect(depositLine(0n)).toBeNull()
+  })
+  it('too little SOL names the deposit too when there is one', () => {
+    const b = { amount: 12_000_000n, lamports: 10_000n, needLamports: 2_044_280n, price: '12 USDC', usdc: 12_000_000n, usdcText: '12.00 USDC' }
+    expect(payBlockers({ ...b, depositLamports: 2_039_280n }).sol).toBe(
+      "Your wallet has too little SOL for Solana's network fee and the one-time account deposit.",
+    )
   })
 })
 

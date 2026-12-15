@@ -4,14 +4,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import type { Transaction } from '@solana/kit'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import { createMMKV } from 'react-native-mmkv'
 
 import { useActiveSession } from '@/features/auth/active-session'
 import { sessionStore } from '@/features/auth/session-store'
 import { FEE_LAMPORTS, pendingTxStore, sessionWallet, txRpc } from '@/features/capital/use-capital'
-import { createWalletTxFlow, type FlowState } from '@/features/capital/wallet-flow'
+import { assertShownIsUsable, createWalletTxFlow, type FlowState } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 import type { Entitlement } from '@/features/discipline/access'
 import { captureSession, paperCall } from '@/features/paper/paper-ops'
@@ -20,10 +20,13 @@ import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
 
 import { amountText, PINNED_MINT, type PaymentInstructions } from './instructions'
 import { resolveInstructions, verifyBody } from './intent'
+import { keptRefusal } from './pay-copy'
 import { buildPaymentTransaction } from './payment-tx'
 import {
   effectiveEntitlement,
   isPayReplay,
+  parseRemembered,
+  payBackendVerdict,
   payIsPermanent,
   subscriptionApi,
   type RememberedEntitlement,
@@ -50,16 +53,15 @@ export function lastPaymentSignature(wallet: string): string | null {
 function remembered(wallet: string): RememberedEntitlement | null {
   try {
     const raw = storage.getString(rememberKey(wallet))
-    if (!raw) return null
-    const v = JSON.parse(raw) as { active?: unknown; until?: unknown }
-    if (typeof v.active !== 'boolean' || !(v.until === null || Number.isSafeInteger(v.until))) return null
-    return { active: v.active, until: v.until as number | null }
+    return raw ? parseRemembered(raw) : null
   } catch {
     return null
   }
 }
+/** T-PD-10 F9: with the server's time of the answer, so offline access is bounded by it (never a clock set back). */
 function remember(wallet: string, s: SubscriptionState) {
-  storage.set(rememberKey(wallet), JSON.stringify({ active: s.active, until: s.until }))
+  const seenTs = s.serverTs ?? Math.floor(Date.now() / 1000)
+  storage.set(rememberKey(wallet), JSON.stringify({ active: s.active, seenTs, until: s.until }))
 }
 export const intentStore = {
   clear: (wallet: string) => void storage.remove(intentKey(wallet)),
@@ -119,6 +121,23 @@ export function useEntitlement(): Entitlement | 'error' | undefined {
   return effectiveEntitlement({ data: q.data, error: q.isError }, wallet ? remembered(wallet) : null, nowSec)
 }
 
+/** T-PD-08 A5/A7: the entitlement read again from the backend now (at a tap or on focus). */
+export function useEntitlementAtTap(): () => Promise<Entitlement | 'error' | undefined> {
+  const session = useActiveSession()
+  const q = useSubscription()
+  const refetch = q.refetch
+  const wallet = session?.address ?? null
+  return useCallback(async () => {
+    if (!wallet) return undefined
+    const r = await refetch().catch(() => null)
+    return effectiveEntitlement(
+      { data: r?.isSuccess ? r.data : undefined, error: !r || r.isError },
+      remembered(wallet),
+      Math.floor(Date.now() / 1000),
+    )
+  }, [wallet, refetch])
+}
+
 /** The instructions of the purchase in progress (T-PD-05 rule (a), intent.ts). */
 export function loadInstructions(wallet: string): Promise<PaymentInstructions> {
   return resolveInstructions({
@@ -147,6 +166,8 @@ export interface PayBalances {
   usdc: bigint | null
   lamports: bigint | null
   needLamports: bigint
+  /** T-PD-10 F4: the one-time deposit to open the recipient's USDC account; 0 when it exists. */
+  depositLamports: bigint
 }
 
 /** The wallet's own USDC (its canonical account; none = 0), its SOL, and the SOL the payment needs. */
@@ -162,7 +183,8 @@ export function usePayBalances(wallet: string | null, i: PaymentInstructions | u
         txRpc.accountExists((i as PaymentInstructions).recipientTokenAccount),
       ])
       const usdc = acct === null ? 0n : acct.mint === PINNED_MINT && acct.owner === w ? acct.amount : null
-      return { lamports, needLamports: FEE_LAMPORTS + (recipientExists ? 0n : TOKEN_ACCOUNT_RENT_LAMPORTS), usdc }
+      const depositLamports = recipientExists ? 0n : TOKEN_ACCOUNT_RENT_LAMPORTS
+      return { depositLamports, lamports, needLamports: FEE_LAMPORTS + depositLamports, usdc }
     },
     queryKey: ['pay-balances', wallet ?? 'none', i?.recipientTokenAccount ?? 'none'],
     retry: 1,
@@ -187,6 +209,8 @@ async function grantedFor(p: { wallet: string; signature: string; payment?: { re
 
 export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions }, SubscriptionState>({
   alreadyDone: async (p, error) => (isPayReplay(error) ? grantedFor(p) : null),
+  // T-PD-10 F1: "expired" and "failed on chain" only when the backend agrees.
+  backendVerdict: payBackendVerdict,
   finalityBudgetMs: 75_000,
   isPermanent: payIsPermanent,
   kind: 'payment',
@@ -202,9 +226,10 @@ export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions },
     return s
   },
   prepare: async ({ instructions }, wallet) => {
-    // The instructions on screen are checked again for this wallet and this moment; an expired intent is replaced.
-    const fresh =
-      instructions.referenceExpiresTs - 60 > Date.now() / 1000 ? instructions : await loadInstructions(wallet)
+    // T-PD-10 F5: only the instructions on screen are ever built. Too close to expiry: stop, and the screen shows the
+    // renewed ones before anything is signed.
+    assertShownIsUsable(instructions.referenceExpiresTs, Date.now())
+    const fresh = instructions
     const lifetime = await txRpc.latestBlockhash()
     return {
       built: await buildPaymentTransaction({ instructions: fresh, lifetime, wallet }),
@@ -216,6 +241,7 @@ export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions },
           tokenSymbol: 'USDC',
         },
       },
+      expiresTs: fresh.referenceExpiresTs,
     }
   },
   rpc: txRpc,
@@ -229,6 +255,7 @@ export function usePayFlow(): FlowState<SubscriptionState> & {
   pay: (i: PaymentInstructions) => void
   checkAgain: () => void
   forget: () => void
+  dismissRefused: () => void
 } {
   const { signTransactions } = useMobileWallet()
   const qc = useQueryClient()
@@ -247,7 +274,19 @@ export function usePayFlow(): FlowState<SubscriptionState> & {
     ...state,
     checkAgain: () => void payFlow.checkAgain(),
     forget: () => payFlow.forget(),
+    dismissRefused: () => payFlow.dismissRefused(),
     pay: (i) => void payFlow.start({ instructions: i }),
+  }
+}
+
+/** T-PD-10 F2: this wallet's refused payment kept on the phone ("Plan and diary"), and the explicit removal. */
+export function useKeptRefusal(): { view: ReturnType<typeof keptRefusal>; remove: () => void } {
+  const session = useActiveSession()
+  useSyncExternalStore(payFlow.subscribe, payFlow.getState, payFlow.getState)
+  const w = session?.address
+  return {
+    remove: () => payFlow.dismissRefused(),
+    view: w ? keptRefusal(pendingTxStore.load('payment', w)) : null,
   }
 }
 

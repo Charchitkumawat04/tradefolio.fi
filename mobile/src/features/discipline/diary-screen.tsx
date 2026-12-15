@@ -42,6 +42,7 @@ import { DiaryLocked } from './paywall'
 import { timeLabel } from './plan'
 import { useJourney } from './seams'
 import { useDiscipline } from './store'
+import { WhenStoreReady } from './store-gate'
 import { useSeenBlocks } from './summary-seen'
 import { useDiaryAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
@@ -64,7 +65,11 @@ export function shortDate(sec: number, tz: number): string {
 export function DiaryScreen() {
   const access = useDiaryAccess()
   if (access !== 'open') return <DiaryLocked access={access} tabRoot />
-  return <DiaryOpen />
+  return (
+    <WhenStoreReady title="Diary">
+      <DiaryOpen />
+    </WhenStoreReady>
+  )
 }
 
 /** The earlier journeys of this wallet (T-PD-08 B8): the server's record joined with this phone's diary. */

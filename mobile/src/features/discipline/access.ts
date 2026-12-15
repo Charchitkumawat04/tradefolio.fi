@@ -13,6 +13,25 @@ export function paywallOn(value: string | undefined): boolean {
   return ['1', 'true', 'on', 'yes'].includes((value ?? '').trim().toLowerCase())
 }
 
+/**
+ * T-PD-08 A5: how a paper order from the card goes out. 'checked': against the plan (if one is saved). 'unchecked': a
+ * confirmed "no subscription" (§e.1), or nobody signed in (who cannot send anyway). 'paused': access is still loading or
+ * could not be read; nothing is sent until it is known.
+ */
+export function sendAccess(a: {
+  paywall: boolean
+  signedIn: boolean
+  entitlement: Entitlement | 'error' | undefined
+  nowSec: number
+}): 'checked' | 'unchecked' | 'paused' {
+  if (!a.paywall) return 'checked'
+  if (!a.signedIn) return 'unchecked'
+  if (a.entitlement === undefined || a.entitlement === 'error') return 'paused'
+  if (!a.entitlement.active) return 'unchecked'
+  if (a.entitlement.until !== null && a.entitlement.until <= a.nowSec) return 'unchecked'
+  return 'checked'
+}
+
 export function diaryAccess(a: {
   paywall: boolean
   signedIn: boolean

@@ -1,6 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
-import { diaryAccess, paywallOn } from './access'
+import { diaryAccess, paywallOn, sendAccess } from './access'
+
+describe('T-PD-08 A5: how a paper order goes out while access is unknown', () => {
+  const now = 1_000_000
+  const base = { nowSec: now, paywall: true, signedIn: true }
+  it('access still loading, or failed to load, pauses checked sends', () => {
+    expect(sendAccess({ ...base, entitlement: undefined })).toBe('paused')
+    expect(sendAccess({ ...base, entitlement: 'error' })).toBe('paused')
+  })
+  it('only a confirmed "no subscription" takes the unchecked path', () => {
+    expect(sendAccess({ ...base, entitlement: { active: false, until: null } })).toBe('unchecked')
+    expect(sendAccess({ ...base, entitlement: { active: true, until: now - 1 } })).toBe('unchecked')
+  })
+  it('an active subscription, or the paywall off, is checked', () => {
+    expect(sendAccess({ ...base, entitlement: { active: true, until: now + 60 } })).toBe('checked')
+    expect(sendAccess({ ...base, entitlement: { active: true, until: null } })).toBe('checked')
+    expect(sendAccess({ ...base, entitlement: undefined, paywall: false })).toBe('checked')
+  })
+})
 
 // T-PD-01 criterion 12: EXPO_PUBLIC_DIARY_PAYWALL off → plan and diary open; on → they need an active entitlement.
 

@@ -3,11 +3,11 @@
 // the backend has settled it: "Check again" only asks about the same signature.
 
 import { router } from 'expo-router'
-import { useEffect } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 
 import { SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ShowAgain } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 import { utcDate } from '@/features/data/format'
 import { KeyValue, shortAddress, TransactionRow } from '@/features/capital/ui'
@@ -17,7 +17,7 @@ import { Banner, Button, Notice, Screen, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { PaymentStopped, type PaymentInstructions } from './instructions'
-import { payBlockers, payView, type PayAction } from './pay-copy'
+import { depositLine, payBlockers, payView, type PayAction } from './pay-copy'
 import { AlreadyPaid } from './intent'
 import { usdcText, usePayBalances, usePayFlow, usePayInstructions, useSubscription } from './use-subscription'
 
@@ -25,17 +25,14 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
   const { session, signedIn } = useSignedIn()
   const flow = usePayFlow()
   const subscription = useSubscription()
+  const prepareRenewed = flow.prepareError instanceof ShowAgain
   const view = payView(
-    { ...flow, prepareFailed: flow.prepareError !== null },
+    { ...flow, prepareFailed: flow.prepareError !== null, prepareRenewed },
     { hasPlan, price: '', to: '', until: '' },
   )
   const instructions = usePayInstructions(signedIn && view.form)
 
-  // A refusal is shown once; after that the paywall shows again (the record is not needed to stop a second payment:
-  // the backend refuses that intent, and "Check again" was offered).
-  const status = flow.status
-  const forget = flow.forget
-  useEffect(() => () => void (status === 'refused' ? forget() : undefined), [status, forget])
+  // T-PD-10 F6: no effect forgets a refusal. Its record and signature stay until "Remove from this phone".
 
   if (!signedIn || !session) {
     return (
@@ -50,7 +47,7 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
   const to = i ? shortAddress(i.recipient) : flow.pending?.payment ? shortAddress(flow.pending.payment.recipient) : ''
   const until =
     (flow.result?.until ?? subscription.data?.until) != null ? utcDate((flow.result?.until ?? subscription.data?.until) as number) : ''
-  const v = payView({ ...flow, prepareFailed: flow.prepareError !== null }, { hasPlan, price, to, until })
+  const v = payView({ ...flow, prepareFailed: flow.prepareError !== null, prepareRenewed }, { hasPlan, price, to, until })
 
   const act = (a: PayAction) => {
     if (a === 'try-again' && i) flow.pay(i)
@@ -59,6 +56,11 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
       void instructions.refetch()
     } else if (a === 'check-again') flow.checkAgain()
     else if (a === 'checked-nothing-sent') flow.forget()
+    else if (a === 'dismiss-refused') flow.dismissRefused()
+    else if (a === 'show-renewed') {
+      // T-PD-10 F5: the renewed instructions are fetched and shown on the form; the user pays from what is shown.
+      void instructions.refetch().then(() => flow.forget())
+    }
     else if (a === 'not-now') {
       flow.forget()
       router.back()
@@ -165,6 +167,7 @@ function PayForm({
   const blockers = b
     ? payBlockers({
         amount: i.amount,
+        depositLamports: b.depositLamports,
         lamports: b.lamports,
         needLamports: b.needLamports,
         price: i.priceText,
@@ -173,6 +176,7 @@ function PayForm({
       })
     : null
   const unreadable = balances.isError || blockers?.unreadable === true
+  const deposit = b ? depositLine(b.depositLamports) : null
   const canPay = onMainnet && !!blockers && !unreadable && !blockers.usdc && !blockers.sol && !flowBusy
 
   return (
@@ -189,6 +193,7 @@ function PayForm({
         <KeyValue k="From" v={`Your wallet · ${shortAddress(wallet)}`} />
         <KeyValue k="Network" v={onMainnet ? 'Solana' : cluster.label} />
         <KeyValue k="Network fee" v="Set by Solana, paid in SOL" />
+        {deposit ? <KeyValue k={deposit.k} v={deposit.v} /> : null}
         <KeyValue k="Renewal" v="None" />
         <KeyValue
           k="Your USDC"

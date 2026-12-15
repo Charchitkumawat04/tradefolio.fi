@@ -1,10 +1,12 @@
-import { router } from 'expo-router'
-import { type ReactNode, useState } from 'react'
+import { router, useFocusEffect } from 'expo-router'
+import { type ReactNode, useCallback, useState, useSyncExternalStore } from 'react'
 import { Alert, Pressable, View } from 'react-native'
 
 import { useSignedIn } from '@/features/auth/sign-in-panel'
+import { sessionStore } from '@/features/auth/session-store'
 import type { SignalRecord } from '@/features/data/api'
 import type { FlowResult } from '@/features/paper/order-flow'
+import { newIdempotencyKey } from '@/features/paper/paper-format'
 import { usePortfolio } from '@/features/paper/use-paper'
 import { plainRuleName } from '@/features/signals/plain-names'
 import { color, space } from '@/theme/tokens'
@@ -12,20 +14,26 @@ import { Field } from '@/ui/field'
 import { Banner, Button, Icon, type IconName, Note } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import {
-  canPlace,
-  type CheckOutcome,
-  defaultChip,
-  exitDifferences,
-  preTradeCheck,
-  type RowState,
-  tradesToday,
-} from './check'
+import { keepTapState, showPlanOffer, startingChip } from './access-view'
+import { type CheckOutcome, exitDifferences, preTradeCheck, type RowState } from './check'
+import { countToday } from './daily-count'
 import { applyOrder, buildEntry } from './diary'
-import { planFigures } from './plan'
-import { useJourney } from './seams'
-import { addEntry, currentPlan, getDiscipline, markPlanOffered, newEntryId, removeEntry, updateEntry } from './store'
-import { useDiaryAccess } from './use-access'
+import { deviceTz, limitsForToday } from './plan'
+import { useJourney, useJourneyAtTap } from './seams'
+import { formKey, guardedSend, type Recheck, type SeenAtTap, type SendAccess, sendLock } from './send-guard'
+import {
+  addEntry,
+  currentPlan,
+  getDiscipline,
+  markPlanOffered,
+  newEntryId,
+  recordOrders,
+  removeEntry,
+  rollDay,
+  updateEntry,
+} from './store'
+import { UNREADABLE_TITLE, UnreadableNotice } from './store-gate'
+import { useDiaryAccess, useSendAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
 
 // The pre-trade check inside the paper order card (T-PD-01 P2, PLAN_DIARY.md part (c)), and the diary entry every
@@ -37,12 +45,25 @@ const ROW_ICON: Record<RowState, { icon: IconName; tone: string; words: string }
   pass: { icon: 'circle-check', tone: color.up, words: 'Passes.' },
 }
 
-/** The chip selected first: the largest one not above the plan's position size ((c).2); $500 without a plan. */
-export function initialChip(): number {
-  const v = currentPlan(getDiscipline())
-  const position = v ? planFigures(v.plan).positionMicro : null
-  return defaultChip(position === null ? null : position / 1_000_000)
+/**
+ * The order size chip. First selected: the largest one not above the plan's position size ((c).2), $500 without a
+ * plan. T-PD-08 A7: from the plan only with access, and back to the default when access is lost.
+ */
+export function useOrderSize(): [number, (usd: number) => void] {
+  const access = useDiaryAccess()
+  const open = access === 'open'
+  const [chip, setChip] = useState(() => ({ open, size: startingChip(access, currentPlan(getDiscipline())) }))
+  const size = chip.open === open ? chip.size : startingChip(access, currentPlan(getDiscipline()))
+  return [size, (usd: number) => setChip({ open, size: usd })]
 }
+
+export const COUNT_UNTRUSTED_TITLE = "Could not check today's trades"
+export const COUNT_UNTRUSTED_BODY =
+  "Your daily limit needs a fresh list of your paper orders. Nothing was sent. Check your connection."
+
+export const ACCESS_PAUSED_TITLE = 'Could not confirm your access to the plan'
+export const ACCESS_PAUSED_BODY =
+  'Paper trades are checked against your plan while your 30 days are active. Nothing is sent until this is confirmed.'
 
 /** The clock at the tap (an event, not a render). */
 const clock = () => Math.floor(Date.now() / 1000)
@@ -64,22 +85,79 @@ export interface PlanCheck {
   line: ReactNode
   /** The line after an order is placed: how the diary records it ((c).6). */
   after: ReactNode
-  /** Run the check again at the tap, write the diary entry, then send with `send`. */
-  onPress: (send: () => Promise<FlowResult>) => void
+  /**
+   * The tap. Takes the one send lock (a second tap does nothing), runs the check again on fresh values inside it, writes
+   * the diary entry, then sends with `send` and exactly the inputs that were checked (T-PD-08 A3).
+   */
+  onPress: (send: (order: CheckedOrder) => Promise<FlowResult>) => void
 }
+
+/** What goes to the order flow: exactly the inputs that were checked (T-PD-08 A3). */
+export interface CheckedOrder {
+  signalId: string
+  sizeUsd: number
+  expect: { sl_pct?: number; tp_pct?: number }
+  /** T-PD-08 A6: the idempotency key, already saved in the diary entry before the POST. */
+  key: string
+}
+
+interface FormState {
+  key: string
+  ticked: string[]
+  reasoning: string
+  touched: boolean
+}
+const blankForm = (key: string): FormState => ({ key, reasoning: '', ticked: [], touched: false })
 
 export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   const access = useDiaryAccess()
   const s = useDisciplineNow()
   const portfolio = usePortfolio()
   const journey = useJourney()
+  const journeyAtTap = useJourneyAtTap()
   const { session } = useSignedIn()
-  const [ticked, setTicked] = useState<string[]>([])
-  const [reasoning, setReasoning] = useState('')
-  const [reasonTouched, setReasonTouched] = useState(false)
-  const [last, setLast] = useState<{ entryId: string; text: string } | null>(null)
+  const wallet = session?.address ?? ''
+  const busy = useSyncExternalStore(sendLock.subscribe, sendLock.busy, sendLock.busy)
 
   const planV = access === 'open' ? s.plan : null
+  // T-PD-08 A3: the ticks and the reason belong to this signal, plan version, journey and account; a change of any of
+  // them clears them. What the screen said after a tap belongs to this wallet and signal.
+  const key = formKey({ journey, planVersion: planV?.version ?? null, signalId: signal.id, wallet })
+  const [form, setForm] = useState<FormState>(() => blankForm(key))
+  const f = form.key === key ? form : blankForm(key)
+  const ticked = f.ticked
+  const reasoning = f.reasoning
+  const reasonTouched = f.touched
+  const setTicked = (next: (t: string[]) => string[]) => setForm({ ...f, ticked: next(f.ticked) })
+  const setReasoning = (reasoning: string) => setForm({ ...f, reasoning })
+  const setReasonTouched = (touched: boolean) => setForm({ ...f, touched })
+  const [lastState, setLast] = useState<{ wallet: string; entryId: string; text: string } | null>(null)
+  const last = lastState?.wallet === wallet ? lastState : null
+  const noticeKey = `${wallet}|${signal.id}`
+  const [noticeState, setNotice] = useState<{ key: string; title: string; lines: string[] } | null>(null)
+  const notice = noticeState?.key === noticeKey ? noticeState : null
+  // T-PD-08 A7: when access is lost (or the account, journey, plan version or signal changes), the ticks, the reason,
+  // the last result line and any notice are dropped, so nothing from the plan stays on screen.
+  const [tapSeen, setTapSeen] = useState({ access, key })
+  if (!keepTapState(tapSeen, { access, key })) {
+    setTapSeen({ access, key })
+    setForm(blankForm(key))
+    setLast(null)
+    setNotice(null)
+  } else if (tapSeen.access !== access) {
+    setTapSeen({ access, key })
+  }
+
+  // T-PD-08 A5: access still loading or unreadable pauses the send; only a confirmed "no subscription" is unchecked.
+  const access2 = useSendAccess()
+  const sendAccess: SendAccess = access2.now
+  // T-PD-08 A7: access is read again from the backend each time the screen comes into focus (and at the tap, A5).
+  const refreshAccess = access2.refresh
+  useFocusEffect(
+    useCallback(() => {
+      refreshAccess()
+    }, [refreshAccess]),
+  )
   const asset = assetOf(signal)
   const outcome: CheckOutcome | null =
     planV && s.limits
@@ -97,92 +175,189 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
       : null
   const reasonMissing = reasoning.trim().length === 0
 
-  async function place(send: () => Promise<FlowResult>, confirmedBreak: boolean) {
+  // What the user sees now; compared at the tap with the same values read again inside the lock.
+  const seenNow: SeenAtTap = {
+    access: sendAccess,
+    breakList: outcome?.breakList ?? '',
+    journey,
+    limits: planV && s.limits ? { loss: s.limits.maxLossPerTradeUsd, trades: s.limits.maxTradesPerDay } : null,
+    outcome: outcome?.outcome ?? null,
+    planVersion: planV?.version ?? null,
+    signalId: signal.id,
+    sizeUsd,
+    stopPct: signal.sl_pct ?? null,
+    wallet,
+  }
+
+  /** Everything again, fresh: time, zone, wallet, journey, access, the plan in force, today's limits and count. */
+  async function recheck(): Promise<Recheck> {
     const now = clock()
-    let fresh: CheckOutcome | null = null
-    if (planV) {
-      // Again at the tap, with a fresh clock and a fresh count, exactly as eligibility is (c).3.
-      const latest = await portfolio.refetch().catch(() => null)
-      const st = getDiscipline()
-      const live = st.diary.filter(
-        (e) => (e.state === 'placed' || e.state === 'unknown') && e.orderStatus !== 'CANCELLED',
-      )
-      const count = Math.max(
-        tradesToday(now, s.tz, {
-          orders: latest?.data?.orders ?? null,
-          unconfirmedSendTimes: st.diary.filter((e) => e.state === 'unknown').map((e) => e.createdTs),
-        }),
-        tradesToday(now, s.tz, {
-          diarySendTimes: live.map((e) => e.createdTs),
-          orders: null,
-          unconfirmedSendTimes: [],
-        }),
-      )
-      const limits = s.limits!
-      fresh = preTradeCheck({
-        asset,
-        limits,
-        nowSec: now,
-        plan: planV.plan,
-        sizeUsd,
-        stopPct: signal.sl_pct ?? 0,
-        tickedRuleIds: ticked,
-        tradesToday: count,
-        tz: s.tz,
-      })
-      if (!canPlace(fresh, { confirmedBreak, reasoning })) return
-    }
-    const id = newEntryId()
-    addEntry(
-      buildEntry({
-        claim: plainRuleName(signal),
-        confirmedBreak: confirmedBreak && !!fresh && fresh.outcome === 'breaks',
-        grade: signal.evidence_grade ?? null,
-        id,
-        journey,
-        nowSec: now,
-        planVersion: planV?.version ?? null,
-        reasoning,
-        rows: fresh?.rows ?? [],
-        rules: fresh?.rules ?? [],
-        signal,
-        sizeUsd,
-        wallet: session?.address ?? '',
-      }),
-    )
-    let r: FlowResult
-    try {
-      r = await send()
-    } catch {
-      removeEntry(id)
-      return
-    }
-    if (r.kind === 'placed') {
-      const e = getDiscipline().diary.find((x) => x.id === id)
-      if (e) updateEntry(id, applyOrder(e, r.order))
-    } else if (r.kind === 'unknown') {
-      updateEntry(id, { key: r.pending.key, state: 'unknown' })
-    } else {
-      // Refused or not sent: nothing is written and today's count does not rise ((c).6).
-      removeEntry(id)
-      return
-    }
-    if (planV && fresh) {
-      const list = fresh.breakList
-      setLast({
-        entryId: id,
-        text: list ? `In your diary as: Broke the plan (${list}).` : 'In your diary as: Followed the plan.',
-      })
-      setTicked([])
-      setReasoning('')
-      setReasonTouched(false)
-    } else {
-      setLast({ entryId: id, text: 'In your diary as: No plan at the time.' })
+    const tz = deviceTz()
+    const freshWallet = sessionStore.snapshot()?.address ?? ''
+    const j = await journeyAtTap()
+    const acc = await access2.atTap()
+    const base: SeenAtTap = { ...seenNow, access: acc, breakList: '', journey: j, limits: null, outcome: null, planVersion: null, wallet: freshWallet }
+    if (acc === 'paused') return { blocked: ACCESS_PAUSED_TITLE, outcome: null, seen: base }
+    if (acc !== 'checked') return { outcome: null, seen: base }
+    let st = getDiscipline()
+    if (st.status !== 'ready' || (st.wallet ?? '') !== freshWallet) return { blocked: UNREADABLE_TITLE, outcome: null, seen: base }
+    const plan = currentPlan(st)
+    if (!plan) return { outcome: null, seen: base }
+    // Today's count (A4): a fresh server list, by wallet and distinct order id, in today's fixed window.
+    const latest = await portfolio.refetch().catch(() => null)
+    if (latest?.isSuccess && latest.data) recordOrders(latest.data.orders, Math.floor(latest.dataUpdatedAt / 1000))
+    st = getDiscipline()
+    const day = rollDay(now, tz)
+    const counted = countToday(day, st.ledger, st.diary, st.wallet ?? '')
+    if (!counted.trusted) return { blocked: COUNT_UNTRUSTED_TITLE, outcome: null, seen: base }
+    const limits = limitsForToday(st.versions, now, tz, day.start)
+    if (!limits) return { blocked: UNREADABLE_TITLE, outcome: null, seen: base }
+    const o = preTradeCheck({
+      asset,
+      limits,
+      nowSec: now,
+      plan: plan.plan,
+      sizeUsd,
+      stopPct: signal.sl_pct ?? 0,
+      tickedRuleIds: ticked,
+      tradesToday: counted.count,
+      tz,
+    })
+    return {
+      outcome: o,
+      seen: {
+        ...base,
+        breakList: o.breakList,
+        limits: { loss: limits.maxLossPerTradeUsd, trades: limits.maxTradesPerDay },
+        outcome: o.outcome,
+        planVersion: plan.version,
+      },
     }
   }
 
+  /** Inside the lock, after the fresh check passed: the diary entry first, then the one send. */
+  async function write(
+    fresh: Recheck,
+    confirmedBreak: boolean,
+    send: (order: CheckedOrder) => Promise<FlowResult>,
+  ): Promise<'sent' | 'not-written'> {
+    const o = fresh.outcome
+    const id = newEntryId()
+    // T-PD-08 A6: the exact receipt key is in the entry before the POST, so a restart can look the order up by it.
+    const key = newIdempotencyKey()
+    let written = true
+    try {
+      addEntry(
+        buildEntry({
+          claim: plainRuleName(signal),
+          confirmedBreak: confirmedBreak && o?.outcome === 'breaks',
+          grade: signal.evidence_grade ?? null,
+          id,
+          journey: fresh.seen.journey,
+          key,
+          nowSec: clock(),
+          planVersion: fresh.seen.planVersion,
+          reasoning,
+          rows: o?.rows ?? [],
+          rules: o?.rules ?? [],
+          signal,
+          sizeUsd,
+          wallet: fresh.seen.wallet,
+        }),
+      )
+    } catch {
+      // A checked order is never sent without its entry (it holds today's slot). An unchecked one may go without.
+      if (o) return 'not-written'
+      written = false
+    }
+    const safely = (fn: () => void) => {
+      try {
+        if (written) fn()
+      } catch {
+        // The store refused (it became unreadable): the order's own record in the portfolio remains.
+      }
+    }
+    let r: FlowResult
+    try {
+      r = await send({ expect: { sl_pct: signal.sl_pct, tp_pct: signal.tp_pct }, key, signalId: signal.id, sizeUsd })
+    } catch {
+      safely(() => removeEntry(id))
+      return 'sent'
+    }
+    if (r.kind === 'placed') {
+      const order = r.order
+      safely(() => {
+        const e = getDiscipline().diary.find((x) => x.id === id)
+        if (e) updateEntry(id, applyOrder(e, order))
+      })
+    } else if (r.kind === 'unknown') {
+      const k = r.pending.key
+      safely(() => updateEntry(id, { key: k, state: 'unknown' }))
+    } else {
+      // Refused or not sent: nothing is written and today's count does not rise ((c).6).
+      safely(() => removeEntry(id))
+      return 'sent'
+    }
+    if (!written) return 'sent'
+    const list = o?.breakList ?? ''
+    setLast({
+      entryId: id,
+      text: !o
+        ? 'In your diary as: No plan at the time.'
+        : list
+          ? `In your diary as: Broke the plan (${list}).`
+          : 'In your diary as: Followed the plan.',
+      wallet: fresh.seen.wallet,
+    })
+    setForm(blankForm(key))
+    return 'sent'
+  }
+
+  async function run(send: (order: CheckedOrder) => Promise<FlowResult>, confirmedBreak: boolean) {
+    setNotice(null)
+    const r = await guardedSend({
+      confirmedBreak,
+      lock: sendLock,
+      reasoning,
+      recheck,
+      seen: seenNow,
+      send: (fresh) => write(fresh, confirmedBreak, send),
+    }).catch(() => ({ kind: 'blocked' as const, reason: 'Nothing was sent. Try again.' }))
+    if (r.kind === 'changed') setNotice({ key: noticeKey, lines: r.changes, title: 'Nothing was sent. Since you checked:' })
+    else if (r.kind === 'blocked') setNotice({ key: noticeKey, lines: ['Nothing was sent.'], title: r.reason })
+    else if (r.result === 'not-written')
+      setNotice({ key: noticeKey, lines: [], title: 'Your diary could not be saved, so nothing was sent.' })
+  }
+
+  /** The tap: one lock from here to the end of the send (A3). */
+  function onPress(send: (order: CheckedOrder) => Promise<FlowResult>) {
+    if (!sendLock.acquire()) return
+    if (outcome && reasonMissing) {
+      setReasonTouched(true)
+      sendLock.release()
+      return
+    }
+    if (outcome?.outcome === 'breaks') {
+      Alert.alert(
+        outcome.alertTitle,
+        outcome.alertBody,
+        [
+          { onPress: () => sendLock.release(), style: 'cancel', text: 'Go back' },
+          { onPress: () => void run(send, true), text: 'Place it anyway' },
+        ],
+        { cancelable: true, onDismiss: () => sendLock.release() },
+      )
+      return
+    }
+    void run(send, false)
+  }
+
+  const noticeBanner = notice ? (
+    <Banner body={notice.lines.join(' ') || undefined} kind="warning" title={notice.title} />
+  ) : null
+
   const offer =
-    !s.plan && !s.planOffered ? (
+    showPlanOffer(access, !!s.plan, s.planOffered) ? (
       <Note
         action={
           <View style={{ alignItems: 'flex-start', gap: space[1] }}>
@@ -215,16 +390,55 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     </View>
   ) : null
 
+  if (sendAccess === 'paused') {
+    // T-PD-08 A5: whether the plan applies is not known yet, so nothing is sent until it is.
+    return {
+      active: false,
+      after,
+      banner: (
+        <Banner
+          action={<Button label="Try again" onPress={access2.retry} variant="text" />}
+          body={ACCESS_PAUSED_BODY}
+          kind="warning"
+          title={ACCESS_PAUSED_TITLE}
+        />
+      ),
+      block: null,
+      button: (label) => ({ disabled: true, label, variant: 'primary' }),
+      line: null,
+      offer: null,
+      onPress: () => undefined,
+    }
+  }
+
+  if (access === 'open' && s.status !== 'ready') {
+    // T-PD-08 A2: a plan that is loading or cannot be read is never "no plan". Nothing is sent until it is read.
+    return {
+      active: false,
+      after,
+      banner: s.status === 'unreadable' ? <UnreadableNotice /> : null,
+      block: null,
+      button: (label) => ({ disabled: true, label, variant: 'primary' }),
+      line: (
+        <T style={{ textAlign: 'center' }} variant="meta">
+          {s.status === 'unreadable' ? UNREADABLE_TITLE : 'Reading your plan…'}
+        </T>
+      ),
+      offer: null,
+      onPress: () => undefined,
+    }
+  }
+
   if (!planV || !outcome) {
     return {
       active: false,
       after,
-      banner: null,
+      banner: noticeBanner,
       block: null,
-      button: (label) => ({ disabled: false, label, variant: 'primary' }),
+      button: (label) => ({ disabled: busy, label: busy ? 'Checking…' : label, variant: 'primary' }),
       line: null,
       offer,
-      onPress: (send) => void place(send, false),
+      onPress,
     }
   }
 
@@ -300,7 +514,18 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     </View>
   )
 
-  const banner = outcome.hardBanner ? (
+  // T-PD-08 A4: no checked order goes out on a count that cannot be trusted.
+  const countUntrusted = !s.countTrusted
+  const banner = noticeBanner ? (
+    noticeBanner
+  ) : countUntrusted ? (
+    <Banner
+      action={<Button label="Try again" onPress={() => void portfolio.refetch()} variant="text" />}
+      body={COUNT_UNTRUSTED_BODY}
+      kind="warning"
+      title={COUNT_UNTRUSTED_TITLE}
+    />
+  ) : outcome.hardBanner ? (
     <Banner body={outcome.hardBanner.body} kind="error" title={outcome.hardBanner.title} />
   ) : null
 
@@ -311,9 +536,11 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     block,
     // The override is outlined so an enabled one never looks disabled; it still opens the explicit confirmation (B6).
     button: (label) =>
-      outcome.outcome === 'breaks'
-        ? { disabled: reasonMissing, label: 'Review plan break', variant: 'choice' }
-        : { disabled: outcome.outcome === 'hard' || reasonMissing, label, variant: 'primary' },
+      busy
+        ? { disabled: true, label: 'Checking…', variant: outcome.outcome === 'breaks' ? 'choice' : 'primary' }
+        : outcome.outcome === 'breaks'
+          ? { disabled: reasonMissing || countUntrusted, label: 'Review plan break', variant: 'choice' }
+          : { disabled: outcome.outcome === 'hard' || reasonMissing || countUntrusted, label, variant: 'primary' },
     // Until the reason is written, the line says what is missing; then the outcome, announced (T-PD-08 B5).
     line: outcome.line ? (
       <T accessibilityLiveRegion="polite" style={{ textAlign: 'center' }} variant="meta">
@@ -321,19 +548,6 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
       </T>
     ) : null,
     offer,
-    onPress: (send) => {
-      if (reasonMissing) {
-        setReasonTouched(true)
-        return
-      }
-      if (outcome.outcome === 'breaks') {
-        Alert.alert(outcome.alertTitle, outcome.alertBody, [
-          { style: 'cancel', text: 'Go back' },
-          { onPress: () => void place(send, true), text: 'Place it anyway' },
-        ])
-        return
-      }
-      void place(send, false)
-    },
+    onPress,
   }
 }

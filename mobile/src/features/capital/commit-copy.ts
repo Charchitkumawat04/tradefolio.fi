@@ -58,9 +58,9 @@ export function commitView(
     case 'no-answer':
       return notCommitted('Your wallet did not answer.')
     case 'not-sent':
-      if (s.notSent === 'rejected') return notCommitted('Solana refused the note before it was sent.') // NEW
       if (s.notSent === 'discarded') return notCommitted('Your wallet returned something other than this note, so it was not sent.') // NEW
       if (s.notSent === 'wallet-changed') return notCommitted('Your wallet changed while it was open, so the note was not sent.') // NEW
+      if (s.notSent === 'expiring') return notCommitted('The note was about to expire, so it was not sent.') // NEW, T-PD-10 F3
       return notCommitted('The note could not be saved safely on this phone, so it was not sent.') // NEW
     case 'sending':
     case 'confirming':
@@ -86,7 +86,12 @@ export function commitView(
         // NEW: no state in (f).3 covers a permanent refusal by the backend.
         refused: {
           // The backend's code is never shown: a plain sentence for every refusal (T-PD-07 part 3).
-          body: `tradefolio.fi could not accept this note. ${n === null ? 'Your paper capital is not set.' : `Journey ${n} continues.`} You can start again with a new note.`,
+          // T-PD-10 F7: TX_VERSION_UNSUPPORTED has its own plain sentence; no code is ever shown.
+          body: `tradefolio.fi could not accept this note${
+            s.refusedCode === 'TX_VERSION_UNSUPPORTED'
+              ? ': your wallet built a kind of transaction our server cannot check yet'
+              : ''
+          }. ${n === null ? 'Your paper capital is not set.' : `Journey ${n} continues.`} You can start again with a new note.`,
           title: 'Not recorded',
         },
       }

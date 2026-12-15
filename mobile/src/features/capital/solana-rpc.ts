@@ -18,7 +18,7 @@ export interface TokenAccountInfo {
 
 export interface TxRpc {
   latestBlockhash(): Promise<{ blockhash: string; lastValidBlockHeight: bigint }>
-  /** Sends once (no retries by the node beyond its default). Throws RpcRejected when the node refused it unsent. */
+  /** Sends once (no retries by the node beyond its default). Throws RpcRejected on a JSON-RPC error answer. */
   sendTransaction(base64Wire: string): Promise<string>
   signatureStatus(signature: string): Promise<SignatureStatus | null>
   isBlockhashValid(blockhash: string): Promise<boolean>
@@ -28,7 +28,10 @@ export interface TxRpc {
   accountExists(address: string): Promise<boolean>
 }
 
-/** The node answered with a JSON-RPC error to sendTransaction (for example a failed preflight): it was not sent. */
+/**
+ * The node answered with a JSON-RPC error to sendTransaction (for example a failed preflight). T-PD-10 F1: this does
+ * NOT prove it was not sent (another node may have forwarded it); the flow keeps the record and lets finality decide.
+ */
 export class RpcRejected extends Error {
   constructor(public readonly detail: string) {
     super(`rpc refused the transaction: ${detail}`)
@@ -90,7 +93,8 @@ export function createTxRpc(options: { url?: string; fetchImpl?: typeof fetch; t
     },
 
     async isBlockhashValid(blockhash) {
-      const r = (await result('isBlockhashValid', [blockhash, { commitment: 'processed' }])) as { value?: unknown }
+      // T-PD-10 F1: an expiry counts only as seen by a confirmed bank, never a processed one.
+      const r = (await result('isBlockhashValid', [blockhash, { commitment: 'confirmed' }])) as { value?: unknown }
       if (typeof r?.value !== 'boolean') throw new Error('blockhash: bad shape')
       return r.value
     },

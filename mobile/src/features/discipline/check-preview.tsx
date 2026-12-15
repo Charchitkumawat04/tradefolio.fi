@@ -1,5 +1,4 @@
 import { router } from 'expo-router'
-import { useState } from 'react'
 import { View } from 'react-native'
 
 import type { SignalRecord } from '@/features/data/api'
@@ -8,7 +7,7 @@ import { space } from '@/theme/tokens'
 import { Button, Chip, Notice, Screen, Section } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import { initialChip, usePlanCheck } from './order-check'
+import { useOrderSize, usePlanCheck } from './order-check'
 import { SAMPLE_PREFIX, sampleEntries } from './sample-diary'
 import { useJourney } from './seams'
 import { addEntry, currentPlan, getDiscipline, removeEntry } from './store'
@@ -38,7 +37,7 @@ const SAMPLE: SignalRecord = {
 }
 
 export function CheckPreview() {
-  const [sizeUsd, setSizeUsd] = useState<number>(initialChip)
+  const [sizeUsd, setSizeUsd] = useOrderSize()
   const plan = usePlanCheck(SAMPLE, sizeUsd)
   const journey = useJourney()
   const action = plan.button(`Place paper order · ${microUsd(usdToMicro(sizeUsd), 0)}`)

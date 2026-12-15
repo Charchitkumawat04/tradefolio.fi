@@ -8,7 +8,7 @@ import { createKvPendingTxStore, memoryKv, type PendingTx } from './pending-tx'
 import type { SignatureStatus, TxRpc } from './solana-rpc'
 import { RpcRejected } from './solana-rpc'
 import { labelAddress, labelBlockhash, testWallet, type TestWallet } from './test-keys'
-import { createWalletTxFlow, type WalletTxFlowDeps } from './wallet-flow'
+import { assertShownIsUsable, createWalletTxFlow, ShowAgain, type WalletTxFlowDeps } from './wallet-flow'
 
 const MEMO = 'tradefolio.fi paper capital commitment\nhello'
 const LIFETIME = { blockhash: labelBlockhash('flow'), lastValidBlockHeight: 1000n }
@@ -166,12 +166,14 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     expect(chain.sent).toHaveLength(0)
   })
 
-  it('a refusal from the RPC before sending clears the record: nothing was sent', async () => {
+  it('a refusal from the RPC to send keeps the record until finality decides (T-PD-10 F1; was: cleared at once)', async () => {
     chain.sendError = new RpcRejected('preflight')
+    chain.statuses = [null]
+    chain.blockhashValid = [true, false]
     const flow = createWalletTxFlow(deps())
     await flow.start({ amount: 1 })
-    expect(flow.getState().status).toBe('not-sent')
-    expect(flow.getState().notSent).toBe('rejected')
+    expect(flow.getState().status).toBe('expired') // the commitment: the endpoint's expiry at confirmed decides
+    expect(flow.getState().notSent).toBeNull()
     expect(store.load('capital', wallet.address)).toBeNull()
   })
 
@@ -300,10 +302,187 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     expect(signed).toBe(false)
   })
 
+  it('T-PD-10 F1: a JSON-RPC error to send means it may have been sent: the record is kept', async () => {
+    chain.sendError = new RpcRejected('-32002 Transaction simulation failed')
+    postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'x'))
+    const flow = createWalletTxFlow(deps())
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).not.toBe('not-sent')
+    expect(store.load('capital', wallet.address)).not.toBeNull()
+  })
+
+  it('T-PD-10 F1: an error status counts only at confirmed or finalized, also when re-read after the blockhash expired', async () => {
+    const processedErr: SignatureStatus = { confirmationStatus: 'processed', err: { InstructionError: [0, 'x'] } }
+    chain.statuses = [null, processedErr]
+    chain.blockhashValid = [false]
+    const flow = createWalletTxFlow(deps({ finalityBudgetMs: 3000 }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('unconfirmed')
+    expect(store.load('capital', wallet.address)).not.toBeNull()
+  })
+
+  it('T-PD-10 F2/F6: a refused record survives leaving the screen and a restart; only dismissRefused() clears it', async () => {
+    postResult = () => Promise.reject(new ApiError(422, 'REFERENCE_EXPIRED', 'x'))
+    const flow = createWalletTxFlow(deps({ isPermanent: () => true }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('refused')
+    flow.forget() // what leaving the screen, "Not now" or "Continue" call
+    expect((store.load('capital', wallet.address) as PendingTx).stage).toBe('refused')
+    const again = createWalletTxFlow(deps())
+    again.resume()
+    expect(again.getState()).toMatchObject({ signature: flow.getState().signature ?? again.getState().signature, status: 'refused' })
+    await again.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1) // no second payment while it is kept
+    again.dismissRefused()
+    expect(store.load('capital', wallet.address)).toBeNull()
+    expect(again.getState().status).toBe('idle')
+  })
+
+  it('T-PD-10 F3: too close to its expiry when the wallet returns: the signed bytes are discarded, nothing saved or sent', async () => {
+    let t = 1_000_000_000_000
+    const flow = createWalletTxFlow(
+      deps({
+        now: () => t,
+        prepare: async () => ({
+          built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+          detail: { capital: { amountMicroUsd: 1, endsJourney: null, journey: 1, nonce: 'n'.repeat(32) } },
+          expiresTs: t / 1000 + 400,
+        }),
+        sign: async (tx) => {
+          t += 101_000 // a slow approval: 299 s left when the wallet returns
+          return wallet.sign(tx)
+        },
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState()).toMatchObject({ notSent: 'expiring', status: 'not-sent' })
+    expect(chain.sent).toHaveLength(0)
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+
+  it('T-PD-10 F3: with 300 seconds or more left when the wallet returns, it is sent', async () => {
+    const t = 1_000_000_000_000
+    const flow = createWalletTxFlow(
+      deps({
+        now: () => t,
+        prepare: async () => ({
+          built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+          detail: { capital: { amountMicroUsd: 1, endsJourney: null, journey: 1, nonce: 'n'.repeat(32) } },
+          expiresTs: t / 1000 + 300,
+        }),
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1)
+  })
+
+  it('T-PD-10 F5/F8: what is on screen is used only with 300 s left; otherwise ShowAgain, and nothing is fetched or signed', async () => {
+    const nowMs = 1_000_000_000_000
+    expect(() => assertShownIsUsable(nowMs / 1000 + 300, nowMs)).not.toThrow()
+    expect(() => assertShownIsUsable(nowMs / 1000 + 299, nowMs)).toThrow(ShowAgain)
+    let signed = false
+    const flow = createWalletTxFlow(
+      deps({
+        prepare: async () => {
+          assertShownIsUsable(nowMs / 1000 + 10, nowMs)
+          throw new Error('unreachable')
+        },
+        sign: async (tx) => ((signed = true), tx),
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState().prepareError).toBeInstanceOf(ShowAgain)
+    expect(signed).toBe(false)
+    expect(chain.sent).toHaveLength(0)
+  })
+
   it('records are per wallet', async () => {
     postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'x'))
     await createWalletTxFlow(deps()).start({ amount: 1 })
     expect(store.load('capital', labelAddress('someone') as Address)).toBeNull()
     expect(store.load('payment', wallet.address)).toBeNull()
+  })
+})
+
+describe("T-PD-10 F1: a payment's record is never cleared on the RPC endpoint's word alone", () => {
+  const verdict = (e: unknown) =>
+    e instanceof ApiError ? (e.code === 'TX_NOT_FOUND' ? 'not-found' : e.code === 'TX_FAILED' ? 'failed' : null) : null
+  const payDeps = (over: Partial<WalletTxFlowDeps<{ amount: number }, string>> = {}) =>
+    deps({
+      backendVerdict: verdict,
+      kind: 'payment',
+      prepare: async () => ({
+        built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+        detail: {
+          payment: {
+            amountDisplay: '12.00',
+            recipient: labelAddress('recipient'),
+            reference: labelAddress('reference'),
+            tokenSymbol: 'USDC',
+          },
+        },
+      }),
+      ...over,
+    })
+  /** One wrong answer from the endpoint: no status, blockhash not valid, and the re-read agrees. */
+  const wrongAnswer = () => {
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+  }
+
+  it("the reviewer's probe: landed, verify answer lost, one wrong RPC answer, a second tap: one transfer", async () => {
+    postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'answer lost'))
+    const flow = createWalletTxFlow(payDeps())
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('unconfirmed')
+
+    wrongAnswer()
+    postResult = () => Promise.reject(new ApiError(503, 'RPC_UNAVAILABLE', 'x'))
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('unconfirmed')
+    expect(store.load('payment', wallet.address)).not.toBeNull()
+
+    await flow.start({ amount: 1 }) // the second tap
+    expect(chain.sent).toHaveLength(1)
+    expect(flow.getState().status).toBe('unconfirmed')
+
+    wrongAnswer()
+    postResult = async () => 'granted' // the backend, on its own endpoints, finds the payment
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('done')
+    expect(chain.sent).toHaveLength(1)
+  })
+
+  it('"expired" only when the backend also answers TX_NOT_FOUND; then the record is cleared', async () => {
+    chain.sendError = new Error('network')
+    wrongAnswer()
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const flow = createWalletTxFlow(payDeps())
+    await flow.start({ amount: 1 })
+    expect(posted).toHaveLength(1)
+    expect(flow.getState().status).toBe('expired')
+    expect(store.load('payment', wallet.address)).toBeNull()
+  })
+
+  it('"failed on chain" only when the backend also answers TX_FAILED', async () => {
+    chain.statuses = [{ confirmationStatus: 'finalized', err: { InstructionError: [1, 'x'] } }]
+    postResult = () => Promise.reject(new ApiError(503, 'RPC_DISAGREEMENT', 'x'))
+    const flow = createWalletTxFlow(payDeps())
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('unconfirmed')
+    expect(store.load('payment', wallet.address)).not.toBeNull()
+    postResult = () => Promise.reject(new ApiError(422, 'TX_FAILED', 'x'))
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('failed-on-chain')
+    expect(store.load('payment', wallet.address)).toBeNull()
+  })
+
+  it('an RPC "failed" that the backend does not find is not cleared (it may still land or be seen)', async () => {
+    chain.statuses = [{ confirmationStatus: 'confirmed', err: { InstructionError: [1, 'x'] } }]
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const flow = createWalletTxFlow(payDeps())
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('unconfirmed')
+    expect(store.load('payment', wallet.address)).not.toBeNull()
   })
 })
