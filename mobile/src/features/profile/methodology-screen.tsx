@@ -31,7 +31,7 @@ const POINTS: { icon: IconName; title: string; body: string }[] = [
     title: 'Live signals',
   },
   {
-    body: "Paper trading by default. Signing in moves no funds. Existing paper portfolios keep their starting capital. For a new portfolio or a kill-switch restart, you approve a real Solana transaction. It records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL. Capital is fixed for that journey. The plan and diary are an optional payment for 30 days. Optional spot swap from your own wallet is coming soon. Prices are aggregated indices, not venue prices you could trade at. Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps.",
+    body: "Paper trading by default. Signing in moves no funds. Existing paper portfolios keep their starting capital. For a new portfolio or a kill-switch restart, you approve a real Solana transaction. It records your wallet address, journey number and virtual capital publicly and costs a network fee in SOL. For your first portfolio it sends no money to anyone. A restart after the kill switch costs 5 USDC. Capital is fixed for that journey. The plan and diary are an optional payment for 30 days. Optional spot swap from your own wallet is coming soon. Prices are aggregated indices, not venue prices you could trade at. Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps.",
     icon: 'shield',
     title: 'Limits',
   },

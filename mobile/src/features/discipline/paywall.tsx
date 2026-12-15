@@ -84,8 +84,8 @@ export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 
         It does not make a trade profitable.
       </T>
       <T variant="meta">
-        Free: signals, evidence, history challenges and paper trading. Solana charges a network fee in SOL to set or
-        restart paper capital.
+        Free: signals, evidence, history challenges and paper trading. Solana charges a network fee in SOL to set your
+        first paper capital. A restart after the kill switch costs 5 USDC.
       </T>
     </Screen>
   )
