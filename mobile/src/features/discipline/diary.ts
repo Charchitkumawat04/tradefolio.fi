@@ -174,9 +174,12 @@ export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
   for (let start = 0; start + BLOCK <= list.length; start += BLOCK) {
     const block = list.slice(start, start + BLOCK)
     const tally = new Map<string, { label: string; times: number; rank: number }>()
+    // A later entry's wording and number replace an earlier one's for the same key (T-PD-08 B11).
     const add = (key: string, label: string, rank: number) => {
       const t = tally.get(key) ?? { label, rank, times: 0 }
       t.times += 1
+      t.label = label
+      t.rank = rank
       tally.set(key, t)
     }
     for (const e of block) {
@@ -185,7 +188,8 @@ export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
         if (r.id === 'size') add('size', 'Size', 0)
         else if (r.id === 'hours') add('hours', 'My hours', 1)
       }
-      for (const r of e.rules) if (!r.ticked) add(`rule:${r.n}:${r.text}`, ruleLabel(r), 2 + r.n)
+      // By the rule's stable id, so a reworded or renumbered rule stays one line.
+      for (const r of e.rules) if (!r.ticked) add(`rule:${r.id}`, ruleLabel(r), 2 + r.n)
     }
     const breaks = [...tally.values()]
       .sort((a, b) => b.times - a.times || a.rank - b.rank)

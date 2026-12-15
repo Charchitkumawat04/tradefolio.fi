@@ -553,10 +553,26 @@ export function AppBar({ title, right }: { title: string; right?: ReactNode }) {
  * §1.6). The 24 above is this 4 plus the Screen's 20 dp gap; the 4 below is the gap of the View that groups the heading
  * with its rows. An accent is plain continuation text.
  */
-export function SectionHead({ title, accent, right }: { title: string; accent?: string; right?: ReactNode }) {
+export function SectionHead({
+  title,
+  accent,
+  right,
+  spoken,
+}: {
+  title: string
+  accent?: string
+  right?: ReactNode
+  /** What a screen reader says when the visible title is abbreviated. */
+  spoken?: string
+}) {
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', marginTop: space[1] }}>
-      <T accessibilityRole="header" style={{ flex: 1, fontFamily: font.sansSemibold }} variant="meta">
+      <T
+        accessibilityLabel={spoken}
+        accessibilityRole="header"
+        style={{ flex: 1, fontFamily: font.sansSemibold }}
+        variant="meta"
+      >
         {title}
         {accent ? ` ${accent}` : null}
       </T>

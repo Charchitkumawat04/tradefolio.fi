@@ -79,7 +79,10 @@ function SummaryOpen({ journey: asked, from }: { journey?: number; from?: number
       </View>
       <Grid cells={b.cells} />
 
-      <SectionHead title="Checks you broke" />
+      <SectionHead
+        spoken="Checks broken. A trade can break more than one."
+        title="Checks broken · multiple per trade"
+      />
       {b.breaks.length === 0 ? (
         <T variant="body">No check was broken in these 20 trades.</T>
       ) : (

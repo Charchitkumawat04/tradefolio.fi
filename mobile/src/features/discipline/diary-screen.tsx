@@ -262,9 +262,10 @@ export function TradeRow({ e, tz }: { e: DiaryEntry; tz: number }) {
 
 /** The four cells (d).1: rows are process, columns are result; the two columns look the same. */
 export function Grid({ cells }: { cells: FourCell }) {
+  // T-PD-08 B11 (UXR P3.2): "Loss or flat" includes a result of exactly zero; the counts are unchanged.
   const cell = (label: string, result: 'profit' | 'loss', n: number, top: boolean, corner: object) => (
     <View
-      accessibilityLabel={`${label}, ${result}: ${n} ${n === 1 ? 'trade' : 'trades'}.`}
+      accessibilityLabel={`${label}, ${result === 'profit' ? 'profit' : 'loss or flat'} after costs: ${n} ${n === 1 ? 'trade' : 'trades'}.`}
       accessible
       style={[{ backgroundColor: top ? color.brandTint : color.paperSunk, flex: 1, gap: 2, padding: space[3] }, corner]}
     >
@@ -275,12 +276,15 @@ export function Grid({ cells }: { cells: FourCell }) {
   const r = radius.md
   return (
     <View style={{ gap: 2 }}>
-      <View style={{ flexDirection: 'row', gap: 2 }}>
+      <T importantForAccessibility="no" style={{ paddingLeft: space[3] }} tone={color.muted} variant="meta">
+        After costs
+      </T>
+      <View importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', gap: 2 }}>
         <T style={{ flex: 1, paddingLeft: space[3] }} variant="label">
           Profit
         </T>
         <T style={{ flex: 1, paddingLeft: space[3] }} variant="label">
-          Loss
+          Loss or flat
         </T>
       </View>
       <View style={{ flexDirection: 'row', gap: 2 }}>

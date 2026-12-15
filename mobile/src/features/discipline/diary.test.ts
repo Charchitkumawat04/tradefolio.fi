@@ -184,6 +184,31 @@ describe('breakSummaries (d).3: every 20 closed trades with a plan', () => {
   })
 })
 
+describe('B11: rule misses are totalled by stable rule id (T-PD-08)', () => {
+  const miss = (id: string, n: number, text: string) =>
+    closed(entry({ confirmedBreak: true, rules: [{ id, n, text, ticked: false }] }), 1)
+
+  it('one rule reworded or renumbered between plan versions is one line, under its latest wording', () => {
+    const list = [
+      miss('r9', 1, 'No trades after a loss'),
+      miss('r9', 2, 'No new trade within an hour of a loss'),
+      ...Array.from({ length: 18 }, () => closed(entry(), 1)),
+    ]
+    expect(breakSummaries(list)[0]!.breaks).toEqual([
+      { label: 'Rule 2: No new trade within an hour of a loss.', times: 2 },
+    ])
+  })
+
+  it('two different rules that once shared a number stay separate', () => {
+    const list = [
+      miss('a', 1, 'Only BTC'),
+      miss('b', 1, 'Wait for the close'),
+      ...Array.from({ length: 18 }, () => closed(entry(), 1)),
+    ]
+    expect(breakSummaries(list)[0]!.breaks.map((b) => b.times)).toEqual([1, 1])
+  })
+})
+
 describe('B8: summaries per journey and block; earlier journeys stay readable (T-PD-08)', () => {
   const forty = (journey: number) => Array.from({ length: 40 }, (_, i) => closed(entry({ journey }), 1, 100 + i))
 
