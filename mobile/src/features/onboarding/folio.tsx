@@ -103,9 +103,11 @@ function Dot({ at, rise, size }: { at: number; rise: SharedValue<number>; size: 
   const k = size / VIEW
   const c = CONFETTI[at]
   // Each dot runs a third of the loop behind the one before it.
+  const offset = at / CONFETTI.length
+  const rises = CONFETTI_RISE * k
   const style = useAnimatedStyle(() => {
-    const t = (rise.value + at / CONFETTI.length) % 1
-    return { opacity: t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8, transform: [{ translateY: -CONFETTI_RISE * k * t }] }
+    const t = (rise.value + offset) % 1
+    return { opacity: t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8, transform: [{ translateY: -rises * t }] }
   })
   return (
     <Animated.View
@@ -134,12 +136,15 @@ export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size:
   const k = size / VIEW
   const spec = MOODS[mood]
 
-  // The face before this one stays for the cross-fade. Kept in state, set while rendering when the mood changes.
-  const [faces, setFaces] = useState<{ now: FolioMood; before: FolioMood | null }>({ before: null, now: mood })
-  if (faces.now !== mood) setFaces({ before: faces.now, now: mood })
+  // Two face slots take turns. A new mood is put into the slot that is hidden at that moment, and the two then swap
+  // opacity, so the new face never shows before its fade starts. Set while rendering when the mood changes.
+  const [faces, setFaces] = useState<{ a: FolioMood; b: FolioMood | null; top: 'a' | 'b' }>({ a: mood, b: null, top: 'a' })
+  if (faces[faces.top] !== mood) {
+    setFaces(faces.top === 'a' ? { a: faces.a, b: mood, top: 'b' } : { a: mood, b: faces.b, top: 'a' })
+  }
 
-  const fadeIn = useSharedValue(1)
-  const fadeOut = useSharedValue(0)
+  const faceA = useSharedValue(1)
+  const faceB = useSharedValue(0)
   const bob = useSharedValue(0)
   const squashY = useSharedValue(1)
   const squashX = useSharedValue(1)
@@ -167,13 +172,19 @@ export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size:
     return () => cancelAnimation(bob)
   }, [bob, reduced])
 
-  // A change of mood: the face cross-fades, the body gives one squash and stretch, and the limbs take the new pose.
+  // The face cross-fades in 160 ms; at once with reduced motion.
+  const top = faces.top
+  useEffect(() => {
+    const a = top === 'a' ? 1 : 0
+    faceA.value = reduced ? a : withTiming(a, { duration: FACE_FADE })
+    faceB.value = reduced ? 1 - a : withTiming(1 - a, { duration: FACE_FADE })
+  }, [faceA, faceB, reduced, top])
+
+  // A change of mood: the body gives one squash and stretch, and the limbs take the new pose.
   useEffect(() => {
     const m = MOODS[mood]
     for (const v of [wave, leafTurn, leafPop, shine, confetti, breath]) cancelAnimation(v)
     if (reduced) {
-      fadeIn.value = 1
-      fadeOut.value = 0
       squashX.value = 1
       squashY.value = 1
       tilt.value = m.tilt
@@ -187,10 +198,6 @@ export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size:
       confetti.value = 0.45 // dots shown part-way, still
       return
     }
-    fadeIn.value = 0
-    fadeIn.value = withTiming(1, { duration: FACE_FADE })
-    fadeOut.value = 1
-    fadeOut.value = withTiming(0, { duration: FACE_FADE })
     squashY.value = withSequence(
       withTiming(0.96, { duration: SQUASH * 0.3 }),
       withTiming(1.03, { duration: SQUASH * 0.35 }),
@@ -208,11 +215,11 @@ export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size:
 
     wave.value =
       mood === 'hello'
-        ? withDelay(POSE, withRepeat(withSequence(withTiming(WAVE_DEG, { duration: 380, easing: sine }), withTiming(-WAVE_DEG, { duration: 380, easing: sine })), -1, true))
+        ? withDelay(POSE, withRepeat(withSequence(withTiming(WAVE_DEG, { duration: 380, easing: sine }), withTiming(-WAVE_DEG, { duration: 380, easing: sine })), -1, false))
         : withTiming(0, { duration: 120 })
     leafTurn.value =
       mood === 'thinking'
-        ? withRepeat(withSequence(withTiming(7, { duration: 1400, easing: sine }), withTiming(-7, { duration: 1400, easing: sine })), -1, true)
+        ? withRepeat(withSequence(withTiming(7, { duration: 1400, easing: sine }), withTiming(-7, { duration: 1400, easing: sine })), -1, false)
         : withTiming(0, { duration: 200 })
     leafPop.value =
       mood === 'surprised'
@@ -223,7 +230,7 @@ export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size:
       mood === 'calm' ? withRepeat(withTiming(1.02, { duration: 1800, easing: sine }), -1, true) : withTiming(1, { duration: 200 })
     confetti.value = 0
     if (mood === 'cheer') confetti.value = withRepeat(withTiming(1, { duration: 1800, easing: Easing.linear }), -1, false)
-  }, [armL, armR, breath, confetti, fadeIn, fadeOut, leafPop, leafTurn, mood, reduced, shine, squashX, squashY, tilt, wave])
+  }, [armL, armR, breath, confetti, leafPop, leafTurn, mood, reduced, shine, squashX, squashY, tilt, wave])
 
   // Open-eyed moods blink every 3 to 5 seconds.
   useEffect(() => {
@@ -283,10 +290,8 @@ export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size:
           <View style={fill}>
             <Shapes shapes={HEAD} size={size} />
           </View>
-          {faces.before ? (
-            <Face blink={blink} key={`before-${faces.before}`} look={look} mood={faces.before} opacity={fadeOut} size={size} />
-          ) : null}
-          <Face blink={blink} key={`now-${faces.now}`} look={look} mood={faces.now} opacity={fadeIn} size={size} />
+          <Face blink={blink} look={look} mood={faces.a} opacity={faceA} size={size} />
+          {faces.b ? <Face blink={blink} look={look} mood={faces.b} opacity={faceB} size={size} /> : null}
         </Animated.View>
         <View style={fill}>
           <Shapes shapes={BADGE} size={size} />
