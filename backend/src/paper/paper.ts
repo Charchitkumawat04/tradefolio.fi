@@ -77,17 +77,12 @@ async function virtualAccount(db: D1Database, address: string): Promise<Account>
 }
 
 /**
- * Accounts are created only by an admitted order creation, always from the wallet's current commitment. A wallet with none gets a
- * legacy commitment at the default capital (the app before v0.2.0 has no commit step), unless commitment is required (T-PD-03).
+ * Accounts are created only by an admitted order creation, always from the wallet's current commitment. T-PD-05 finding 4: a wallet
+ * with none is refused; no capital is ever created at run time (legacy capital comes only from migration 0007's backfill).
  */
-async function ensureAccount(db: D1Database, address: string, now: number, requireCommitment: boolean): Promise<void> {
-  let c = await latestCommitment(db, address);
-  if (!c) {
-    if (requireCommitment) throw new ApiError(409, "CAPITAL_NOT_COMMITTED", "Commit your paper capital before placing a virtual order.");
-    await db.prepare("INSERT OR IGNORE INTO capital_commitments (address, journey, amount_micro_usd, committed_ts, legacy) VALUES (?1, 1, ?2, ?3, 1)")
-      .bind(address, STARTING_CASH_MICRO_USD, now).run();
-    c = (await latestCommitment(db, address))!;
-  }
+async function ensureAccount(db: D1Database, address: string, now: number): Promise<void> {
+  const c = await latestCommitment(db, address);
+  if (!c) throw new ApiError(409, "CAPITAL_NOT_COMMITTED", "Commit your paper capital before placing a virtual order.");
   await db.prepare("INSERT OR IGNORE INTO paper_accounts (address, epoch, starting_cash_micro_usd, ledger_json, version, updated_ts, journey) VALUES (?1, 0, ?2, ?3, 0, ?4, ?5)")
     .bind(address, c.amount, JSON.stringify(createLedger(c.amount)), now, c.journey).run();
 }
@@ -238,11 +233,11 @@ async function catchUp(db: D1Database, acc: Account, now: number, token: string)
  */
 async function transact<T>(
   db: D1Database, address: string, clock: Clock, fn: (acc: Account, token: string, now: number) => Promise<{ result: T; stmts: D1PreparedStatement[]; dirty: boolean; deadline?: number }>,
-  opts: { create?: boolean; requireCommitment?: boolean } = {},
+  opts: { create?: boolean } = {},
 ): Promise<T> {
   for (let attempt = 0; attempt < 4; attempt++) {
     const now = clock();
-    if (opts.create) await ensureAccount(db, address, now, opts.requireCommitment ?? false);
+    if (opts.create) await ensureAccount(db, address, now);
     const acc = (await readAccount(db, address)) ?? (await virtualAccount(db, address));
     const token = toHex(randomBytes(8));
     const adv = await catchUp(db, acc, now, token);
@@ -344,7 +339,7 @@ const int = (x: unknown): x is number => typeof x === "number" && Number.isSafeI
  * scoped to the wallet, and survives resets. The request body is not fingerprinted: a different body under the same key is ignored.
  */
 export async function createOrder(
-  db: D1Database, address: string, clock: Clock, key: string, body: Record<string, unknown>, opts: { requireCommitment?: boolean } = {},
+  db: D1Database, address: string, clock: Clock, key: string, body: Record<string, unknown>,
 ): Promise<{ status: 200 | 201; order: OrderView }> {
   const replayed = await replay(db, address, key, clock);
   if (replayed) return { status: 200, order: replayed };
@@ -404,7 +399,7 @@ export async function createOrder(
         // The entry open (decision close + 1 bar). The guarded write requires database time to be strictly before it.
         deadline: bar.close_ts + HOUR,
       };
-    }, { create: true, requireCommitment: opts.requireCommitment });
+    }, { create: true });
   } catch (e) {
     // a same-key request that committed first is the answer, not a conflict (T3-04)
     if (e instanceof ApiError && e.code === "CONFLICT") {

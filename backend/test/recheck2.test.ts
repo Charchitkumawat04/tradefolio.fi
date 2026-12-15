@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { LIMITS, PAPER_ORDER_RETENTION_S, runPaperCleanup } from "../src/lib/limits.ts";
 import evidenceFile from "../src/signals/evidence.generated.json";
 import { assertPreFinal } from "../src/research/setups.ts";
-import { assertContract, b64, call, clock, H, HOUR, newWallet, post, resetDb } from "./helpers.ts";
+import { assertContract, b64, call, clock, H, HOUR, grandfather, newWallet, post, resetDb } from "./helpers.ts";
 
 const enc = new TextEncoder();
 const MKT = "SOL-USD-1H";
@@ -11,11 +11,12 @@ const P = 100_000_000;
 let n = 0;
 const key = () => `k2-${++n}-abcdefgh`;
 
-async function session() {
+async function session(fresh = false) {
   const w = await newWallet();
   const ch = (await post("/v1/auth/challenge", { address: w.address })).json;
   const bytes = enc.encode(ch.message);
   const r = await post("/v1/auth/verify", { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) });
+  if (!fresh) await grandfather(w.address); // T-PD-05: stands for a wallet migration 0007 grandfathered; `fresh` = a new wallet with no commitment
   return { address: w.address, auth: { authorization: `Bearer ${r.json.token}` } };
 }
 async function bar(closeTs: number, o = P, h = P + 1_000_000, l = P - 1_000_000, c = P, flat = 0) {
@@ -63,7 +64,7 @@ describe("N02: an order never fills before it was accepted", () => {
 
 describe("N01: paper writes are bounded", () => {
   it("limits each wallet and the whole service, refusing before any further write", async () => {
-    const u = await session();
+    const u = await session(true); // resets as the cheap write: a wallet with no commitment, whose reset writes nothing
     await bar(H);
     for (let i = 0; i < LIMITS.paperWallet.max; i++) expect((await post("/v1/paper/reset", {}, u.auth)).status).toBe(200);
     const over = await post("/v1/paper/reset", {}, u.auth);
@@ -72,7 +73,7 @@ describe("N01: paper writes are bounded", () => {
     expect((await post("/v1/paper/positions/x/close", {}, u.auth)).status).toBe(429);
     expect((await place(u.auth)).status).toBe(429);
     // another wallet is unaffected, and a wallet over its cap did not spend the global budget
-    const other = await session();
+    const other = await session(true);
     expect((await post("/v1/paper/reset", {}, other.auth)).status).toBe(200);
     const idx = Math.floor(clock.t / LIMITS.paperGlobal.windowS);
     const g = await env.DB.prepare("SELECT count FROM rate_limits WHERE key = ?1").bind(`paper:global:${idx}`).first<{ count: number }>();
@@ -87,11 +88,12 @@ describe("N01: paper writes are bounded", () => {
     expect(await count("SELECT COUNT(*) AS n FROM rate_limits")).toBe(before);
   });
   it("a reset of an untouched account writes nothing", async () => {
-    const u = await session();
+    const u = await session(true);
     expect((await post("/v1/paper/reset", {}, u.auth)).status).toBe(200);
     expect(await count("SELECT COUNT(*) AS n FROM ledger_events")).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM paper_accounts WHERE version > 0")).toBe(0);
     await bar(H);
+    await grandfather(u.address); // T-PD-05: placing an order needs committed capital
     await place(u.auth);
     // T-PD-03: trading gave the wallet a (legacy) capital commitment; a reset is now refused and writes nothing
     const v = await count("SELECT version AS n FROM paper_accounts");

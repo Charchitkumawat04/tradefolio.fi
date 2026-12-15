@@ -310,7 +310,7 @@ export function createApp(deps: AppDeps = {}) {
       throw new ApiError(400, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key must be 8 to 64 characters of letters, digits, _ or -.");
     }
     const body = await readObject(c);
-    const r = await createOrder(c.env.DB, address, clock, key, body, { requireCommitment: capitalPolicy(c.env).required });
+    const r = await createOrder(c.env.DB, address, clock, key, body);
     return c.json(r.order, r.status);
   });
 

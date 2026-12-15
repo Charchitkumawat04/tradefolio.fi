@@ -28,7 +28,7 @@ const posInt = (s: string | undefined, fallback: number) => (s !== undefined && 
 export function capitalPolicy(env: CapitalEnv): CapitalPolicy {
   const min = posInt(env.CAPITAL_MIN_MICRO_USD, 100 * USD);
   const max = posInt(env.CAPITAL_MAX_MICRO_USD, 1_000_000 * USD);
-  return { form: env.CAPITAL_COMMITMENT_FORM === "message" ? "message" : "memo_tx", required: env.CAPITAL_REQUIRED === "true", min_micro_usd: min, max_micro_usd: Math.max(min, max) };
+  return { form: env.CAPITAL_COMMITMENT_FORM === "message" ? "message" : "memo_tx", required: true, min_micro_usd: min, max_micro_usd: Math.max(min, max) };
 }
 
 function iso(ts: number): string {

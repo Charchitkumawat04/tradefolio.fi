@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import migration from "../migrations/0007_capital.sql?raw";
 import { createApp } from "../src/app.ts";
 import { base64Decode, sha256Hex } from "../src/lib/encoding.ts";
-import { assertContract, b64, H, HOUR, newWallet, resetDb } from "./helpers.ts";
+import { assertContract, b64, grandfather, H, HOUR, newWallet, resetDb } from "./helpers.ts";
 import { COMPUTE_BUDGET_PROGRAM, type Entry, FAKE_RPC_URL, fakeRpc, MEMO_PROGRAM, memoTx, type RpcControl, SYSTEM_PROGRAM, txSig } from "./solana-fixtures.ts";
 
 const enc = new TextEncoder();
@@ -206,7 +206,7 @@ describe("capital commitment: signed message", () => {
     expect((await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD }, u.auth)).json.code).toBe("CAPITAL_OUT_OF_RANGE");
     expect((await commit(r, u, 10_000 * USD)).status).toBe(201);
     const g = await r.send("/v1/paper/capital", { headers: u.auth });
-    expect(g.json.policy).toEqual({ form: "message", required: false, min_micro_usd: 10_000 * USD, max_micro_usd: 10_000 * USD });
+    expect(g.json.policy).toEqual({ form: "message", required: true, min_micro_usd: 10_000 * USD, max_micro_usd: 10_000 * USD });
   });
 
   it("makes no RPC call in message form, even when a transaction signature is sent", async () => {
@@ -249,15 +249,39 @@ describe("legacy accounts and the order path", () => {
     expect(row).toMatchObject({ journey: 1, amount_micro_usd: 10_000 * USD, legacy: 1, signature: null, nonce: null, tx_signature: null });
   });
 
-  it("a wallet that trades without committing (not required) gets a legacy 10,000 account; reset and commit are refused", async () => {
+  it("T-PD-05 finding 4: no capital is ever created at run time, whatever CAPITAL_REQUIRED says; a refused order fixes nothing", async () => {
+    await bar(H);
+    for (const required of ["false", "", "TRUE", "yes", undefined]) {
+      const vars: Record<string, string> = {};
+      if (required !== undefined) vars.CAPITAL_REQUIRED = required;
+      const r = appWith(vars);
+      const u = await session(r);
+      const res = await place(r, u);
+      expect([res.status, res.json.code], String(required)).toEqual([409, "CAPITAL_NOT_COMMITTED"]);
+      const g = (await r.send("/v1/paper/capital", { headers: u.auth })).json;
+      expect(g.committed, String(required)).toBe(false);
+      expect(g.policy.required, String(required)).toBe(true);
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM paper_accounts")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM orders")).toBe(0);
+  });
+
+  it("a grandfathered (migration 0007) legacy wallet trades on its 10,000; reset and a new challenge are refused", async () => {
     const r = appWith();
     const u = await session(r);
+    await grandfather(u.address);
     await bar(H);
     expect((await place(r, u)).status).toBe(201);
     const g = (await r.send("/v1/paper/capital", { headers: u.auth })).json;
     expect(g).toMatchObject({ committed: true, amount_micro_usd: 10_000 * USD, legacy: true, signature_verified: false, tx_signature: null });
     expect((await r.post("/v1/paper/reset", {}, u.auth)).json.code).toBe("CAPITAL_FIXED");
     expect((await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth)).json.code).toBe("CAPITAL_ALREADY_COMMITTED");
+  });
+
+  it("production configuration requires the memo transaction and commitment", () => {
+    const e = env as any;
+    expect([e.CAPITAL_COMMITMENT_FORM, e.CAPITAL_REQUIRED]).toEqual(["memo_tx", "true"]);
   });
 
   it("with commitment required, an uncommitted wallet cannot place an order and nothing is written", async () => {
@@ -588,6 +612,7 @@ describe("kill switch: numbered journeys", () => {
     const first = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD, restart: true }, u.auth);
     expect([first.json.journey, first.json.ends_journey]).toEqual([1, null]);
     await bar(H);
+    await grandfather(u.address); // T-PD-05: legacy capital exists only from migration 0007
     expect((await place(r, u)).status).toBe(201); // legacy journey 1 at 10,000
     const { res } = await memoCommit(r, u, 20_000 * USD, true);
     expect(res.json).toMatchObject({ journey: 2, amount_micro_usd: 20_000 * USD, legacy: false });

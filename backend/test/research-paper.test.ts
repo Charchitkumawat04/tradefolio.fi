@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { assertContract, b64, call, clock, H, HOUR, newWallet, post, resetDb } from "./helpers.ts";
+import { assertContract, b64, call, clock, H, HOUR, grandfather, newWallet, post, resetDb } from "./helpers.ts";
 import { MARKER_MAX_LIMIT } from "../src/research/setups.ts";
 
 const enc = new TextEncoder();
@@ -13,6 +13,7 @@ async function session() {
   const bytes = enc.encode(ch.message);
   const r = await post("/v1/auth/verify", { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) });
   expect(r.status).toBe(200);
+  await grandfather(w.address); // T-PD-05: stands for a wallet migration 0007 grandfathered
   return { address: w.address, auth: { authorization: `Bearer ${r.json.token}` } };
 }
 
