@@ -210,13 +210,15 @@ describe('percentages are never shown without a dated period (T-A5-20 TXT02)', (
     expect(screen).not.toMatch(/planEvidence\.data\?\.test_window \?\?/)
   })
 
-  it('the card, the closed summary and the expanded body all go through the rule', () => {
+  it('the Discover row shows no figure; the line under the grade and the expanded body go through the rule', () => {
+    // T-DT-07 (SIMPLE_CHANGES.md §2.1): the row carries no percentage or count any more; they are on the evidence
+    // screen, under the grade ("Checked on … past cases, 2020–2025.") and inside "How this plan did before".
     const card = read('src/features/signals/signal-card.tsx')
-    expect(card).toContain('shortSampleLine(')
-    expect(card).toMatch(/caption \?/)
+    expect(card).not.toMatch(/OutcomeBar|shortSampleLine\(|tp_first|outcomes/)
     const screen = read('src/features/signals/signal-screen.tsx')
-    expect(screen).toMatch(/pastSummary\(/)
+    expect(screen).toMatch(/checkedLine\(datedPlan\.o, datedPlan\.period\)/)
     expect(screen).toMatch(/datedOutcomes\(/)
+    expect(screen).toMatch(/shortSampleLine\(dated\.o, dated\.period\)/)
     expect(screen).not.toMatch(/'train and validation'\)/)
   })
 })
@@ -266,7 +268,7 @@ describe('the chart band keeps its sample and dates visible (T-A5-20 TXT01)', ()
   it('shows the band label under the chart, outside the closed Chart key', () => {
     const visible = screen.indexOf('{bandText}')
     expect(visible).toBeGreaterThan(-1)
-    expect(visible).toBeLessThan(screen.indexOf('<Disclosure flat'))
+    expect(visible).toBeLessThan(screen.indexOf('function ChartKey'))
     expect(screen.match(/\bbandText\b/g)?.length ?? 0).toBeGreaterThanOrEqual(4) // the definition, the line, the chart's label
   })
 
@@ -276,8 +278,8 @@ describe('the chart band keeps its sample and dates visible (T-A5-20 TXT01)', ()
   })
 
   it('the key no longer repeats it', () => {
-    const key = screen.slice(screen.indexOf('<Disclosure flat'))
-    expect(key).not.toContain('bandLabel(')
+    // T-DT-07: the key is its own component under "More"; it checks whether a band is drawn but never prints its label.
+    const key = screen.slice(screen.indexOf('function ChartKey'), screen.indexOf('function Key('))
     expect(key).not.toContain('{bandText}')
   })
 })
@@ -397,7 +399,8 @@ describe('the setups list and the Chart key validate their dates (T-A5-23)', () 
     expect(list).not.toMatch(/s\.outcome_period/)
     // the bar is rendered only inside the "shown" branch
     expect(list.indexOf('<OutcomeBar')).toBeGreaterThan(list.indexOf("kind === 'shown'"))
-    expect(read('src/features/signals/signal-card.tsx')).toContain('PERIOD_WITHHELD_TEXT')
+    // T-DT-07: the row shows no figures; the evidence screen's line under the grade uses the shared withheld text.
+    expect(read('src/features/signals/signal-screen.tsx')).toContain('PERIOD_WITHHELD_TEXT')
   })
 
   it.each(bad)('the Chart key sentence with %s has no NaN and no dates', (_n, w) => {

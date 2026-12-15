@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
 
 import { validSignalId } from '@/features/core/data-access/deep-link'
-import { BackButton } from '@/features/discover/market-screen'
 import { GradeBadge } from '@/features/signals/signal-card'
 import { useSignals } from '@/features/data/hooks'
 import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
@@ -22,7 +21,7 @@ import { isSwapEnabled, SWAP_DISABLED_NOTICE } from '@/features/swap/flags'
 import { useSwap } from '@/features/swap/use-swap'
 import { color, radius } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
-import { Button, Card, Chip, Divider, Icon, type IconName, Notice, Screen, Tag } from '@/ui/primitives'
+import { Button, Chip, Divider, Icon, Notice, Screen, Section, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 export { SWAP_RISK }
@@ -44,10 +43,9 @@ function SwapDisabledScreen() {
     <Screen
       header={
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-          <BackButton />
           <View style={{ flex: 1 }}>
-            <T variant="small">Spot · Solana mainnet · your wallet</T>
-            <T accessibilityRole="header" variant="cardTitle">
+            <T variant="meta">Spot · Solana mainnet · your wallet</T>
+            <T accessibilityRole="header" variant="bodyStrong">
               Swap
             </T>
           </View>
@@ -155,10 +153,9 @@ function LiveSwapScreen() {
       header={
         <View style={{ gap: 14 }}>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-            <BackButton />
             <View style={{ flex: 1 }}>
-              <T variant="small">Spot · Solana mainnet · your wallet</T>
-              <T accessibilityRole="header" variant="cardTitle">
+              <T variant="meta">Spot · Solana mainnet · your wallet</T>
+              <T accessibilityRole="header" variant="bodyStrong">
                 Review swap
               </T>
             </View>
@@ -177,18 +174,18 @@ function LiveSwapScreen() {
         <>
           {/* You pay */}
           <View style={{ gap: 6 }}>
-            <Card style={{ gap: 10 }}>
+            <Section style={{ gap: 10 }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-                <T variant="small">You pay</T>
-                <T variant="micro">{`Balance ${payBalanceText}`}</T>
+                <T variant="meta">You pay</T>
+                <T variant="meta">{`Balance ${payBalanceText}`}</T>
               </View>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-                <T style={{ flex: 1 }} variant="price">
+                <T style={{ flex: 1 }} variant="figure">
                   {state.status === 'quoting' ? '…' : review ? review.pay.amount : '—'}
                 </T>
                 <TokenPill token={pay} />
               </View>
-              <T variant="small">{review?.pay.usd != null ? `≈ $${amt(review.pay.usd)}` : ' '}</T>
+              <T variant="meta">{review?.pay.usd != null ? `≈ $${amt(review.pay.usd)}` : ' '}</T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <Chip label="25%" onPress={() => !busy && onPreset(25)} selected={preset === 25} />
                 <Chip label="50%" onPress={() => !busy && onPreset(50)} selected={preset === 50} />
@@ -199,12 +196,12 @@ function LiveSwapScreen() {
                   selected={preset === 100}
                 />
               </View>
-              <T variant="micro">
+              <T variant="meta">
                 {pay === 'SOL'
                   ? `Presets use your wallet balance, never the signal. Max keeps ${feeReserveSol} SOL for fees.`
                   : 'Presets use your wallet balance, never the signal. Network fees are paid in SOL.'}
               </T>
-            </Card>
+            </Section>
 
             <View style={{ alignItems: 'center', marginVertical: -22, zIndex: 2 }}>
               <Pressable
@@ -213,8 +210,8 @@ function LiveSwapScreen() {
                 onPress={onDirection}
                 style={{
                   alignItems: 'center',
-                  backgroundColor: color.white,
-                  borderColor: color.hairlineStrong,
+                  backgroundColor: color.paper,
+                  borderColor: color.lineStrong,
                   borderRadius: 100,
                   borderWidth: 1,
                   height: 44,
@@ -227,31 +224,31 @@ function LiveSwapScreen() {
             </View>
 
             {/* You receive */}
-            <Card style={{ gap: 10 }} tone="tint">
-              <T variant="small">You receive</T>
+            <Section style={{ gap: 10 }}>
+              <T variant="meta">You receive</T>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-                <T style={{ flex: 1 }} variant="price">
+                <T style={{ flex: 1 }} variant="figure">
                   {state.status === 'quoting' ? '…' : review ? review.receive.amount : '—'}
                 </T>
                 <TokenPill token={receiveToken} />
               </View>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-                <Icon name="shield-check" size={14} tone={color.brand} />
-                <T tone={color.ink} variant="small">
+                <Icon name="shield-check" size={14} tone={color.ink} />
+                <T tone={color.ink} variant="meta">
                   {review
                     ? `Minimum received ${review.minReceived.amount} ${receiveToken} after slippage and fees`
                     : 'Minimum received appears with the quote'}
                 </T>
               </View>
-            </Card>
+            </Section>
           </View>
 
           {/* Details */}
-          <Card style={{ gap: 0, paddingVertical: 8 }}>
+          <Section style={{ gap: 0, paddingVertical: 8 }}>
             <Detail
               icon={impactLvl === 'ok' ? 'gauge' : 'triangle-alert'}
               label="Price impact (Jupiter, advisory)"
-              tone={impactLvl === 'block' ? color.coralInk : impactLvl === 'warn' ? color.amberInk : color.ink}
+              tone={impactLvl === 'block' ? color.down : impactLvl === 'warn' ? color.warn : color.ink}
               value={review ? `${impact.toFixed(2)}%` : '—'}
             />
             <Divider />
@@ -287,11 +284,11 @@ function LiveSwapScreen() {
             <Divider />
             <View style={{ gap: 8, paddingVertical: 12 }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-                <Icon name="sliders-horizontal" size={16} tone={color.brand} />
-                <T style={{ flex: 1 }} tone={color.ink} variant="small">
+                <Icon name="sliders-horizontal" size={16} tone={color.ink} />
+                <T style={{ flex: 1 }} tone={color.ink} variant="meta">
                   Slippage
                 </T>
-                <T tone={color.ink} variant="small">
+                <T tone={color.ink} variant="meta">
                   {slip === 'auto'
                     ? `Auto (Jupiter)${review ? ` · ${(review.slippage.bps / 100).toFixed(2)}%` : ''}`
                     : `${(slip / 100).toFixed(1)}%`}
@@ -303,13 +300,13 @@ function LiveSwapScreen() {
                 <Chip label="0.5%" onPress={() => !busy && onSlippage(50)} selected={slip === 50} />
                 <Chip label="1.0%" onPress={() => !busy && onSlippage(100)} selected={slip === 100} />
               </View>
-              <T variant="micro">Manual slippage is capped at 1%.</T>
+              <T variant="meta">Manual slippage is capped at 1%.</T>
             </View>
             <Divider />
             <Detail
               icon="timer"
               label="Quote age"
-              tone={expired ? color.amberInk : color.ink}
+              tone={expired ? color.warn : color.ink}
               value={
                 review
                   ? expired
@@ -318,7 +315,7 @@ function LiveSwapScreen() {
                   : '—'
               }
             />
-          </Card>
+          </Section>
 
           {review && impactLvl !== 'ok' ? (
             <Notice
@@ -334,25 +331,25 @@ function LiveSwapScreen() {
           ) : null}
 
           {review?.usdcAssumedAtPar ? (
-            <T variant="micro">USDC is shown at $1.00. SOL in USD uses tradefolio.fi’s market quote.</T>
+            <T variant="meta">USDC is shown at $1.00. SOL in USD uses tradefolio.fi’s market quote.</T>
           ) : null}
 
           {/* Source signal */}
           {signal ? (
-            <Card>
+            <Section>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
-                <T variant="small">From signal</T>
-                <Tag label="Fixture" />
+                <T variant="meta">From signal</T>
+                <T variant="meta">Fixture</T>
               </View>
-              <T variant="cardTitle">{`${signal.market_id.split('-')[0]} · ${signal.rule_name}`}</T>
+              <T variant="bodyStrong">{`${signal.market_id.split('-')[0]} · ${signal.rule_name}`}</T>
               <GradeBadge grade={signal.evidence_grade ?? 'PENDING'} />
               {signal.evidence_grade === 'NO_EDGE' ? (
                 <T tone={color.ink} variant="bodyStrong">
                   This rule showed no edge after costs in testing.
                 </T>
               ) : null}
-              <T variant="micro">{SIGNAL_NOTICE}</T>
-            </Card>
+              <T variant="meta">{SIGNAL_NOTICE}</T>
+            </Section>
           ) : null}
 
           <StatePanel
@@ -365,8 +362,8 @@ function LiveSwapScreen() {
           />
 
           <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 8 }}>
-            <Icon name="shield-alert" size={16} tone={color.coralInk} />
-            <T style={{ flex: 1 }} tone={color.ink} variant="small">
+            <Icon name="shield-alert" size={16} tone={color.down} />
+            <T style={{ flex: 1 }} tone={color.ink} variant="meta">
               {SWAP_RISK}
             </T>
           </View>
@@ -394,9 +391,9 @@ function TokenPill({ token }: { token: 'SOL' | 'USDC' }) {
     <View
       style={{
         alignItems: 'center',
-        backgroundColor: color.white,
-        borderColor: color.hairlineStrong,
-        borderRadius: radius.pill,
+        backgroundColor: color.paper,
+        borderColor: color.lineStrong,
+        borderRadius: radius.sm,
         borderWidth: 1,
         flexDirection: 'row',
         gap: 8,
@@ -424,11 +421,11 @@ function Detail({
 }) {
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 48, paddingVertical: 8 }}>
-      <Icon name={icon} size={16} tone={color.brand} />
-      <T style={{ flex: 1 }} tone={color.ink} variant="small">
+      <Icon name={icon} size={16} tone={color.ink} />
+      <T style={{ flex: 1 }} tone={color.ink} variant="meta">
         {label}
       </T>
-      <T style={{ flexShrink: 1, textAlign: 'right' }} tone={tone} variant="small">
+      <T style={{ flexShrink: 1, textAlign: 'right' }} tone={tone} variant="meta">
         {value}
       </T>
     </View>
@@ -602,7 +599,7 @@ function PrimaryAction({
   if (state.status === 'awaiting-wallet' || state.status === 'executing') {
     return (
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'center', minHeight: 50 }}>
-        <ActivityIndicator color={color.brand} />
+        <ActivityIndicator color={color.ink} />
         <T tone={color.ink} variant="bodyStrong">
           {state.status === 'awaiting-wallet' ? 'Waiting for wallet approval' : 'Executing swap'}
         </T>
@@ -670,28 +667,28 @@ function SuccessPanel({
 }) {
   return (
     <View style={{ gap: 14 }}>
-      <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 28 }} tone="mint">
+      <Section style={{ alignItems: 'center', gap: 12, paddingVertical: 28 }}>
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: color.white,
+            backgroundColor: color.paper,
             borderRadius: 100,
             height: 56,
             justifyContent: 'center',
             width: 56,
           }}
         >
-          <Icon name="circle-check" size={28} tone={color.brand} />
+          <Icon name="circle-check" size={28} tone={color.ink} />
         </View>
-        <T accessibilityRole="header" variant="title">
+        <T accessibilityRole="header" variant="screenTitle">
           Swap confirmed
         </T>
         <T style={{ textAlign: 'center' }} variant="body">
           {`You swapped ${paid} and received at least ${minimumReceived}. The exact amount is on the explorer.`}
         </T>
-      </Card>
-      <Card>
-        <T variant="small">Transaction signature</T>
+      </Section>
+      <Section>
+        <T variant="meta">Transaction signature</T>
         <T selectable tone={color.ink} variant="mono">
           {signature}
         </T>
@@ -699,10 +696,10 @@ function SuccessPanel({
           icon="external-link"
           label="View on Solana explorer"
           onPress={() => void Linking.openURL(explorerUrl)}
-          variant="light"
+          variant="secondary"
         />
-      </Card>
-      <T variant="small">{SWAP_RISK}</T>
+      </Section>
+      <T variant="meta">{SWAP_RISK}</T>
       <Button icon="check" label="Done" onPress={() => router.back()} variant="primary" />
     </View>
   )

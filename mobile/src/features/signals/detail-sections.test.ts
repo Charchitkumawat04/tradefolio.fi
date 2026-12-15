@@ -7,7 +7,8 @@ import { detailSections, liveRecordSummary, plansToRender } from './detail-secti
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '../../..', rel), 'utf8')
 
 describe('signal detail order (T-A5-18 item 4)', () => {
-  it('two plans: what triggered, plan tabs, chart, the selected plan, then the disclosures, the order panel, links and one disclaimer', () => {
+  // T-DT-07 (SIMPLE_CHANGES.md §2.2): "Chart key" joins the disclosures under "More"; the chart and practice links go.
+  it('two plans: what triggered, plan tabs, chart, the selected plan, then the disclosures, the order panel and one disclaimer', () => {
     expect(detailSections(2).map((s) => s.key)).toEqual([
       'header',
       'grade',
@@ -17,8 +18,8 @@ describe('signal detail order (T-A5-18 item 4)', () => {
       'past',
       'context',
       'live',
+      'chart_key',
       'order',
-      'links',
       'disclaimer',
     ])
   })
@@ -29,9 +30,9 @@ describe('signal detail order (T-A5-18 item 4)', () => {
     expect(keys.slice(0, 4)).toEqual(['header', 'grade', 'chart', 'plan'])
   })
 
-  it('"How this plan did before", "Market context" and "Live record" are disclosures, closed by default', () => {
+  it('"How this plan did before", "Market context", "Live record" and "Chart key" are disclosures, closed by default', () => {
     const disclosures = detailSections(2).filter((s) => s.disclosure)
-    expect(disclosures.map((s) => s.key)).toEqual(['past', 'context', 'live'])
+    expect(disclosures.map((s) => s.key)).toEqual(['past', 'context', 'live', 'chart_key'])
     for (const d of disclosures) expect(d.openByDefault, d.key).toBe(false)
   })
 
@@ -44,7 +45,14 @@ describe('signal detail order (T-A5-18 item 4)', () => {
   it('the screen renders the sections in that order and nothing opens by default', () => {
     const src = read('src/features/signals/signal-screen.tsx')
     expect(src).not.toMatch(/defaultOpen/)
-    const order = ['<PlanCard', '<Disclosure', 'title="Market context"', 'title="Live record"', '<PaperOrderCard']
+    const order = [
+      '<PlanLevels',
+      'title="How this plan did before"',
+      'title="Market context"',
+      'title="Live record"',
+      'title="Chart key"',
+      '<PaperOrderCard',
+    ]
     let at = -1
     for (const marker of order) {
       const i = src.indexOf(marker, at + 1)
@@ -68,9 +76,9 @@ describe('only the selected plan is shown (T-A5-18 item 4.5)', () => {
     expect(plansToRender([variants[0]!], 0)).toHaveLength(1)
   })
 
-  it('the screen renders the plan card and the past results once, not once per plan', () => {
+  it('the screen renders the plan levels and the past results once, not once per plan', () => {
     const src = read('src/features/signals/signal-screen.tsx')
-    expect(src.match(/<PlanCard/g)).toHaveLength(1)
+    expect(src.match(/<PlanLevels/g)).toHaveLength(1)
     expect(src.match(/<PastResults/g)).toHaveLength(1)
     expect(src.match(/group\.variants\.map/g)?.length ?? 0).toBeLessThanOrEqual(1) // the plan tabs only
   })
@@ -91,12 +99,14 @@ describe('one disclaimer per screen (T-A5-18)', () => {
     expect(src).not.toContain('Before you act')
   })
 
-  it('the feed card carries the short notice (T-A5-20 TXT03); the feed keeps the full text once at the bottom', () => {
+  it('each Discover row carries the short notice (T-A5-20 TXT03); Discover keeps the full text once, after Markets', () => {
     const card = read('src/features/signals/signal-card.tsx')
     expect(card).not.toMatch(/\bSIGNAL_NOTICE\b/)
     expect(card).toMatch(/CARD_NOTICE/)
-    const feed = read('src/features/signals/signal-feed.tsx')
-    expect(feed.match(/SIGNAL_NOTICE/g)).toHaveLength(2) // the import and the one line
+    // T-DT-07 (SIMPLE_CHANGES.md §2.1): the full notice moved from the end of the feed to the foot of Discover.
+    expect(read('src/features/signals/signal-feed.tsx')).not.toMatch(/\bSIGNAL_NOTICE\b/)
+    const discover = read('src/features/discover/discover-screen.tsx')
+    expect(discover.match(/SIGNAL_NOTICE/g)).toHaveLength(2) // the import and the one line
   })
 
   it('the card no longer repeats the plan levels', () => {

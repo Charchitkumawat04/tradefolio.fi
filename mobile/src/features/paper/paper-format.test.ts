@@ -4,6 +4,8 @@ import { ApiError, type Order } from '@/features/data/api'
 
 import { outcomeUnknown } from './idempotency'
 import {
+  PENDING_FILL_LINE,
+  PENDING_PLACED_BODY,
   hasActiveOrder,
   microUsd,
   newIdempotencyKey,
@@ -116,5 +118,14 @@ describe('which failures leave the outcome unknown (A04)', () => {
     expect(outcomeUnknown(new ApiError(401, 'UNAUTHORIZED', 'x'))).toBe(false)
     expect(outcomeUnknown(new ApiError(0, 'CONFIG', 'x'))).toBe(false)
     expect(outcomeUnknown(new Error('boom'))).toBe(false)
+  })
+})
+
+describe('T-PD-18: a pending order says when its fill shows', () => {
+  it('the card and the diary entry share one line', () => {
+    expect(PENDING_FILL_LINE).toBe('You will see the fill after that hour closes.')
+    expect(PENDING_PLACED_BODY).toBe(
+      'It is pending until the next hourly open. You will see the fill after that hour closes. You can cancel it in Play before then.',
+    )
   })
 })

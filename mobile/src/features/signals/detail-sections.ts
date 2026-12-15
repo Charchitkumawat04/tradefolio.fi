@@ -1,11 +1,12 @@
-// The signal detail screen's sections in order (T-A5-18 item 4): what triggered, how it did before, one button. The
-// long material (past results, market context, live record) is one tap away in closed disclosures. Pure, so the order
-// and the closed-by-default rule are tested without a screen.
+// The evidence screen's sections in order (SIMPLE_CHANGES.md §2.2): what triggered with its grade, the plan tabs, the
+// chart, the selected plan's levels, then "More" with four closed disclosures (past results, market context, live record,
+// chart key), the order panel and one full notice. Pure, so the order and the closed-by-default rule are tested without
+// a screen.
 
 import type { SignalRecord } from '@/features/data/api'
 
 export type DetailSectionKey =
-  'header' | 'grade' | 'plan_tabs' | 'chart' | 'plan' | 'past' | 'context' | 'live' | 'order' | 'links' | 'disclaimer'
+  'header' | 'grade' | 'plan_tabs' | 'chart' | 'plan' | 'past' | 'context' | 'live' | 'chart_key' | 'order' | 'disclaimer'
 
 export interface DetailSection {
   key: DetailSectionKey
@@ -31,8 +32,8 @@ export function detailSections(planCount: number): DetailSection[] {
     section('past', true),
     section('context', true),
     section('live', true),
+    section('chart_key', true),
     section('order'),
-    section('links'),
     section('disclaimer'),
   ]
 }

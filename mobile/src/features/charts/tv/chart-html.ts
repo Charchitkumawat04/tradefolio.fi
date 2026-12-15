@@ -7,24 +7,25 @@ import { GEIST_MONO_B64, LWC_SOURCE } from './chart-assets.generated'
 // Payload contract (RN → chart): see ChartPayload in tv-chart.tsx. Messages (chart → RN): ready, crosshair.
 
 export const CHART_THEME = {
-  bg: color.white,
-  text: color.inkMuted,
+  bg: color.paper,
+  text: color.muted,
   grid: 'rgba(11,42,34,0.06)',
-  up: color.up,
-  down: color.down,
+  // Candles: chart colours, never text (SIMPLE_CHANGES.md §1.1). The stop line and its label stay `down`.
+  up: color.chartUp,
+  down: color.chartDown,
   crosshair: 'rgba(11,42,34,0.35)',
   label: color.brand,
   live: color.brand,
-  liveStale: color.amberInk,
+  liveStale: color.warn,
   target: color.brand,
-  stop: color.coralInk,
+  stop: color.down,
   entry: color.ink,
   box: 'rgba(14,92,72,0.07)',
   boxEdge: 'rgba(14,92,72,0.28)',
   band: 'rgba(255,184,107,0.20)',
   bandEdge: 'rgba(138,75,0,0.55)',
   tp: color.brand,
-  sl: color.coralInk,
+  sl: color.down,
   timeout: '#8A9893',
 }
 

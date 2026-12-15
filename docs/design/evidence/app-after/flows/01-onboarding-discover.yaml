@@ -1,0 +1,51 @@
+# T-DT-05 after: welcome (A-03, A-20), challenge step (A-18), Discover top (A-14, A-12), scrolled Discover (A-22).
+# Debug dev-client build: opened through the dev-client link instead of launchApp. Emulator only.
+appId: fi.tradefolio.app
+name: after-01-onboarding-discover
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Connect"
+    timeout: 30000
+- tapOn: "http://"
+- inputText: "http://localhost:8081"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "Try a real history challenge"
+    timeout: 180000
+- extendedWaitUntil:
+    visible: "Live prices · as of .*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: after-01-welcome
+- tapOn: "Try a real history challenge"
+- extendedWaitUntil:
+    visible: "A real history challenge"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Up"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: after-02-challenge
+- tapOn: "Up"
+- extendedWaitUntil:
+    visible: "Go to Discover"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Go to Discover"
+    direction: DOWN
+- tapOn: "Go to Discover"
+- extendedWaitUntil:
+    visible: "Filter markets"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*see details.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: after-10-discover-p1
+- swipe: { start: "50%, 78%", end: "50%, 28%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: after-10-discover-p2

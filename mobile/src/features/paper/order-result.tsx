@@ -2,9 +2,11 @@ import { router } from 'expo-router'
 import { Alert, View } from 'react-native'
 
 import { useActiveSession } from '@/features/auth/active-session'
+import { isCapitalNotCommitted } from '@/features/capital/capital-api'
+import { SetCapitalNotice } from '@/features/capital/set-capital'
 import { plainApiError } from '@/features/data/error-text'
 import { isReceiptMiss, OrderRefusal, type FlowResult } from '@/features/paper/order-flow'
-import { orderStatusLine } from '@/features/paper/paper-format'
+import { orderStatusLine, PENDING_PLACED_BODY } from '@/features/paper/paper-format'
 import {
   retryPendingRead,
   useCheckOrder,
@@ -33,12 +35,12 @@ export function OrderResultNotice({ result }: { result: FlowResult | undefined }
             <Button
               label="See it in Play"
               onPress={() => router.push({ params: { view: 'portfolio' }, pathname: '/play' })}
-              variant="light"
+              variant="secondary"
             />
           }
           body={
             result.order.status === 'PENDING'
-              ? 'It is pending until the next hourly open. You can cancel it in Play before then.'
+              ? PENDING_PLACED_BODY
               : orderStatusLine(result.order)
           }
           icon="circle-check"
@@ -46,6 +48,8 @@ export function OrderResultNotice({ result }: { result: FlowResult | undefined }
         />
       )
     case 'not_placed':
+      // 409 CAPITAL_NOT_COMMITTED (T-PD-03): the wallet has no committed paper capital yet. Lead to the commitment.
+      if (isCapitalNotCommitted(result.error)) return <SetCapitalNotice />
       return (
         <Notice
           body={result.error instanceof OrderRefusal ? result.error.message : plainApiError(result.error)}
@@ -119,7 +123,7 @@ export function PendingOrderNotice() {
     // Fail closed: a saved order might exist, so no new order is allowed until storage can be read.
     return (
       <Notice
-        action={<Button icon="refresh-cw" label="Try again" onPress={() => retryPendingRead(wallet)} variant="light" />}
+        action={<Button icon="refresh-cw" label="Try again" onPress={() => retryPendingRead(wallet)} variant="secondary" />}
         body="Saved orders could not be read from this device, so new orders are paused. This protects an order that may already exist."
         icon="circle-alert"
         title="Could not read saved orders"
@@ -139,13 +143,13 @@ export function PendingOrderNotice() {
               label={waiting > 0 ? `Check order · ${waiting}s` : 'Check order'}
               loading={check.isPending}
               onPress={() => check.mutate()}
-              variant="light"
+              variant="secondary"
             />
             <Button
               disabled={check.isPending || stop.isPending}
               label="Stop tracking"
               onPress={() => confirmStopTracking(() => stop.mutate(pending.key))}
-              variant="ghost"
+              variant="text"
             />
           </View>
         }

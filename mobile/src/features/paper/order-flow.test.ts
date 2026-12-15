@@ -13,6 +13,7 @@ import {
   isReceiptMiss,
   OrderRefusal,
   placeFromSignal,
+  placeOwnIdea,
   stopTracking,
   type OrderFlowDeps,
 } from './order-flow'
@@ -94,6 +95,37 @@ const rec = (over: Partial<PendingOrder> = {}): PendingOrder => ({
   v: 1,
   wallet: WALLET,
   ...over,
+})
+
+describe('T-PD-08 A3: the order sent is the one that was checked', () => {
+  it('refuses before saving or sending when the signal’s stop or target differs from what the check used', async () => {
+    for (const expectExits of [
+      { sl_pct: 0.02, tp_pct: 0.015 },
+      { sl_pct: 0.01, tp_pct: 0.03 },
+    ]) {
+      const { deps, kv, send } = setup()
+      const r = await placeFromSignal(deps, 'sig1', 500, { expect: expectExits })
+      expect(r.kind).toBe('not_placed')
+      expect(send).not.toHaveBeenCalled()
+      expect(kv.data.size).toBe(0)
+    }
+  })
+  it('A6: sends with the idempotency key it is given (the one the diary entry already holds)', async () => {
+    const { deps, send } = setup()
+    await placeFromSignal(deps, 'sig1', 500, { key: 'ord_fromthediary0000000001' })
+    expect(send.mock.calls[0]![1]).toBe('ord_fromthediary0000000001')
+  })
+  it('a "Check order" that finds the order says which key it found', async () => {
+    const { deps, store } = setup()
+    await store.save(rec())
+    expect(await checkPendingOrder(deps)).toMatchObject({ key: 'ord_saved0001', kind: 'placed' })
+  })
+  it('sends when they match', async () => {
+    const { deps, send } = setup()
+    const r = await placeFromSignal(deps, 'sig1', 500, { expect: { sl_pct: 0.01, tp_pct: 0.015 } })
+    expect(r.kind).toBe('placed')
+    expect(send).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('placing an order', () => {
@@ -717,5 +749,74 @@ describe('A02: a flow stops, unsent, when the wallet or session changed at any a
     send.mockRejectedValueOnce(new ApiError(0, 'STALE_SESSION', 'x'))
     expect((await placeFromSignal(deps, 'sig1', 500)).kind).toBe('aborted')
     expect(kv.data.size).toBe(1)
+  })
+})
+
+describe('T-PD-16: an own-idea order takes the same path as a signal order, with setup_id null', () => {
+  const spec = { horizon_bars: 48, market_id: 'ETH-USD-1H', sizeUsd: 500, sl_pct: 0.02, tp_pct: 0.03 }
+  it('sends long 1×, setup_id null, levels from the latest close, with the given key; the record is saved first', async () => {
+    const kv = memoryKv()
+    const { deps, send } = setup({}, kv)
+    let savedBeforeSend = false
+    send.mockImplementationOnce(async () => ((savedBeforeSend = kv.data.size === 1), order()))
+    const r = await placeOwnIdea(deps, spec, { expectCloseMicro: 100_000_100, key: 'ord_own000001' })
+    expect(r.kind).toBe('placed')
+    expect(savedBeforeSend).toBe(true)
+    expect(deps.fetchLastClose).toHaveBeenCalledWith('ETH-USD-1H')
+    expect(JSON.parse(send.mock.calls[0]![0])).toEqual({
+      direction: 'LONG',
+      horizon_bars: 48,
+      leverage: 1,
+      market_id: 'ETH-USD-1H',
+      notional_micro_usd: 500_000_000,
+      setup_id: null,
+      sl_price: 98_000_098,
+      tp_price: 103_000_103,
+    })
+    expect(send.mock.calls[0]![1]).toBe('ord_own000001')
+    expect(deps.fetchSignals).not.toHaveBeenCalled()
+  })
+  it('a waiting order blocks it, as it blocks a signal order', async () => {
+    const { deps, send, store } = setup()
+    await store.save(rec())
+    const r = await placeOwnIdea(deps, spec, {})
+    expect(r.kind).toBe('blocked')
+    expect(send).not.toHaveBeenCalled()
+  })
+  it('a close that moved since the screen showed it: refused before saving or sending', async () => {
+    const kv = memoryKv()
+    const { deps, send } = setup({}, kv)
+    const r = await placeOwnIdea(deps, spec, { expectCloseMicro: 99_000_000 })
+    expect(r.kind).toBe('not_placed')
+    expect((r as { error: Error }).error).toBeInstanceOf(OrderRefusal)
+    expect((r as { error: Error }).error.message).toBe(
+      'A new hourly close came in since you looked, so the levels changed. No order was placed. Check the new levels.',
+    )
+    expect(send).not.toHaveBeenCalled()
+    expect(kv.data.size).toBe(0)
+  })
+  it('no usable close, a bad level or a bad time limit: refused, nothing saved or sent', async () => {
+    for (const [over, s] of [
+      [{ fetchLastClose: vi.fn(async () => null) }, spec],
+      [{}, { ...spec, sl_pct: 0.0123456 }],
+      [{}, { ...spec, horizon_bars: 721 }],
+      [{}, { ...spec, market_id: 'DOGE-USD-1H' }],
+    ] as const) {
+      const kv = memoryKv()
+      const { deps, send } = setup(over, kv)
+      const r = await placeOwnIdea(deps, s, {})
+      expect(r.kind).toBe('not_placed')
+      expect(send).not.toHaveBeenCalled()
+      expect(kv.data.size).toBe(0)
+    }
+  })
+  it('a lost answer keeps the record, like a signal order', async () => {
+    const kv = memoryKv()
+    const { deps, send } = setup({}, kv)
+    send.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'))
+    const r = await placeOwnIdea(deps, spec, {})
+    expect(r.kind).toBe('unknown')
+    expect(kv.data.size).toBe(1)
+    expect(JSON.parse([...kv.data.values()][0]!).intent).toBe('ETH-USD-1H · Own idea')
   })
 })

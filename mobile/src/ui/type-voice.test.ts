@@ -28,12 +28,14 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
     expect(hits.map(rel)).toEqual([])
   })
 
-  it('the serif type role, its font token and its font load are gone', () => {
-    const text = read('ui/text.tsx')
-    expect(text).not.toMatch(/\bserif\b/)
-    expect(read('theme/tokens.ts')).not.toMatch(/InstrumentSerif|\bserif:/)
-    expect(read('theme/fonts.ts')).not.toMatch(/instrument-serif|InstrumentSerif/)
+  it('no serif and no italic: the display face is reached only through the type roles', () => {
+    // T-DT-07 (green, SIMPLE_CHANGES.md §1.3): Instrument Sans 600 for titles, claims and figures, Inter for the rest.
+    // No serif face is loaded and no screen sets the display font itself.
+    expect(read('ui/text.tsx')).not.toMatch(/\bserif: \{/)
+    expect(read('theme/tokens.ts')).not.toMatch(/InstrumentSerif|Literata|serif:/)
+    expect(read('theme/fonts.ts')).not.toMatch(/instrument-serif|InstrumentSerif|literata/i)
     expect(files.filter((f) => /font\.serif/.test(fs.readFileSync(f, 'utf8'))).map(rel)).toEqual([])
+    expect(files.filter((f) => /fontStyle:\s*['"]italic/.test(fs.readFileSync(f, 'utf8'))).map(rel)).toEqual([])
   })
 
   it('SectionHead is one ink-coloured line; the accent is plain continuation text', () => {
@@ -46,12 +48,18 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
   })
 
   it('the accent words and their positions are kept at every call site', () => {
-    expect(read('features/signals/signal-screen.tsx')).toContain('` on ${assetName(baseAsset)}`')
+    // T-DT-07 (SIMPLE_CHANGES.md §2.2): the second headline "Rule triggered · long on …" is removed; the rule's sentence
+    // is the one heading, in `claimLarge`.
+    expect(read('features/signals/signal-screen.tsx')).toMatch(/accessibilityRole="header" variant="claimLarge"/)
     expect(read('features/profile/profile-screen.tsx')).toContain('when you want to.')
-    expect(read('features/profile/methodology-screen.tsx')).toMatch(/How we\s+test|How we[\s\S]{0,40}test/)
+    // T-DT-07: nested screens take their title from the native stack header (DESIGN.md §7.8), not from the content.
+    expect(read('app/(tabs)/profile/_layout.tsx')).toContain("title: 'How we test'")
     const onboarding = read('features/onboarding/onboarding-screen.tsx')
     expect(onboarding).toContain('trading edge.')
-    expect(onboarding).toContain('You decide.')
+    // T-DT-05 A-18: the challenge step no longer asks "Up or down? You decide." above the card's own question; its
+    // heading is now CHALLENGE_INTRO.title in welcome.ts.
+    expect(onboarding).toContain('{CHALLENGE_INTRO.title}')
+    expect(read('features/onboarding/welcome.ts')).toContain("title: 'A real history challenge'")
   })
 
   it('no accent overrides the parent heading with its own size', () => {
@@ -64,31 +72,39 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
 })
 
 describe('eyebrows are sentence case (T-A5-25 item 2)', () => {
-  const eyebrow = () => {
+  // T-DT-07: DESIGN.md §3.2 and §13.2 retire the eyebrow role ("No small label above a heading"). What replaced it,
+  // `meta` and `label`, must stay sentence case with no tracking or case transform.
+  const role = (name: string) => {
     const text = read('ui/text.tsx')
-    return text.slice(text.indexOf('eyebrow: {'), text.indexOf('\n', text.indexOf('eyebrow: {')))
+    return text.slice(text.indexOf(`${name}: {`), text.indexOf('\n', text.indexOf(`${name}: {`)))
   }
 
-  it('the eyebrow role is Inter medium, untracked, with no case transform', () => {
-    const e = eyebrow()
-    expect(e).toContain('font.bodyMedium')
-    expect(e).not.toContain('font.mono')
-    expect(e).toContain('letterSpacing: 0')
-    expect(e).not.toMatch(/textTransform|uppercase/)
+  it('the eyebrow role is gone; meta and label are untracked, with no case transform', () => {
+    expect(read('ui/text.tsx')).not.toMatch(/\beyebrow\b/)
+    for (const r of ['meta', 'label']) {
+      const e = role(r)
+      expect(e, r).toContain('font.sans')
+      expect(e, r).not.toMatch(/letterSpacing|textTransform|uppercase/)
+    }
   })
 
   it('the pill Tag no longer re-adds tracking', () => {
     expect(read('ui/primitives.tsx')).not.toMatch(/letterSpacing: 0\.76/)
   })
 
-  it('nothing in the app forces upper case, except the chart WebView and the wallet template heading', () => {
+  it('nothing in the app forces upper case, except the chart WebView, the wallet template heading and wallet names', () => {
     const hits = files
       .filter((f) => /textTransform|uppercase|toUpperCase/.test(fs.readFileSync(f, 'utf8')))
       .map(rel)
       .sort()
     // chart-html.ts is the WebView (out of scope); wallet-feature-activity.tsx is the Solana wallet template's
-    // date-group heading, a className, not the eyebrow role.
-    expect(hits).toEqual(['features/charts/tv/chart-html.ts', 'features/wallet/wallet-feature-activity.tsx'])
+    // date-group heading, a className, not the eyebrow role. wallet-name.ts (T-DT-05 A-05) capitalises only the first
+    // letter of each word of a wallet slug ("phantom-wallet" -> "Phantom"); it never shouts a whole word.
+    expect(hits).toEqual([
+      'features/charts/tv/chart-html.ts',
+      'features/wallet/wallet-feature-activity.tsx',
+      'features/wallet/wallet-name.ts',
+    ])
   })
 
   it('every literal pill and eyebrow label is authored in sentence case', () => {
@@ -96,12 +112,14 @@ describe('eyebrows are sentence case (T-A5-25 item 2)', () => {
     for (const f of files) {
       const s = fs.readFileSync(f, 'utf8')
       for (const m of s.matchAll(/<(?:Tag|Eyebrow)\b[^>]*?\blabel="([^"]+)"/g)) labels.push(m[1]!)
-      for (const m of s.matchAll(/variant="eyebrow"[^>]*>\s*([A-Za-z][^<{]*?)\s*</g)) labels.push(m[1]!)
+      for (const m of s.matchAll(/variant="meta"[^>]*>\s*([A-Za-z][^<{]*?)\s*</g)) labels.push(m[1]!)
     }
     expect(labels.length).toBeGreaterThan(10)
     for (const l of labels) {
-      // no word of three or more capitals ("LIVE", "VIEW ONLY"), and not wholly upper case
-      expect(l, l).not.toMatch(/\b[A-Z]{3,}\b/)
+      // no word of three or more capitals ("LIVE", "VIEW ONLY"), and not wholly upper case. Real abbreviations and
+      // tickers are allowed: they are how the words are written, not shouting.
+      const plain = l.replace(/\b(UTC|USD|USDC|SOL|BTC|ETH|APK|SHA|API|ADR)\b/g, '')
+      expect(plain, l).not.toMatch(/\b[A-Z]{3,}\b/)
       expect(l, l).not.toBe(l.toUpperCase())
     }
     expect(NOT_IN_BUILD).toBe('Not in this build')
