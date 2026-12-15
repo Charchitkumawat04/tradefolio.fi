@@ -1,0 +1,130 @@
+// The paper-capital commitment transaction (T-PD-04 criterion 1): one instruction only, the SPL Memo program, carrying
+// the commitment message exactly as the backend issued it. The fee payer, and the only signer, is the user's wallet.
+// No transfer and no other program. The message is checked first: it must be a tradefolio.fi commitment naming this
+// wallet, the journey and the amount the user chose, so a wrong server answer cannot make the wallet write anything else.
+// Pure; no React imports.
+
+import {
+  address,
+  appendTransactionMessageInstruction,
+  type Blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  getUtf8Encoder,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  type Transaction,
+} from '@solana/kit'
+import { getAddMemoInstruction, LEGACY_MEMO_PROGRAM_ADDRESS_V3 } from '@solana-program/memo'
+
+import { bytesEqual, decodeMessage, TxShapeError } from './tx-shape'
+
+/**
+ * The SPL Memo program the backend accepts (MemoSq4g…). `@solana-program/memo` 0.15 defaults to a newer program id that
+ * the backend does not accept, so the id is always passed explicitly.
+ */
+export const MEMO_PROGRAM: string = LEGACY_MEMO_PROGRAM_ADDRESS_V3
+export const COMMITMENT_HEADING = 'tradefolio.fi paper capital commitment'
+/** The backend's message is at most 400 bytes; anything much longer is not one of ours. */
+export const MAX_COMMITMENT_BYTES = 512
+
+export interface Lifetime {
+  blockhash: string
+  lastValidBlockHeight: bigint
+}
+
+export interface BuiltTransaction {
+  transaction: Transaction
+  /** The exact bytes the wallet must sign. */
+  messageBytes: Uint8Array
+  feePayer: string
+  blockhash: string
+  lastValidBlockHeight: bigint
+}
+
+export class CommitmentRefused extends Error {
+  constructor(public readonly detail: string) {
+    super(`commitment refused: ${detail}`)
+    this.name = 'CommitmentRefused'
+  }
+}
+
+/** "2,500.00" → 2_500_000_000 micro-USD; null when the text is not a plain dollar amount with cents. */
+export function parseUsdText(text: string): number | null {
+  if (!/^\d{1,3}(,\d{3})*\.\d{2}$/.test(text)) return null
+  const cents = Number(text.replace(/[,.]/g, ''))
+  return Number.isSafeInteger(cents * 10_000) ? cents * 10_000 : null
+}
+
+/**
+ * The message the backend issued, checked against what the user asked for: our heading, this wallet, this journey and
+ * this amount, each on its own line, and a sane size. Returns the message unchanged.
+ */
+export function checkCommitmentMessage(
+  memo: unknown,
+  expect: { wallet: string; journey: number; amountMicroUsd: number; endsJourney?: number | null },
+): string {
+  if (typeof memo !== 'string' || memo.length === 0) throw new CommitmentRefused('no message')
+  if (getUtf8Encoder().encode(memo).length > MAX_COMMITMENT_BYTES) throw new CommitmentRefused('message too long')
+  const lines = memo.split('\n')
+  if (lines[0] !== COMMITMENT_HEADING) throw new CommitmentRefused('not a tradefolio.fi commitment')
+  const count = (prefix: string) => lines.filter((l) => l.startsWith(prefix)).length
+  if (count('Wallet: ') !== 1 || !lines.includes(`Wallet: ${expect.wallet}`)) throw new CommitmentRefused('wrong wallet')
+  if (count('Journey: ') !== 1 || !lines.includes(`Journey: ${expect.journey}`))
+    throw new CommitmentRefused('wrong journey')
+  const capital = lines.filter((l) => l.startsWith('Capital: '))
+  const m = capital.length === 1 ? /^Capital: (\S+) USD \(virtual\)$/.exec(capital[0] as string) : null
+  if (!m || parseUsdText(m[1] as string) !== expect.amountMicroUsd) throw new CommitmentRefused('wrong amount')
+  if (count('Chain ID: ') !== 1 || !lines.includes('Chain ID: mainnet')) throw new CommitmentRefused('wrong chain')
+  // A kill switch names the journey it ends; a first commitment names none.
+  const kill = lines.filter((l) => l.startsWith('Kill switch: '))
+  const ends = expect.endsJourney ?? null
+  if (ends === null ? kill.length !== 0 : kill.length !== 1 || kill[0] !== killSwitchLine(ends, expect.journey))
+    throw new CommitmentRefused('wrong kill switch line')
+  return memo
+}
+
+export function killSwitchLine(ends: number, starts: number): string {
+  return `Kill switch: this ends journey ${ends} and starts journey ${starts}.`
+}
+
+export function buildCommitmentTransaction(input: { wallet: string; memo: string; lifetime: Lifetime }): BuiltTransaction {
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayer(address(input.wallet), m),
+    (m) =>
+      setTransactionMessageLifetimeUsingBlockhash(
+        { blockhash: input.lifetime.blockhash as Blockhash, lastValidBlockHeight: input.lifetime.lastValidBlockHeight },
+        m,
+      ),
+    (m) =>
+      appendTransactionMessageInstruction(
+        getAddMemoInstruction({ memo: input.memo }, { programAddress: address(MEMO_PROGRAM) }),
+        m,
+      ),
+  )
+  const transaction = compileTransaction(message)
+  const built: BuiltTransaction = {
+    blockhash: input.lifetime.blockhash,
+    feePayer: input.wallet,
+    lastValidBlockHeight: input.lifetime.lastValidBlockHeight,
+    messageBytes: new Uint8Array(transaction.messageBytes),
+    transaction,
+  }
+  assertCommitmentShape(built.messageBytes, { memo: input.memo, wallet: input.wallet })
+  return built
+}
+
+/** Exactly: fee payer = the wallet, the only signer; one Memo instruction with no accounts whose data is the memo. */
+export function assertCommitmentShape(messageBytes: Uint8Array, expect: { wallet: string; memo: string }): void {
+  const msg = decodeMessage(messageBytes)
+  if (msg.feePayer !== expect.wallet) throw new TxShapeError('fee payer is not the wallet')
+  if (msg.signers.length !== 1) throw new TxShapeError('more than one signer')
+  if (msg.instructions.length !== 1) throw new TxShapeError('not exactly one instruction')
+  const ix = msg.instructions[0]!
+  if (ix.program !== MEMO_PROGRAM) throw new TxShapeError('the instruction is not the Memo program')
+  if (ix.accounts.length !== 0) throw new TxShapeError('the memo names accounts')
+  if (!bytesEqual(ix.data, new Uint8Array(getUtf8Encoder().encode(expect.memo))))
+    throw new TxShapeError('the memo text differs from the issued message')
+}

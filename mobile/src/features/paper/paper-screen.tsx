@@ -15,7 +15,8 @@ import {
 } from '@/features/paper/paper-format'
 import { orderOrigin } from '@/features/signals/plain-names'
 import { PendingOrderNotice } from '@/features/paper/order-result'
-import { useClosePosition, useCooldownSeconds, usePortfolio, useResetPaper } from '@/features/paper/use-paper'
+import { useClosePosition, useCooldownSeconds, usePortfolio } from '@/features/paper/use-paper'
+import { CapitalGate, JourneyStartLine, KillSwitchHint, useEquityLabel } from '@/features/capital/capital-gate'
 import { color, radius } from '@/theme/tokens'
 import { Button, Icon, Notice, Section, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
@@ -31,7 +32,7 @@ export function PaperPortfolio() {
     return (
       <View style={{ gap: 14 }}>
         <PaperIntro />
-        <SignInPanel why="Paper trades are saved to your wallet address, so your virtual portfolio is there next time." />
+        <SignInPanel why="Sign in to save virtual trades. Signing in moves no funds. Setting up a new paper portfolio costs a Solana network fee." />
         <HowItMoves />
       </View>
     )
@@ -69,10 +70,12 @@ export function PaperPortfolio() {
   }
 
   return (
-    <View style={{ gap: 14 }}>
-      <PendingOrderNotice />
-      <PortfolioView portfolio={portfolio.data} waiting={waiting} />
-    </View>
+    <CapitalGate>
+      <View style={{ gap: 14 }}>
+        <PendingOrderNotice />
+        <PortfolioView portfolio={portfolio.data} waiting={waiting} />
+      </View>
+    </CapitalGate>
   )
 }
 
@@ -84,8 +87,8 @@ function PaperIntro() {
         Practise with virtual money.
       </T>
       <T variant="body" tone={color.ink}>
-        Virtual orders fill at the next completed hourly bar, with fees and slippage modelled. No real money is ever
-        involved.
+        Virtual orders fill at the next completed hourly bar, with fees and slippage modelled. Paper trades are virtual:
+        no deposits, payouts or prizes.
       </T>
     </View>
   )
@@ -104,7 +107,11 @@ function HowItMoves() {
       />
       <Step icon="activity" text="Open with your stop, target and time limit" title="Open" />
       <Step icon="flag" text="Closed by target, stop, timeout or by you; net of fees on both sides" title="Closed" />
-      <T variant="meta">Resetting the portfolio will always ask you to confirm first.</T>
+      <T variant="meta">
+        Existing paper portfolios keep their starting capital. For a new portfolio or a kill-switch restart, approve a
+        real Solana transaction. It records your wallet address, journey number and virtual capital publicly. It sends
+        no money to anyone and costs a network fee in SOL. Capital is fixed for that journey.
+      </T>
     </Section>
   )
 }
@@ -133,31 +140,22 @@ function Step({ icon, title, text }: { icon: 'clock' | 'activity' | 'flag'; titl
 }
 
 function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: number }) {
-  const reset = useResetPaper()
+  // The capital is fixed once committed: no reset (T-PD-03 answers 409 CAPITAL_FIXED); the kill switch is in Profile.
+  const equityLabel = useEquityLabel()
   const orders = sortOrders(portfolio.orders)
   const pnl = portfolio.equity_micro_usd - portfolio.starting_cash_micro_usd
-
-  function confirmReset() {
-    Alert.alert(
-      'Reset paper portfolio?',
-      `This sets your virtual cash back to ${microUsd(portfolio.starting_cash_micro_usd, 0)} and cancels any pending or open paper order. Your past trades stay in the record. Nothing real is affected.`,
-      [
-        { style: 'cancel', text: 'Cancel' },
-        { onPress: () => reset.mutate(), style: 'destructive', text: 'Reset' },
-      ],
-    )
-  }
 
   return (
     <View style={{ gap: 14 }}>
       <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
-        <T variant="meta">Paper portfolio · virtual</T>
+        <T variant="meta">{equityLabel}</T>
         <T accessibilityLabel={`Equity ${microUsd(portfolio.equity_micro_usd)}`} variant="figure" tone={color.ink}>
           {microUsd(portfolio.equity_micro_usd)}
         </T>
         <T variant="meta" tone={color.ink}>
           {`${signedMicroUsd(pnl)} since the ${microUsd(portfolio.starting_cash_micro_usd, 0)} start`}
         </T>
+        <JourneyStartLine />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18 }}>
           <Stat dark label="Cash" value={microUsd(portfolio.cash_micro_usd)} />
           <Stat dark label="Realised" value={signedMicroUsd(portfolio.realized_pnl_micro_usd)} />
@@ -167,10 +165,6 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
           {`Equity is marked at the last usable hourly close. As of ${utcShort(portfolio.as_of_ts)} UTC.`}
         </T>
       </View>
-
-      {reset.isError ? (
-        <Notice body={plainApiError(reset.error)} icon="circle-alert" title="Could not reset" tone="warning" />
-      ) : null}
 
       {orders.length ? (
         orders.map((o) => <OrderRow key={o.id} order={o} waiting={waiting} />)
@@ -189,14 +183,7 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
 
       {/* Who is signed in, and Sign out, are in Profile (T-A5-12 item 23). */}
       <Section>
-        <Button
-          disabled={waiting > 0}
-          icon="rotate-ccw"
-          label={waiting > 0 ? `Reset portfolio · wait ${waiting}s` : 'Reset portfolio'}
-          loading={reset.isPending}
-          onPress={confirmReset}
-          variant="secondary"
-        />
+        <KillSwitchHint />
         <T variant="meta">
           Paper trading is virtual: orders fill at the next hourly open plus modelled slippage, and fees are charged on
           both sides. Historical research, not financial advice.

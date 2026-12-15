@@ -2,6 +2,12 @@
 // `features/subscription` and `features/capital`. T-PD-04 replaces only the bodies of these hooks; nothing else in
 // `features/discipline` needs to change.
 
+import {
+  useCommittedCapitalUsd as useCommittedCapitalUsdFromBackend,
+  useJourney as useJourneyFromBackend,
+} from '@/features/capital/use-capital'
+import { useEntitlement as useEntitlementFromBackend } from '@/features/subscription/use-subscription'
+
 import type { Entitlement } from './access'
 
 /**
@@ -13,7 +19,7 @@ import type { Entitlement } from './access'
  * the plan and diary show the paywall.
  */
 export function useEntitlement(): Entitlement | 'error' | undefined {
-  return { active: false, until: null }
+  return useEntitlementFromBackend()
 }
 
 /**
@@ -21,7 +27,7 @@ export function useEntitlement(): Entitlement | 'error' | undefined {
  * Until T-PD-04 provides it: `null`, and the plan's "Trading capital" is typed by the user as today.
  */
 export function useCommittedCapitalUsd(): number | null {
-  return null
+  return useCommittedCapitalUsdFromBackend()
 }
 
 /**
@@ -29,5 +35,5 @@ export function useCommittedCapitalUsd(): number | null {
  * New diary entries carry it; the score and the summaries cover it.
  */
 export function useJourney(): number {
-  return 1
+  return useJourneyFromBackend()
 }

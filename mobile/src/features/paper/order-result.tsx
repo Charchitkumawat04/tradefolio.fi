@@ -2,6 +2,8 @@ import { router } from 'expo-router'
 import { Alert, View } from 'react-native'
 
 import { useActiveSession } from '@/features/auth/active-session'
+import { isCapitalNotCommitted } from '@/features/capital/capital-api'
+import { SetCapitalNotice } from '@/features/capital/set-capital'
 import { plainApiError } from '@/features/data/error-text'
 import { isReceiptMiss, OrderRefusal, type FlowResult } from '@/features/paper/order-flow'
 import { orderStatusLine } from '@/features/paper/paper-format'
@@ -46,6 +48,8 @@ export function OrderResultNotice({ result }: { result: FlowResult | undefined }
         />
       )
     case 'not_placed':
+      // 409 CAPITAL_NOT_COMMITTED (T-PD-03): the wallet has no committed paper capital yet. Lead to the commitment.
+      if (isCapitalNotCommitted(result.error)) return <SetCapitalNotice />
       return (
         <Notice
           body={result.error instanceof OrderRefusal ? result.error.message : plainApiError(result.error)}

@@ -1,0 +1,155 @@
+// The one commitment screen (PLAN_DIARY.md (f).2 and (f).3), and its kill switch variant ((j).3). The wallet's own
+// approval is the confirmation; this screen says beforehand what it means. Nothing ends or changes until Solana has made
+// the note final and the backend has recorded it.
+
+import { useState } from 'react'
+import { ActivityIndicator, View } from 'react-native'
+
+import { plainApiError } from '@/features/data/error-text'
+import { color, space } from '@/theme/tokens'
+import { Banner, Button, SectionHead } from '@/ui/primitives'
+import { T } from '@/ui/text'
+
+import { checkAmount, formatUsd, rangeHelper } from './amount'
+import type { CapitalState } from './capital-api'
+import { commitView } from './commit-copy'
+import { AmountField, KeyValue, TransactionRow, WordForWord } from './ui'
+import { FEE_LAMPORTS, useCapitalFlow, useCommitNote, useLamports, useOnMainnet } from './use-capital'
+
+export function CommitForm({ capital, endsJourney }: { capital: CapitalState; endsJourney: number | null }) {
+  const flow = useCapitalFlow()
+  const onMainnet = useOnMainnet()
+  const lamports = useLamports(capital.address)
+  const [text, setText] = useState('')
+  const journey = endsJourney === null ? 1 : endsJourney + 1
+
+  // A note already on its way decides the amount and the journey shown, whatever is typed.
+  const pending = flow.pending?.capital
+  const amount = checkAmount(text, capital.policy)
+  const target = amount.ok ? { amountMicroUsd: amount.microUsd, endsJourney, journey } : null
+  const view = commitView(flow, { endsJourney: pending ? pending.endsJourney : endsJourney })
+  // The note is asked for only while a commit can start; it stays on screen while the wallet is open.
+  const note = useCommitNote(target, view.button && !view.busy)
+
+  const shownAmount = pending ? formatUsd(pending.amountMicroUsd) : amount.ok ? formatUsd(amount.microUsd) : null
+  const tooLittleSol = lamports.data !== undefined && lamports.data < FEE_LAMPORTS
+  // The note must be for exactly the amount on screen (the typed amount may be newer than the note).
+  const noteReady =
+    note.data !== undefined &&
+    target !== null &&
+    !note.isFetching &&
+    note.data.amountMicroUsd === target.amountMicroUsd &&
+    note.data.journey === target.journey &&
+    note.data.endsJourney === target.endsJourney
+  const canCommit = view.button && !view.busy && noteReady && onMainnet && !tooLittleSol
+
+  const commitLabel = endsJourney === null ? `Commit ${shownAmount ?? '$0.00'}` : `End journey ${endsJourney} and commit ${shownAmount ?? '$0.00'}`
+
+  if (view.done && flow.result) return null // the portfolio opens with its panel (capital-gate.tsx)
+
+  return (
+    <View style={{ gap: space[5] }}>
+      <View style={{ gap: space[2] }}>
+        <T accessibilityRole="header" variant="lead">
+          {endsJourney === null ? 'Choose your paper capital, once' : `Choose your paper capital for journey ${journey}`}
+        </T>
+        <T tone={color.muted} variant="body">
+          {endsJourney === null
+            ? 'The virtual money your paper trades start from, fixed for this journey. You approve a real Solana transaction that records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL.'
+            : `The virtual money journey ${journey} starts from, fixed for that journey. The transaction records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL. Journey ${endsJourney} ends once it is verified.`}
+        </T>
+      </View>
+
+      <AmountField
+        error={text !== '' && !amount.ok ? amount.error : null}
+        helper={rangeHelper(capital.policy)}
+        label="Paper capital"
+        locked={view.locked || pending !== undefined}
+        onChange={setText}
+        value={pending ? formatUsd(pending.amountMicroUsd).slice(1) : text}
+      />
+
+      <View style={{ gap: space[1] }}>
+        <SectionHead title="What you will approve" />
+        <KeyValue k="Money sent" v="None, to anyone" />
+        <KeyValue k="Network fee" v="Solana's own small fee, paid in SOL from your wallet. None of it goes to tradefolio.fi" />
+        <KeyValue k="What it is" v="A public note on Solana" />
+        <KeyValue k="Can change" v="Never" />
+      </View>
+
+      <View style={{ gap: space[2] }}>
+        <T variant="meta">The note, word for word</T>
+        <WordForWord
+          text={noteReady && note.data ? note.data.memo : 'Enter an amount to see the note.'}
+        />
+        <T variant="meta">Anyone can read it on Solana. It shows this wallet&apos;s address and the amount.</T>
+      </View>
+
+      {note.isError && target ? (
+        <Banner
+          action={<Button label="Try again" onPress={() => void note.refetch()} variant="text" />}
+          body="Check your connection. Nothing was written."
+          kind="error"
+          title="Could not prepare the note"
+        />
+      ) : null}
+      {flow.prepareError ? (
+        <Banner body={`${plainApiError(flow.prepareError)} ${endsJourney === null ? 'Nothing was written and your paper capital is not set.' : `Nothing was written. Journey ${endsJourney} continues.`}`} kind="warning" title="Not committed" />
+      ) : null}
+      {view.banner ? <Banner body={view.banner.body} kind={view.banner.kind} title={view.banner.title} /> : null}
+      {!onMainnet ? (
+        <Banner body="Your paper capital is written on Solana mainnet. Switch the app to mainnet first." kind="warning" title="Not on mainnet" />
+      ) : null}
+      {tooLittleSol && view.button ? (
+        <Banner kind="warning" title="Your wallet has too little SOL for Solana's network fee." />
+      ) : null}
+
+      {view.button ? (
+        <View style={{ gap: space[2] }}>
+          <Button
+            disabled={!canCommit}
+            label={commitLabel}
+            loading={view.busy}
+            onPress={() => {
+              if (noteReady && note.data && target) flow.commit(note.data, target)
+            }}
+            size="large"
+          />
+          <T style={{ textAlign: 'center' }} variant="meta">
+            {view.underButton ?? 'This cannot be undone.'}
+          </T>
+        </View>
+      ) : null}
+
+      {view.waiting ? (
+        <View style={{ gap: space[3] }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[3] }}>
+            <ActivityIndicator color={color.brand} />
+            <T style={{ flex: 1 }} variant="body">
+              {view.waiting}
+            </T>
+          </View>
+          {flow.signature ? <TransactionRow signature={flow.signature} /> : null}
+        </View>
+      ) : null}
+
+      {view.notRecorded ? (
+        <View style={{ gap: space[3] }}>
+          <T variant="bodyStrong">{view.notRecorded.title}</T>
+          <T variant="body">{view.notRecorded.body}</T>
+          {flow.signature ? <TransactionRow signature={flow.signature} /> : null}
+          <Button label="Check again" onPress={flow.checkAgain} />
+        </View>
+      ) : null}
+
+      {view.refused ? (
+        <View style={{ gap: space[3] }}>
+          <T variant="bodyStrong">{view.refused.title}</T>
+          <T variant="body">{view.refused.body}</T>
+          {flow.signature ? <TransactionRow signature={flow.signature} /> : null}
+          <Button label="Start again" onPress={flow.forget} variant="secondary" />
+        </View>
+      ) : null}
+    </View>
+  )
+}

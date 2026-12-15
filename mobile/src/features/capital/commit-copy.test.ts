@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest'
+
+import { commitView } from './commit-copy'
+
+const first = { endsJourney: null }
+const kill = { endsJourney: 2 }
+const st = (status: Parameters<typeof commitView>[0]['status'], notSent: 'rejected' | null = null) => ({
+  notSent,
+  refusedCode: null,
+  status,
+})
+
+describe('the commitment screen states, (f).3 and (j).3', () => {
+  it('state 3: waiting for the wallet', () => {
+    const v = commitView(st('awaiting-wallet'), first)
+    expect(v.busy).toBe(true)
+    expect(v.underButton).toBe('Approve the note in your wallet. It sends no money.')
+  })
+  it('states 4 and 5: cancelled, no answer; with the kill switch, the journey continues', () => {
+    expect(commitView(st('declined'), first).banner).toEqual({
+      body: 'You cancelled in your wallet. Nothing was written and your paper capital is not set.',
+      kind: 'warning',
+      title: 'Not committed',
+    })
+    expect(commitView(st('no-answer'), first).banner?.body).toBe(
+      'Your wallet did not answer. Nothing was written and your paper capital is not set.',
+    )
+    expect(commitView(st('declined'), kill).banner?.body).toBe(
+      'You cancelled in your wallet. Nothing was written. Journey 2 continues.',
+    )
+  })
+  it('state 7: written, waiting; the field is locked and there is no button', () => {
+    const v = commitView(st('sending'), first)
+    expect(v).toMatchObject({ button: false, locked: true, waiting: 'Written. Waiting for Solana to confirm it.' })
+  })
+  it('state 8: written, not recorded yet, never a second commit', () => {
+    expect(commitView(st('unconfirmed'), first)).toMatchObject({
+      button: false,
+      notRecorded: {
+        body: 'The note is on Solana, but we could not record it yet. Do not commit again.',
+        title: 'Written, not recorded yet',
+      },
+    })
+    expect(commitView(st('unconfirmed'), kill).notRecorded?.body).toBe(
+      'The note is on Solana, but we could not record it yet. Do not commit again. Journey 2 stays open until it is recorded.',
+    )
+  })
+  it('state 9: expired, with the fee sentence because it never landed', () => {
+    expect(commitView(st('expired'), first).banner?.body).toBe(
+      'Solana did not confirm the note in time, so your paper capital is not set. You paid no fee for it.',
+    )
+  })
+  it('the button returns after every "not committed" state', () => {
+    for (const s of ['declined', 'no-answer', 'expired', 'failed-on-chain'] as const)
+      expect(commitView(st(s), first)).toMatchObject({ button: true, locked: false })
+    expect(commitView(st('not-sent', 'rejected'), first)).toMatchObject({ button: true, locked: false })
+  })
+  it('no state uses "success", "failed" or "error" in its words', () => {
+    const all = ['idle', 'preparing', 'awaiting-wallet', 'declined', 'no-answer', 'not-sent', 'sending', 'confirming', 'unconfirmed', 'refused', 'expired', 'failed-on-chain', 'unknown', 'done'] as const
+    for (const s of all) {
+      const text = JSON.stringify(commitView(st(s), first))
+      expect(text).not.toMatch(/success|failed|error/i)
+    }
+  })
+})

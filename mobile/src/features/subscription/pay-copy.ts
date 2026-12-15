@@ -1,0 +1,159 @@
+// What the pay screen shows (PLAN_DIARY.md (e).3 and (e).4). Pure, so every state's words are tested. Copy marked NEW
+// is not in the design document and is listed in the T-PD-04 handoff for DL.
+
+import type { FlowStatus, NotSentReason } from '@/features/capital/wallet-flow'
+
+export type PayAction = 'try-again' | 'not-now' | 'check-again' | 'checked-nothing-sent' | 'continue'
+
+export interface PayView {
+  /** The pay screen itself (no attempt yet). */
+  form: boolean
+  title: string
+  body: string
+  /** Show the transaction row. */
+  signature: boolean
+  spinner: boolean
+  primary: { label: string; action: PayAction } | null
+  secondary: { label: string; action: PayAction } | null
+  text: { label: string; action: PayAction } | null
+}
+
+const NOTHING = 'Nothing was sent and nothing was charged.'
+
+/** The backend's reason in plain words. Its own text is never shown (review A09); these are ours, per code. */
+export function refusalReason(code: string | null): string {
+  switch (code) {
+    case 'AMOUNT_TOO_LOW':
+      return 'the amount was lower than the price'
+    case 'WRONG_TOKEN':
+      return 'it was not paid in USDC'
+    case 'WRONG_RECIPIENT':
+      return "it was not paid into tradefolio.fi's USDC account"
+    case 'WRONG_PAYER':
+      return 'it was not paid from this wallet'
+    case 'REFERENCE_MISSING':
+      return "it did not carry this payment's reference"
+    case 'REFERENCE_EXPIRED':
+      return 'it arrived after this payment request had expired'
+    case 'REFERENCE_ALREADY_PAID':
+      return 'this payment request had already been paid by another transaction'
+    case 'TX_TOO_OLD':
+      return 'it is too old to be checked'
+    case 'TX_FAILED':
+      return 'Solana did not carry it out'
+    case 'AMBIGUOUS_PAYMENT':
+      return 'the transaction held more than one payment'
+    case 'TRANSFER_NOT_TOP_LEVEL':
+      return 'the payment was made through another program'
+    default:
+      return `the server refused it (${code ?? 'no reason given'})`
+  }
+}
+
+const base = (title: string, body: string): PayView => ({
+  body,
+  form: false,
+  primary: null,
+  secondary: null,
+  signature: false,
+  spinner: false,
+  text: null,
+  title,
+})
+
+export function payView(
+  s: { status: FlowStatus; notSent: NotSentReason | null; refusedCode: string | null; prepareFailed: boolean },
+  ctx: { price: string; to: string; until: string; hasPlan: boolean },
+): PayView {
+  const notSent = (lead: string): PayView => ({
+    ...base('Payment not sent', `${lead} ${NOTHING}`),
+    primary: { action: 'try-again', label: 'Try again' },
+  })
+  switch (s.status) {
+    case 'idle':
+    case 'preparing':
+      if (s.prepareFailed && s.status === 'idle') return notSent('Could not reach Solana. Check your connection.')
+      return { ...base('', ''), form: true }
+    case 'awaiting-wallet':
+      return { ...base('Approve in your wallet', `Check that it shows ${ctx.price} to ${ctx.to}, then approve.`), spinner: true }
+    case 'declined':
+      return {
+        ...base('Payment cancelled', NOTHING),
+        primary: { action: 'try-again', label: 'Try again' },
+        text: { action: 'not-now', label: 'Not now' },
+      }
+    case 'no-answer':
+      return notSent('Your wallet did not answer.')
+    case 'not-sent':
+      if (s.notSent === 'rejected') return notSent('Solana refused the payment before it was sent.') // NEW
+      if (s.notSent === 'discarded') return notSent('Your wallet returned something other than this payment, so it was not sent.') // NEW
+      if (s.notSent === 'wallet-changed') return notSent('Your wallet changed while it was open, so the payment was not sent.') // NEW
+      return notSent('The payment could not be saved safely on this phone, so it was not sent.') // NEW
+    case 'expired':
+      return notSent('Solana did not take the payment in time.') // NEW: its blockhash expired, so it can never land
+    case 'failed-on-chain':
+      // NEW: it landed and failed; no USDC moved, Solana kept its fee.
+      return {
+        ...base('Payment not sent', 'Solana did not carry out the payment, so no USDC was sent. Solana kept its network fee.'),
+        primary: { action: 'try-again', label: 'Try again' },
+      }
+    case 'sending':
+    case 'confirming':
+      return {
+        ...base(
+          'Payment sent',
+          'Waiting for Solana to make it final. This usually takes under a minute. Nothing more to do.',
+        ),
+        signature: true,
+        spinner: true,
+      }
+    case 'unconfirmed':
+      return {
+        ...base(
+          'Sent, not confirmed yet',
+          'Your payment was sent, but we could not confirm it, so nothing is unlocked yet. Do not pay again. Check again in a minute.',
+        ),
+        primary: { action: 'check-again', label: 'Check again' },
+        signature: true,
+      }
+    case 'refused':
+      return {
+        ...base(
+          'Payment not accepted',
+          `We could not accept this payment: ${refusalReason(s.refusedCode)}. Nothing is unlocked. Do not pay again. Keep the transaction signature below.`,
+        ),
+        signature: true,
+        text: { action: 'check-again', label: 'Check again' },
+      }
+    case 'unknown':
+      return {
+        ...base(
+          'Check your wallet first',
+          `We could not tell whether your wallet sent the payment. Look at its recent activity before you try again. If it shows ${ctx.price} to ${ctx.to}, do not pay again.`,
+        ),
+        secondary: { action: 'checked-nothing-sent', label: 'I have checked: nothing was sent' },
+      }
+    case 'done':
+      return {
+        ...base('Paid', `You have My plan, the check and the diary until ${ctx.until}. Nothing renews by itself.`),
+        primary: { action: 'continue', label: ctx.hasPlan ? 'Open my diary' : 'Write my plan' },
+      }
+  }
+}
+
+/** (e).3: why the pay button is disabled, as warning banner titles, USDC first. */
+export function payBlockers(b: {
+  usdc: bigint | null
+  lamports: bigint | null
+  needLamports: bigint
+  amount: bigint
+  usdcText: string | null
+  price: string
+}): { usdc: string | null; sol: string | null; unreadable: boolean } {
+  if (b.usdc === null || b.lamports === null) return { sol: null, unreadable: true, usdc: null }
+  return {
+    sol: b.lamports < b.needLamports ? "Your wallet has too little SOL for Solana's network fee." : null,
+    unreadable: false,
+    usdc: b.usdc < b.amount ? `You have ${b.usdcText ?? '0.00 USDC'}. This needs ${b.price}.` : null,
+  }
+}
