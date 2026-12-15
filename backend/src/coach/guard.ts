@@ -18,7 +18,28 @@ export const ADVICE_PATTERNS: readonly RegExp[] = [
   /\bguarantee(?:d|s)?\b/i,
 ];
 
-export const isAdvice = (text: string): boolean => ADVICE_PATTERNS.some((p) => p.test(text));
+/**
+ * T-PD-33 (QAS T-PD-FINAL-recheck finding 6): sentence by sentence. A sentence is advice when (a) it starts with a trade verb, or a
+ * trade verb follows "you should / you must / you need to / I recommend / I suggest / I would / consider / time to / now is the time
+ * to" (one word may sit between, as in "you should probably sell"); or (b) it predicts or promises. Past tense ("you sold at 10:00",
+ * "you entered late") is not a listed verb form, so review wording passes. One advice sentence replaces the whole reply.
+ */
+const VERB = String.raw`(?:buy|sell|short|long|go\s+long|go\s+short|hold|enter|exit|close|open|add|accumulate|take\s+profit|cut|scale\s+in|scale\s+out|dump|ape)`;
+const VERB_ING = String.raw`(?:buying|selling|shorting|going\s+long|going\s+short|holding|entering|exiting|closing|opening|adding|accumulating|taking\s+profit|cutting|scaling\s+in|scaling\s+out|dumping|aping)`;
+const TRIGGER = String.raw`(?:you\s+should|you\s+must|you\s+need\s+to|i\s+recommend|i\s+suggest|i\s+would|consider|time\s+to|now\s+is\s+the\s+time\s+to)`;
+/** A sentence that starts with one of these words used as a noun or adjective is description, not an order ("Long trades lost…"). */
+const NOUN_AFTER = String.raw`(?:trades?|positions?|entr(?:y|ies)|exits?|side|bias|price|prices|fees?|time|reasons?|rules?|plans?|levels?|interest|candles?|wicks?|orders?|was|were|is|are)\b`;
+const STARTS_WITH_VERB = new RegExp(String.raw`^${VERB}\b(?!\s+${NOUN_AFTER})`, "i");
+const AFTER_TRIGGER = new RegExp(String.raw`\b${TRIGGER}\s+(?:\w+\s+)?(?:that\s+you\s+|you\s+)?(?:${VERB}|${VERB_ING})\b`, "i");
+const PREDICTS = new RegExp(String.raw`\bwill\s+(?:\w+\s+)?(?:rise|fall|go\s+up|go\s+down|pump|dump|reach|hit)\b|\bis\s+going\s+to\b|\bprice\s+target\b|\bguarantee(?:d|s)?\b|\bcan(?:'|’)?t\s+lose\b|\bcannot\s+lose\b|\bcan\s+not\s+lose\b`, "i");
+
+export function sentences(text: string): string[] {
+  return text.split(/(?<=[.!?;:])\s+|\n+/).map((s) => s.trim().replace(/^(?:[-*•>#]+|\d+[.)])\s*/, "").replace(/^["'“‘(]+/, "").trim()).filter(Boolean);
+}
+
+export const isAdviceSentence = (s: string): boolean => STARTS_WITH_VERB.test(s) || AFTER_TRIGGER.test(s) || PREDICTS.test(s);
+
+export const isAdvice = (text: string): boolean => sentences(text).some(isAdviceSentence) || ADVICE_PATTERNS.some((p) => p.test(text));
 
 const enc = new TextEncoder();
 const b64url = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

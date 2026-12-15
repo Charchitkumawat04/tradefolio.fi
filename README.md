@@ -3,7 +3,7 @@
 Live crypto rule triggers, shown with their tested evidence, plus paper trading, for Android and the Solana Seeker.
 Built for the CoinGecko API × Superteam hackathon, track "Seeker Mobile Apps with CoinGecko Data" (`docs/HACKATHON.md`).
 
-> **Status: hackathon build, v0.2.0, not financial advice.** Paper trading only: no trade is ever placed. The only real transfers are the
+> **Status: hackathon build, not financial advice.** Paper trading only, with virtual money: no trade is ever placed. The only real transfers are the
 > ones you approve in your own wallet: 12 USDC for the plan, check and diary, and a 5 USDC fee for each restart after the first journey.
 > The in-app swap is **off** and shows "Coming soon".
 
@@ -23,7 +23,8 @@ Screenshots from the release-signed build on a Samsung Galaxy S23 FE against the
 
 1. Download `tradefolio-fi.apk` from the latest [GitHub release](https://github.com/Charchitkumawat04/tradefolio.fi/releases/latest) and check its SHA-256 against the release notes.
 2. On Android, allow installs from your browser or file manager, then open the APK.
-3. Have a Mobile Wallet Adapter wallet installed (tested with Phantom) to sign in. Browsing, challenges and charts work without a wallet.
+3. Have a Mobile Wallet Adapter wallet installed (tested with Phantom) to sign in. Browsing, Learn and charts work without a wallet.
+4. The app appears in the launcher as **Trade Folio**.
 
 The app talks to the production API at `https://tradefolio-api.tradefolio-backend.workers.dev`; no keys or setup are needed on the phone.
 
@@ -32,7 +33,7 @@ The app talks to the production API at `https://tradefolio-api.tradefolio-backen
 tradefolio.fi is a mobile app that checks eight fixed, pre-declared trading rules on hourly CoinGecko candles for SOL, BTC and ETH
 (24 rule and coin pairs, `docs/ADR/0002-data-and-quant.md`). When one of those rules fires on a freshly closed hour, the app shows it
 as a card with the plan that was tested (stop, target, 24-hour limit) and its evidence grade from a locked historical test. You can
-practise the plan as a **paper trade** with virtual money, or play history "challenges" in which the future is hidden until you reveal it.
+practise the plan as a **paper trade** with virtual money, and learn trading concepts in **Learn**, on real past hourly charts.
 
 What it is not:
 
@@ -72,8 +73,10 @@ All CoinGecko traffic goes through the backend (`backend/src/lib/ingest.ts`, `ba
 
 - **Discover:** live setups from `GET /v1/setups` with the `NO_RELIABLE_SETUP` state, each card's evidence and grade, and price charts drawn
   with Lightweight Charts on CoinGecko candles (`docs/ADR/0005-charts.md`).
-- **Play:** history challenges with a hidden future and a reveal (`/v1/challenges/next`, `/reveal`), and a **paper portfolio** (virtual orders
-  with stop, target and time limit, server-side ledger, order check by idempotency key).
+- **Learn:** eight lessons on trading concepts, each shown on real hourly charts of SOL, BTC or ETH. The markings on the charts are drawn
+  by fixed rules from the candles, never by hand. Every lesson ends with the notice that a marking describes what price did, does not
+  predict what it does next, and that no pattern was tested for profit. Learn replaces the earlier history challenge.
+- **Paper portfolio:** virtual orders with stop, target and time limit, a server-side ledger, and an order check by idempotency key.
 - **Sign in with Solana** through Mobile Wallet Adapter, as one combined wallet sheet. Tested with Phantom on a Samsung Galaxy S23 FE against
   the production API: signed in, session survived an app restart, paper portfolio read, sign-out revoked the session server-side
   (`docs/evidence/device/`, screenshots 18 to 21).
@@ -91,6 +94,25 @@ All CoinGecko traffic goes through the backend (`backend/src/lib/ingest.ts`, `ba
 - **New paper trade without a signal.** Signals are rare, so you can practise a trade of your own. It is labelled "Own idea", has no signal
   and no grade, and is not a tested signal.
 - **Floating tab bar.**
+
+### Added after v0.2.0
+
+- **Paper trading long or short, with leverage from 1x to 125x**, all with virtual money.
+  - The margin is what leaves the paper balance. The entry fee is paid out of it, so the position is margin × leverage / (1 + fee × leverage).
+  - Above 1x a stop is required. A stop at or beyond the liquidation price is refused.
+  - Liquidation is at entry × (1 − 1/leverage) for a long and entry × (1 + 1/leverage) for a short; a 1x long has none. A liquidated
+    trade closes at that price, and a trade never loses more than its margin, fees included.
+  - The loss at the stop counts spread, slippage and both fees. An order whose loss at the stop exceeds the plan's limit is refused, or
+    cancelled before it opens if the real fill would exceed it.
+  - **No funding cost is modelled.**
+- **In-app notifications** for paper fills and closes, plan access and a held restart receipt. They are built from what the app already fetched: no
+  push, no background work.
+- **AI Coach (OpenAI).** It reviews your past paper decisions; it does not tell you what to trade.
+  - It asks for your consent first. Your messages in the chat and your last 30 paper trades are sent to OpenAI to write the reply.
+  - It gives feedback on past decisions only. A reply that tells you to trade, predicts price or promises a result is replaced on the
+    server by a fixed sentence.
+  - The server signs each reply, and the app must send it back unchanged: altered turns are refused.
+  - 30 replies per wallet per UTC day. Plan access is required.
 
 ### How the wallet is used
 
@@ -172,7 +194,18 @@ v0.2.0, plan, payments and wallet actions:
 - **QAS T-PD-14-recheck:** FAIL, three P1 on paid restart: the approval copy, receipt evidence that could be erased, and a paid restart that could be lost. These are addressed in T-PD-17.
 - **QAS T-PD-06** (sentences made untrue by payments): FAIL with corrections. Applied in T-PD-07.
 - **UXR T-PD-07-web:** 94/100, pass with minor polish.
-- **QAS T-PD-17-recheck:** FAIL, no P0, two P1 on paid restart: a second payable quote after a refused payment, and overlapping identical retries marked unmatched. Both are addressed in T-PD-21 (backend) and T-PD-22 (app). Those two fixes have not been rechecked by Codex. The report's P2 items remain open.
+- **QAS T-PD-17-recheck:** FAIL, no P0, two P1 on paid restart: a second payable quote after a refused payment, and overlapping identical retries marked unmatched. Both are addressed in T-PD-21 (backend) and T-PD-22 (app). The report's P2 items remain open.
+- **QAS T-PD-FINAL** (final release check): **FAIL, seven P1**, no P0. They are addressed in T-PD-30 (paid-restart quote, loss limit, sizing,
+  liquidation, journey figures, coach consent) and T-PD-32 (coach prompt and enforcement). **QAS T-PD-FINAL-recheck: FAIL.**
+  - Findings 2 (plan loss cap), 3 (exposure), 4 (liquidation) and 7 (coach consent) are **closed**.
+  - Findings 1, 5 and 6 are **partial**, and this remains:
+    - **1, paid restart:** two concurrent pre-sign refreshes can still receive the same payable quote, so two approvals could pay
+      5 USDC twice. There is no exclusive reservation of one signing attempt per wallet and journey.
+    - **5, journey P&L:** the figures are computed from order rows, so the 90-day cleanup of old rows can drop a loss from them. Per-journey totals
+      kept independently of row retention are not built.
+    - **6, coach:** a reply that said "Sell your BTC today." passed the output check. The check is now sentence-based (T-PD-33), but it is a
+      list of patterns, not a check that renders only approved feedback types.
+  - Report: `docs/reviews/qa/T-PD-FINAL-recheck.md`.
 
 Website and earlier app (v0.1.x):
 
@@ -196,7 +229,7 @@ npm install
 cp .dev.vars.example .dev.vars          # then set COINGECKO_API_KEY=<your CoinGecko key>
 npx wrangler d1 migrations apply DB --local
 npm run dev                             # wrangler dev --test-scheduled; prints the local URL
-npm test                                # vitest, mocks only, no live CoinGecko or Solana calls (356 tests)
+npm test                                # vitest, mocks only, no live CoinGecko, Solana or OpenAI calls (384 tests)
 npm run typecheck
 ```
 
@@ -209,7 +242,7 @@ cd mobile
 npm install
 export EXPO_PUBLIC_API_URL=https://<your-worker-origin>       # bare https origin
 export EXPO_PUBLIC_API_ORIGIN_PIN=https://<your-worker-origin> # optional pin; must equal the API origin
-npm test                                                       # vitest (1,386 tests)
+npm test                                                       # vitest (1,598 tests)
 npm run check:release-env                                      # release gate for the variables above
 npm run android                                                # development build (needs a device or emulator)
 ```
@@ -237,12 +270,17 @@ From `STATUS.md` ("Not verified / open") and the reviews:
 - HSTS and ingress limits are not separately verified (workers.dev default TLS). The by-key lookup has no Worker-side rate limit.
 - APK release signing and size, and the public repository, are not finalised. The wallet test coverage is one phone (Samsung Galaxy S23 FE) and one wallet (Phantom).
 - **Signals are rare.** None of the 24 rule and coin pairs (0 of 24) is evidence-qualified, and a card appears only when a tested condition recurs.
-- **Paper fills appear only after the hour closes.** Paper trades are long only, at 1x.
+- **Paper fills appear only after the hour closes.** Leveraged paper trades model no funding cost.
 - **The daily limit, the plan and the diary are stored on the phone,** per phone, not on the server. They do not follow the wallet to
   another device.
 - **The backend reads Solana through a single RPC provider.** A second one can be configured to cross-check.
 - **Version 1 transactions are not supported.** The backend answers `TX_VERSION_UNSUPPORTED`.
 - The signals and quotes depend on CoinGecko availability; when the newest bar is older than two hours the app shows a data-stale state instead of a current signal.
+- **Paid restart:** the double-payment race is narrowed, not closed. The server no longer quotes a payable restart while a payment is
+  held, and the app fetches a fresh quote just before opening the wallet, but there is no exclusive reservation before signing.
+- **A held restart payment is released by hand** after reconciliation.
+- **The P2 items of QAS T-PD-17-recheck remain open.**
+- **The AI Coach** depends on OpenAI. Its output check is a fixed list of patterns, and it is off whenever the key or model is not set.
 - The README itself is a draft for the submission.
 
 ## Notes on this public repository
