@@ -11,6 +11,7 @@ import { KeyValue } from './entry-screen'
 import { DiaryLocked } from './paywall'
 import { dateLabel } from './plan'
 import { markSummarySeen } from './store'
+import { WhenStoreReady } from './store-gate'
 import { useDiaryAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
 import { useEffect } from 'react'
@@ -21,7 +22,11 @@ import { useEffect } from 'react'
 export function SummaryScreen() {
   const access = useDiaryAccess()
   if (access !== 'open') return <DiaryLocked access={access} />
-  return <SummaryOpen />
+  return (
+    <WhenStoreReady>
+      <SummaryOpen />
+    </WhenStoreReady>
+  )
 }
 
 function SummaryOpen() {

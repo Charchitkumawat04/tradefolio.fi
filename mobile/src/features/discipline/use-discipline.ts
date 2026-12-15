@@ -56,6 +56,8 @@ export function useDisciplineNow() {
     plan,
     planOffered: d.planOffered,
     readFailed: d.readFailed,
+    /** loading, ready or unreadable (T-PD-08 A2): only 'ready' may be read as "no plan" or "no entries". */
+    status: d.status,
     summariesSeen: d.summariesSeen,
     tradesToday: count,
     tz,

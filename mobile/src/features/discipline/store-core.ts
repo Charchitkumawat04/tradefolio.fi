@@ -24,15 +24,23 @@ export function memoryKv(): Kv {
   }
 }
 
+export type Part = 'plan' | 'diary' | 'flags'
+
 export interface DisciplineState {
   /** The wallet whose data this is; null for the signed-out (guest) scope. */
   wallet: string | null
+  /**
+   * ready: both the plan and the diary were read and validated. unreadable: one of them failed (`unreadable` says
+   * which); nothing is published and every write is refused until a retry reads it or the user deletes it (A2).
+   */
+  status: 'ready' | 'unreadable'
+  unreadable: Part[]
   versions: PlanVersion[]
   diary: DiaryEntry[]
   planOffered: boolean
   /** How many 20-trade summaries the user has opened (the next one shows as a panel until opened). */
   summariesSeen: number
-  /** The plan or the diary could not be read from storage. */
+  /** Same as status 'unreadable' (kept for the screens written before T-PD-08). */
   readFailed: boolean
 }
 
@@ -40,10 +48,91 @@ const EMPTY = (wallet: string | null): DisciplineState => ({
   diary: [],
   planOffered: false,
   readFailed: false,
+  status: 'ready',
   summariesSeen: 0,
+  unreadable: [],
   versions: [],
   wallet,
 })
+
+// ---- validation (A2): anything that is not exactly what the app writes is unreadable ----------------------------------
+
+type O = Record<string, unknown>
+const isObj = (x: unknown): x is O => typeof x === 'object' && x !== null && !Array.isArray(x)
+const isInt = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x)
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
+const numOrNull = (x: unknown) => x === null || isNum(x)
+const strOrNull = (x: unknown) => x === null || typeof x === 'string'
+const hour = (x: unknown) => isInt(x) && x >= 0 && x <= 23
+
+function validCoin(c: unknown): boolean {
+  return (
+    isObj(c) &&
+    typeof c.on === 'boolean' &&
+    typeof c.anyTime === 'boolean' &&
+    (c.market === 'spot' || c.market === 'perp') &&
+    hour(c.fromHour) &&
+    hour(c.toHour)
+  )
+}
+
+export function validPlan(p: unknown): p is TradingPlan {
+  if (!isObj(p)) return false
+  const nums = [
+    'capitalUsd',
+    'availableUsd',
+    'monthlyTargetPct',
+    'leverage',
+    'marginPerTradeUsd',
+    'stopLossPct',
+    'takeProfitPct',
+    'maxLossPerTradeUsd',
+    'maxTradesPerDay',
+  ]
+  return (
+    nums.every((k) => numOrNull(p[k])) &&
+    (p.marginMode === 'spot' || p.marginMode === 'isolated' || p.marginMode === 'cross') &&
+    isObj(p.coins) &&
+    ['SOL', 'BTC', 'ETH'].every((a) => validCoin((p.coins as O)[a])) &&
+    Array.isArray(p.rules) &&
+    p.rules.every((r) => isObj(r) && typeof r.id === 'string' && typeof r.text === 'string')
+  )
+}
+
+export function validVersions(x: unknown): x is PlanVersion[] {
+  return (
+    Array.isArray(x) &&
+    x.every((v) => isObj(v) && isInt(v.version) && v.version > 0 && isInt(v.savedAt) && validPlan(v.plan))
+  )
+}
+
+const STATES = new Set(['sending', 'placed', 'unknown', 'not_placed'])
+
+export function validEntry(e: unknown): e is DiaryEntry {
+  return (
+    isObj(e) &&
+    typeof e.id === 'string' &&
+    isInt(e.journey) &&
+    typeof e.wallet === 'string' &&
+    isInt(e.createdTs) &&
+    typeof e.signalId === 'string' &&
+    typeof e.asset === 'string' &&
+    isNum(e.sizeUsd) &&
+    (e.planVersion === null || isInt(e.planVersion)) &&
+    Array.isArray(e.rows) &&
+    Array.isArray(e.rules) &&
+    typeof e.confirmedBreak === 'boolean' &&
+    typeof e.reasoning === 'string' &&
+    typeof e.state === 'string' &&
+    STATES.has(e.state) &&
+    strOrNull(e.orderId) &&
+    strOrNull(e.orderStatus) &&
+    strOrNull(e.key) &&
+    (e.result === null || isObj(e.result))
+  )
+}
+
+export const validDiary = (x: unknown): x is DiaryEntry[] => Array.isArray(x) && x.every(validEntry)
 
 // The keys of the phone-wide store before T-PD-08 (unprefixed, unencrypted instance).
 const LEGACY = { diary: 'diary-v1', offered: 'plan-offered-v1', plan: 'plan-versions-v1', seen: 'summaries-seen-v1' }
@@ -68,26 +157,39 @@ export function createDisciplineCore(kv: Kv, legacy: Kv | null) {
   const listeners = new Set<() => void>()
   const emit = () => listeners.forEach((l) => l())
 
+  /** Both keys are read and validated before anything is published (A2). */
   function read(wallet: string | null): DisciplineState {
     const k = keys(wallet)
-    let readFailed = false
-    const json = <T>(key: string, fallback: T): T => {
+    const bad: Part[] = []
+    const json = <T>(part: Part, key: string, fallback: T, valid: (x: unknown) => boolean): T => {
+      let raw: string | undefined
       try {
-        const raw = kv.getString(key)
-        return raw ? (JSON.parse(raw) as T) : fallback
+        raw = kv.getString(key)
       } catch {
-        readFailed = true
+        bad.push(part)
         return fallback
       }
+      if (raw === undefined) return fallback
+      try {
+        const v: unknown = JSON.parse(raw)
+        if (valid(v)) return v as T
+      } catch {
+        // falls through
+      }
+      bad.push(part)
+      return fallback
     }
-    return {
-      diary: json<DiaryEntry[]>(k.diary, []),
-      planOffered: kv.getString(k.offered) === 'true',
-      readFailed,
-      summariesSeen: json<number>(k.seen, 0),
-      versions: json<PlanVersion[]>(k.plan, []),
-      wallet,
+    const versions = json<PlanVersion[]>('plan', k.plan, [], validVersions)
+    const diary = json<DiaryEntry[]>('diary', k.diary, [], validDiary)
+    const summariesSeen = json<number>('flags', k.seen, 0, (x) => isInt(x) && x >= 0)
+    let planOffered = false
+    try {
+      planOffered = kv.getString(k.offered) === 'true'
+    } catch {
+      bad.push('flags')
     }
+    if (bad.length) return { ...EMPTY(wallet), readFailed: true, status: 'unreadable', unreadable: bad }
+    return { ...EMPTY(wallet), diary, planOffered, summariesSeen, versions }
   }
 
   /** The phone-wide data of before, moved once into the wallet signed in at the first start that has one. */
@@ -143,6 +245,7 @@ export function createDisciplineCore(kv: Kv, legacy: Kv | null) {
   /** Writes to storage first, then to memory: a write that fails leaves both as they were. */
   function commit(patch: Partial<DisciplineState>) {
     if (!opened) throw new StoreRefused('The plan and diary are not loaded yet.')
+    if (state.status !== 'ready') throw new StoreRefused('The plan or diary on this phone could not be read.')
     const k = keys(state.wallet)
     if (patch.versions) kv.set(k.plan, JSON.stringify(patch.versions))
     if (patch.diary) kv.set(k.diary, JSON.stringify(patch.diary))
@@ -165,6 +268,19 @@ export function createDisciplineCore(kv: Kv, legacy: Kv | null) {
       kv.set(MIGRATED, 'cleared')
       state = EMPTY(state.wallet)
       emit()
+    },
+    /** The user's choice on the recovery screen: deletes only the parts that cannot be read, then reads again. */
+    deleteUnreadable() {
+      const k = keys(state.wallet)
+      for (const part of state.unreadable) {
+        if (part === 'plan') kv.remove(k.plan)
+        if (part === 'diary') kv.remove(k.diary)
+        if (part === 'flags') {
+          kv.remove(k.seen)
+          kv.remove(k.offered)
+        }
+      }
+      open(state.wallet)
     },
     /** The entry with this id, only if it is the current wallet's. */
     findEntry(id: string): DiaryEntry | null {
@@ -191,6 +307,7 @@ export function createDisciplineCore(kv: Kv, legacy: Kv | null) {
       return () => void listeners.delete(l)
     },
     syncDiary(orders: Parameters<typeof syncEntries>[1], found?: Parameters<typeof syncEntries>[2]) {
+      if (state.status !== 'ready') throw new StoreRefused('The diary on this phone could not be read.')
       const diary = syncEntries(state.diary, orders, found)
       if (diary !== state.diary) commit({ diary })
     },

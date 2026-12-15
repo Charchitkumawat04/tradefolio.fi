@@ -36,6 +36,7 @@ import {
 } from './diary'
 import { DiaryLocked } from './paywall'
 import { timeLabel } from './plan'
+import { WhenStoreReady } from './store-gate'
 import { useDiaryAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
 
@@ -57,7 +58,11 @@ export function shortDate(sec: number, tz: number): string {
 export function DiaryScreen() {
   const access = useDiaryAccess()
   if (access !== 'open') return <DiaryLocked access={access} tabRoot />
-  return <DiaryOpen />
+  return (
+    <WhenStoreReady title="Diary">
+      <DiaryOpen />
+    </WhenStoreReady>
+  )
 }
 
 function DiaryOpen() {

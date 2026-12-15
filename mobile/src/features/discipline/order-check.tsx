@@ -17,6 +17,7 @@ import { applyOrder, buildEntry } from './diary'
 import { pct1, planFigures } from './plan'
 import { useJourney } from './seams'
 import { addEntry, currentPlan, getDiscipline, markPlanOffered, newEntryId, removeEntry, updateEntry } from './store'
+import { UNREADABLE_TITLE, UnreadableNotice } from './store-gate'
 import { useDiaryAccess } from './use-access'
 import { useDisciplineNow } from './use-discipline'
 
@@ -204,6 +205,24 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
       />
     </View>
   ) : null
+
+  if (access === 'open' && s.status !== 'ready') {
+    // T-PD-08 A2: a plan that is loading or cannot be read is never "no plan". Nothing is sent until it is read.
+    return {
+      active: false,
+      after,
+      banner: s.status === 'unreadable' ? <UnreadableNotice /> : null,
+      block: null,
+      button: (label) => ({ disabled: true, label, variant: 'primary' }),
+      line: (
+        <T style={{ textAlign: 'center' }} variant="meta">
+          {s.status === 'unreadable' ? UNREADABLE_TITLE : 'Reading your plan…'}
+        </T>
+      ),
+      offer: null,
+      onPress: () => undefined,
+    }
+  }
 
   if (!planV || !outcome) {
     return {

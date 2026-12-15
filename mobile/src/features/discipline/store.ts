@@ -14,7 +14,8 @@ import { createDisciplineCore, type DisciplineCore, type DisciplineState, type K
 // every scope (PLAN_DIARY.md (b).8).
 
 export type StoreStatus = 'loading' | 'ready' | 'unreadable'
-export type State = DisciplineState & { status: StoreStatus }
+/** loading: the key, the session or the storage is not read yet. ready / unreadable: see store-core.ts (A2). */
+export type State = Omit<DisciplineState, 'status'> & { status: StoreStatus }
 
 const KEY_NAME = 'discipline-store-key-v1'
 const STORE_ID = 'tradefolio-discipline-v2'
@@ -44,6 +45,7 @@ let snapshot: State = {
   readFailed: false,
   status: 'loading',
   summariesSeen: 0,
+  unreadable: [],
   versions: [],
   wallet: null,
 }
@@ -51,12 +53,11 @@ const listeners = new Set<() => void>()
 
 function publish() {
   if (bootFailed) {
-    snapshot = { ...snapshot, diary: [], readFailed: true, status: 'unreadable', versions: [] }
+    snapshot = { ...snapshot, diary: [], readFailed: true, status: 'unreadable', unreadable: ['plan', 'diary'], versions: [] }
   } else if (core && sessionStore.isHydrated()) {
-    const s = core.state()
-    snapshot = { ...s, status: s.readFailed ? 'unreadable' : 'ready' }
+    snapshot = core.state()
   } else {
-    snapshot = { ...snapshot, diary: [], status: 'loading', versions: [] }
+    snapshot = { ...snapshot, diary: [], readFailed: false, status: 'loading', unreadable: [], versions: [] }
   }
   listeners.forEach((l) => l())
 }
@@ -115,6 +116,11 @@ export function getDiscipline(): State {
 export function retryDiscipline() {
   if (!core) void boot()
   else follow()
+}
+
+/** The user's choice on the recovery screen: deletes only the parts of this wallet's data that cannot be read. */
+export function deleteUnreadableDiscipline() {
+  if (core && snapshot.status === 'unreadable') core.deleteUnreadable()
 }
 
 /** The plan in force, or null when none is saved. */
