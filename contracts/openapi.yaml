@@ -163,7 +163,7 @@ paths:
         "400": { description: "`code` is BAD_REQUEST, INVALID_MARKET, INVALID_SETUP_ID or INVALID_IDEMPOTENCY_KEY", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "401": { $ref: "#/components/responses/Error" }
         "409": { description: "`code` is POSITION_ALREADY_OPEN, DATA_STALE, CONFLICT (lost concurrent write; retry) or CAPITAL_NOT_COMMITTED (the wallet has no capital commitment; commit first)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "422": { description: "`code` is INVALID_AMOUNT, INSUFFICIENT_CASH, UNSUPPORTED_LEVERAGE or INVALID_SL_TP", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "`code` is INVALID_AMOUNT, INSUFFICIENT_CASH, INVALID_SL_TP, INVALID_SIDE, INVALID_LEVERAGE (not a whole number 1 to 125), STOP_REQUIRED (leverage above 1 without `sl_price`), STOP_BEYOND_LIQUIDATION, INVALID_MAX_LOSS or PLAN_LOSS_EXCEEDED (the loss at the stop, with costs, exceeds `max_loss_micro_usd`)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/positions/{orderId}/close:
     post:
@@ -206,7 +206,7 @@ paths:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/CapitalChallenge" } } } }
         "400": { description: "`code` is BAD_REQUEST", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "401": { $ref: "#/components/responses/Error" }
-        "409": { description: "`code` is CAPITAL_ALREADY_COMMITTED (committed and `restart` is not true)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`code` is CAPITAL_ALREADY_COMMITTED (committed and `restart` is not true), RESTART_FEE_UNMATCHED (T-PD-21: a restart while a paid receipt is held; body adds `signature`, `unmatched_fee` {signature, amount, base_units} and `current_journey`, and has no `nonce`, `memo` or `restart_fee`, so nothing is payable. T-PD-30: a payable quote is issued and returned only while no hold is open and the journey is unchanged) or CONFLICT (the journey changed; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "422": { description: "`code` is CAPITAL_OUT_OF_RANGE", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/capital/commit:
@@ -220,7 +220,7 @@ paths:
         "400": { description: "`code` is INVALID_TX_SIGNATURE or BAD_REQUEST", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "401": { $ref: "#/components/responses/Error" }
         "404": { description: "`code` is TX_NOT_FOUND (not seen yet; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "409": { description: "`code` is CAPITAL_NONCE_USED, CAPITAL_NONCE_EXPIRED (the memo landed after the message expired), CAPITAL_ALREADY_COMMITTED, TX_ALREADY_USED, TX_NOT_FINALIZED (retry) or CONFLICT (retry the same body)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`code` is CAPITAL_NONCE_USED, CAPITAL_NONCE_EXPIRED (the memo landed after the message expired), CAPITAL_ALREADY_COMMITTED, TX_ALREADY_USED, TX_NOT_FINALIZED (retry), CONFLICT (retry the same body) or RESTART_FEE_UNMATCHED (T-PD-21: a restart while a paid receipt is held; no journey is granted). CAPITAL_ALREADY_COMMITTED, CAPITAL_NONCE_USED and RESTART_FEE_UNMATCHED carry `current_journey`", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "422": { description: "`code` is CAPITAL_NONCE_UNKNOWN, TX_REQUIRED, TX_FAILED, TX_EXTRA_INSTRUCTION, TX_WRONG_SIGNER, MEMO_MISMATCH, TX_TOO_OLD or TX_VERSION_UNSUPPORTED (a transaction version the backend does not read; final for that signature, nothing written, the nonce stays usable for a version 0 or legacy transaction)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "503": { description: "`code` is RPC_UNAVAILABLE (missing or contradictory chain evidence), RPC_DISAGREEMENT (two configured providers disagree) or RPC_NOT_CONFIGURED. Nothing was written and the nonce is not spent; retry the same body later", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -296,6 +296,44 @@ paths:
         - { name: since_ts, in: query, schema: { type: integer } }
       responses:
         "200": { description: ok, content: { application/json: { schema: { type: object, required: [signals], properties: { signals: { type: array, items: { $ref: "#/components/schemas/SignalRecord" } } } } } } }
+  /v1/diary/coach:
+    post:
+      tags: [paper]
+      summary: "AI Coach (T-PD-27, T-PD-32): one OpenAI reply about the wallet's own past paper decisions. Sends the chat and the last 30 paper trades; feedback on past decisions only"
+      security: [ { session: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages, consent]
+              properties:
+                consent: { const: true }
+                messages:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  description: "Ends with a user turn. Assistant turns must carry the `reply_sig` the server returned with them, unaltered"
+                  items:
+                    type: object
+                    required: [role, content]
+                    properties:
+                      role: { enum: [user, assistant] }
+                      content: { type: string, minLength: 1, description: "user: at most 2,000 characters; assistant: at most 4,000" }
+                      reply_sig: { type: string, description: "required on assistant turns" }
+      responses:
+        "200":
+          description: "the reply; a reply that tells the user to trade, predicts price or promises a result is replaced by a fixed sentence"
+          content: { application/json: { schema: { type: object, required: [reply, reply_sig], properties: { reply: { type: string }, reply_sig: { type: string, description: "HMAC over wallet and reply; send back with the assistant turn" } } } } }
+        "400": { description: "`code` is COACH_CONSENT_REQUIRED, COACH_BAD_HISTORY (unsigned or altered assistant turn, or the last turn is not the user's), BAD_REQUEST (limits, or `context` sent) or INVALID_JSON", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { description: "`code` is PLAN_ACCESS_REQUIRED", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "413": { description: "`code` is PAYLOAD_TOO_LARGE (512 KB on this route)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is COACH_LIMIT (30 replies per wallet per UTC day)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "502": { description: "`code` is COACH_UPSTREAM_ERROR", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`code` is COACH_NOT_CONFIGURED (no OpenAI key or model)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "504": { description: "`code` is COACH_TIMEOUT (25 s)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 components:
   securitySchemes:
     session: { type: http, scheme: bearer }
@@ -504,13 +542,16 @@ components:
       properties: { token: { type: string }, address: { type: string }, expires_ts: { type: integer } }
     OrderRequest:
       type: object
-      required: [market_id, direction, notional_micro_usd, sl_price, tp_price, horizon_bars]
+      required: [market_id, notional_micro_usd, sl_price, tp_price, horizon_bars]
+      description: "`direction` or `side` is required; if both are sent they must agree (T-PD-27)."
       properties:
         market_id: { type: string }
         setup_id: { type: [string, "null"] }
         direction: { enum: [LONG, SHORT] }
-        notional_micro_usd: { type: integer, minimum: 1000000 }
-        leverage: { type: integer, enum: [1], default: 1, description: "1x only in the MVP" }
+        side: { enum: [long, short], description: "T-PD-27: may be sent instead of `direction`" }
+        notional_micro_usd: { type: integer, minimum: 1000000, description: "the margin taken from paper cash" }
+        leverage: { type: integer, minimum: 1, maximum: 125, default: 1, description: "T-PD-27: whole number 1 to 125" }
+        max_loss_micro_usd: { type: integer, minimum: 0, description: "T-PD-30: the plan's loss limit. Refused at placement (PLAN_LOSS_EXCEEDED) or cancelled before opening if the loss at the stop exceeds it" }
         sl_price: { type: integer, description: micro-USD }
         tp_price: { type: integer, description: micro-USD }
         horizon_bars: { type: integer, minimum: 1, maximum: 720 }
@@ -533,11 +574,17 @@ components:
         entry_price: { type: [integer, "null"] }
         exit_ts: { type: [integer, "null"] }
         exit_price: { type: [integer, "null"] }
-        exit_reason: { enum: [TP, SL, TIMEOUT, MANUAL, GAP, null], description: "GAP = forced exit at the first valid open after a missing or invalid bar (ADR 0002)" }
-        cancel_reason: { enum: [ENTRY_BAR_MISSING, ENTRY_BAR_INVALID, USER_CANCELLED, BARRIERS_AT_FILL, SIZE_TOO_SMALL, null], description: "set when status is CANCELLED" }
+        exit_reason: { enum: [TP, SL, TIMEOUT, MANUAL, GAP, LIQUIDATED, null], description: "GAP = forced exit at the first valid open after a missing or invalid bar (ADR 0002). LIQUIDATED (T-PD-27/30) = closed at exactly the liquidation price, loss capped at the margin" }
+        cancel_reason: { enum: [ENTRY_BAR_MISSING, ENTRY_BAR_INVALID, USER_CANCELLED, BARRIERS_AT_FILL, SIZE_TOO_SMALL, PLAN_LOSS_EXCEEDED, null], description: "set when status is CANCELLED" }
         fees_micro_usd: { type: integer }
         pnl_micro_usd: { type: [integer, "null"], description: "net of both-side fees and slippage; null until closed" }
         close_requested: { type: boolean }
+        side: { enum: [long, short] }
+        leverage: { type: integer, minimum: 1, maximum: 125 }
+        position_notional_micro_usd: { type: integer, description: "T-PD-30: margin × L / (1 + fee × L) until filled; then filled quantity × entry price" }
+        liquidation_price: { type: [integer, "null"], description: "micro-USD; null for a 1x long and until filled" }
+        loss_at_stop_micro_usd: { type: [integer, "null"], description: "T-PD-30: loss if closed at the stop, with the stop's fill cost and both fees; null until filled" }
+        max_loss_micro_usd: { type: [integer, "null"], description: "T-PD-30: the plan limit sent with the order" }
     Portfolio:
       type: object
       required: [address, starting_cash_micro_usd, cash_micro_usd, equity_micro_usd, realized_pnl_micro_usd, fees_paid_micro_usd, orders, as_of_ts]
@@ -551,6 +598,18 @@ components:
         orders: { type: array, items: { $ref: "#/components/schemas/Order" } }
         as_of_ts: { type: integer }
         journey: { type: [integer, "null"], description: "current journey number; null before any commitment (v0.6.0)" }
+        journey_stats:
+          type: object
+          description: "T-PD-30: over every closed order of the current journey, not only the listed page. Losses are positive magnitudes"
+          required: [realized_pnl_micro_usd, fees_micro_usd, wins, losses, wins_micro_usd, losses_micro_usd, largest_loss_micro_usd]
+          properties:
+            realized_pnl_micro_usd: { type: integer }
+            fees_micro_usd: { type: integer }
+            wins: { type: integer }
+            losses: { type: integer }
+            wins_micro_usd: { type: integer }
+            losses_micro_usd: { type: integer }
+            largest_loss_micro_usd: { type: integer }
     PaperCapital:
       type: object
       required: [address, journey, committed, amount_micro_usd, committed_ts, legacy, signature_verified, tx_signature, policy]
