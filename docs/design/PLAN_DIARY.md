@@ -12,6 +12,7 @@ Style: the green simple app, exactly as `docs/design/SIMPLE_CHANGES.md` section 
 | (d) | Diary | Ready |
 | (e) | Paywall and payment | Ready |
 | (f) | Capital commitment | Ready |
+| (j) | Kill switch and journeys (placed after (f)) | Ready |
 | (g) | The eight paradoxes | Ready |
 | (h) | Later, one line each | Ready |
 | (i) | Open questions | For A0 |
@@ -309,7 +310,7 @@ Opening My plan with nothing saved shows the screen of (b).2 with every box empt
 
 Stack header "Earlier versions". A list, newest first. Each row: **"Version 2"** in `bodyStrong`; under it in `meta`, `muted`, **"Saved 15 Dec 2026, 14:05. In use until 16 Dec 2026, 09:30."** (the newest reads "In use now."). Tapping a row opens the plan screen read-only: every field disabled, no Save button, and at the top a `Notice`: **"Version 2. You cannot edit an earlier version."** Versions are never deleted by the user except through Profile, "Clear data".
 
-Profile's "Clear data" alert gains one sentence: **"This also deletes your plan and your diary from this phone."**
+Profile's "Clear data" alert gains two sentences: **"This also deletes your plan and your diary from this phone. Your journey numbers and their final figures stay with your wallet."**
 
 ---
 
@@ -881,7 +882,7 @@ Accounts that existed before today keep their 10,000 and never see this screen.
 | Element | Copy |
 |---|---|
 | Heading (`lead`) | "Choose your paper capital, once" |
-| Body (`body`, `muted`) | "The virtual money your paper trades start from. After you commit it, it can never be changed or reset. A loss stays lost, as it would with real money." |
+| Body (`body`, `muted`) | "The virtual money your paper trades start from. After you commit it, it can never be changed or reset. A loss stays lost, as it would with real money. The only way to start over is the kill switch in Profile, which ends this journey and keeps it on the record." (The ASCII above shows the first three sentences; all four are the copy.) |
 | Field label | "Paper capital", unit "$", placeholder "0.00" |
 | Helper | "From $100.00 to $100,000.00." (the range the backend gives) |
 | Text button under the field, only if a plan is saved **[L]** | "Use my plan's capital: $1,000.00" |
@@ -918,7 +919,8 @@ No second confirmation inside the app: the wallet's own approval is the confirma
 ### (f).4 The portfolio afterwards
 
 - Under the line "Virtual money. No deposits, payouts or prizes.", in `meta`, `muted`: **"Started from $1,000.00, committed on Solana on 15 Dec 2026."** For an account from before today: **"Started from $10,000.00."**
-- The Row **"Reset portfolio"** is gone for every account whose capital is committed. Nothing replaces it.
+- The Row **"Reset portfolio"** is gone for every account, accounts from before today included. The only restart is the kill switch in Profile ((j)). In its place under "About paper trades", one line in `meta`, `muted`: **"To start over, use the kill switch in Profile. It ends this journey and keeps it on the record."**
+- The journey number shows above the equity ((j).4).
 - Under "About paper trades", a Row **"My capital commitment"** **[L]**: the amount, the date, the note word for word, and the Row "Transaction" · "{sig}" (tap copies it).
 
 ### (f).5 Signed out
@@ -927,11 +929,174 @@ The signed-out paper screen of `SIMPLE_CHANGES.md` 3.3 stays as it is, with one 
 
 ---
 
+## (j) The kill switch and journeys
+
+Founder's addition (2026-12-15), in the brief's "Paper capital" section. The kill switch is the only way to start over. It ends the current journey, keeps that journey's diary and results as read-only history, and needs a new capital commitment in a new on-chain memo transaction. Journeys are numbered and the number is always shown, so a restart is a recorded decision and never a way to hide a result.
+
+A **journey** is one paper account from its capital commitment to its end. The first is journey 1. An account from before today is journey 1, started from $10,000.00.
+
+Below, `{n}` is the current journey's number and `{n+1}` the next.
+
+### (j).1 The entry in Profile
+
+Signed in, with committed capital (accounts from before today included). A new section between "About" and "This device":
+
+```
+│ Paper journey                            │  SectionHead
+│ Journey             2, since 15 Dec 2026 │  key and value row
+│ Kill switch                            › │  Row, icon `power`
+```
+
+- Section heading **"Paper journey"**.
+- Key **"Journey"**, value **"{n}, since 15 Dec 2026"**.
+- Row **"Kill switch"**, Lucide `power` icon in `ink` (add to the vendored set). No second line, no end text. The label and icon are `ink`, not red: the row is a way in, and the screen behind it does the explaining.
+- Signed out, or signed in with no capital committed yet: the section does not show.
+
+Route `profile/kill-switch`.
+
+### (j).2 The explanation and confirmation screen
+
+Stack header "Kill switch".
+
+```
+┌──────────────────────────────────────────┐
+│ ‹  Kill switch                           │
+├──────────────────────────────────────────┤
+│ End journey 2 and start again            │  lead
+│ This is the only way to restart. It      │  body, muted
+│ hides nothing: journey 2 stays on the    │
+│ record, and the next one is numbered 3.  │
+│                                          │
+│ Journey 2 so far                         │  SectionHead
+│ Started from      $1,000.00, 15 Dec 2026 │  key and value rows
+│ Equity now        $874.20                │
+│ Closed trades     14                     │
+│ Followed the plan 11 of 14               │
+│                                          │
+│ What happens                             │  SectionHead
+│ 1  Journey 2 ends. Any paper order that  │  numbered, body
+│    is open or waiting is closed.         │
+│ 2  Its diary and final figures are kept  │
+│    as history. You can read them. You    │
+│    cannot change or delete them.         │
+│ 3  You choose a new paper capital and    │
+│    commit it in a new note on Solana.    │
+│    It sends no money. Solana charges its │
+│    small network fee.                    │
+│ 4  Journey 3 begins. Its number shows on │
+│    your portfolio and your diary.        │
+│                                          │
+│ What does not change                     │  SectionHead
+│ Your plan, your access to the plan and   │  note, ink2
+│ diary, and today's trade count. A new    │
+│ journey does not give you more trades    │
+│ today.                                   │
+│                                          │
+│ Journey 2 keeps running until the new    │  meta, muted
+│ note is confirmed on Solana. If you      │
+│ cancel in your wallet, nothing changes.  │
+│                                          │
+│ [ ] I understand that journey 2 ends     │  checkbox row
+│     and cannot be reopened.              │
+│ [          End journey 2           ]     │  Destructive
+│ Next: choose the capital for journey 3.  │  meta, centred
+└──────────────────────────────────────────┘
+```
+
+| Element | Copy |
+|---|---|
+| Heading (`lead`) | "End journey {n} and start again" |
+| Body (`body`, `muted`) | "This is the only way to restart. It hides nothing: journey {n} stays on the record, and the next one is numbered {n+1}." |
+| Section "Journey {n} so far" | Key and value rows: **"Started from"** · "$1,000.00, 15 Dec 2026"; **"Equity now"** · "$874.20"; **"Closed trades"** · "14"; **"Followed the plan"** · "11 of 14". Figures from the paper account and the diary, with no new arithmetic and no colour. "Followed the plan" is left out if the diary holds no closed trade with a plan (or access to the diary is closed) |
+| Section "What happens" | Four numbered lines (a real sequence): **1** "Journey {n} ends. Any paper order that is open or waiting is closed." **2** "Its diary and final figures are kept as history. You can read them. You cannot change or delete them." **3** "You choose a new paper capital and commit it in a new note on Solana. It sends no money. Solana charges its small network fee." **4** "Journey {n+1} begins. Its number shows on your portfolio and your diary." |
+| Section "What does not change" (`note`, `ink2`) | "Your plan, your access to the plan and diary, and today's trade count. A new journey does not give you more trades today." |
+| Line (`meta`, `muted`) | "Journey {n} keeps running until the new note is confirmed on Solana. If you cancel in your wallet, nothing changes." |
+| Checkbox row, unticked at first | "I understand that journey {n} ends and cannot be reopened." |
+| Button (Destructive), disabled until the box is ticked | "End journey {n}" |
+| Under the button (`meta`, centred) | "Next: choose the capital for journey {n+1}." |
+
+The explicit confirmation is the tick plus the button. Nothing ends at this tap: it opens the commitment screen of (j).3. The journey ends only when the wallet has approved the new note and Solana has confirmed it.
+
+No red panel, warning triangle or alarm wording on this screen, and nothing that praises or blames the restart. It is a decision, stated with its consequences.
+
+**Today's trade count carries over [M].** "Trades today" ((c).3 row 3) counts paper orders placed since midnight in every journey, so the kill switch is not a way round the daily limit.
+
+**When the screen cannot proceed**
+
+| When | What shows |
+|---|---|
+| An order is waiting to be confirmed (the app could not tell whether it was placed) | The button is disabled. Warning Banner above the checkbox: title "An order is waiting to be confirmed", body "Check it in Play first. Then come back." |
+| The account cannot be read | Error Banner: title "Could not read your paper account", body "Check your connection. Nothing was changed." Text button "Try again". No checkbox, no button |
+
+### (j).3 The commitment for the next journey
+
+The screen of (f).2 and the states of (f).3, opened from the kill switch as a stack screen (header "Journey {n+1}"), with these differences only:
+
+| Element | For the first journey ((f).2) | From the kill switch |
+|---|---|---|
+| Heading | "Choose your paper capital, once" | "Choose your paper capital for journey {n+1}" |
+| Body | as (f).2 | "The virtual money journey {n+1} starts from. After you commit it, it cannot be changed. Journey {n} ends when this note is confirmed." |
+| The note | the backend's message | the backend's message, which names journey {n+1} and says it ends journey {n} |
+| Button | "Commit $1,000.00" | "End journey {n} and commit $1,000.00" |
+| Under the button | "This cannot be undone." | "This cannot be undone." |
+| States 4, 5, 6 and 9 (not committed) | "… your paper capital is not set." | The body ends instead: "… Nothing was written. Journey {n} continues." |
+| State 8 (written, not recorded) | as (f).3 | "The note is on Solana, but we could not record it yet. Do not commit again. Journey {n} stays open until it is recorded." |
+| State 10 (recorded) | panel "Paper capital committed" | The portfolio opens. `Note` panel, once: title "Journey {n+1} started", body "$1,000.00, committed on 15 Dec 2026. Journey {n} is in your history." Button "Browse signals" |
+
+Leaving the commitment screen before approving (back, or closing the app) changes nothing: journey {n} continues, and the kill switch screen starts again with its box unticked.
+
+### (j).4 Where the journey number appears
+
+The number shows from journey 1, not only after a restart.
+
+| Place | How |
+|---|---|
+| Play, Paper portfolio **[M]** | The line above the equity, "Virtual equity", becomes **"Journey {n} · virtual equity"**. The line of (f).4 becomes **"Journey {n} started from $1,000.00, committed on Solana on 15 Dec 2026."** |
+| Diary tab **[M]** | **"Journey {n}"** in `meta`, `muted`, in the AppBar's right slot, on every state of the tab that has a plan. The score, the four cells, the trades list and the 20-trade count cover the current journey only |
+| One diary entry **[M]** | The line under the title becomes **"Journey {n} · Placed 15 Dec 2026, 14:05 · $500.00"** |
+| The 20-trade summary **[M]** | The title becomes **"Journey {n}, trades 1 to 20"**. Trade numbers start again at 1 in each journey |
+| The commitment screen and the note | In the heading from journey 2 on, and in the note's own words |
+| The panel after committing | "Journey {n+1} started" (first journey: title "Journey 1 started", body "$1,000.00, committed on 15 Dec 2026. It cannot be changed or reset.") |
+| Profile | The key and value row "Journey" of (j).1 |
+| Order card, after an order is placed **[L]** | "In your diary as: Followed the plan." becomes "In your diary for journey {n} as: Followed the plan." |
+| Earlier journeys | Below |
+
+### (j).5 Earlier journeys, read-only
+
+At the foot of the Diary tab, once a journey has ended, a Row **"Earlier journeys"**, end text the count ("1"). Stack header "Earlier journeys". Route `diary/journeys`.
+
+Each ended journey is one block, newest first:
+
+```
+│ Journey 2                                │  bodyStrong
+│ 15 Dec 2026 to 9 Jan 2027. Ended by the  │  meta, muted
+│ kill switch.                             │
+│ Started from       $1,000.00             │  key and value rows
+│ Ended at           $874.20               │
+│ Closed trades      14                    │
+│ Followed the plan  11 of 14              │
+│ Open its diary                         › │  Row
+```
+
+- "Started from", "Ended at" and "Closed trades" are the backend's final figures for that journey. "Followed the plan" is counted from the diary on this phone and is left out if that journey's entries are not on this phone.
+- "Ended at" is `ink` whether it is above or below the start. No sign, arrow or colour compares them.
+- **"Open its diary"** opens the Diary layout of (d).1 for that journey, read-only: no "My plan" Row, no "Today" Row, and at the top neutral text on the page (a neutral `Notice`, `info` icon): title **"Journey 2 ended on 9 Jan 2027"**, body **"This is history. It cannot be changed or deleted."** Its entries open as (d).2, read-only as every entry already is.
+- If that journey's entries are not on this phone, the Row is replaced by, in `meta`, `muted`: **"This journey's diary is not on this phone."**
+- With the paywall on and no access, "Earlier journeys" is behind the paywall with the rest of the Diary tab. The backend's final figures are paper data, which is free, so they also show in Play, Paper portfolio, under "About paper trades", as a Row **"Earlier journeys"** opening the same blocks without the diary Row **[L]**.
+
+### (j).6 What this changes elsewhere in this document
+
+- (f).2: the body's second sentence now names the kill switch (changed there).
+- (f).4: "Reset portfolio" is gone; the kill switch in Profile is the only restart (changed there).
+- (b).8: the "Clear data" alert says what stays with the wallet (changed there). See open question 9.
+
+---
+
 ## (g) The eight paradoxes: what serves each, and where today's build falls short
 
 | # | Paradox | What serves it today | Where today's build does not serve it |
 |---|---|---|---|
-| 1 | Being wrong: cut losses by default; one result is noise | Every paper order carries the signal's stop, and it cannot be moved or removed. "Loss at the stop" is a hard limit ((c).3 row 2). The entry panel says "The loss is one result" ((d).2). Committed capital cannot be reset, so a loss stays ((f)) | The stop is the signal's, not the plan's: a plan that says 1.0% is traded with the signal's 1.5%. Closing a trade by hand is recorded ("closed by you") but not judged |
+| 1 | Being wrong: cut losses by default; one result is noise | Every paper order carries the signal's stop, and it cannot be moved or removed. "Loss at the stop" is a hard limit ((c).3 row 2). The entry panel says "The loss is one result" ((d).2). Committed capital cannot be reset, so a loss stays ((f)). The only restart is the kill switch, which numbers the new journey and keeps the ended one readable ((j)) | The stop is the signal's, not the plan's: a plan that says 1.0% is traded with the signal's 1.5%. Closing a trade by hand is recorded ("closed by you") but not judged |
 | 2 | Effort: trade less; a daily limit that holds | "Most trades in a day" is a hard limit with no override ((c).5). A looser limit starts tomorrow ((b).6). At the limit the diary says "Done for today" without amber or red ((d).1) | One paper position at a time already caps activity, so the limit is rarely reached in paper. Nothing limits real trades made elsewhere |
 | 3 | Success: profit and loss are noise; consistent testing is the signal | The process score is the screen's main figure; the result sits small and last ((d).1, (d).3). Profit and loss look the same in the grid and the list. "Twenty trades are too few to show whether a setup works." | The diary does not test the user's setup: paper trades can start only from the app's signals, and no figure says whether the plan's own rules have an edge |
 | 4 | Process over outcome | Process and Result are two separate labels on every entry; the process label is fixed at entry and shows before the result exists; four titles ("A good trade that lost", "A broken plan that paid") ((d).2) | "Followed the plan" means the checks passed and the user ticked their rules. The app cannot verify a ticked rule. The model coach that would judge the reasoning is later |
@@ -966,3 +1131,6 @@ For A0 and the founder. None blocks the build; each names what the copy does mea
 | 6 | **The three word changes on the order card** ((c).1: "this plan" becomes "this signal") touch existing risk copy | Marked [M]; QAS should see them |
 | 7 | **The plan's "Trading capital" and the committed paper capital are two numbers.** The plan's is the user's own money; the paper one is virtual. Should they be forced equal? | They are separate; (f).2 offers the plan's figure as a shortcut |
 | 8 | **The fourth tab** changes the three-tab structure of `MOBILE_IA.md` | Decided in (a); `MOBILE_IA.md` is not yet updated |
+| 9 | **"Clear data" deletes the diary from the phone**, and the diary lives only on the phone. That is a way to remove a journey's entries, which the kill switch is meant to prevent. The backend keeps each journey's number and final figures | The alert says what is deleted and what stays ((b).8). Keeping the entries would need them stored on the server |
+| 10 | **Nothing limits how often the kill switch is used**, or stops it straight after a loss | No waiting time is designed. Each use costs a network fee, raises the number, and leaves the ended journey's figures on show |
+| 11 | **How an open paper order is closed when a journey ends** (at which price) is the backend's existing reset rule; I have not read it | The screen says only that open or waiting orders are closed ((j).2 line 1). If they are cancelled without a fill, the Engineering Lead should say so there |

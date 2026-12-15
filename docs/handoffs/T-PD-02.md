@@ -77,6 +77,31 @@ In full in `PLAN_DIARY.md` section (i). The two that need the founder:
 
 The others: whether the price can be read before sign-in; whether an early payment extends the end date; that a new user needs SOL before they can paper trade at all; the three word changes on the order card; whether the plan's capital and the paper capital should be one number; the fourth tab.
 
+## Addition: the kill switch (2026-12-15, after the first handoff)
+
+Founder's addition, from the brief's "Paper capital" section after merging `main` (`47915bd`). It is section (j) of `PLAN_DIARY.md`, placed after (f).
+
+| Asked for | Where |
+|---|---|
+| Its entry in Profile | (j).1: a new section "Paper journey" with the row "Journey" and the Row "Kill switch" |
+| The explanation and confirmation screen, final copy | (j).2: the journey's figures so far, four numbered consequences, what does not change, a tick box and the button "End journey 2". (j).3: the commitment for the next journey, as differences from (f) |
+| Where the journey number appears | (j).4: paper portfolio, Diary tab, each entry, the 20-trade summary, the commitment screen and its note, Profile. (j).5: earlier journeys, read-only |
+
+Decisions in it that the packets do not state:
+
+1. **The journey ends only when the new note is confirmed.** The tick and the button open the commitment screen; cancelling in the wallet leaves the current journey running. This follows T-PD-03, where the backend closes the old journey when the new memo is verified.
+2. **Today's trade count carries over a restart [M]**, so the kill switch is not a way round the daily limit.
+3. **"Reset portfolio" goes for every account**, accounts from before today included.
+4. The number shows from journey 1, not only after a restart.
+
+Three open questions were added (9 to 11 in section (i)):
+
+- **"Clear data" still deletes the diary from the phone**, where the diary lives. That removes a journey's entries, which the kill switch is meant to prevent; the backend keeps only the number and final figures. This one needs the founder.
+- Nothing limits how often the kill switch is used, or stops it straight after a loss.
+- I have not read how the backend's reset rule closes an open order, so the screen says only that open or waiting orders are closed.
+
+Not measured or rendered, as with the rest. One more icon to add to the vendored set: `power`.
+
 ## Blockers
 
 None.
