@@ -3,7 +3,7 @@
 Owner: EL2 (`agent/pay`). Start: merge `main`. Additive only. Existing clients that send neither field keep today's behaviour exactly. Founder decision 2026-12-15: paper trades may be long or short with leverage. This replaces the earlier "long only, 1×" rule for paper trading. It is virtual money only.
 
 ## A. Paper engine
-1. `OrderRequest` gains `side: "long" | "short"` (default `"long"`) and `leverage: integer 1..10` (default 1). Anything else: `422 INVALID_LEVERAGE` / `422 INVALID_SIDE`.
+1. `OrderRequest` gains `side: "long" | "short"` (default `"long"`) and `leverage: integer 1..125` (default 1; founder decision: any whole number the user enters, 125 is the technical ceiling). Anything else: `422 INVALID_LEVERAGE` / `422 INVALID_SIDE`.
 2. `size_usd` stays the margin taken from paper capital. Notional = margin × leverage. Result = notional × (exit − entry) / entry, negated for short. Fees are charged on notional at the existing rate. No funding cost is modelled.
 3. Stop and target for a short are mirrored (stop above entry, target below).
 4. Liquidation price = entry × (1 − 1/leverage) for long, entry × (1 + 1/leverage) for short. At leverage 1 a long has none. A bar that reaches it closes the position at that price with close reason `liquidated`; loss is capped at the margin.

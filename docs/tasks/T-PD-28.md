@@ -4,7 +4,7 @@ Owner: EL (`agent/mobile`). Start: merge `main`. Backend contract: `docs/tasks/T
 
 ## A. Paper trade screen (`/play/new-trade`, and the signal trade path)
 1. Order: market switch; chart; ticket.
-2. Ticket: Long / Short switch (labels with words, not colour alone); leverage stepper 1× to 10× (default 1×); margin amount with 25 / 50 / 75 / 100% of available paper balance; stop (required above 1×); target; time limit.
+2. Ticket: Long / Short switch (labels with words, not colour alone); leverage as a number field the user can type any whole number into, 1× to 125× (default 1×), with quick buttons 1×, 2×, 5×, 10×, 25×; margin amount with 25 / 50 / 75 / 100% of available paper balance; stop (required above 1×); target; time limit.
 3. Live read-out as the user types: "Position size" (margin × leverage), "Liquidation price" ("None at 1× long"), "Loss at stop", "Fees". A stop beyond liquidation shows the error before sending.
 4. Button: "Open paper long" / "Open paper short". The plan pre-trade check stays in front of sending, unchanged, and uses loss at stop.
 5. Notice on the screen, exactly: "Paper trading uses virtual money. Leverage multiplies losses as well as gains. No funding cost is modelled."
