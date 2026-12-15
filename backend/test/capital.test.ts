@@ -31,8 +31,8 @@ function appWith(vars: Record<string, string> = {}) {
   return { send, post };
 }
 
-async function session(r = appWith()) {
-  const w = await newWallet();
+async function session(r = appWith(), existing?: Awaited<ReturnType<typeof newWallet>>) {
+  const w = existing ?? (await newWallet());
   const ch = (await r.post("/v1/auth/challenge", { address: w.address })).json;
   const bytes = enc.encode(ch.message);
   const v = await r.post("/v1/auth/verify", { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) });
@@ -370,6 +370,34 @@ describe("capital commitment: memo transaction", () => {
     const cb = { programId: COMPUTE_BUDGET_PROGRAM, program: "compute-budget", stackHeight: null, data: "3DdGGhkhJbjm" };
     const f = await memoFlow(r, u, { before: [cb, { ...cb, data: "Fj2Eoy" }] });
     expect((await r.post("/v1/paper/capital/commit", f.body, u.auth)).status).toBe(201);
+  });
+
+  it("a memo that landed before the message expired is still recorded when the app reports it late (within a day)", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const f = await memoFlow(r, u); // lands at issue + 5 s
+    T.now = f.ch.expires_ts + 2 * 3600; // backend unreachable for two hours after the nonce expired
+    const c = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+    expect(c.status).toBe(201);
+    expect(c.json).toMatchObject({ committed: true, tx_signature: f.sig });
+  });
+
+  it("a memo that landed after the message expired, or a report after the grace day, is refused as expired", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth)).json;
+    const sig = txSig();
+    entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.memo, blockTime: ch.expires_ts + 1 }) });
+    T.now = ch.expires_ts + 60;
+    const landedLate = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: sig }, u.auth);
+    expect([landedLate.status, landedLate.json.code]).toEqual([409, "CAPITAL_NONCE_EXPIRED"]);
+
+    const f = await memoFlow(r, u);
+    T.now = f.ch.expires_ts + 86_400;
+    const v = await session(r, u); // the 24 h session ran out too
+    const tooLate = await r.post("/v1/paper/capital/commit", f.body, v.auth);
+    expect([tooLate.status, tooLate.json.code]).toEqual([409, "CAPITAL_NONCE_EXPIRED"]);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
   });
 
   it("refuses a wrong memo, a second memo, any other instruction, another signer, a failed, an unfinalized and an unknown transaction", async () => {

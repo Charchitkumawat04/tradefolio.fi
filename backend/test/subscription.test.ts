@@ -76,6 +76,18 @@ describe("associated token account derivation", () => {
     for (const v of Object.values(ATA_VECTORS)) expect(await associatedTokenAddress(v.owner, USDC_MINT)).toBe(v.ata);
     expect(await fixtureAddress("recipient")).toBe(REC.owner);
   });
+
+  it("matches a real mainnet USDC account (the swap's recorded Jupiter taker, public data)", async () => {
+    // Anchors the program ids to the chain, not to this file: a wrong ATA program id still derives "consistent" vectors.
+    expect(await associatedTokenAddress("H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS", USDC_MINT)).toBe("7dQmths1cyCQ4xaC5KcVfXz4BvVWtnHc3hcgnfnE1PBx");
+  });
+
+  it("uses the real program ids (Memo v1 and v2, Associated Token Account)", async () => {
+    const s = await import("../src/lib/solana.ts");
+    expect([...s.MEMO_PROGRAMS].sort()).toEqual(["Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo", "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"]);
+    expect(s.ASSOCIATED_TOKEN_PROGRAM).toBe("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+    expect(s.TOKEN_PROGRAM).toBe("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+  });
 });
 
 describe("production configuration (wrangler.toml)", () => {

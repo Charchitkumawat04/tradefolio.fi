@@ -7,6 +7,8 @@ import { COMPUTE_BUDGET_PROGRAM, finalizedTransaction, MEMO_PROGRAMS, type Rpc, 
 import { type Clock, latestCommitment, syncAccount } from "./paper.ts";
 
 export const CAPITAL_NONCE_TTL_S = 900; // time to approve and land the memo transaction
+/** A memo transaction that landed before its message expired may still be reported this long after (app or server unreachable). */
+export const CAPITAL_LATE_REPORT_S = 86_400;
 const USD = 1_000_000;
 
 export interface CapitalEnv {
@@ -134,7 +136,11 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   const current = await latestCommitment(db, address);
   if ((current?.journey ?? 0) >= row.journey) throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "This journey's capital is already committed and cannot be changed.");
   if (row.used_ts !== null) throw new ApiError(409, "CAPITAL_NONCE_USED", "This commitment request was already used.");
-  if (now >= row.expires_ts) throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
+  // A memo transaction may be reported late (the app or this server was unreachable after it landed). It still counts if Solana put
+  // it in a block before the message expired; the block time is checked once the transaction is read.
+  const lateMemo = policy.form === "memo_tx" && txSig !== undefined && signedB64 === null && sigB64 === null;
+  const deadline = row.expires_ts + (lateMemo ? CAPITAL_LATE_REPORT_S : 0);
+  if (now >= deadline) throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
 
   if (policy.form === "message" && txSig !== undefined) throw new ApiError(422, "TX_NOT_ACCEPTED", "This server is configured for a signed message, not a transaction.");
   if (policy.form === "memo_tx" && txSig === undefined) throw new ApiError(422, "TX_REQUIRED", "Commit with the on-chain memo transaction.");
@@ -159,6 +165,10 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
     if (found.kind === "not_found") throw new ApiError(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
     if (found.kind === "not_finalized") throw new ApiError(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
     checkMemoTx(found.tx, address, row.message, row.issued_ts);
+    const landed = found.tx.blockTime;
+    if ((landed !== null && landed > row.expires_ts) || (now >= row.expires_ts && landed === null)) {
+      throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
+    }
   }
 
   // One transaction: consume the nonce (still unexpired at write time), insert this journey's commitment, and, when the wallet has no
@@ -167,7 +177,7 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   let results: D1Result[];
   try {
     results = await db.batch([
-      db.prepare("UPDATE capital_nonces SET used_ts = ?1 WHERE nonce = ?2 AND address = ?3 AND used_ts IS NULL AND expires_ts > max(?1, unixepoch())").bind(ts, nonce, address),
+      db.prepare("UPDATE capital_nonces SET used_ts = ?1 WHERE nonce = ?2 AND address = ?3 AND used_ts IS NULL AND expires_ts + ?4 > max(?1, unixepoch())").bind(ts, nonce, address, deadline - row.expires_ts),
       db.prepare(`INSERT INTO capital_commitments (address, journey, amount_micro_usd, committed_ts, nonce, message, signature, tx_signature, legacy)
                   SELECT ?1,?2,?3,?4,?5,?6,?7,?8,0 WHERE changes() = 1`).bind(address, row.journey, row.amount_micro_usd, ts, nonce, row.message, signature, txSig ?? null),
       db.prepare(`INSERT OR IGNORE INTO journey_summaries (address, journey, epoch, capital_micro_usd, started_ts, ended_ts, final_cash_micro_usd, final_equity_micro_usd,

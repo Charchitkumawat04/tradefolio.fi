@@ -4,10 +4,10 @@
 import { ApiError } from "./errors.ts";
 import { base58Decode, base58Encode } from "./encoding.ts";
 
-export const MEMO_PROGRAMS: ReadonlySet<string> = new Set(["MemoSq4gqABAXKQ7Uxv1ovA9pzLn4pyMyT8TBCYDb4p", "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo"]);
+export const MEMO_PROGRAMS: ReadonlySet<string> = new Set(["MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo"]);
 export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-export const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hHZbqH9nqC8gMrGKKjKRY4i6e";
+export const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const RPC_TIMEOUT_MS = 8000;
 
 /** A base58 transaction signature: 64 bytes. */

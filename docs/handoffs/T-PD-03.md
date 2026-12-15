@@ -168,3 +168,10 @@ None.
 ## Next dependency
 
 QAS security review of `324c283` and `2447abd`. A0 adds the contract, sets the two secrets, applies `0007` and `0008`, then deploys after founder approval. T-PD-04 (app capital, kill switch and payment flows) can start from the contracts above.
+
+## Addendum, 2026-12-15 ~01:45 UTC: two fixes found while starting T-PD-04 (QAS, please review this commit too)
+
+1. **Wrong program ids (severity: blocking; every real commitment and payment would have been refused).** `src/lib/solana.ts` had an invented Memo v2 id and an invented Associated Token Account program id. My test vectors were derived with the same wrong id, so they agreed with each other and caught nothing. Corrected to `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr` (from `@solana-program/memo`'s `LEGACY_MEMO_PROGRAM_ADDRESS_V3`) and `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL` (the id the swap uses). Two new tests anchor them: the program ids are pinned, and the ATA of the swap's recorded mainnet Jupiter taker (`H8sMJ…3WjS` → `7dQm…1PBx`, public data already in `mobile/src/features/swap/verify.ts`) must derive exactly. The three fixture vectors were recomputed. The `Memo4c2p…` program that `@solana-program/memo` 0.15 now uses by default is **not** accepted. The app uses the v2 program explicitly.
+2. **A commitment reported late (severity: medium).** The 15-minute message expiry was checked against the time of the `commit` request. A memo that landed in time but was reported after an outage could then never be recorded, even though the capital was publicly committed on chain. Now a memo transaction may be reported up to 24 h after expiry (`CAPITAL_LATE_REPORT_S`), but only if its block time is at or before the expiry. A memo that landed after expiry is refused as `CAPITAL_NONCE_EXPIRED`. Housekeeping keeps nonces for that extra day. The signed-message form (tests only) is unchanged. Two new tests.
+
+Commands: `npx tsc --noEmit` exit 0; `npx vitest run` exit 0, **19 files, 273 tests** (271 earlier + 2 expiry tests; the earlier 271 include the 2 id tests).

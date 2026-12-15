@@ -2,7 +2,7 @@
 // every address here is derived from a label (sha256), so nobody holds a key for it.
 import { base58Encode } from "../src/lib/encoding.ts";
 
-export const MEMO_PROGRAM = "MemoSq4gqABAXKQ7Uxv1ovA9pzLn4pyMyT8TBCYDb4p";
+export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 export const FAKE_RPC_URL = "https://rpc.fixture.invalid";
@@ -53,9 +53,9 @@ export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
  * seeds [owner, token program, mint] under the associated-token program. Owners are fixtureAddress(label).
  */
 export const ATA_VECTORS = {
-  recipient: { owner: "AvSXUxxzie3SiyBc9gttTwyvBFLaPppXMvCnxVAXeHMJ", ata: "G5LjmpP2k14wgLHUJqG4eapFnAZzCJDHrp7WySfCgfJo" },
-  "other-recipient": { owner: "5aF1gAELXzjTtfypj8WzcDFcFNrKQQ68edK8G9MmkQzt", ata: "Ca4ELKX7aiaLNaEn3cfVfNRtmF5PJQ7yty7FL5CRsUSo" },
-  payer: { owner: "51nSrfyHjhyWGe3WhWP8UuowW9tn6XBZRHfACiAv8BV1", ata: "7LNnDL812YKm5tFWYrvroqhCtg4su6GkZQy8fTUoiunE" },
+  recipient: { owner: "AvSXUxxzie3SiyBc9gttTwyvBFLaPppXMvCnxVAXeHMJ", ata: "Eob1uFMMxU3xfK3Vm7pPsenS7cdmXN14xv5S3juN1q1Y" },
+  "other-recipient": { owner: "5aF1gAELXzjTtfypj8WzcDFcFNrKQQ68edK8G9MmkQzt", ata: "7DsraS5dKB8o4MTrKJfcPFvLr1LdF1vRzrQfKUHRxh1U" },
+  payer: { owner: "51nSrfyHjhyWGe3WhWP8UuowW9tn6XBZRHfACiAv8BV1", ata: "A9z56JKCeHDwx8Hthee6BcbEcEjyed32UXfFw7Cy53E" },
 } as const;
 
 /** A finalized memo transaction (jsonParsed) signed by `signer`. `extra` adds instructions; `inner` adds inner instructions. */
