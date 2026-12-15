@@ -172,7 +172,7 @@ v0.2.0, plan, payments and wallet actions:
 - **QAS T-PD-14-recheck:** FAIL, three P1 on paid restart: the approval copy, receipt evidence that could be erased, and a paid restart that could be lost. These are addressed in T-PD-17.
 - **QAS T-PD-06** (sentences made untrue by payments): FAIL with corrections. Applied in T-PD-07.
 - **UXR T-PD-07-web:** 94/100, pass with minor polish.
-- **The final Codex recheck, T-PD-17, is pending.**
+- **QAS T-PD-17-recheck:** FAIL, no P0, two P1 on paid restart: a second payable quote after a refused payment, and overlapping identical retries marked unmatched. Both are addressed in T-PD-21 (backend) and T-PD-22 (app). Those two fixes have not been rechecked by Codex. The report's P2 items remain open.
 
 Website and earlier app (v0.1.x):
 
@@ -196,7 +196,7 @@ npm install
 cp .dev.vars.example .dev.vars          # then set COINGECKO_API_KEY=<your CoinGecko key>
 npx wrangler d1 migrations apply DB --local
 npm run dev                             # wrangler dev --test-scheduled; prints the local URL
-npm test                                # vitest, mocks only, no live CoinGecko or Solana calls (348 tests)
+npm test                                # vitest, mocks only, no live CoinGecko or Solana calls (356 tests)
 npm run typecheck
 ```
 
@@ -209,7 +209,7 @@ cd mobile
 npm install
 export EXPO_PUBLIC_API_URL=https://<your-worker-origin>       # bare https origin
 export EXPO_PUBLIC_API_ORIGIN_PIN=https://<your-worker-origin> # optional pin; must equal the API origin
-npm test                                                       # vitest (1,331 tests)
+npm test                                                       # vitest (1,386 tests)
 npm run check:release-env                                      # release gate for the variables above
 npm run android                                                # development build (needs a device or emulator)
 ```
