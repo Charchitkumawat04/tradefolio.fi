@@ -1,3 +1,4 @@
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 
@@ -92,6 +93,11 @@ export function CheckPreview() {
         }}
         variant="text"
       />
+      {/* Development only: the T-PD-04 wallet screens, whose entries in Play and Profile need a session. */}
+      <Button label="Open the pay screen" onPress={() => router.push('/play/pay')} variant="text" />
+      <Button label="Open the journey commitment" onPress={() => router.push('/play/journey-commit')} variant="text" />
+      <Button label="Open the kill switch" onPress={() => router.push('/profile/kill-switch')} variant="text" />
+      <Button label="Open plan access" onPress={() => router.push('/profile/plan-access')} variant="text" />
     </Screen>
   )
 }

@@ -40,7 +40,6 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
   if (!signedIn || !session) {
     return (
       <Screen>
-        <T variant="note">Access goes with the wallet that pays, so sign in first.</T>
         <SignInPanel why="Access goes with the wallet that pays, so sign in first." />
       </Screen>
     )
