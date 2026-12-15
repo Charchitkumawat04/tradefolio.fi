@@ -1,3 +1,4 @@
+import { router } from 'expo-router'
 import { HeaderShownContext } from 'expo-router/react-navigation'
 import {
   type ComponentProps,
@@ -27,7 +28,7 @@ import { DISCLOSURE_OPEN_BY_DEFAULT, disclosureA11yState, nextExpanded } from '@
 import { Wash } from '@/ui/gradient'
 import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { MIN_TOUCH, STATUS_SCRIM } from '@/ui/shared-sizes'
-import { useTabBarSpace } from '@/ui/tab-bar'
+import { TabIcon, useTabBarSpace } from '@/ui/tab-bar'
 import { NARROW_DP, T } from '@/ui/text'
 
 // The primitives of the simple screens in the green look (SIMPLE_CHANGES.md §1.6). There is no card: content is a row or
@@ -353,18 +354,21 @@ export function Button({
 
 /**
  * A filter chip. Always a control: a label that cannot be pressed is plain `meta` text. A 36 dp pill inside a 48 dp
- * target. Unselected: `paperSunk` fill, no outline, `ink` label 500. Selected: `ink` fill, `paper` label.
+ * target. Unselected: `paperSunk` fill, no outline, `ink` label 500. Selected: `ink` fill, `paper` label. On a
+ * `paperSunk` page (`onSunk`, Discover) the unselected fill is `paper`, so the chip still shows.
  */
 export function Chip({
   label,
   selected,
   onPress,
   accessibilityLabel,
+  onSunk = false,
 }: {
   label: string
   selected?: boolean
   onPress: () => void
   accessibilityLabel?: string
+  onSunk?: boolean
 }) {
   return (
     <Pressable
@@ -378,7 +382,7 @@ export function Chip({
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: selected ? color.ink : pressed ? color.line : color.paperSunk,
+            backgroundColor: selected ? color.ink : pressed ? color.line : onSunk ? color.paper : color.paperSunk,
             borderRadius: radius.full,
             height: 36,
             justifyContent: 'center',
@@ -482,18 +486,20 @@ export function Freshness({ text, stale }: { text: string; stale?: boolean }) {
 /**
  * The system speaking: a warning (stale data, offline, a feature that is off) or an error (something failed). Never
  * brand. Radius md, 16 dp padding, icon 20, text in `note` with the first sentence in weight 600. Optional one Text
- * button below.
+ * button below. `card` gives it the radius of the cards around it (Discover, T-PD-23).
  */
 export function Banner({
   kind,
   title,
   body,
   action,
+  card = false,
 }: {
   kind: 'warning' | 'error'
   title: string
   body?: string
   action?: ReactNode
+  card?: boolean
 }) {
   const p =
     kind === 'warning'
@@ -502,7 +508,7 @@ export function Banner({
   return (
     <View
       accessibilityRole="alert"
-      style={{ backgroundColor: p.bg, borderRadius: radius.md, gap: space[2], padding: space[4] }}
+      style={{ backgroundColor: p.bg, borderRadius: card ? radius.lg : radius.md, gap: space[2], padding: space[4] }}
     >
       <View style={{ flexDirection: 'row', gap: space[3] }}>
         <View style={{ paddingTop: 1 }}>
@@ -534,15 +540,20 @@ export function Notice({
   body,
   tone = 'neutral',
   action,
+  card = false,
 }: {
   icon: IconName
   title: string
   body?: string
   tone?: 'neutral' | 'warning' | 'danger'
   action?: ReactNode
+  /** Passed to the Banner of a warning or danger tone. */
+  card?: boolean
 }) {
   if (tone !== 'neutral')
-    return <Banner action={action} body={body} kind={tone === 'warning' ? 'warning' : 'error'} title={title} />
+    return (
+      <Banner action={action} body={body} card={card} kind={tone === 'warning' ? 'warning' : 'error'} title={title} />
+    )
   return (
     <View style={{ gap: space[2] }}>
       <View style={{ flexDirection: 'row', gap: space[3] }}>
@@ -568,25 +579,86 @@ export function Skeleton({ height, style }: { height: number; style?: ViewStyle 
 
 // ---------- layout (DESIGN.md §7.8) ----------
 
+/** The visible circle of the profile button, inside its 48 dp target. */
+export const PROFILE_BUTTON_DP = 44
+
 /**
- * The top app bar of a tab root: 56 dp, the title in `screenTitle` at the gutter, one optional slot at the right (for
- * Discover's freshness line). Transparent over the wash, no hairline.
+ * T-PD-23: opens Profile from the root of each tab. A `brand` circle of 44 dp in a 48 dp target, the person icon in
+ * `onBrand`. Profile is a route of the tab navigator with no item on the bar, so back returns to the tab it was
+ * opened from.
  */
-export function AppBar({ title, right }: { title: string; right?: ReactNode }) {
+export function ProfileButton() {
   return (
-    <View
-      style={{
-        alignItems: 'center',
-        flexDirection: 'row',
-        gap: space[3],
-        justifyContent: 'space-between',
-        minHeight: 56,
-      }}
+    <Pressable
+      accessibilityLabel="Profile"
+      accessibilityRole="button"
+      onPress={() => router.push('/profile')}
+      style={{ alignItems: 'center', height: MIN_TOUCH, justifyContent: 'center', marginRight: -2, width: MIN_TOUCH }}
+      testID="profile-button"
     >
-      <T accessibilityRole="header" style={{ flexShrink: 1 }} variant="screenTitle">
-        {title}
-      </T>
-      {right}
+      {({ pressed }) => (
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: pressed ? color.brandPressed : color.brand,
+            borderRadius: radius.full,
+            height: PROFILE_BUTTON_DP,
+            justifyContent: 'center',
+            width: PROFILE_BUTTON_DP,
+          }}
+        >
+          <TabIcon filled name="profile" size={22} tone={color.onBrand} />
+        </View>
+      )}
+    </Pressable>
+  )
+}
+
+/**
+ * The back arrow of Profile's root, which has no native header: 48 dp target, `arrow-left` in ink. Back goes to the
+ * tab Profile was opened from; opened with nothing behind it (a link), it goes to Discover.
+ */
+export function BackButton() {
+  return (
+    <Pressable
+      accessibilityLabel="Back"
+      accessibilityRole="button"
+      android_ripple={{ borderless: true, color: color.line, radius: 24 }}
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}
+      style={{ alignItems: 'center', height: MIN_TOUCH, justifyContent: 'center', marginLeft: -12, width: MIN_TOUCH }}
+      testID="profile-back"
+    >
+      <Icon name="arrow-left" size={24} tone={color.ink} />
+    </Pressable>
+  )
+}
+
+/**
+ * The top app bar of a tab root: 56 dp, the title in `screenTitle` at the gutter and, at the top right on the same
+ * row, the profile button (T-PD-23). `meta` is one small line under the title (Discover's freshness line, the diary's
+ * journey number). Profile's own root passes `back` and no profile button. Transparent over the page, no hairline.
+ */
+export function AppBar({
+  title,
+  meta,
+  profile = true,
+  back = false,
+}: {
+  title: string
+  meta?: ReactNode
+  profile?: boolean
+  back?: boolean
+}) {
+  return (
+    <View>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 56 }}>
+        {back ? <BackButton /> : null}
+        <T accessibilityRole="header" style={{ flex: 1 }} variant="screenTitle">
+          {title}
+        </T>
+        {profile ? <ProfileButton /> : null}
+      </View>
+      {meta}
     </View>
   )
 }
@@ -670,9 +742,15 @@ export function Screen({
   footer: footerProp,
   onMetrics,
   gap = space[5],
+  surface = 'paper',
 }: {
   children: ReactNode
   header?: ReactNode
+  /**
+   * `sunk` is the light neutral page that white cards stand on (Discover, T-PD-23): `paperSunk`, no wash. `paper` is
+   * every other screen: white with the mint wash at the top.
+   */
+  surface?: 'paper' | 'sunk'
   refreshControl?: ComponentProps<typeof ScrollView>['refreshControl']
   /** Lets a screen scroll itself (for example to an order panel). */
   scrollRef?: RefObject<ScrollHandle | null>
@@ -701,11 +779,12 @@ export function Screen({
     m.current = { ...m.current, ...patch }
     onMetrics?.(m.current)
   }
+  const sunk = surface === 'sunk'
   return (
-    <View style={{ backgroundColor: color.paper, flex: 1 }}>
+    <View style={{ backgroundColor: sunk ? color.paperSunk : color.paper, flex: 1 }}>
       {/* The wash (SIMPLE_CHANGES.md §1.2): under the status bar, behind the content. Under a native header it starts at
           the header's own colour, the wash's first stop (ui/stack-header.ts), so the two join without an edge. */}
-      <Wash top={top} />
+      {sunk ? null : <Wash top={top} />}
       <ScrollView
         contentContainerStyle={{
           gap,
@@ -750,7 +829,10 @@ export function Screen({
       {/* Opaque status-bar strip in paper, so scrolled content never shows behind the system icons (T-DT-05 A-22). */}
       <View
         pointerEvents="none"
-        style={{ backgroundColor: STATUS_SCRIM, height: top, left: 0, position: 'absolute', right: 0, top: 0 }}
+        style={[
+          { backgroundColor: STATUS_SCRIM, height: top, left: 0, position: 'absolute', right: 0, top: 0 },
+          sunk ? { backgroundColor: color.paperSunk } : null,
+        ]}
       />
     </View>
   )

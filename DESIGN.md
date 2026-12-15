@@ -305,7 +305,17 @@ Rules:
 
 Each component lists what it is for, how it is built, its states, and what it replaces in today's code (`docs/design/COMPONENT_INVENTORY.md` §2.5 and §3.4). All of section 7 is specified, not built, except where a mock is named.
 
-**There is no card.** `Card` (46 uses in 22 files) is retired as a general container. Content is a row or a section on the page. The only bounded surfaces are: a banner, a bottom sheet, a dialog, the frame of a chart, and the sunk box around a hash or address.
+**There is no card, except on Discover.** `Card` (46 uses in 22 files) is retired as a general container. Content is a row or a section on the page. The only bounded surfaces are: a banner, a bottom sheet, a dialog, the frame of a chart, and the sunk box around a hash or address.
+
+**Discover's cards (T-PD-23, founder's direction, 2026-12-15).** Discover alone is built from cards, after the founder's reference. Code: `mobile/src/ui/card.tsx`, `mobile/src/ui/card-grid.ts`.
+
+- **Page:** `paperSunk`, no wash. Every other screen keeps `paper` and the wash.
+- **Card:** `paper`, radius `lg` (26), the one soft shadow `shadow.card`, no border, 16 dp padding, 12 dp between cards.
+- **Section:** a heading in `verdict` (17 / 24, weight 600), one line under it in `meta`, then the cards.
+- **Figure card:** a small label at the top, the value in `figureSmall` lower in the card, one `meta` line under it. At least 124 dp tall.
+- **Grid:** short figures go two to a row, and an odd last card takes the full width. One column when the system font scale is above 1.3. Signals, state messages and the long notice are full-width cards.
+- **States:** loading shows skeleton cards of the same shape. Warnings and errors are banners with the cards' radius. Empty and stale messages are full-width cards.
+- **Chips on this page:** the unselected fill is `paper`, because `paperSunk` would not show.
 
 ### 7.1 Grade line and Panel
 
@@ -405,33 +415,38 @@ Replaces `Disclosure` (`primitives.tsx:93`).
 
 Replaces `PageHeader` (`primitives.tsx:471`), `SectionHead` and `BackButton` (`features/discover/market-screen.tsx:40`). The mint wash at the top of `Screen` stays (2.1).
 
-- **Tab roots** (Discover, Play, Profile): the title in `screenTitle` (28 / 34), left-aligned at the gutter, at the same height on all three. No line of text above it. Optional status at the right in `meta` ("Hourly close 05:00 UTC", 7.16). `paper` background, no hairline until content scrolls under it.
+- **Tab roots** (Discover, Play, Trading diary): the title in `screenTitle` (28 / 34), left-aligned at the gutter, at the same height on all three. No line of text above it. `paper` background (`paperSunk` on Discover), no hairline until content scrolls under it.
+  - **Profile button (T-PD-23):** on the title's row at the right, a `brand` circle of 44 dp in a 48 dp target with the filled person icon in `onBrand`, labelled "Profile". It opens Profile.
+  - **Status line:** optional, one `meta` line under the title ("Hourly close 05:00 UTC", 7.16; "Journey 2" on Trading diary). It was at the right of the title before the profile button took that place.
+- **Profile's root:** the same bar with a back arrow (48 dp target, `arrow-left`, labelled "Back") before the title and no profile button. Back returns to the tab Profile was opened from.
 - **Nested screens:** the native stack header from Expo Router: system back arrow, title in `bodyStrong`, `paper` background, no shadow. Do not draw a custom back button or a custom title in the content.
 - The status bar has dark icons on `paper` on every screen. Under it, every screen starts with the wash (2.1). No screen has a dark or strongly coloured top.
 
 ### 7.9 Bottom navigation
 
-Floating glass bar (T-PD-11, founder's direction). Code: `mobile/src/ui/tab-bar.tsx`, `mobile/src/app/(tabs)/_layout.tsx`.
+Floating glass bar (T-PD-11), reshaped into an expanding pill (T-PD-23); both are the founder's direction. Code: `mobile/src/ui/tab-bar.tsx`, `mobile/src/ui/tabs.ts`, `mobile/src/app/(tabs)/_layout.tsx`.
 
-- Four destinations, in order: Discover, Play, Diary, Profile.
+- Three destinations, in order: Discover, Play, Trading diary. Profile is not on the bar (7.8); it stays a route of the tab navigator, so `/profile` links work and its screens keep the bar, with no tab selected.
 - **Shape and placement:**
-  - A rounded bar inset 16 dp from the sides, 8 dp above the gesture area or nav buttons.
-  - Radius 30. The screens run to the bottom edge and scroll under it.
+  - A fully rounded pill, as wide as its tabs, centred, at least 16 dp from the sides and 8 dp above the gesture area or nav buttons.
+  - 6 dp of padding around the tabs and 4 dp between them. The screens run to the bottom edge and scroll under it.
 - **Glass:**
   - `expo-blur` blur (36) with a white veil (`glass.veil`, 72%) so labels stay readable over charts.
   - A hairline `glass.edge`, a lit top rim `glass.rim`, and a soft two-layer `glass.shadow`.
   - **Solid `paper` instead of glass** under reduce transparency, under high-contrast text, and on Android below 12.
 - **Icons:** the tab set in `src/assets/icons/tabs` (drawn for tradefolio.fi), 24 dp.
-  - Unselected: outline, 1.75 stroke, `muted`.
-  - Selected: the filled form in `brand`.
-- **Labels:** Instrument Sans 11.5/15.
-  - Unselected: 500, `muted`.
-  - Selected: 600, `ink`.
-- **Selected state:** the filled icon, a `brandTint` pill (56 × 32) behind it, and the heavier label, so the state never relies on colour alone.
-  - The pill settles with `motion.tabSpring`; under reduced motion it appears at once.
+  - Inactive: outline, 1.75 stroke, `muted`.
+  - Active: the filled form in `onBrand`.
+- **Inactive tab:** the icon alone, 52 × 48 dp.
+- **Active tab:** a filled `brand` pill, 48 dp tall, with the icon and the tab's name side by side.
+  - The name is Inter 600, 15 / 20, `onBrand`; it follows the system font size up to 1.2.
+  - The pill is as wide as its name needs, and never wider than the room the two other tabs leave.
+  - The state never relies on colour alone: the active tab is wider, filled and named.
+- **Motion:** the pill's width and the label's opacity change over `motion.tabMs` (220 ms), ease out. Under reduced motion the tab switches at once.
 - **Targets and accessibility:**
-  - Each target is at least 48 × 52 dp.
-  - The bar has role `tablist`; each tab has role `tab` with its label and selected state.
+  - Each target is at least 52 × 48 dp.
+  - The bar has role `tablist`; each tab has role `tab`, its full name as the label (also while the name is hidden) and its selected state.
+- **Back:** the navigator keeps the history of tabs, so back returns to the tab the user came from.
 - **Room for the bar:** `Screen` adds the bar's height (`TabBarSpace`) below the content and lifts a pinned footer above the bar.
 - **Keyboard:** the bar hides while the keyboard is open.
 
