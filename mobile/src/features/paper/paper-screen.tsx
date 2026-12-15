@@ -16,7 +16,7 @@ import { CapitalGate, JourneyStartLine, KillSwitchHint } from '@/features/capita
 import { useJourney } from '@/features/capital/use-capital'
 import { useNowSec } from '@/features/subscription/use-subscription'
 import { color, radius, space } from '@/theme/tokens'
-import { Card, CardGrid, Figure } from '@/ui/card'
+import { CardGrid, SectionHeader, StatCard } from '@/ui/kit'
 import { Button, Icon, Notice, Section, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
@@ -159,9 +159,7 @@ function PortfolioView({ portfolio }: { portfolio: Portfolio; waiting: number })
       <PnlRing journey={journey} sums={sums} />
       <CardGrid>
         {cards.map((c) => (
-          <Card key={c.label}>
-            <Figure label={c.label} sub={c.sub} value={c.value} />
-          </Card>
+          <StatCard key={c.label} label={c.label} sub={c.sub} value={c.value} />
         ))}
       </CardGrid>
       <JourneyStartLine />
@@ -172,16 +170,16 @@ function PortfolioView({ portfolio }: { portfolio: Portfolio; waiting: number })
       {groups.length ? (
         groups.map((g) => (
           <View key={g.dayStart} style={{ gap: space[3] }}>
-            <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
-              <T accessibilityRole="header" variant="bodyStrong">
-                {g.label}
-              </T>
-              {dayTotalText(g) ? (
-                <T tone={(g.totalMicro ?? 0) > 0 ? color.up : (g.totalMicro ?? 0) < 0 ? color.down : color.ink} variant="meta">
-                  {dayTotalText(g)}
-                </T>
-              ) : null}
-            </View>
+            <SectionHeader
+              right={
+                dayTotalText(g) ? (
+                  <T tone={(g.totalMicro ?? 0) > 0 ? color.up : (g.totalMicro ?? 0) < 0 ? color.down : color.ink} variant="meta">
+                    {dayTotalText(g)}
+                  </T>
+                ) : undefined
+              }
+              title={g.label}
+            />
             {g.orders.map((o) => (
               <TradeCard key={o.id} order={o} />
             ))}

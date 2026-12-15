@@ -73,7 +73,9 @@ export const radius = {
   sm: 12,
   /** Banners. */
   md: 16,
-  /** The panel after a challenge answer; a dialog; a card on Discover (T-PD-23). */
+  /** A card (T-PD-25), on every screen. */
+  card: 24,
+  /** The panel after a challenge answer; a dialog. */
   lg: 26,
   /** The top corners of a bottom sheet. */
   sheet: 32,
@@ -106,6 +108,10 @@ export const motion = {
   expandMs: 200,
   /** The active tab's pill growing and its label fading in (T-PD-23). Ease-out; skipped under reduced motion. */
   tabMs: 220,
+  /** A screen change (T-PD-25). Ease-out; none under reduced motion. */
+  screenMs: 220,
+  /** A pressed card or button (T-PD-25). 1 under reduced motion. */
+  pressScale: 0.98,
 } as const
 
 /**
@@ -122,6 +128,8 @@ export const shadow = {
  */
 export const glass = {
   veil: 'rgba(255,255,255,0.72)',
+  /** The fill where there is nothing to blur (T-PD-25): translucent white, with the hairline and the rim. */
+  fill: 'rgba(255,255,255,0.86)',
   /** Light top edge, the "lit" rim of the glass. */
   rim: 'rgba(255,255,255,0.9)',
   /** Hairline that still shows over white content. */
