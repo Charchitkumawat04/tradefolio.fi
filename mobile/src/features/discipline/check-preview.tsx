@@ -79,9 +79,12 @@ export function CheckPreview() {
       <Button
         label="Add 21 sample trades to the diary"
         onPress={() => {
-          const v = currentPlan(getDiscipline())
+          const st = getDiscipline()
+          const v = currentPlan(st)
           if (!v) return
-          for (const e of sampleEntries(v, Math.floor(Date.now() / 1000), deviceTz(), journey, 'sample')) addEntry(e)
+          // Into the scope on screen (T-PD-08 A1 refuses another wallet's entry); '' is the signed-out scope.
+          const wallet = st.wallet ?? ''
+          for (const e of sampleEntries(v, Math.floor(Date.now() / 1000), deviceTz(), journey, wallet)) addEntry(e)
         }}
         variant="secondary"
       />

@@ -3,9 +3,8 @@
 Branch `agent/mobile`. Packet `main:docs/tasks/T-PD-08.md`, rows B1 to B11; plus the EL section of `main:docs/tasks/T-PD-10.md`.
 Paths are relative to `mobile/src/` unless they start with `mobile/` or `docs/`. Nothing pushed, nothing deployed.
 
-**Status:** B1 to B11 and the T-PD-10 EL items are committed. **Waiting on A0's word:** the final merge of
-`agent/pay-mobile`, the three checks after it, and the screenshots into `docs/design/evidence/app-v020/` with
-`INDEX.md`. Those sections below are marked *pending*.
+**Status:** done. B1 to B11 and the T-PD-10 EL items are committed. `agent/pay-mobile` (88d42e0) is merged in
+`72246da`. Screenshots are in `docs/design/evidence/app-v020/` with `INDEX.md`. See "Merge" and "Screenshots" at the end.
 
 ## Rows
 
@@ -46,7 +45,6 @@ Paths are relative to `mobile/src/` unless they start with `mobile/` or `docs/`.
 
 ## Not done, and why
 
-- **Final merge of `agent/pay-mobile`, the checks after it, and the screenshots.** A0 said to wait for their word, because EL3 is still committing T-PD-10 fixes. The screenshots must come after the merge to be current.
 - **Mode definitions "moved to help" (B10).** The app has no help surface, so isolated and cross keep one line under the mode, and spot's line is dropped.
 - **Day line (B10).** It keeps "at the stop, before fees" rather than the table's bare "3 × $10 = $30 (3% of capital)". Costs are protected, and B3 says the limit is never presented as the most that can be lost.
 - **"Reason · required, one line" (table).** I used the packet's B5 wording, "Why this trade? (required)".
@@ -62,8 +60,65 @@ At `4f381b7`, before the merge:
 | `npx expo lint` | exit 0, no warnings |
 | `npx vitest run` | exit 0; 65 files, 1053 passed |
 
-After the merge of `agent/pay-mobile`: *pending.*
+After the merge (`72246da`) and the dev-helper fix (same commit as this section):
+
+| Check | Result |
+|---|---|
+| `CI=1 npx tsc --noEmit` | exit 0 |
+| `npx expo lint` | exit 0, no warnings |
+| `npx vitest run` | exit 0; 72 files, 1145 passed |
+
+## Merge of agent/pay-mobile (88d42e0) → `72246da`
+
+Conflicts in six files. Each was resolved keeping both sides' intent.
+
+| File | Resolution |
+|---|---|
+| `features/discipline/diary.ts` | `buildEntry` takes both `grade` (B4) and `key` (A6). |
+| `features/discipline/summary-screen.tsx` | EL3's `WhenStoreReady` wrap (A2) around my per-block summary (B8): `journey` and `from` passed through, seen record in `summary-seen.ts`. EL3's `markSummarySeen` import is dropped. |
+| `features/discipline/diary-screen.tsx` | Imports from both sides: `WhenStoreReady`, `useSeenBlocks`, `useJourney`, `useDiscipline`. |
+| `features/discipline/check-preview.tsx` | EL3's `useOrderSize`; my dev links kept (`router` import). |
+| `features/paper/paper-order-card.tsx` | `useOrderSize()` (A7) with my "How fills work" toggle state (B10). |
+| `features/discipline/order-check.tsx` | EL3's send path, lock and fresh recheck (A3 to A7) taken whole. My old `initialChip` and `place()` removed. B labels kept and applied to EL3's code: details below. |
+
+B labels kept in `order-check.tsx`:
+- The breaks button is "Review plan break", outlined (`choice`). It is now also disabled while the count is untrusted, and reads "Checking…" while busy.
+- The break alert's title is `outcome.alertTitle` (names the breaks), replacing "Place a trade that breaks your plan?".
+- `grade` is passed in EL3's new `buildEntry` call (`order-check.tsx`, in `write`).
+- The unused `pct1` import is removed.
+
+Other changes:
+- **`features/discipline/access-view.ts:9`** (EL3's file). `startingChip` read `planFigures(...).positionUsd`, which B2 renamed. It now reads `positionMicro` and divides by 1,000,000.
+- **`features/discipline/check-preview.tsx`** (dev only, committed after the merge). The sample trades are written with the wallet of the scope on screen. A1 refused them with "This entry belongs to another wallet."
+
+Checked against EL3's notes:
+- `validPlan` follows `TradingPlan`; B1/B2 changed only `PlanFigures`, not the plan shape.
+- `validEntry` ignores fields it does not know, so entries with `grade` read.
+- The old `summariesSeen` counter in `store.ts` is no longer used by the UI.
+
+Prettier reports 9 files in the merged tree. All of them came from `agent/pay-mobile` as they are; lint passes. Left as they are for EL3.
 
 ## Screenshots
 
-*Pending, after the merge.* Plan: every changed diary and plan screen, the wallet screens reachable on the emulator, and the B7 set. The B7 set is 360 dp (`wm density 597` on the 1344 px emulator) at font scale 1.0 and 1.3, with the keyboard open on the rules and exit fields, into `docs/design/evidence/app-v020/` with `INDEX.md`. Emulator only; no wallet connected, nothing signed.
+`docs/design/evidence/app-v020/`: 37 PNGs at 1344 × 2992, plus `INDEX.md`. Taken on the emulator only, signed out; no wallet connected, nothing signed, the physical phone not used.
+
+| Set | Shots |
+|---|---|
+| Changed plan screens | 02–10 |
+| Changed check screens | 12–14 |
+| Changed Diary, summary and entry screens | 01, 11, 16–22 |
+| Profile | 23–25 (the delete alert was cancelled) |
+| Wallet screens reachable without a wallet | 26, 28 |
+| Paywall, flag on | 38 |
+| T-PD-10 with the flag off | 15 (the pay link lands on Play); 23 (no "Plan and diary" row) |
+| B7, 360 dp at font scale 1.0 | 30–32 |
+| B7, 360 dp at font scale 1.3 | 33–37 |
+
+At 360 dp the B7 set has the keyboard open on the exit and rule fields. The pairs stack at 1.3 and nothing is clipped. Density and font scale were reset afterwards.
+
+`INDEX.md` lists what was not captured and why:
+- the hard-limit banner and the break alert, because EL3's untrusted-count block shows first when signed out;
+- the real card's "How fills work", because no signal was current;
+- Earlier journeys, because only one journey exists.
+
+Observation outside Group B (shot 40): at 360 dp and font scale 1.3 the Discover heading breaks mid-word. Not changed.
