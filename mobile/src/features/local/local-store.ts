@@ -18,11 +18,14 @@ export interface LocalState {
   learnRead: number[]
   /** T-PD-24: lesson 7's checklist, the ticked items (indexes). */
   learnChecklist: number[]
+  /** T-PD-28 B: the coach's consent sheet was answered "Continue" on this device. */
+  coachConsent: boolean
 }
 
 const KEY = 'local-state-v1'
 const DEFAULTS: LocalState = {
   assets: [...ASSETS],
+  coachConsent: false,
   learnChecklist: [],
   learnRead: [],
   notifyQualifiedOnly: true,

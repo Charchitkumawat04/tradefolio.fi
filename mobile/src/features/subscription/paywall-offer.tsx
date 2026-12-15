@@ -15,6 +15,7 @@ import { TransactionRow } from '@/features/capital/ui'
 import { ApiError } from '@/features/data/api'
 import { utcDate } from '@/features/data/format'
 import { color, space } from '@/theme/tokens'
+import { Card } from '@/ui/card'
 import { Banner, Button, Divider, Notice, Row, Screen, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
@@ -93,10 +94,10 @@ export function PaywallOffer() {
     )
   }
   return (
-    <View style={{ gap: space[3] }}>
+    <Card gap={space[3]}>
       <T variant="body">{payLine(q.data.amountDisplay)}</T>
       <Button label={`Pay ${q.data.priceText}`} onPress={() => router.push(PAY_ROUTE)} />
-    </View>
+    </Card>
   )
 }
 
@@ -135,13 +136,13 @@ function KeptRefusal() {
   if (!kept.view) return null
   const v = kept.view
   return (
-    <View style={{ gap: space[2] }}>
+    <Card gap={space[2]}>
       <T variant="bodyStrong">{v.title}</T>
       <T variant="body">{v.body}</T>
       <TransactionRow signature={v.signature} />
       {/* T-PD-17 (c): the 12 USDC may have moved, so the receipt stays: Check again only, never "Remove". */}
       <Button label="Check again" onPress={kept.check} variant="text" />
-    </View>
+    </Card>
   )
 }
 
@@ -154,18 +155,22 @@ export function PlanAccessScreen() {
     return (
       <Screen>
         <KeptRefusal />
-        <T variant="body">Not active.</T>
+        <Card>
+          <T variant="body">Not active.</T>
+        </Card>
       </Screen>
     )
   }
   return (
     <Screen>
       <KeptRefusal />
-      <T variant="bodyStrong">{s.until !== null ? `Paid until ${utcDate(s.until)}.` : 'Active, with no end date.'}</T>
-      <T tone={color.muted} variant="body">
-        No automatic renewal. Nothing is taken from your wallet when it ends.
-      </T>
-      {last ? <TransactionRow signature={last} /> : null}
+      <Card gap={space[3]}>
+        <T variant="bodyStrong">{s.until !== null ? `Paid until ${utcDate(s.until)}.` : 'Active, with no end date.'}</T>
+        <T tone={color.muted} variant="body">
+          No automatic renewal. Nothing is taken from your wallet when it ends.
+        </T>
+        {last ? <TransactionRow signature={last} /> : null}
+      </Card>
     </Screen>
   )
 }

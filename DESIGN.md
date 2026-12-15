@@ -217,6 +217,7 @@ Not specified here. The website keeps its existing design (section 5).
 | `radius.sm` | 12 | `tile` | Inputs, the box around a hash or an address |
 | `radius.md` | 16 | `cardSmall` | Banners |
 | `radius.lg` | 26 | `card` | The panel after a challenge answer; a dialog |
+| `radius.card` | 28 | — | Every card (T-PD-25) |
 | `radius.sheet` | 32 | `sheet` | The top corners of a bottom sheet |
 | `radius.full` | 9999 | `pill` | Buttons, filter chips, the segmented control and its selected segment; coin logos, an avatar, a radio dot |
 
@@ -225,6 +226,8 @@ Not specified here. The website keeps its existing design (section 5).
 - The logo's tile has a radius of 9 at 28 dp (`docs/design/BRAND.md`).
 
 ### 4.4 Elevation
+
+**T-PD-25:** cards carry the one soft shadow `shadow.card`, and the active tab `shadow.raised`; see section 7. The table below is the earlier rule and holds only for what is not a card.
 
 There is no shadow anywhere in the app.
 
@@ -305,12 +308,17 @@ Rules:
 
 Each component lists what it is for, how it is built, its states, and what it replaces in today's code (`docs/design/COMPONENT_INVENTORY.md` §2.5 and §3.4). All of section 7 is specified, not built, except where a mock is named.
 
-**There is no card, except on Discover.** `Card` (46 uses in 22 files) is retired as a general container. Content is a row or a section on the page. The only bounded surfaces are: a banner, a bottom sheet, a dialog, the frame of a chart, and the sunk box around a hash or address.
+**One design language on every screen (T-PD-25, founder's direction, 2026-12-15).** This replaces "there is no card, except on Discover" and every later statement in this file that a screen is flat rows on `paper`. T-PD-23 began the cards on Discover; T-PD-25 makes them the language of the whole app, with glass. The founder's reference images set the pattern only: no colour, asset, icon or word is taken from them, and the app stays light with its own green. Code: `mobile/src/ui/kit.ts` (one import), `card.tsx`, `glass.tsx`, `motion.ts`, `gradient.tsx`, `scroll-state.ts`, `primitives.tsx`.
 
-**Discover's cards (T-PD-23, founder's direction, 2026-12-15).** Discover alone is built from cards, after the founder's reference. Code: `mobile/src/ui/card.tsx`, `mobile/src/ui/card-grid.ts`.
-
-- **Page:** `paperSunk`, no wash. Every other screen keeps `paper` and the wash.
-- **Card:** `paper`, radius `lg` (26), the one soft shadow `shadow.card`, no border, 16 dp padding, 12 dp between cards.
+- **Page:** a soft vertical gradient on every screen (`gradient.page`: `#E8F3EE` at the top, `#EEF2F0` at 42%, `#F3F4F2` at the bottom), fixed behind the content. Never flat grey, never white. `muted`, `ink2`, `brand`, `down` and `warn` all keep 4.5 : 1 on every stop (tested).
+- **Card:** `paper`, radius `radius.card` (28), the one soft shadow `shadow.card`, no border, 16 dp padding, 12 dp between cards. A card inside a card draws no second surface (`InCard`); rows inside a card drop their own side padding.
+- **`Section` is a card** when it stands on the page, and a hairline group inside a card. Every screen built from `Section` is therefore built from cards.
+- **Few lines to a card,** generous space between cards (12 dp inside a section, 24 dp between sections).
+- **Hero:** a main screen opens with one large centred figure (44 dp, `figure`) and a small label above it (`Hero`). Trading diary: "My plan" over "Version n", with "Journey n" under it; with no plan, "Not written". Play's paper view: the header only, for the paper balance (the ring belongs to the paper screen's owner).
+- **Quick actions:** under the hero, a row of round 56 dp buttons, white with a lit rim, a `brand` icon, and a short `label` under each (`QuickActions`). Each is one named button.
+- **Glass (`GlassSurface`):** the nav pill, the floating top row, pinned footers and sheets. `expo-blur` where the device can blur, a translucent white fill (`glass.fill`, 86%) otherwise, solid `paper` with "reduce transparency". Text on glass is `ink`; `muted` is not used on glass. A blur view never sits inside the view it blurs: `Screen` is the target and its header and footer stand outside it.
+- **Pinned footer:** on glass with a hairline at its top; the content scrolls under it.
+- **Motion:** a pressed card or button shrinks to 0.98; screens change over 220 ms, ease out. Reduce motion turns both off.
 - **Section:** a heading in `verdict` (17 / 24, weight 600), one line under it in `meta`, then the cards.
 - **Figure card:** a small label at the top, the value in `figureSmall` lower in the card, one `meta` line under it. At least 124 dp tall.
 - **Grid:** short figures go two to a row, and an odd last card takes the full width. One column when the system font scale is above 1.3. Signals, state messages and the long notice are full-width cards.
@@ -415,7 +423,10 @@ Replaces `Disclosure` (`primitives.tsx:93`).
 
 Replaces `PageHeader` (`primitives.tsx:471`), `SectionHead` and `BackButton` (`features/discover/market-screen.tsx:40`). The mint wash at the top of `Screen` stays (2.1).
 
-- **Tab roots** (Discover, Play, Trading diary): the title in `screenTitle` (28 / 34), left-aligned at the gutter, at the same height on all three. No line of text above it. `paper` background (`paperSunk` on Discover), no hairline until content scrolls under it.
+- **Tab roots** (Discover, Play, Trading diary): the title in `screenTitle` (28 / 34), left-aligned at the gutter, at the same height on all three. No line of text above it.
+  - **Floating (T-PD-25):** the row floats over the content (`Screen`'s `floating`). At the top of the page it has no surface. Once content is under it, it stands on a glass strip with a hairline at its bottom, and the content blurs as it passes behind.
+  - **Circle buttons** on the row have a 1 dp lighter edge. The back arrow is a glass circle (`tone="glass"`).
+  - The status line (freshness on Discover) is `muted`, so it is the first line of the page under the row, not on the glass.
   - **Profile button (T-PD-23):** on the title's row at the right, a `brand` circle of 44 dp in a 48 dp target with the filled person icon in `onBrand`, labelled "Profile". It opens Profile.
   - **Status line:** optional, one `meta` line under the title ("Hourly close 05:00 UTC", 7.16; "Journey 2" on Trading diary). It was at the right of the title before the profile button took that place.
 - **Profile's root:** the same bar with a back arrow (48 dp target, `arrow-left`, labelled "Back") before the title and no profile button. Back returns to the tab Profile was opened from.
@@ -442,6 +453,8 @@ Floating glass bar (T-PD-11), reshaped into an expanding pill (T-PD-23); both ar
   - The name is Inter 600, 15 / 20, `onBrand`; it follows the system font size up to 1.2.
   - The pill is as wide as its name needs, and never wider than the room the two other tabs leave.
   - The state never relies on colour alone: the active tab is wider, filled and named.
+- **Raised (T-PD-25):** the active pill sits raised inside the glass bar: a short shadow under it and a lit top edge (`shadow.raised`).
+- **Collapse on scroll (T-PD-25):** when the screen in front is scrolled down, the active tab's name fades and the pill narrows to its icon; it stays green and filled. Scrolling up, reaching the top, changing tab or opening another screen brings the name back. A move under 6 dp changes nothing. The tab keeps its full accessible name while collapsed.
 - **Motion:** the pill's width and the label's opacity change over `motion.tabMs` (220 ms), ease out. Under reduced motion the tab switches at once.
 - **Targets and accessibility:**
   - Each target is at least 52 × 48 dp.

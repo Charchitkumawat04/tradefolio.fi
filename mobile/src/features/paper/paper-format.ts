@@ -56,6 +56,7 @@ export const ORDER_STATUS_TEXT: Record<OrderStatus, string> = {
 
 export const EXIT_TEXT: Record<ExitReason, string> = {
   GAP: 'Closed after a gap in the data',
+  LIQUIDATED: 'Liquidated',
   MANUAL: 'Closed by you',
   SL: 'Stop hit first',
   TIMEOUT: 'Time limit reached',

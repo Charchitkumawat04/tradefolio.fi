@@ -60,6 +60,10 @@ export interface OwnIdeaSpec {
   sl_pct: number
   tp_pct: number
   horizon_bars: number
+  /** T-PD-28: absent means long. */
+  side?: 'long' | 'short'
+  /** T-PD-28: 1 to 125; absent means 1. `sizeUsd` is the margin. */
+  leverage?: number
 }
 
 export type OwnIdeaCheck =

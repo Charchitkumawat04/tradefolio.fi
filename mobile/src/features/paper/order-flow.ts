@@ -26,10 +26,11 @@
 import { ApiError, MARKET_IDS, type Order, type OrderRequest, type SignalRecord } from '@/features/data/api'
 
 import { outcomeUnknown } from './idempotency'
-import { canPaperTrade, orderLevels } from './order-plan'
+import { canPaperTrade } from './order-plan'
 import { HOURS_MAX, HOURS_MIN, OWN_IDEA_CLAIM, type OwnIdeaSpec } from './own-idea'
 import { usdToMicro } from './paper-format'
 import { isStaleSession } from './paper-ops'
+import { LEVERAGE_MAX, LEVERAGE_MIN, positionLabel, stopBeyondLiquidation, ticketLevels } from './ticket'
 import { isExpired, PendingStorageError, type PendingOrder, type PendingStore } from './pending-order'
 
 export type FlowResult =
@@ -204,6 +205,8 @@ export interface PlaceOptions {
   expect?: { sl_pct?: number; tp_pct?: number }
   /** T-PD-08 A6: the idempotency key to send with, already saved in the diary entry; a new one when absent. */
   key?: string
+  /** T-PD-28: 1 to 125 (default 1); `sizeUsd` is then the margin. A signal order is always long. */
+  leverage?: number
 }
 
 /** One signal plan, one preset size (whole virtual dollars). */
@@ -243,7 +246,15 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number, opt
   }
   const check = canPaperTrade(signal, deps.nowSec())
   if (!check.ok) return { error: new OrderRefusal(`${check.why} No order was placed.`), kind: 'not_placed' }
-  const levels = close === null ? null : orderLevels(close, signal.sl_pct!, signal.tp_pct!)
+  const leverage = opts.leverage ?? 1
+  if (!Number.isInteger(leverage) || leverage < LEVERAGE_MIN || leverage > LEVERAGE_MAX)
+    return { error: new OrderRefusal('Leverage must be 1× to 125×, so no order was placed.'), kind: 'not_placed' }
+  if (stopBeyondLiquidation(signal.sl_pct!, leverage))
+    return {
+      error: new OrderRefusal(`This signal's stop is at or past the liquidation price at ${leverage}×. No order was placed.`),
+      kind: 'not_placed',
+    }
+  const levels = close === null ? null : ticketLevels(close, 'long', signal.sl_pct!, signal.tp_pct!)
   if (!levels) {
     return {
       error: new OrderRefusal('The latest price could not be used to set the stop and target, so no order was placed.'),
@@ -254,14 +265,16 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number, opt
   const order: OrderRequest = {
     direction: 'LONG',
     horizon_bars: signal.horizon_bars,
-    leverage: 1,
+    leverage,
     market_id: signal.market_id,
     notional_micro_usd: usdToMicro(sizeUsd),
     setup_id: signal.setup_id ?? null,
+    side: 'long',
     sl_price: levels.sl_price,
     tp_price: levels.tp_price,
   }
-  return saveThenPost(deps, order, `${signal.market_id} · ${signal.rule_name ?? signal.setup_id ?? 'signal'}`, opts.key)
+  const what = `${signal.market_id} · ${positionLabel('long', leverage)} · ${signal.rule_name ?? signal.setup_id ?? 'signal'}`
+  return saveThenPost(deps, order, what, opts.key)
 }
 
 /** Rules 2 and 3 for any order: nothing in the way (a wait, an unreadable store, a saved unconfirmed order). */
@@ -309,20 +322,27 @@ export function placeOwnIdea(deps: OrderFlowDeps, spec: OwnIdeaSpec, opts: OwnId
     if (!deps.valid()) return { kind: 'aborted' }
     if (opts.expectCloseMicro !== undefined && close !== null && close !== opts.expectCloseMicro)
       return refuse('A new hourly close came in since you looked, so the levels changed. No order was placed. Check the new levels.')
-    const levels = close === null ? null : orderLevels(close, spec.sl_pct, spec.tp_pct)
+    const side = spec.side ?? 'long'
+    const leverage = spec.leverage ?? 1
+    if (!Number.isInteger(leverage) || leverage < LEVERAGE_MIN || leverage > LEVERAGE_MAX)
+      return refuse('Leverage must be 1× to 125×, so no order was placed.')
+    if (stopBeyondLiquidation(spec.sl_pct, leverage))
+      return refuse('The stop is at or past the liquidation price, so no order was placed.')
+    const levels = close === null ? null : ticketLevels(close, side, spec.sl_pct, spec.tp_pct)
     if (!levels)
       return refuse('The latest price could not be used to set the stop and target, so no order was placed.')
     const order: OrderRequest = {
-      direction: 'LONG',
+      direction: side === 'long' ? 'LONG' : 'SHORT',
       horizon_bars: spec.horizon_bars,
-      leverage: 1,
+      leverage,
       market_id: spec.market_id,
       notional_micro_usd: usdToMicro(spec.sizeUsd),
       setup_id: null,
+      side,
       sl_price: levels.sl_price,
       tp_price: levels.tp_price,
     }
-    return saveThenPost(deps, order, `${spec.market_id} · ${OWN_IDEA_CLAIM}`, opts.key)
+    return saveThenPost(deps, order, `${spec.market_id} · ${positionLabel(side, leverage)} · ${OWN_IDEA_CLAIM}`, opts.key)
   })
 }
 

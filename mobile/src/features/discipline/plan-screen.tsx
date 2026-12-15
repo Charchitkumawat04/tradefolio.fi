@@ -16,7 +16,17 @@ import type { AssetId } from '@/features/local/local-store'
 import { color, radius, space } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
 import { Field } from '@/ui/field'
-import { Button, Icon, Notice, Screen, type ScrollHandle, SectionHead, Segmented } from '@/ui/primitives'
+import { Card } from '@/ui/card'
+import {
+  Button,
+  FooterGlass,
+  Icon,
+  Notice,
+  Screen,
+  type ScrollHandle,
+  SectionHead,
+  Segmented,
+} from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { microUsd } from '@/features/paper/paper-format'
@@ -137,6 +147,12 @@ function PlanEditor() {
   const scrollRef = useRef<ScrollHandle | null>(null)
   const pair = usePairBasis(150)
   const [ys, setYs] = useState<Partial<Record<PlanField, number>>>({})
+  // T-PD-25: each part of the plan is a card. A field's position on the page is its card's plus its own inside it.
+  const [tops, setTops] = useState<Partial<Record<PlanCard, number>>>({})
+  const top = (c: PlanCard) => (e: LayoutChangeEvent) => {
+    const y = e.nativeEvent.layout.y
+    setTops((prev) => (prev[c] === y ? prev : { ...prev, [c]: y }))
+  }
   const at =
     (...ks: PlanField[]) =>
     (e: LayoutChangeEvent) => {
@@ -152,7 +168,9 @@ function PlanEditor() {
   /** Shows every error and scrolls to the field that blocks the save. */
   const goTo = (k: PlanField) => {
     setTouched(new Set(FIELD_ORDER))
-    scrollRef.current?.scrollTo({ animated: true, y: Math.max(0, (ys[k] ?? 0) - space[3]) })
+    const card = FIELD_CARD[k]
+    const y = (card ? (tops[card] ?? 0) : 0) + (ys[k] ?? 0)
+    scrollRef.current?.scrollTo({ animated: true, y: Math.max(0, y - space[3]) })
   }
   const factsFor = (g: FactGroup) =>
     facts
@@ -219,15 +237,7 @@ function PlanEditor() {
   return (
     <Screen
       footer={
-        <View
-          style={{
-            backgroundColor: color.paper,
-            gap: space[2],
-            paddingBottom: space[3],
-            paddingHorizontal: space.gutter,
-            paddingTop: space[3],
-          }}
-        >
+        <FooterGlass>
           {mode === 'next' && saved ? (
             // Founder finding: a saved, unchanged plan says so and offers the way on, instead of a grey Save button.
             // It lasts until a field is edited, which brings Save plan back.
@@ -269,17 +279,19 @@ function PlanEditor() {
               onPress={() => goTo(blocker)}
               style={{ alignItems: 'center', justifyContent: 'center', minHeight: 48 }}
             >
-              <T style={{ textAlign: 'center', textDecorationLine: 'underline' }} variant="meta">
+              <T style={{ textAlign: 'center', textDecorationLine: 'underline' }} tone={color.ink} variant="meta">
                 {`To save: ${FIELD_LABEL[blocker]}. ${problems[blocker]}`}
               </T>
             </Pressable>
           ) : null}
-        </View>
+        </FooterGlass>
       }
       gap={space[4]}
       scrollRef={scrollRef}
     >
       {/* Capital */}
+      <View onLayout={top('capital')}>
+        <Card gap={space[4]}>
       <SectionHead title="Capital" />
       <View onLayout={at('capitalUsd')}>{num('capitalUsd', 'Trading capital (USD)', '$', '0.00')}</View>
       <View onLayout={at('availableUsd')}>
@@ -299,7 +311,12 @@ function PlanEditor() {
         })}
       </View>
 
+        </Card>
+      </View>
+
       {/* Position */}
+      <View onLayout={top('position')}>
+        <Card gap={space[4]}>
       <SectionHead title="Position" />
       <View style={{ gap: 6 }}>
         <T variant="noteStrong">Margin mode</T>
@@ -340,7 +357,12 @@ function PlanEditor() {
       </View>
       {factsFor('position')}
 
+        </Card>
+      </View>
+
       {/* Hard limits: required, so ahead of the optional exits (T-PD-08 B5, UXR P2.1). */}
+      <View onLayout={top('limits')}>
+        <Card gap={space[4]}>
       <SectionHead spoken="Hard limits. Paper orders past these are blocked." title="Hard limits · orders blocked" />
       <View onLayout={at('maxLossPerTradeUsd')}>
         {num('maxLossPerTradeUsd', 'Loss limit at the stop, before fees', '$', '0.00', {
@@ -360,7 +382,12 @@ function PlanEditor() {
       </View>
       {factsFor('limits')}
 
+        </Card>
+      </View>
+
       {/* Exit */}
+      <View onLayout={top('exit')}>
+        <Card gap={space[4]}>
       <SectionHead title="Exit (% from entry)" />
       {/* A pair that stacks when there is no room for both, at 360 dp or with larger text (T-PD-08 B7). */}
       <View
@@ -384,7 +411,12 @@ function PlanEditor() {
       ) : null}
       {factsFor('exit')}
 
+        </Card>
+      </View>
+
       {/* When I trade */}
+      <View onLayout={top('when')}>
+        <Card gap={space[4]}>
       <View onLayout={at('coins')}>
         <SectionHead title="When I trade" />
       </View>
@@ -401,7 +433,11 @@ function PlanEditor() {
         </View>
       ) : null}
 
+        </Card>
+      </View>
+
       {/* My rules */}
+      <Card gap={space[4]}>
       <SectionHead title="My rules" />
       <T variant="meta">Yes/no rules</T>
       {/* The rule's text gets the full width; its actions sit below it (T-PD-08 B7, UXR P2.2). */}
@@ -465,9 +501,26 @@ function PlanEditor() {
         {form.rules.length >= MAX_RULES ? <T variant="meta">10 rules is the most. Fewer is easier to keep.</T> : null}
       </View>
 
+      </Card>
+
       <T variant="meta">Saved on this phone only.</T>
     </Screen>
   )
+}
+
+/** T-PD-25: the cards of the plan form, and the card each field that can block a save sits in. */
+type PlanCard = 'capital' | 'position' | 'limits' | 'exit' | 'when'
+const FIELD_CARD: Partial<Record<PlanField, PlanCard>> = {
+  availableUsd: 'capital',
+  capitalUsd: 'capital',
+  coins: 'when',
+  leverage: 'position',
+  marginPerTradeUsd: 'position',
+  maxLossPerTradeUsd: 'limits',
+  maxTradesPerDay: 'limits',
+  monthlyTargetPct: 'capital',
+  stopLossPct: 'exit',
+  takeProfitPct: 'exit',
 }
 
 /**

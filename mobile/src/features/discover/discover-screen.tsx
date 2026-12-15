@@ -64,7 +64,10 @@ export function DiscoverScreen() {
 
   return (
     <Screen
-      header={<AppBar meta={markets.data ? <FreshnessLine markets={markets.data} /> : null} title="Discover" />}
+      // T-PD-25: the title row floats and turns to glass over scrolled content. The freshness line is `muted`, so it
+      // stays on the page, as the first line of the content.
+      floating={<AppBar title="Discover" />}
+      header={markets.data ? <FreshnessLine markets={markets.data} /> : null}
       refreshControl={
         <RefreshControl colors={[color.brand]} onRefresh={() => void refresh()} refreshing={refreshing} />
       }

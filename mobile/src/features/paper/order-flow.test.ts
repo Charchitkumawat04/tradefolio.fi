@@ -770,6 +770,7 @@ describe('T-PD-16: an own-idea order takes the same path as a signal order, with
       market_id: 'ETH-USD-1H',
       notional_micro_usd: 500_000_000,
       setup_id: null,
+      side: 'long',
       sl_price: 98_000_098,
       tp_price: 103_000_103,
     })
@@ -817,6 +818,45 @@ describe('T-PD-16: an own-idea order takes the same path as a signal order, with
     const r = await placeOwnIdea(deps, spec, {})
     expect(r.kind).toBe('unknown')
     expect(kv.data.size).toBe(1)
-    expect(JSON.parse([...kv.data.values()][0]!).intent).toBe('ETH-USD-1H · Own idea')
+    expect(JSON.parse([...kv.data.values()][0]!).intent).toBe('ETH-USD-1H · Long 1× · Own idea')
+  })
+})
+
+describe('T-PD-28: long or short with leverage', () => {
+  const spec = { horizon_bars: 24, market_id: 'ETH-USD-1H', sizeUsd: 200, sl_pct: 0.02, tp_pct: 0.03 }
+  it('a short 5×: mirrored levels, SHORT with side and leverage; the margin is the amount sent', async () => {
+    const { deps, send } = setup()
+    const r = await placeOwnIdea(deps, { ...spec, leverage: 5, side: 'short' }, { expectCloseMicro: 100_000_100 })
+    expect(r.kind).toBe('placed')
+    expect(JSON.parse(send.mock.calls[0]![0])).toEqual({
+      direction: 'SHORT',
+      horizon_bars: 24,
+      leverage: 5,
+      market_id: 'ETH-USD-1H',
+      notional_micro_usd: 200_000_000,
+      setup_id: null,
+      side: 'short',
+      sl_price: 102_000_102,
+      tp_price: 97_000_097,
+    })
+  })
+  it('a stop at or past liquidation is refused before saving or sending', async () => {
+    const kv = memoryKv()
+    const { deps, send } = setup({}, kv)
+    const r = await placeOwnIdea(deps, { ...spec, leverage: 50 }, {})
+    expect(r.kind).toBe('not_placed')
+    expect(send).not.toHaveBeenCalled()
+    expect(kv.data.size).toBe(0)
+  })
+  it('leverage outside 1–125 is refused', async () => {
+    const { deps, send } = setup()
+    expect((await placeOwnIdea(deps, { ...spec, leverage: 126 }, {})).kind).toBe('not_placed')
+    expect(send).not.toHaveBeenCalled()
+  })
+  it('a signal order at 3× stays long and sends its leverage', async () => {
+    const { deps, send } = setup()
+    const r = await placeFromSignal(deps, 'sig1', 500, { leverage: 3 })
+    expect(r.kind).toBe('placed')
+    expect(JSON.parse(send.mock.calls[0]![0])).toMatchObject({ direction: 'LONG', leverage: 3, side: 'long' })
   })
 })

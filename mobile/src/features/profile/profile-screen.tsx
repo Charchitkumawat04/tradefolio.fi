@@ -15,12 +15,13 @@ import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-s
 import { PARADOX_ROW } from '@/features/onboarding/copy'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
-import { color, radius } from '@/theme/tokens'
+import { color, space } from '@/theme/tokens'
 import { aboutLine } from '@/features/profile/about-line'
 import { PaperJourneySection } from '@/features/capital/kill-switch-screen'
 import { PlanAccessRow } from '@/features/subscription/paywall-offer'
 import { walletRows, type WalletRowId } from '@/features/profile/profile-routes'
-import { NOT_IN_BUILD, PROFILE_FEATURES } from '@/features/profile/roadmap'
+import { PROFILE_FEATURES, ROADMAP_ROW_DETAIL } from '@/features/profile/roadmap'
+import { Card } from '@/ui/card'
 import { AppBar, Chip, Divider, Row, Screen, Section, SectionHead, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
@@ -69,11 +70,12 @@ export function ProfileScreen() {
 
   return (
     // T-PD-23: Profile has no item on the bar; it opens from the green button on each tab's root, so its own root shows
-    // a back arrow and no profile button.
-    <Screen header={<AppBar back profile={false} title="Profile" />}>
-      {/* Wallet */}
+    // a back button and no profile button. T-PD-25: the title row floats; the account card comes first, then grouped
+    // cards (each `Section` is a card).
+    <Screen floating={<AppBar back profile={false} title="Profile" />}>
+      {/* Wallet: the account card at the top. */}
       {wallet.account ? (
-        <View style={{ gap: 10 }}>
+        <View style={{ gap: space[3] }}>
           <WalletFeatureAccount account={wallet.account} disconnect={wallet.disconnect} />
           {/* Release: the read-only row only. The signing and network tools are development-only (profile-routes.ts). */}
           <Section style={{ gap: 0, paddingVertical: 6 }}>
@@ -95,8 +97,8 @@ export function ProfileScreen() {
           />
         </View>
       ) : (
-        <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
-          <T variant="screenTitle" tone={color.ink}>
+        <Card gap={space[3]} style={{ padding: space[5] }}>
+          <T accessibilityRole="header" tone={color.ink} variant="lead">
             Connect a Solana wallet when you want to.
           </T>
           <T variant="body" tone={color.ink}>
@@ -115,7 +117,7 @@ export function ProfileScreen() {
               Network settings
             </T>
           ) : null}
-        </View>
+        </Card>
       )}
 
       {/* Who is signed in, and Sign out (moved here from Play, T-A5-12 item 23). Shown whenever there is a session, even if
@@ -204,14 +206,13 @@ export function ProfileScreen() {
         </Section>
       ) : null}
 
-      {/* The one place the not-working features are listed. */}
+      {/* What works now, and the one place the not-working features are listed. */}
       <Section style={{ gap: 0, paddingVertical: 6 }}>
         <Row
-          detail="Signal alerts, futures view, connect apps, in-app swap"
+          detail={ROADMAP_ROW_DETAIL}
           icon="route"
           label="Roadmap"
           onPress={() => router.push('/profile/roadmap')}
-          right={<T variant="meta">{NOT_IN_BUILD}</T>}
         />
       </Section>
 

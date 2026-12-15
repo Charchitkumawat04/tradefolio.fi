@@ -1,7 +1,16 @@
+import { BlurTargetView } from 'expo-blur'
 import { router } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useState } from 'react'
-import { AccessibilityInfo, BackHandler, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import { type ComponentRef, useEffect, useRef, useState } from 'react'
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import Animated, {
   FadeInUp,
   useAnimatedStyle,
@@ -13,13 +22,18 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { setLocal } from '@/features/local/local-store'
-import { color, radius, space } from '@/theme/tokens'
-import { Button, Icon } from '@/ui/primitives'
+import { color, glass, radius, shadow, space } from '@/theme/tokens'
+import { InCard } from '@/ui/card'
+import { GlassSurface } from '@/ui/glass'
+import { PageWash } from '@/ui/gradient'
+import { Button, CircleButton, Icon } from '@/ui/primitives'
 import { MIN_TOUCH } from '@/ui/shared-sizes'
+import { PAGE_TOP } from '@/ui/stack-header'
 import { T } from '@/ui/text'
 
 import {
   choiceLabel,
+  LOOK_AROUND,
   NOT_QUITE,
   pickedWrong,
   primaryButton,
@@ -35,7 +49,7 @@ import {
 } from './copy'
 import { Folio, FolioStage } from './folio'
 import { looksAtChoices, stepMood } from './folio-moods'
-import { FINISHED } from './gate'
+import { type Finish, FINISHED, finishRoute } from './gate'
 
 // T-PD-19: the first-run mascot onboarding, the eight paradoxes (docs/tasks/T-PD-19.md). One idea per screen: Folio
 // with a speech bubble, a progress bar, one big pinned button. Works signed out and offline; nothing is scored or stored
@@ -47,6 +61,10 @@ import { FINISHED } from './gate'
 // T-PD-20 addendum (the founder overrides "never red"): after Check, a wrong pick gets a red outline, a cross and one
 // short shake; the right card still gets its green outline and tick; Folio shows `oops` and says the wrong-answer
 // callout. The button is "Continue" either way, and nothing is scored or stored.
+//
+// T-PD-25 §4: the same design language as the app. The page is the soft gradient; each choice is a white card; the
+// button stands on a glass footer that the content scrolls under. Folio and every word are unchanged, except the last
+// screen: its button is "Start with Learn" (opens Play on its Learn view) with "Look around" (opens Discover) under it.
 
 const AVATAR_SIZE = 96
 /** Head and shoulders, drawn a little larger than the stage so the cut edge of the body never shows as he bobs. */
@@ -59,11 +77,19 @@ export function ParadoxScreen({ replay = false }: { replay?: boolean }) {
   const [chosen, setChosen] = useState<0 | 1 | null>(null)
   const [checked, setChecked] = useState(false)
   const step = STEPS[i]
+  // What the glass footer blurs: everything above it. The footer is drawn outside this view.
+  const target = useRef<ComponentRef<typeof View>>(null)
+  const [footerH, setFooterH] = useState(0)
 
-  function finish() {
+  /** Skip keeps its earlier behaviour: Discover on a first run, back to Profile on a replay. */
+  function finish(how: Finish = 'skip') {
     setLocal(FINISHED)
-    if (replay && router.canGoBack()) router.back()
-    else router.replace('/discover')
+    const to = finishRoute(how)
+    if (replay && router.canGoBack()) {
+      // Opened from Profile: close the introduction first, then go where the button says (Skip only closes it).
+      router.back()
+      if (how !== 'skip') router.navigate(to)
+    } else router.replace(to)
   }
   function go(to: number) {
     setChosen(null)
@@ -80,7 +106,7 @@ export function ParadoxScreen({ replay = false }: { replay?: boolean }) {
       if (pickedWrong(step, chosen, true)) AccessibilityInfo.announceForAccessibility(wrongAnnouncement(step))
       return setChecked(true)
     }
-    if (i === TOTAL_STEPS - 1) return finish()
+    if (i === TOTAL_STEPS - 1) return finish('learn')
     go(i + 1)
   }
 
@@ -96,56 +122,75 @@ export function ParadoxScreen({ replay = false }: { replay?: boolean }) {
 
   const button = primaryButton(step, { checked, chosen })
   const canBack = i > 0 || replay
+  const last = i === TOTAL_STEPS - 1
 
   return (
-    <View style={{ backgroundColor: color.paper, flex: 1, paddingTop: insets.top }}>
+    <View style={{ backgroundColor: PAGE_TOP, flex: 1 }}>
       <StatusBar style="dark" />
-      {/* Top: back, progress, Skip. */}
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2], paddingHorizontal: space[2] }}>
-        <Pressable
-          accessibilityLabel="Back"
-          accessibilityRole="button"
-          disabled={!canBack}
-          onPress={back}
-          style={{ alignItems: 'center', height: MIN_TOUCH, justifyContent: 'center', opacity: canBack ? 1 : 0, width: MIN_TOUCH }}
-        >
-          <Icon name="arrow-left" size={22} />
-        </Pressable>
-        <Progress at={i} />
-        <Pressable
-          accessibilityHint={replay ? 'Closes the introduction' : 'Goes straight to Discover'}
-          accessibilityLabel="Skip introduction"
-          accessibilityRole="button"
-          onPress={finish}
-          style={{ alignItems: 'center', justifyContent: 'center', minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, paddingHorizontal: 6 }}
-        >
-          <T variant="bodyStrong">{SKIP}</T>
-        </Pressable>
-      </View>
+      <BlurTargetView ref={target} style={{ flex: 1 }}>
+        <PageWash />
+        <View style={{ flex: 1, paddingTop: insets.top }}>
+          {/* Top: back, progress, Skip. */}
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2], paddingHorizontal: space[3] }}>
+            {canBack ? (
+              <CircleButton icon="arrow-left" label="Back" onPress={back} tone="glass" />
+            ) : (
+              <View style={{ height: MIN_TOUCH, width: MIN_TOUCH }} />
+            )}
+            <Progress at={i} />
+            <Pressable
+              accessibilityHint={replay ? 'Closes the introduction' : 'Goes straight to Discover'}
+              accessibilityLabel="Skip introduction"
+              accessibilityRole="button"
+              onPress={() => finish('skip')}
+              style={{ alignItems: 'center', justifyContent: 'center', minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, paddingHorizontal: 6 }}
+            >
+              <T variant="bodyStrong">{SKIP}</T>
+            </Pressable>
+          </View>
 
-      {/* Middle: scrolls at large font sizes; the button stays pinned. */}
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1, gap: space[5], paddingHorizontal: space.gutter, paddingVertical: space[4] }}
-      >
-        {step.kind === 'hero' ? (
-          <HeroScreen step={step} />
-        ) : (
-          <QuestionScreen checked={checked} chosen={chosen} onChoose={setChosen} step={step} />
-        )}
-      </ScrollView>
+          {/* Middle: scrolls at large font sizes, under the glass footer; the buttons stay pinned. */}
+          <ScrollView
+            contentContainerStyle={{
+              flexGrow: 1,
+              gap: space[5],
+              paddingBottom: space[4] + footerH,
+              paddingHorizontal: space.gutter,
+              paddingTop: space[4],
+            }}
+          >
+            {step.kind === 'hero' ? (
+              <HeroScreen step={step} />
+            ) : (
+              <QuestionScreen checked={checked} chosen={chosen} onChoose={setChosen} step={step} />
+            )}
+          </ScrollView>
+        </View>
+      </BlurTargetView>
 
-      <View
+      <GlassSurface
+        blurTarget={target}
+        edge={false}
+        onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}
         style={{
-          backgroundColor: color.paper,
-          borderTopColor: color.line,
-          borderTopWidth: 1,
+          borderTopColor: glass.edge,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          bottom: 0,
+          gap: space[2],
+          left: 0,
           paddingBottom: insets.bottom + space[3],
           paddingHorizontal: space.gutter,
           paddingTop: space[3],
+          position: 'absolute',
+          right: 0,
         }}
       >
-        <Button disabled={!button.enabled} label={button.label} onPress={onPrimary} size="large" />
-      </View>
+        {/* On glass a secondary button is the sunk pill with an ink label, as inside a card. */}
+        <InCard.Provider value>
+          <Button disabled={!button.enabled} label={button.label} onPress={onPrimary} size="large" />
+          {last ? <Button label={LOOK_AROUND} onPress={() => finish('look')} variant="secondary" /> : null}
+        </InCard.Provider>
+      </GlassSurface>
     </View>
   )
 }
@@ -156,7 +201,7 @@ function Progress({ at }: { at: number }) {
       accessibilityLabel="Progress"
       accessibilityRole="progressbar"
       accessibilityValue={{ max: TOTAL_STEPS, min: 0, now: at + 1, text: progressText(at) }}
-      style={{ backgroundColor: color.paperSunk, borderRadius: radius.full, flex: 1, height: 10, overflow: 'hidden' }}
+      style={{ backgroundColor: color.line, borderRadius: radius.full, flex: 1, height: 10, overflow: 'hidden' }}
     >
       <View style={{ backgroundColor: color.brand, borderRadius: radius.full, height: 10, width: `${((at + 1) / TOTAL_STEPS) * 100}%` }} />
     </View>
@@ -251,7 +296,7 @@ function QuestionScreen({
 }
 
 /**
- * A radio choice. Before Check: the selected one in brand. After Check: the choice the answer agrees with gets a green
+ * A radio choice, drawn as a white card (T-PD-25). Before Check: the selected one in brand. After Check: the choice the answer agrees with gets a green
  * outline and tick; a wrong pick gets a red outline, a cross and one short shake (3 dp, 240 ms; none with reduced
  * motion); a card that was neither stays neutral. The tick and the cross have words for a screen reader, so colour is
  * never the only signal.
@@ -297,13 +342,16 @@ function Choice({
         style={({ pressed }) => ({
           alignItems: 'center',
           backgroundColor: wrongPick ? color.dangerTint : marked ? color.brandTint : color.paper,
-          borderColor: wrongPick ? color.down : marked ? color.brand : color.lineStrong,
-          borderRadius: radius.md,
-          borderWidth: wrongPick || marked ? 2 : 1.5,
+          // A card has no border of its own; the outline is the state. Its width is constant, so nothing moves.
+          borderColor: wrongPick ? color.down : marked ? color.brand : 'transparent',
+          borderCurve: 'continuous',
+          borderRadius: radius.card,
+          borderWidth: 2,
+          boxShadow: shadow.card,
           flexDirection: 'row',
           gap: space[3],
-          minHeight: 56,
-          paddingHorizontal: space[4],
+          minHeight: 64,
+          paddingHorizontal: space[5],
           paddingVertical: space[3],
           transform: [{ scale: pressed && !reduced ? 0.98 : 1 }],
         })}

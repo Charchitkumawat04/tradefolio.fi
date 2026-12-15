@@ -5,19 +5,18 @@ import { SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
 import type { Order, Portfolio } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
 import { utcShort } from '@/features/data/format'
-import {
-  microUsd,
-  orderStatusLine,
-  priceMicro,
-  qtyNano,
-  signedMicroUsd,
-  sortOrders,
-} from '@/features/paper/paper-format'
+import { microUsd, orderStatusLine, priceMicro, qtyNano, signedMicroUsd } from '@/features/paper/paper-format'
+import { PnlRing } from '@/features/paper/pnl-ring'
+import { TradeCard } from '@/features/paper/trade-card'
+import { dayTotalText, groupByDay, ringSums, summaryCards } from '@/features/paper/trade-summary'
 import { orderOrigin } from '@/features/signals/plain-names'
 import { PendingOrderNotice } from '@/features/paper/order-result'
 import { useClosePosition, useCooldownSeconds, usePortfolio } from '@/features/paper/use-paper'
-import { CapitalGate, JourneyStartLine, KillSwitchHint, useEquityLabel } from '@/features/capital/capital-gate'
-import { color, radius } from '@/theme/tokens'
+import { CapitalGate, JourneyStartLine, KillSwitchHint } from '@/features/capital/capital-gate'
+import { useJourney } from '@/features/capital/use-capital'
+import { useNowSec } from '@/features/subscription/use-subscription'
+import { color, radius, space } from '@/theme/tokens'
+import { CardGrid, SectionHeader, StatCard } from '@/ui/kit'
 import { Button, Icon, Notice, Section, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
@@ -142,35 +141,50 @@ function Step({ icon, title, text }: { icon: 'clock' | 'activity' | 'flag'; titl
   )
 }
 
-function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: number }) {
+function PortfolioView({ portfolio }: { portfolio: Portfolio; waiting: number }) {
   // The capital is fixed once committed: no reset (T-PD-03 answers 409 CAPITAL_FIXED); the kill switch is in Profile.
-  const equityLabel = useEquityLabel()
-  const orders = sortOrders(portfolio.orders)
-  const pnl = portfolio.equity_micro_usd - portfolio.starting_cash_micro_usd
+  // T-PD-26: the net paper result ring, four figures, then one card per paper trade grouped by UTC day.
+  const journey = useJourney()
+  const sums = ringSums(portfolio.orders)
+  const nowSec = useNowSec()
+  const groups = groupByDay(portfolio.orders, nowSec)
+  const cards = summaryCards(sums, {
+    equityMicro: portfolio.equity_micro_usd,
+    feesMicro: portfolio.fees_paid_micro_usd,
+    startMicro: portfolio.starting_cash_micro_usd,
+  })
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
-        <T variant="meta">{equityLabel}</T>
-        <T accessibilityLabel={`Equity ${microUsd(portfolio.equity_micro_usd)}`} variant="figure" tone={color.ink}>
-          {microUsd(portfolio.equity_micro_usd)}
-        </T>
-        <T variant="meta" tone={color.ink}>
-          {`${signedMicroUsd(pnl)} since the ${microUsd(portfolio.starting_cash_micro_usd, 0)} start`}
-        </T>
-        <JourneyStartLine />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18 }}>
-          <Stat dark label="Cash" value={microUsd(portfolio.cash_micro_usd)} />
-          <Stat dark label="Realised" value={signedMicroUsd(portfolio.realized_pnl_micro_usd)} />
-          <Stat dark label="Fees paid" value={microUsd(portfolio.fees_paid_micro_usd)} />
-        </View>
-        <T variant="meta" tone={color.muted}>
-          {`Equity is marked at the last usable hourly close. As of ${utcShort(portfolio.as_of_ts)} UTC.`}
-        </T>
-      </View>
+      <PnlRing journey={journey} sums={sums} />
+      <CardGrid>
+        {cards.map((c) => (
+          <StatCard key={c.label} label={c.label} sub={c.sub} value={c.value} />
+        ))}
+      </CardGrid>
+      <JourneyStartLine />
+      <T variant="meta" tone={color.muted}>
+        {`Paper balance is marked at the last usable hourly close. As of ${utcShort(portfolio.as_of_ts)} UTC.`}
+      </T>
 
-      {orders.length ? (
-        orders.map((o) => <OrderRow key={o.id} order={o} waiting={waiting} />)
+      {groups.length ? (
+        groups.map((g) => (
+          <View key={g.dayStart} style={{ gap: space[3] }}>
+            <SectionHeader
+              right={
+                dayTotalText(g) ? (
+                  <T tone={(g.totalMicro ?? 0) > 0 ? color.up : (g.totalMicro ?? 0) < 0 ? color.down : color.ink} variant="meta">
+                    {dayTotalText(g)}
+                  </T>
+                ) : undefined
+              }
+              title={g.label}
+            />
+            {g.orders.map((o) => (
+              <TradeCard key={o.id} order={o} />
+            ))}
+          </View>
+        ))
       ) : (
         <Section>
           <T variant="bodyStrong">No paper trades yet.</T>
@@ -182,7 +196,7 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
         </Section>
       )}
 
-      {!orders.length ? <HowItMoves /> : null}
+      {!groups.length ? <HowItMoves /> : null}
 
       {/* Who is signed in, and Sign out, are in Profile (T-A5-12 item 23). */}
       <Section>
@@ -196,17 +210,25 @@ function PortfolioView({ portfolio, waiting }: { portfolio: Portfolio; waiting: 
   )
 }
 
-function Stat({ label, value, dark }: { label: string; value: string; dark?: boolean }) {
-  return (
-    <View style={{ gap: 2 }}>
-      <T style={{ fontSize: 10.5 }} tone={dark ? color.muted : color.muted} variant="meta">
-        {label}
-      </T>
-      <T tone={dark ? color.ink : color.ink} variant="bodyStrong">
-        {value}
-      </T>
-    </View>
-  )
+/**
+ * T-PD-26: the existing detail of one paper trade, opened from its card (/play/trade/[id]). Cancel or close stays here.
+ */
+export function PaperTradeDetail({ id }: { id: string }) {
+  const portfolio = usePortfolio()
+  const { session } = useSignedIn()
+  const waiting = useCooldownSeconds(session?.address)
+  const order = portfolio.data?.orders.find((o) => o.id === id)
+  if (portfolio.isLoading) return <Skeleton height={240} style={{ borderRadius: radius.lg }} />
+  if (!order)
+    return (
+      <Notice
+        body={portfolio.isError ? plainApiError(portfolio.error) : 'This paper trade is not in the current journey.'}
+        icon="circle-alert"
+        title="Paper trade not found"
+        tone="warning"
+      />
+    )
+  return <OrderRow order={order} waiting={waiting} />
 }
 
 function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {

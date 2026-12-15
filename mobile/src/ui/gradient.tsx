@@ -4,11 +4,36 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { gradient } from '@/theme/tokens'
 
+// Both gradients are built on react-native-svg (no extra native dependency). Decoration only: they take no touches and
+// are hidden from screen readers. `Wash` is the earlier mint wash at the top of a white screen, kept for
+// `surface="paper"`.
+
 /**
- * The mint wash at the top of a screen (SIMPLE_CHANGES.md §1.2), the one gradient in the app. Brought back from main's
- * `ui/gradient.tsx`, cut down to this gradient. Built on react-native-svg (no extra native dependency). Decoration only:
- * it takes no touches and is hidden from screen readers.
+ * The page of every screen (T-PD-25): one soft vertical gradient from top to bottom, behind the content. It fills its
+ * parent and does not scroll. Decoration only.
  */
+export function PageWash() {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  return (
+    <View
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={{ bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 }}
+    >
+      <Svg height="100%" width="100%">
+        <Defs>
+          <LinearGradient id={`p${id}`} x1="0" x2="0" y1="0" y2="1">
+            {gradient.page.stops.map((s) => (
+              <Stop key={s.offset} offset={s.offset} stopColor={s.color} />
+            ))}
+          </LinearGradient>
+        </Defs>
+        <Rect fill={`url(#p${id})`} height="100%" width="100%" />
+      </Svg>
+    </View>
+  )
+}
+
 export function Wash({ top = 0, style }: { top?: number; style?: ViewStyle }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const [w, setW] = useState(0)

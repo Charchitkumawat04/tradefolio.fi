@@ -46,7 +46,11 @@ describe('floating tab bar (T-PD-11, T-PD-23)', () => {
       'features/discipline/store-gate.tsx',
     ]
     for (const f of files) expect(read(f), f).not.toMatch(/title[=:]\s*\{?['"]Diary['"]/)
-    expect(read('features/discipline/diary-screen.tsx').match(/title=\{DIARY_TITLE\}/g)).toHaveLength(5)
+    // T-PD-25: the diary builds its title row once and floats it over each of its four states.
+    const diary = read('features/discipline/diary-screen.tsx')
+    expect(diary.match(/title=\{DIARY_TITLE\}/g)).toHaveLength(2)
+    expect(diary).toContain('const bar = <AppBar title={DIARY_TITLE} />')
+    expect(diary.match(/<Screen floating=\{bar\}/g)).toHaveLength(4)
     expect(read('features/discipline/paywall.tsx')).toContain('<AppBar title={DIARY_TITLE} />')
     // Screen readers get the same name: the tab's label is its title.
     expect(layout).toContain('tabBarAccessibilityLabel: t.title')
@@ -79,7 +83,9 @@ describe('floating tab bar (T-PD-11, T-PD-23)', () => {
     expect(bar).toMatch(/fill: \{\s*backgroundColor: color\.brand,/)
     expect(bar).toContain('tone={color.onBrand}')
     // Shape, not colour alone: the selected tab is wider, filled and shows its name.
-    expect(bar).toContain('width: pillWidth(on.value, wide)')
+    // T-PD-25: `open` is "active and its name shows"; scrolling down closes it while the pill stays green.
+    expect(bar).toContain('width: pillWidth(open.value, wide)')
+    expect(bar).toContain('const fill = useAnimatedStyle(() => ({ opacity: on.value }))')
     expect(LABEL_LEFT).toBe(PILL.iconLeft + PILL.icon + PILL.gap)
     // The icon sits in the middle of the collapsed pill and does not move when the pill grows.
     expect(PILL.iconLeft).toBe((PILL.collapsed - PILL.icon) / 2)
@@ -88,9 +94,10 @@ describe('floating tab bar (T-PD-11, T-PD-23)', () => {
   it('animates width and label opacity for about 220 ms, ease out, and not at all with reduced motion', () => {
     expect(motion.tabMs).toBe(220)
     expect(PILL.ms).toBe(220)
-    expect(bar).toContain('withTiming(to, { duration: PILL.ms, easing: Easing.out(Easing.cubic) })')
-    expect(bar).toContain('on.value = reduced ? to : withTiming(')
-    expect(bar).toContain('const label = useAnimatedStyle(() => ({ opacity: on.value }))')
+    expect(bar).toContain('const ease = { duration: PILL.ms, easing: Easing.out(Easing.cubic) }')
+    expect(bar).toContain('on.value = reduced ? to : withTiming(to, ease)')
+    expect(bar).toContain('open.value = reduced ? wideTo : withTiming(wideTo, ease)')
+    expect(bar).toContain('const label = useAnimatedStyle(() => ({ opacity: open.value }))')
     expect(bar).toContain('useReducedMotion()')
     expect(bar).not.toContain('withSpring')
   })
@@ -115,7 +122,9 @@ describe('floating tab bar (T-PD-11, T-PD-23)', () => {
   it('the white pill floats in the middle, and falls back to a solid bar without blur', () => {
     expect(bar).toMatch(/bar: \{\s*alignSelf: 'center',/)
     expect(bar).toContain('borderRadius: radius.full')
-    expect(bar).toContain('isReduceTransparencyEnabled')
+    // The rule for when to blur moved to ui/glass.tsx (T-PD-25); the bar still uses it.
+    expect(bar).toContain("import { useGlass } from '@/ui/glass'")
+    expect(read('ui/glass.tsx')).toContain('isReduceTransparencyEnabled')
     expect(bar).toContain("backgroundColor: blur ? 'transparent' : color.paper")
   })
 
@@ -162,29 +171,42 @@ describe('Profile opens from a button, not from the bar (T-PD-23)', () => {
   })
 
   it('the button is a green circle of 44 dp in a 48 dp target, named "Profile"', () => {
+    // T-PD-25: the profile button is the shared CircleButton in its `brand` tone.
     const button = prim.slice(prim.indexOf('export function ProfileButton'), prim.indexOf('export function BackButton'))
-    expect(button).toContain('accessibilityLabel="Profile"')
-    expect(button).toContain('accessibilityRole="button"')
+    expect(button).toContain('<CircleButton')
+    expect(button).toContain('label="Profile"')
+    expect(button).not.toContain('tone="tint"')
     expect(button).toContain("onPress={() => router.push('/profile')}")
-    expect(button).toMatch(/height: MIN_TOUCH,[^}]*width: MIN_TOUCH/)
-    expect(button).toContain('height: PROFILE_BUTTON_DP')
-    expect(button).toContain('width: PROFILE_BUTTON_DP')
-    expect(button).toContain('backgroundColor: pressed ? color.brandPressed : color.brand')
-    expect(button).toContain('borderRadius: radius.full')
     expect(button).toContain('<TabIcon filled name="profile" size={22} tone={color.onBrand} />')
-    expect(prim).toContain('export const PROFILE_BUTTON_DP = 44')
+    const circle = prim.slice(prim.indexOf('export function CircleButton'), prim.indexOf('export function ProfileButton'))
+    expect(circle).toContain('accessibilityLabel={label}')
+    expect(circle).toContain('accessibilityRole="button"')
+    expect(circle).toMatch(/height: MIN_TOUCH,[^}]*width: MIN_TOUCH/)
+    expect(circle).toContain('height: CIRCLE_BUTTON_DP')
+    expect(circle).toContain('width: CIRCLE_BUTTON_DP')
+    expect(circle).toContain("tone = 'brand',")
+    expect(circle).toContain("{ bg: color.brand, down: color.brandPressed, edge: 'rgba(255,255,255,0.32)', fg: color.onBrand }")
+    expect(circle).toContain('borderRadius: radius.full')
+    expect(prim).toContain('export const CIRCLE_BUTTON_DP = 44')
   })
 
   it('it sits on the title row of every tab root, at the right, and nowhere else', () => {
     const appBar = prim.slice(prim.indexOf('export function AppBar'), prim.indexOf('export function SectionHead'))
     expect(appBar).toContain('profile = true,')
-    // Title first, then the button, in one row.
-    expect(appBar.indexOf('variant="screenTitle"')).toBeLessThan(appBar.indexOf('{profile ? <ProfileButton /> : null}'))
-    expect(appBar).toMatch(/flexDirection: 'row'/)
+    // T-PD-26: the right slot holds the bell, then the profile button (rightmost).
+    const right = appBar.slice(appBar.indexOf('right={'), appBar.indexOf('title={title}'))
+    expect(right).toContain('profile ? (')
+    expect(right.indexOf('<NotificationsButton />')).toBeGreaterThan(-1)
+    expect(right.indexOf('<NotificationsButton />')).toBeLessThan(right.indexOf('<ProfileButton />'))
+    // Title first, then the right slot, in one row (PageHeader, T-PD-25).
+    const header = prim.slice(prim.indexOf('export function PageHeader'), prim.indexOf('export function AppBar'))
+    expect(header.indexOf('variant="screenTitle"')).toBeLessThan(header.indexOf('{right ?'))
+    expect(header).toMatch(/flexDirection: 'row'/)
+    // T-PD-25: each tab root builds the row once and hands it to Screen as `floating`, so it stays over the content.
     const roots = {
       'features/discover/discover-screen.tsx': 1,
       'features/play/play-screen.tsx': 1,
-      'features/discipline/diary-screen.tsx': 4,
+      'features/discipline/diary-screen.tsx': 1,
       'features/discipline/paywall.tsx': 1,
       'features/discipline/store-gate.tsx': 1,
     }
@@ -192,6 +214,8 @@ describe('Profile opens from a button, not from the bar (T-PD-23)', () => {
       const src = read(file)
       expect(src.match(/<AppBar\b/g), file).toHaveLength(bars)
       expect(src, file).not.toContain('profile={false}')
+      expect(src, file).toMatch(/floating=\{/)
+      expect(src, file).not.toMatch(/header=\{<AppBar/)
     }
     // No other screen draws an AppBar or the button: nested screens use the native header.
     const others = walk(path.join(__dirname, '..'))

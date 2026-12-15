@@ -9,6 +9,7 @@ import { plainApiError } from '@/features/data/error-text'
 import { depositLine, payBlockers } from '@/features/subscription/pay-copy'
 import { usdcText } from '@/features/subscription/use-subscription'
 import { color, space } from '@/theme/tokens'
+import { Card } from '@/ui/card'
 import { Banner, Button, PinnedFooter, SectionHead } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
@@ -114,16 +115,19 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
         </T>
       </View>
 
-      <AmountField
-        error={text !== '' && !amount.ok ? amount.error : null}
-        helper={rangeHelper(capital.policy)}
-        label="Paper capital"
-        locked={view.locked || pending !== undefined || held !== null}
-        onChange={setText}
-        value={pending ? formatUsd(pending.amountMicroUsd).slice(1) : text}
-      />
+      {/* T-PD-25: the amount, what is approved and the note are a card each; the wording is unchanged. */}
+      <Card>
+        <AmountField
+          error={text !== '' && !amount.ok ? amount.error : null}
+          helper={rangeHelper(capital.policy)}
+          label="Paper capital"
+          locked={view.locked || pending !== undefined || held !== null}
+          onChange={setText}
+          value={pending ? formatUsd(pending.amountMicroUsd).slice(1) : text}
+        />
+      </Card>
 
-      <View style={{ gap: space[1] }}>
+      <Card gap={space[1]}>
         <SectionHead title="What you will approve" />
         <KeyValue k="Money sent" v={moneySentText(terms, { amountEntered: amount.ok, endsJourney: shownEnds, journey })} />
         {restart ? <KeyValue k={restart.feeLine.k} v={restart.feeLine.v} /> : null}
@@ -132,24 +136,24 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
         {restart ? <T variant="meta">{restart.under}</T> : null}
         <KeyValue k="What it is" v="A public note on Solana" />
         <KeyValue k="Can change" v="Never" />
-      </View>
+      </Card>
 
-      <View style={{ gap: space[2] }}>
+      <Card>
         <T variant="meta">The note, word for word</T>
         <WordForWord
           text={noteReady && note.data ? note.data.memo : 'Enter an amount to see the note.'}
         />
         <T variant="meta">Anyone can read it on Solana. It shows this wallet&apos;s address and the amount.</T>
-      </View>
+      </Card>
 
       {held ? (
         // T-PD-22: the same receipt state as a held commit: Check again only, never a connection error or a pay button.
-        <View style={{ gap: space[3] }}>
+        <Card gap={space[3]}>
           <T variant="bodyStrong">{heldView?.title}</T>
           <T variant="body">{heldView?.body}</T>
           {held.signature ? <TransactionRow signature={held.signature} /> : null}
           <Button label="Check again" onPress={() => void note.refetch()} />
-        </View>
+        </Card>
       ) : note.isError && target && note.error instanceof RestartFeeRefused && endsJourney !== null ? (
         // T-PD-13: the server asked for another fee; nothing is built and the wallet is not opened.
         <Banner body={restartFeeRefusedText(endsJourney)} kind="error" title="Restart fee not accepted" />
@@ -203,14 +207,15 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
             }}
             size="large"
           />
-          <T style={{ textAlign: 'center' }} variant="meta">
+          {/* On glass, text is ink (ui/glass.tsx). */}
+          <T style={{ textAlign: 'center' }} tone={color.ink} variant="meta">
             {view.underButton ?? 'This cannot be undone.'}
           </T>
         </PinnedFooter>
       ) : null}
 
       {view.waiting ? (
-        <View style={{ gap: space[3] }}>
+        <Card gap={space[3]}>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[3] }}>
             <ActivityIndicator color={color.brand} />
             <T style={{ flex: 1 }} variant="body">
@@ -218,20 +223,20 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
             </T>
           </View>
           {flow.signature ? <TransactionRow signature={flow.signature} /> : null}
-        </View>
+        </Card>
       ) : null}
 
       {view.notRecorded ? (
-        <View style={{ gap: space[3] }}>
+        <Card gap={space[3]}>
           <T variant="bodyStrong">{view.notRecorded.title}</T>
           <T variant="body">{view.notRecorded.body}</T>
           {flow.signature ? <TransactionRow signature={flow.signature} /> : null}
           <Button label="Check again" onPress={flow.checkAgain} />
-        </View>
+        </Card>
       ) : null}
 
       {view.refused ? (
-        <View style={{ gap: space[3] }}>
+        <Card gap={space[3]}>
           <T variant="bodyStrong">{view.refused.title}</T>
           <T variant="body">{view.refused.body}</T>
           {flow.signature ? <TransactionRow signature={flow.signature} /> : null}
@@ -241,7 +246,7 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
           ) : (
             <Button label="Check again" onPress={flow.checkAgain} />
           )}
-        </View>
+        </Card>
       ) : null}
     </View>
   )
