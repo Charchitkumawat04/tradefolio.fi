@@ -35,6 +35,8 @@ CAPITAL_REQUIRED = "true"
 # T-PD-13: every kill-switch restart (journey 2 and later) pays this many USDC base units (6 decimals) to PAYMENT_RECIPIENT, in the
 # commitment transaction itself. "0" switches the fee off. Missing or malformed: restarts answer 503 (fail closed). Journey 1 is free.
 RESTART_FEE_USDC_BASE_UNITS = "5000000"
+# AI Coach model. A0's default; the founder may name another model from their OpenAI account.
+COACH_MODEL = "gpt-4o-mini"
 CAPITAL_MIN_MICRO_USD = "100000000"
 CAPITAL_MAX_MICRO_USD = "1000000000000"
 # T-PD-03 subscription (founder, 2026-12-15): 12.00 USDC for 30 days per payment, no automatic renewal. Payments ship on;
