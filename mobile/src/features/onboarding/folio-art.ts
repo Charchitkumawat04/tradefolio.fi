@@ -44,7 +44,7 @@ const line = (d: string, sw: number, stroke: string = TONE.line): Shape => ({ d,
 /** What part of the 240 box is drawn. `head` is head and shoulders with the badge just in view, for the small size. */
 export const BOX = {
   full: { w: VIEW, x: 0, y: 0 },
-  head: { w: 176, x: 32, y: -2 },
+  head: { w: 168, x: 36, y: 6 },
 } as const
 export type FolioCrop = keyof typeof BOX
 
@@ -198,8 +198,8 @@ export function browShapes(kind: BrowKind): Shape[] {
 
 /** A tiny sweat drop by the temple, for `oops`. */
 export const SWEAT: readonly Shape[] = [
-  { d: 'M171 74 Q177 84 171 87.5 Q165 84 171 74 Z', fill: TONE.sweat, t: 'path' },
-  { cx: 169.6, cy: 83.2, fill: TONE.white, r: 1.2, t: 'circle' },
+  { d: 'M176 66 Q183.5 78 176 83 Q168.5 78 176 66 Z', fill: TONE.sweat, t: 'path' },
+  { cx: 174.2, cy: 77.6, fill: TONE.white, r: 1.5, t: 'circle' },
 ]
 
 /** Three small strokes by the waving hand, as in the founder's image. */

@@ -10,4 +10,16 @@
 
 They do not show the component running. Nobody has yet seen `folio.tsx` on an emulator or a phone, so the motion (bob, blink, wave, leaf, shine, breathing, confetti, the cross-fade and the squash) is unverified.
 
-How they were made: a small script imported `folio-art.ts` with Node and wrote one HTML page holding `folioSvg(mood, 240)` for each mood on a `#D5ECE0` stage with radius 32; Playwright captured each stage.
+## Addendum pictures (2026-12-15)
+
+| File | What |
+|---|---|
+| `screen-02-wrong.png` | Screen 2 after Check with the wrong choice: red outline and cross on the pick, green outline and tick on the answer, Folio in `oops` (head and shoulders), the wrong-answer callout, "Continue" |
+| `screen-05-wrong.png` | Screen 5, the same state ("Careful! A lucky win…") |
+| `screen-01-deep-stage.png` | Screen 1 with the deep green stage (`#0B4134` at the top to `#86CDAC` at the bottom, with a light patch behind Folio) |
+
+These three are also **not emulator screenshots**. They are HTML pages laid out by hand at 360 × 760 to look like the app screen, using the app's own copy (`copy.ts`), drawing (`folioSvg`, `deepStageSvg`) and colour tokens. Spacing, fonts and the bubble are approximations of `paradox-screen.tsx`, not its output. The shake, the cross-fade to `oops` and the screen-reader announcement are not shown and have not been run on a device.
+
+The eight single-mood pictures above were taken before the addendum: `hello` and `cheer` still show the pale stage and the darker sparks, and there is no single picture of `oops`.
+
+How the first set was made: a small script imported `folio-art.ts` with Node and wrote one HTML page holding `folioSvg(mood, 240)` for each mood on a `#D5ECE0` stage with radius 32; Playwright captured each stage.
