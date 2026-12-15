@@ -1,0 +1,36 @@
+FAIL
+
+# T-PD-17 / T-PD-18 final recheck · QAS · 2026-12-15 UTC
+
+`agent/mobile` **11e141d** and `main` **ca0dd4c**. App paths start at `mobile/src/features/`; server paths at `backend/src/`. **Hold paid restarts.** No P0 found. No automatic second debit or arbitrary transfer demonstrated.
+
+## P1 — paid restart (prior P1.3 still open)
+
+1. **The server offers another payment after recording a paid refusal.** Server `paper/capital.ts:144-152,272-275,354-361`; app `capital/use-capital.ts:229-235`, `capital/wallet-flow.ts:340,355-359`, `capital/pending-tx.ts:174-197`. A synthetic finalized 5 USDC credit with a partially funded destination returned `TX_EXTRA_INSTRUCTION` and recorded 5,000,000 units for reconciliation. The next challenge returned the **same payable nonce**. A second distinct 5 USDC receipt for it started journey 2. Two credits, one journey. The original phone blocks another signature with intact storage, but a fresh device lacks that record. A second wallet approval is required. **Fix:** atomically place a wallet/target-journey hold when recording an unmatched payment. Return that receipt and support status instead of any payable quote, including after nonce expiry. Before signing, reserve the reviewed nonce against that server state; refuse stale or competing reservations. Release only on reconciliation.
+
+2. **Concurrent identical retries mark a successful payment unmatched.** Server `paper/capital.ts:300-305,371-375,400-404`; app `capital/capital-api.ts:167`, `capital/use-capital.ts:210-213`, `capital/commit-copy.ts:187-198`. Two overlapping commits of the **same signature** returned journey 2 and `RESTART_FEE_UNMATCHED`. SQLite held one grant and a false 5 USDC reconciliation row for its winning signature. The app can say journey 1 continues. **Fix:** on a lost write, re-read the winning wallet, nonce and signature before recording a mismatch. For an identical winner, finish the transition and return success as on sequential retry. Exclude granted signatures atomically from reconciliation. For a distinct receipt, refresh journey state rather than asserting the prior journey continues.
+
+## Prior P1 checks that passed
+
+- **P1.1 closed.** `capital/commit-screen.tsx:50-85,118-121,179-189`, `capital/commit-copy.ts:74-121`, `capital/wallet-flow.ts:370-377`. Approval names 5 USDC plus SOL; cold resume retains paid terms. Unknown is not free. Decline cleared reviewed terms; T-PD-18 ignores a stale free review on the editable form.
+- **P1.2 original traces closed.** `capital/wallet-flow.ts:226-305,442-457,476-482`. Failed final save → 503 → restart → expired blockhash, missing status and 404 stayed unresolved for both payment and restart. Confirmed restart persisted `landed` then held. Paid refusal survived dismissal. Each trace had one mock signature and one send; subscription verification retained the same reference/signature.
+- **P1.3 partial.** Server `paper/capital.ts:14,325-327,363-367`, `lib/limits.ts:101`. Timely landing first reported at expiry + 86,401 seconds now granted once. Paid reporting stops at expiry + seven days. App `capital/commit-screen.tsx:215-225` offers Check again, not another payment.
+
+## P2 — remaining safeguards
+
+- **Deposit and deadline still disagree.** `capital/solana-rpc.ts:92-97`, `capital/use-capital.ts:185-192`, server `paper/capital.ts:255-257`: non-null suppresses deposit disclosure even for an uninitialized destination with 1,000,000 lamports. Paying only its rent shortfall failed verification. Decode account state; disclose and validate the exact shortfall on both sides or stop before signing. `capital/capital-api.ts:110-117`, `capital/memo-tx.ts:104-107`: accepted memo expiry **840 seconds earlier** than the envelope. Require canonical matching deadlines and enforce the margin against trusted time.
+- **Lighthouse remains opaque; backend parity partial.** `capital/wallet-return.ts:70-103`, `capital/wallet-flow.ts:361-370,383-393,428`, server `lib/solana.ts:206-209`, `paper/capital.ts:218-235`. No new writable keys, but existing privileges can be referenced. Only the original message is simulated; RPC errors can proceed. Decode permitted assertions and roles, retain budget bytes, check payer/signers and simulate the exact returned effects before broadcast. This is a trust boundary, not evidence of a transfer. **Fixed:** server `paper/capital.ts:235,244-247` rejected 305,000 lamports, two decimals and missing token program separately, retaining each credit. `subscription/instructions.ts:72,85` rejected Lighthouse as payee.
+- **Recovery gaps.** `capital/wallet-flow.ts:177-185,418-425`. Confirmation on the second read left `sent`, not `landed`. A failed `markSubmitted` left `sent` with **zero broadcasts**, blocking restart after relaunch. Apply the same inclusion callback on both reads; persist nonce and pending state atomically before sending. Never clear an ambiguous broadcast on misses alone.
+- **Edits can stall for 15 minutes.** Server `paper/capital.ts:144-152` returned the original $1,000 quote for a $2,000 request. `capital/use-capital.ts:136-162`, `capital/capital-api.ts:114`, `capital/commit-screen.tsx:138-155` safely reject it but show a connection error. Reserve on explicit review, show the outstanding amount and expiry, and require explicit acceptance or wait for expiry.
+
+## T-PD-16 — paper path PASS; P2 form state
+
+`paper/new-trade-screen.tsx:37-62,96-120,214-221`, `discipline/order-check.tsx:199-230,244-276,322-359`, `paper/order-flow.ts:295-346`, `paper/use-paper.ts:111,182`, `data/api.ts:533`, server `paper/paper.ts:381-384,414`. Sign-in and capital gate, shared plan check, diary key and saved body before the paper POST. No wallet transaction on placement. $500 ETH at $2,000, 2% stop/3% target gave $10 risk, $1,960/$2,060 levels, LONG 1×, 24 hours, `setup_id: null`. Three of three trades, $50 risk against $20, missing stop and changed close produced no additional POST.
+
+**P2:** ETH and BTC produced the same form key. `discipline/subject.ts:33-35`, `discipline/order-check.tsx:129-149`, `discipline/send-guard.ts:68-70`. Changing market can carry personal-rule ticks and rationale into another idea. Include market in the transient form and recheck identity; keep the diary's `own-idea` marker. Hard limits still recompute.
+
+## Evidence
+
+Clean `git archive 11e141d mobile` plus `git archive 11e141d packages`; `git archive ca0dd4c backend contracts fixtures` (identical shared packages). In each: `npm ci`, `CI=1 npx tsc --noEmit`, `npx vitest run` exited **0**. Mobile 1,099 packages, **1,362/1,362** (86 files); backend 124 packages, **348/348** (19 files); no skips. Mobile-only export initially lacked `packages/engine` (tsc 2); `npx expo lint` exited **1** before and after adding it, citing `charts/rule-lines.ts:7`. `npx eslint --no-cache src/features/capital src/features/discipline src/features/paper src/features/charts/rule-lines.ts 'src/app/(tabs)/play/new-trade.tsx'` exited **0**.
+
+Retained earlier Node/esbuild, migrated in-memory SQLite and fake RPC probes: `a06c94b:backend` and `ca0dd4c:backend` have identical tree `567b2d3`. Re-ran app probes at `11e141d` with ephemeral test keys and mock transports. No device, live RPC, production D1 or real funds tested.
