@@ -11,12 +11,15 @@ import { createCooldown } from './cooldown'
 import {
   checkPendingOrder,
   placeFromSignal,
+  placeOwnIdea,
   stopTracking,
   type FlowResult,
   type OrderFlowDeps,
+  type OwnIdeaOptions,
   type PlaceOptions,
   type StopTrackingResult,
 } from './order-flow'
+import type { OwnIdeaSpec } from './own-idea'
 import { newIdempotencyKey } from './paper-format'
 import { captureSession, isCurrent, paperCall, type PaperSession } from './paper-ops'
 import { createPendingStore, type PendingOrder } from './pending-order'
@@ -169,5 +172,14 @@ export function useResetPaper() {
         checkCooldown: true,
       }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: PAPER_KEY }),
+  })
+}
+
+/** T-PD-16: a paper order from the user's own idea, through the same flow as a signal order (setup_id null). */
+export function usePlaceOwnIdea() {
+  const qc = useQueryClient()
+  return useMutation<FlowResult, unknown, { spec: OwnIdeaSpec } & OwnIdeaOptions>({
+    mutationFn: ({ spec, ...opts }) => placeOwnIdea(flowDeps(captureSession(sessionStore)), spec, opts),
+    onSettled: () => void qc.invalidateQueries({ queryKey: PAPER_KEY }),
   })
 }

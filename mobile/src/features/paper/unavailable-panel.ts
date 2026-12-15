@@ -8,16 +8,19 @@ export interface UnavailablePanel {
   body: string
   /** Show a "See current signals" button (to Discover). */
   offerCurrent: boolean
+  /** T-PD-16: show a "New paper trade" button (a trade from the user's own idea), when the signal is over. */
+  offerOwnIdea: boolean
 }
 
 export function unavailablePanel(check: PaperCheck): UnavailablePanel | null {
   if (check.ok) return null
   if (check.why === WHY_OVER || check.why === WHY_PAST_LIMIT) {
     return {
-      body: 'Paper trades start from a current signal. Discover has the latest ones.',
+      body: 'Discover has the current signals. You can also place a paper trade from your own idea.',
       offerCurrent: false,
+      offerOwnIdea: true,
       title: 'This signal is over',
     }
   }
-  return { body: check.why, offerCurrent: false, title: 'No paper trade from this signal' }
+  return { body: check.why, offerCurrent: false, offerOwnIdea: false, title: 'No paper trade from this signal' }
 }

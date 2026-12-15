@@ -8,6 +8,7 @@ import { Button, Chip, Notice, Screen, Section } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { useOrderSize, usePlanCheck } from './order-check'
+import { signalSubject } from './subject'
 import { SAMPLE_PREFIX, sampleEntries } from './sample-diary'
 import { useJourney } from './seams'
 import { addEntry, currentPlan, getDiscipline, removeEntry } from './store'
@@ -38,7 +39,7 @@ const SAMPLE: SignalRecord = {
 
 export function CheckPreview() {
   const [sizeUsd, setSizeUsd] = useOrderSize()
-  const plan = usePlanCheck(SAMPLE, sizeUsd)
+  const plan = usePlanCheck(signalSubject(SAMPLE), sizeUsd)
   const journey = useJourney()
   const action = plan.button(`Place paper order · ${microUsd(usdToMicro(sizeUsd), 0)}`)
   return (

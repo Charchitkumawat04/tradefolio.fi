@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native'
 import { type SignInFlow, SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
 import { SetCapitalButton, useNeedsCapital } from '@/features/capital/set-capital'
 import { useOrderSize, usePlanCheck } from '@/features/discipline/order-check'
+import { signalSubject } from '@/features/discipline/subject'
 import type { SignalRecord } from '@/features/data/api'
 import { canPaperTrade } from '@/features/paper/order-plan'
 import { OrderResultNotice, PendingOrderNotice } from '@/features/paper/order-result'
@@ -39,7 +40,7 @@ export function PaperOrderCard({
   const [sizeUsd, setSizeUsd] = useOrderSize()
   const [showFills, setShowFills] = useState(false)
   // The pre-trade check against the user's plan, and the diary entry (T-PD-01, PLAN_DIARY.md (c)).
-  const plan = usePlanCheck(signal, sizeUsd)
+  const plan = usePlanCheck(signalSubject(signal), sizeUsd)
   const needsCapital = useNeedsCapital()
   const check = canPaperTrade(signal, nowSec)
 
@@ -59,6 +60,14 @@ export function PaperOrderCard({
               icon="compass"
               label="See current signals"
               onPress={() => router.push('/discover')}
+              variant="secondary"
+            />
+          ) : null}
+          {panel.offerOwnIdea ? (
+            <Button
+              icon="receipt"
+              label="New paper trade"
+              onPress={() => router.push('/play/new-trade')}
               variant="secondary"
             />
           ) : null}

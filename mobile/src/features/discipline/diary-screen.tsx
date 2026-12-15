@@ -166,6 +166,8 @@ function DiaryOpen() {
           No trades in your diary yet.
         </T>
         <Button label="Browse signals" onPress={() => router.push('/discover')} />
+        {/* T-PD-16: signals can be days apart; a paper trade from your own idea is always possible. */}
+        <Button label="New paper trade" onPress={() => router.push('/play/new-trade')} variant="secondary" />
         {earlierRow}
       </Screen>
     )

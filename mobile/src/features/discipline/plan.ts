@@ -480,4 +480,4 @@ export const PLAN_NEXT = {
 
 /** The Diary's first line with a plan and no trades yet. It names the signal screen's own section heading. */
 export const DIARY_NEXT_STEP =
-  'Next: open a signal on Discover and use Paper trade this signal. The app checks it against your limits.'
+  'Next: open a signal on Discover and use Paper trade this signal, or place a New paper trade from your own idea. The app checks it against your limits.'

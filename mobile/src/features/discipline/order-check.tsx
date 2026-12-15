@@ -4,11 +4,11 @@ import { Alert, Pressable, View } from 'react-native'
 
 import { useSignedIn } from '@/features/auth/sign-in-panel'
 import { sessionStore } from '@/features/auth/session-store'
-import type { SignalRecord } from '@/features/data/api'
+
 import type { FlowResult } from '@/features/paper/order-flow'
 import { newIdempotencyKey } from '@/features/paper/paper-format'
 import { usePortfolio } from '@/features/paper/use-paper'
-import { plainRuleName } from '@/features/signals/plain-names'
+
 import { color, space } from '@/theme/tokens'
 import { Field } from '@/ui/field'
 import { Banner, Button, Icon, type IconName, Note } from '@/ui/primitives'
@@ -34,6 +34,7 @@ import {
 } from './store'
 import { UNREADABLE_TITLE, UnreadableNotice } from './store-gate'
 import { useDiaryAccess, useSendAccess } from './use-access'
+import type { TradeSubject } from './subject'
 import { useDisciplineNow } from './use-discipline'
 
 // The pre-trade check inside the paper order card (T-PD-01 P2, PLAN_DIARY.md part (c)), and the diary entry every
@@ -68,7 +69,7 @@ export const ACCESS_PAUSED_BODY =
 /** The clock at the tap (an event, not a render). */
 const clock = () => Math.floor(Date.now() / 1000)
 
-const assetOf = (s: SignalRecord) => (s.market_id.split('-')[0] ?? 'SOL') as 'SOL' | 'BTC' | 'ETH'
+const assetOf = (marketId: string) => (marketId.split('-')[0] ?? 'SOL') as 'SOL' | 'BTC' | 'ETH'
 
 export interface PlanCheck {
   /** A plan is saved and the plan is open to this user: the card shows the check. */
@@ -109,7 +110,7 @@ interface FormState {
 }
 const blankForm = (key: string): FormState => ({ key, reasoning: '', ticked: [], touched: false })
 
-export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
+export function usePlanCheck(signal: TradeSubject, sizeUsd: number): PlanCheck {
   const access = useDiaryAccess()
   const s = useDisciplineNow()
   const portfolio = usePortfolio()
@@ -158,7 +159,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
       refreshAccess()
     }, [refreshAccess]),
   )
-  const asset = assetOf(signal)
+  const asset = assetOf(signal.market_id)
   const outcome: CheckOutcome | null =
     planV && s.limits
       ? preTradeCheck({
@@ -249,9 +250,9 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     try {
       addEntry(
         buildEntry({
-          claim: plainRuleName(signal),
+          claim: signal.claim,
           confirmedBreak: confirmedBreak && o?.outcome === 'breaks',
-          grade: signal.evidence_grade ?? null,
+          grade: signal.grade,
           id,
           journey: fresh.seen.journey,
           key,
@@ -443,7 +444,8 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   }
 
   const p = planV.plan
-  const exitDiffs = exitDifferences(p, signal.sl_pct, signal.tp_pct)
+  // T-PD-16: an own idea's exits are the user's own, so there is no signal's exit to compare with the plan's.
+  const exitDiffs = signal.own ? [] : exitDifferences(p, signal.sl_pct, signal.tp_pct)
 
   const block = (
     <View style={{ gap: space[3] }}>

@@ -72,6 +72,8 @@ export function PaperPortfolio() {
   return (
     <CapitalGate>
       <View style={{ gap: 14 }}>
+        {/* T-PD-16: a paper trade from your own idea, when no signal is live. */}
+        <Button icon="receipt" label="New paper trade" onPress={() => router.push('/play/new-trade')} />
         <PendingOrderNotice />
         <PortfolioView portfolio={portfolio.data} waiting={waiting} />
       </View>
