@@ -3,7 +3,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import migration from "../migrations/0007_capital.sql?raw";
 import { createApp } from "../src/app.ts";
-import { runPaperCleanup } from "../src/lib/limits.ts";
+import { runHousekeeping, runPaperCleanup } from "../src/lib/limits.ts";
 import { base64Decode, sha256Hex } from "../src/lib/encoding.ts";
 import { assertContract, b64, grandfather, H, HOUR, newWallet, resetDb } from "./helpers.ts";
 import { ATA_VECTORS, COMPUTE_BUDGET_PROGRAM, computeUnitLimit, restartFeeTx, TOKEN_ACCOUNT_RENT, USDC_MINT, computeUnitPrice, type Entry, FAKE_RPC_URL, fakeRpc, LIGHTHOUSE_PROGRAM, lighthouseAssert, MEMO_PROGRAM, memoTx, type RpcControl, SYSTEM_PROGRAM, txSig } from "./solana-fixtures.ts";
@@ -1105,6 +1105,163 @@ describe("kill switch: numbered journeys", () => {
       const bytes = enc.encode(ch.json.message);
       const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, signed_message: b64(bytes), signature: b64(await u.sign(bytes)) }, u.auth);
       expect([res.status, res.json.code]).toEqual([422, "RESTART_FEE_INVALID"]);
+    });
+
+    describe("T-PD-17: a paid restart is never lost", () => {
+      type App = ReturnType<typeof appWith>;
+      const challenge = (r: App, u: Session, amount = 5_000 * USD) => r.post("/v1/paper/capital/challenge", { amount_micro_usd: amount, restart: true }, u.auth);
+      /** a finalized fee transaction for `memo`, landed at `blockTime`, on the fake chain */
+      const land = (u: Session, memo: string, blockTime: number, edit: (t: Tx) => void = () => {}) => {
+        const sig = txSig();
+        const tx = restartFeeTx({ sig, signer: u.address, memo, blockTime, feeAta: REC.ata, feeOwner: REC.owner });
+        edit(tx);
+        entries.set(sig, { status: "finalized", tx });
+        return sig;
+      };
+      const report = (r: App, u: Session, nonce: string, sig: string) => r.post("/v1/paper/capital/commit", { nonce, tx_signature: sig }, u.auth);
+      const recon = (sig: string) => env.DB.prepare("SELECT address, reference, amount, reason FROM payment_reconciliation WHERE signature = ?1").bind(sig).first();
+      const paid = (sig: string) => ({ signature: sig, amount: "5.00", base_units: "5000000" });
+      const commitments = (u: Session) => count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1 AND journey = 2", u.address);
+
+      it("(1) a payment that landed inside the note's window commits however late it is reported, up to 7 days", async () => {
+        const r = appWith(FEE);
+        const u = await session(r);
+        await journeyOne(r, u);
+        const ch = (await challenge(r, u)).json;
+        const sig = land(u, ch.memo, T.now + 10);
+        T.now = ch.expires_ts + 6 * 86_400; // reported six days after the note expired
+        const again = await session(r, u);
+        const res = await report(r, again, ch.nonce, sig);
+        expect(res.status).toBe(201);
+        expect(res.json).toMatchObject({ journey: 2, tx_signature: sig });
+
+        const v = await session(r);
+        await journeyOne(r, v);
+        const old = (await challenge(r, v)).json;
+        const oldSig = land(v, old.memo, T.now + 10);
+        T.now = old.expires_ts + 7 * 86_400; // the 7 days are over
+        const late = await report(r, await session(r, v), old.nonce, oldSig);
+        expect([late.status, late.json.code]).toEqual([409, "CAPITAL_NONCE_EXPIRED"]);
+      });
+
+      it("(1) housekeeping keeps a paid challenge's terms for 7 days after expiry; a free one for 1 day as before", async () => {
+        const r = appWith(FEE);
+        const u = await session(r);
+        await journeyOne(r, u);
+        const paidCh = (await challenge(r, u)).json;
+        const w = await session(r);
+        const freeCh = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, w.auth)).json;
+        const exists = (n: string) => count("SELECT COUNT(*) AS n FROM capital_nonces WHERE nonce = ?1", n);
+        await runHousekeeping(env.DB, freeCh.expires_ts + 3_600 + 86_400 + 1);
+        expect([await exists(freeCh.nonce), await exists(paidCh.nonce)]).toEqual([0, 1]);
+        await runHousekeeping(env.DB, paidCh.expires_ts + 3_600 + 7 * 86_400 - 1);
+        expect(await exists(paidCh.nonce)).toBe(1);
+        await runHousekeeping(env.DB, paidCh.expires_ts + 3_600 + 7 * 86_400 + 1);
+        expect(await exists(paidCh.nonce)).toBe(0);
+      });
+
+      it("(1) a payment that landed after the note expired is recorded as an unmatched fee and never commits", async () => {
+        const r = appWith(FEE);
+        const u = await session(r);
+        await journeyOne(r, u);
+        const ch = (await challenge(r, u)).json;
+        const sig = land(u, ch.memo, ch.expires_ts + 5);
+        T.now = ch.expires_ts + 20;
+        const res = await report(r, u, ch.nonce, sig);
+        expect([res.status, res.json.code, res.json.signature]).toEqual([409, "RESTART_FEE_UNMATCHED", sig]);
+        expect(res.json.unmatched_fee).toEqual(paid(sig));
+        expect(await recon(sig)).toEqual({ address: u.address, reference: `restart:${ch.nonce}`, amount: "5000000", reason: "RESTART_FEE_LANDED_LATE" });
+        expect(await commitments(u)).toBe(0);
+      });
+
+      it("(2) competing paid receipts for one journey: one commits, the other is recorded and answered RESTART_FEE_UNMATCHED", async () => {
+        const r = appWith(FEE);
+        const u = await session(r);
+        await journeyOne(r, u);
+        // two receipts for the same note (the wallet signed twice)
+        const ch = (await challenge(r, u)).json;
+        const a = land(u, ch.memo, T.now + 1);
+        const b = land(u, ch.memo, T.now + 2);
+        T.now += 15;
+        expect((await report(r, u, ch.nonce, a)).status).toBe(201);
+        for (let i = 0; i < 2; i++) { // a repeat answers the same and records once
+          const res = await report(r, u, ch.nonce, b);
+          expect([res.status, res.json.code, res.json.signature, res.json.unmatched_fee]).toEqual([409, "RESTART_FEE_UNMATCHED", b, paid(b)]);
+        }
+        expect(await recon(b)).toEqual({ address: u.address, reference: `restart:${ch.nonce}`, amount: "5000000", reason: "RESTART_FEE_UNMATCHED" });
+        expect(await count("SELECT COUNT(*) AS n FROM payment_reconciliation WHERE address = ?1", u.address)).toBe(1);
+        expect(await env.DB.prepare("SELECT tx_signature AS s FROM capital_commitments WHERE address = ?1 AND journey = 2").bind(u.address).first()).toEqual({ s: a });
+        expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(2);
+      });
+
+      it("(2) a receipt for an older note of the same journey, reported after another committed, is an unmatched fee", async () => {
+        const r = appWith(FEE);
+        const u = await session(r);
+        await journeyOne(r, u);
+        const first = (await challenge(r, u)).json;
+        const early = land(u, first.memo, T.now + 10);
+        T.now = first.expires_ts + 1;
+        const second = (await challenge(r, u)).json;
+        expect(second.nonce).not.toBe(first.nonce);
+        const won = land(u, second.memo, T.now);
+        T.now += 15;
+        expect((await report(r, u, second.nonce, won)).status).toBe(201);
+        const res = await report(r, u, first.nonce, early);
+        expect([res.status, res.json.code, res.json.signature]).toEqual([409, "RESTART_FEE_UNMATCHED", early]);
+        expect((await recon(early))?.reason).toBe("RESTART_FEE_UNMATCHED");
+        // a receipt that paid nothing to the recipient keeps the old answer and records nothing
+        const free = txSig();
+        entries.set(free, { status: "finalized", tx: memoTx({ sig: free, signer: u.address, memo: first.memo, blockTime: first.expires_ts - 5 }) as any });
+        const plain = await report(r, u, first.nonce, free);
+        expect([plain.status, plain.json.code]).toEqual([409, "CAPITAL_ALREADY_COMMITTED"]);
+        expect(await recon(free)).toBeNull();
+      });
+
+      it("(3) one outstanding paid challenge per wallet and journey: a new challenge returns the unexpired one", async () => {
+        const r = appWith(FEE);
+        const u = await session(r);
+        await journeyOne(r, u);
+        const one = (await challenge(r, u, 5_000 * USD)).json;
+        const two = (await challenge(r, u, 7_000 * USD)).json;
+        expect(two).toEqual(one); // same nonce, note, amount and fee terms
+        const [x, y] = await Promise.all([challenge(r, u), challenge(r, u)]);
+        expect([x.json.nonce, y.json.nonce]).toEqual([one.nonce, one.nonce]);
+        expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE address = ?1 AND journey = 2", u.address)).toBe(1);
+        T.now = one.expires_ts;
+        const next = (await challenge(r, u, 7_000 * USD)).json;
+        expect(next.nonce).not.toBe(one.nonce);
+        expect(next.amount_micro_usd).toBe(7_000 * USD);
+        // with the fee off, each challenge is new, as before
+        const off = appWith({ ...FEE, RESTART_FEE_USDC_BASE_UNITS: "0" });
+        const v = await session(off);
+        await journeyOne(off, v);
+        expect((await challenge(off, v)).json.nonce).not.toBe((await challenge(off, v)).json.nonce);
+      });
+
+      it("(4) the same limits as the app: network fee cap, classic Token and 6 decimals on both balances", async () => {
+        const r = appWith(FEE);
+        const u = await session(r);
+        await journeyOne(r, u);
+        const fee = (lamports: number) => (t: Tx) => { (t.meta as any).postBalances[0] -= lamports - (t.meta as any).fee; (t.meta as any).fee = lamports; };
+        const bal = (list: "preTokenBalances" | "postTokenBalances", idx: number, edit: (b: any) => void) => (t: Tx) => edit((t.meta as any)[list].find((b: any) => b.accountIndex === idx));
+        const refusals: [string, (t: Tx) => void][] = [
+          ["network fee 105,001 lamports", fee(105_001)],
+          ["recipient after: 2 decimals", bal("postTokenBalances", 2, (b) => { b.uiTokenAmount.decimals = 2; })],
+          ["recipient before: 2 decimals", bal("preTokenBalances", 2, (b) => { b.uiTokenAmount.decimals = 2; })],
+          ["source before: decimals missing", bal("preTokenBalances", 1, (b) => { delete b.uiTokenAmount.decimals; })],
+          ["source after: Token-2022", bal("postTokenBalances", 1, (b) => { b.programId = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"; })],
+          ["recipient after: token program missing", bal("postTokenBalances", 2, (b) => { delete b.programId; })],
+        ];
+        for (const [why, edit] of refusals) {
+          const { sig, res, ch } = await restart(r, u, edit);
+          expect([res.status, res.json.code], why).toEqual([422, "RESTART_FEE_INVALID"]);
+          await nothingWritten(u, ch.nonce);
+          // the recipient was paid: the receipt is kept for reconciliation and the app is told not to pay again
+          expect(res.json.unmatched_fee, why).toEqual(paid(sig));
+          expect(await recon(sig), why).toEqual({ address: u.address, reference: `restart:${ch.nonce}`, amount: "5000000", reason: "RESTART_FEE_INVALID" });
+        }
+        expect((await restart(r, u, fee(105_000))).res.status).toBe(201); // the app's cap itself: 5,000 base + 100,000 priority
+      });
     });
   });
 
