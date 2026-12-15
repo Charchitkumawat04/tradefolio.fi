@@ -11,6 +11,13 @@ type Sub = 'challenges' | 'portfolio'
 export function PlayScreen() {
   const params = useLocalSearchParams<{ view?: string }>()
   const [sub, setSub] = useState<Sub>(params.view === 'portfolio' ? 'portfolio' : 'challenges')
+  // T-PD-16: coming back with view=portfolio (after placing a new paper trade) shows the portfolio, even when this
+  // screen was already mounted underneath.
+  const [seenView, setSeenView] = useState(params.view)
+  if (seenView !== params.view) {
+    setSeenView(params.view)
+    if (params.view === 'portfolio') setSub('portfolio')
+  }
   return (
     <Screen header={<AppBar title="Play" />}>
       <Segmented

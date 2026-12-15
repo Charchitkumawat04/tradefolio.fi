@@ -12,6 +12,8 @@ export default function PlayLayout() {
       {/* T-PD-04: the commitment for the next journey, opened from the kill switch in Profile (title set by the screen). */}
       <Stack.Screen name="journey-commit" options={{ ...header, title: 'Paper journey' }} />
       <Stack.Screen name="pay" options={{ ...header, title: 'Pay for 30 days' }} />
+      {/* T-PD-16: a paper trade from the user's own idea. */}
+      <Stack.Screen name="new-trade" options={{ ...header, title: 'New paper trade' }} />
     </Stack>
   )
 }
