@@ -15,7 +15,7 @@ const path = require('node:path')
 
 const dir = path.resolve(process.argv[2] || path.join(__dirname, '..'))
 const FILES = ['.env.production.local', '.env.local', '.env.production', '.env']
-const NAMES = ['EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_API_ORIGIN_PIN', 'EXPO_PUBLIC_DEVICE_LOOPBACK']
+const NAMES = ['EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_API_ORIGIN_PIN', 'EXPO_PUBLIC_DEVICE_LOOPBACK', 'EXPO_PUBLIC_DIARY_PAYWALL']
 
 function parseEnvFile(text) {
   const out = {}
@@ -66,6 +66,12 @@ const problems = []
 const loopback = env.EXPO_PUBLIC_DEVICE_LOOPBACK
 if (loopback !== undefined && loopback.trim() !== '') {
   problems.push('EXPO_PUBLIC_DEVICE_LOOPBACK is set. It is for device-test builds only; unset it for a release build.')
+}
+
+// T-PD-10 (EL): the diary paywall is on or off on purpose, never by a missing variable.
+const paywall = (env.EXPO_PUBLIC_DIARY_PAYWALL || '').trim().toLowerCase()
+if (!['0', '1', 'true', 'false'].includes(paywall)) {
+  problems.push('EXPO_PUBLIC_DIARY_PAYWALL must be set explicitly to 0, 1, true or false for a release build.')
 }
 
 const url = (env.EXPO_PUBLIC_API_URL || '').trim()

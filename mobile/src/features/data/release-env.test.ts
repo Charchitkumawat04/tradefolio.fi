@@ -19,7 +19,24 @@ function run(env: Record<string, string>, files: Record<string, string> = {}) {
   return { code: r.status, out: `${r.stdout}${r.stderr}` }
 }
 
-const GOOD = { EXPO_PUBLIC_API_URL: 'https://tradefolio-api.example.workers.dev' }
+const GOOD = { EXPO_PUBLIC_API_URL: 'https://tradefolio-api.example.workers.dev', EXPO_PUBLIC_DIARY_PAYWALL: '0' }
+
+describe('check:release-env: the diary paywall flag is set on purpose (T-PD-10, EL)', () => {
+  it('fails when EXPO_PUBLIC_DIARY_PAYWALL is missing, empty or not 0/1/true/false', () => {
+    for (const v of [undefined, '', ' ', 'yes', 'maybe']) {
+      const env: Record<string, string> = { EXPO_PUBLIC_API_URL: GOOD.EXPO_PUBLIC_API_URL }
+      if (v !== undefined) env.EXPO_PUBLIC_DIARY_PAYWALL = v
+      const r = run(env)
+      expect(r.code, String(v)).toBe(1)
+      expect(r.out, String(v)).toMatch(/EXPO_PUBLIC_DIARY_PAYWALL/)
+    }
+  })
+
+  it('passes when it is set explicitly, from the shell or an .env file', () => {
+    for (const v of ['0', '1', 'true', 'false']) expect(run({ ...GOOD, EXPO_PUBLIC_DIARY_PAYWALL: v }).code, v).toBe(0)
+    expect(run({ EXPO_PUBLIC_API_URL: GOOD.EXPO_PUBLIC_API_URL }, { '.env': 'EXPO_PUBLIC_DIARY_PAYWALL=1\n' }).code).toBe(0)
+  })
+})
 
 describe('check:release-env (A08)', () => {
   it('passes for an https API URL with no loopback flag', () => {
