@@ -196,7 +196,16 @@ v0.2.0, plan, payments and wallet actions:
 - **UXR T-PD-07-web:** 94/100, pass with minor polish.
 - **QAS T-PD-17-recheck:** FAIL, no P0, two P1 on paid restart: a second payable quote after a refused payment, and overlapping identical retries marked unmatched. Both are addressed in T-PD-21 (backend) and T-PD-22 (app). The report's P2 items remain open.
 - **QAS T-PD-FINAL** (final release check): **FAIL, seven P1**, no P0. They are addressed in T-PD-30 (paid-restart quote, loss limit, sizing,
-  liquidation, journey figures, coach consent) and T-PD-32 (coach prompt and enforcement). Recheck result: see `docs/reviews/qa/T-PD-FINAL-recheck.md`.
+  liquidation, journey figures, coach consent) and T-PD-32 (coach prompt and enforcement). **QAS T-PD-FINAL-recheck: FAIL.**
+  - Findings 2 (plan loss cap), 3 (exposure), 4 (liquidation) and 7 (coach consent) are **closed**.
+  - Findings 1, 5 and 6 are **partial**, and this remains:
+    - **1, paid restart:** two concurrent pre-sign refreshes can still receive the same payable quote, so two approvals could pay
+      5 USDC twice. There is no exclusive reservation of one signing attempt per wallet and journey.
+    - **5, journey P&L:** the figures are computed from order rows, so the 90-day cleanup of old rows can drop a loss from them. Per-journey totals
+      kept independently of row retention are not built.
+    - **6, coach:** a reply that said "Sell your BTC today." passed the output check. The check is now sentence-based (T-PD-33), but it is a
+      list of patterns, not a check that renders only approved feedback types.
+  - Report: `docs/reviews/qa/T-PD-FINAL-recheck.md`.
 
 Website and earlier app (v0.1.x):
 
@@ -220,7 +229,7 @@ npm install
 cp .dev.vars.example .dev.vars          # then set COINGECKO_API_KEY=<your CoinGecko key>
 npx wrangler d1 migrations apply DB --local
 npm run dev                             # wrangler dev --test-scheduled; prints the local URL
-npm test                                # vitest, mocks only, no live CoinGecko, Solana or OpenAI calls (383 tests)
+npm test                                # vitest, mocks only, no live CoinGecko, Solana or OpenAI calls (384 tests)
 npm run typecheck
 ```
 
