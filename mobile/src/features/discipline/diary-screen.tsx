@@ -1,5 +1,5 @@
 import { router } from 'expo-router'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 
 import { color, radius, space } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
@@ -108,12 +108,16 @@ function DiaryOpen() {
           title="Done for today"
         />
       ) : (
-        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 48 }}>
+        <Pressable
+          // Development only: a long press opens the check preview (no signal may be current while testing).
+          onLongPress={__DEV__ ? () => router.push('/diary/check-preview') : undefined}
+          style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 48 }}
+        >
           <T tone={color.muted} variant="body">
             Today
           </T>
           <T variant="bodyStrong">{`${s.tradesToday} of ${limit} trades`}</T>
-        </View>
+        </Pressable>
       )}
     </>
   )

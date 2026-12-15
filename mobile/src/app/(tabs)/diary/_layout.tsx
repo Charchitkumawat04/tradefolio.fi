@@ -11,6 +11,7 @@ export default function DiaryLayout() {
       <Stack.Screen name="plan" options={{ ...header, title: 'My plan' }} />
       <Stack.Screen name="entry/[id]" options={{ ...header, title: 'Diary entry' }} />
       <Stack.Screen name="summary" options={{ ...header, title: 'Last 20 trades' }} />
+      {__DEV__ ? <Stack.Screen name="check-preview" options={{ ...header, title: 'Check preview' }} /> : null}
     </Stack>
   )
 }

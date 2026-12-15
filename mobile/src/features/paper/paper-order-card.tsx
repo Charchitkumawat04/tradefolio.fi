@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 
 import { type SignInFlow, SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
+import { initialChip, usePlanCheck } from '@/features/discipline/order-check'
 import type { SignalRecord } from '@/features/data/api'
 import { canPaperTrade } from '@/features/paper/order-plan'
 import { OrderResultNotice, PendingOrderNotice } from '@/features/paper/order-result'
@@ -34,7 +35,9 @@ export function PaperOrderCard({
   const place = usePlaceOrder()
   const pending = usePendingOrder(wallet)
   const waiting = useCooldownSeconds(wallet)
-  const [sizeUsd, setSizeUsd] = useState<number>(500)
+  const [sizeUsd, setSizeUsd] = useState<number>(initialChip)
+  // The pre-trade check against the user's plan, and the diary entry (T-PD-01, PLAN_DIARY.md (c)).
+  const plan = usePlanCheck(signal, sizeUsd)
   const check = canPaperTrade(signal, nowSec)
 
   if (!check.ok) {
@@ -66,7 +69,7 @@ export function PaperOrderCard({
       <SignInPanel
         explainOnly={!!signInFlow}
         flow={signInFlow}
-        why="To place a paper trade from this plan, sign in so it is saved to your wallet address."
+        why="To place a paper trade from this signal, sign in so it is saved to your wallet address."
       />
     )
   }
@@ -74,62 +77,71 @@ export function PaperOrderCard({
   const busy = portfolio.data ? hasActiveOrder(portfolio.data.orders) : false
   const blocked = busy || !!pending || pending === undefined || waiting > 0
   const result = place.data
+  const placeLabel = `Place paper order · ${microUsd(usdToMicro(sizeUsd), 0)}`
+  const action = blocked
+    ? {
+        disabled: true,
+        label: waiting > 0 ? `Wait ${waiting}s` : pending ? 'Check the waiting order first' : placeLabel,
+        variant: 'primary' as const,
+      }
+    : plan.button(placeLabel)
 
   return (
-    <Section>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-        <Icon name="receipt" size={18} tone={color.ink} />
-        <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
-          Paper trade this plan
+    <View style={{ gap: 14 }}>
+      {plan.offer}
+      <Section>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <Icon name="receipt" size={18} tone={color.ink} />
+          <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
+            Paper trade this signal
+          </T>
+        </View>
+        <T variant="meta">
+          Virtual money only. The order stays pending until the next hourly bar opens, then fills at that open plus
+          modelled slippage, with fees on both sides. Stop and target are this signal&apos;s percentages applied to the
+          latest close at the moment you tap. 1×, long.
         </T>
-      </View>
-      <T variant="meta">
-        Virtual money only. The order stays pending until the next hourly bar opens, then fills at that open plus
-        modelled slippage, with fees on both sides. Stop and target are this plan&apos;s percentages applied to the
-        latest close at the moment you tap. 1×, long.
-      </T>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {ORDER_SIZES_USD.map((v) => (
-          <Chip
-            accessibilityLabel={`${microUsd(usdToMicro(v), 0)} virtual`}
-            key={v}
-            label={microUsd(usdToMicro(v), 0)}
-            onPress={() => setSizeUsd(v)}
-            selected={sizeUsd === v}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {ORDER_SIZES_USD.map((v) => (
+            <Chip
+              accessibilityLabel={`${microUsd(usdToMicro(v), 0)} virtual`}
+              key={v}
+              label={microUsd(usdToMicro(v), 0)}
+              onPress={() => setSizeUsd(v)}
+              selected={sizeUsd === v}
+            />
+          ))}
+        </View>
+        {plan.block}
+        <PendingOrderNotice />
+        {busy ? (
+          <Notice
+            body="Close or cancel it in Play first. One paper position at a time."
+            icon="info"
+            title="You already have a paper order open"
           />
-        ))}
-      </View>
-      <PendingOrderNotice />
-      {busy ? (
-        <Notice
-          body="Close or cancel it in Play first. One paper position at a time."
-          icon="info"
-          title="You already have a paper order open"
+        ) : null}
+        {place.isError ? (
+          <Notice
+            body="Something went wrong before the order was sent. Try again."
+            icon="circle-alert"
+            tone="warning"
+            title="Order not placed"
+          />
+        ) : null}
+        <OrderResultNotice result={result} />
+        {plan.after}
+        {blocked ? null : plan.banner}
+        <Button
+          disabled={action.disabled}
+          icon="receipt"
+          label={action.label}
+          loading={place.isPending}
+          onPress={() => plan.onPress(() => place.mutateAsync({ signalId: signal.id, sizeUsd }))}
+          variant={action.variant}
         />
-      ) : null}
-      {place.isError ? (
-        <Notice
-          body="Something went wrong before the order was sent. Try again."
-          icon="circle-alert"
-          tone="warning"
-          title="Order not placed"
-        />
-      ) : null}
-      <OrderResultNotice result={result} />
-      <Button
-        disabled={blocked}
-        icon="receipt"
-        label={
-          waiting > 0
-            ? `Wait ${waiting}s`
-            : pending
-              ? 'Check the waiting order first'
-              : `Place paper order · ${microUsd(usdToMicro(sizeUsd), 0)}`
-        }
-        loading={place.isPending}
-        onPress={() => place.mutate({ signalId: signal.id, sizeUsd })}
-        variant="primary"
-      />
-    </Section>
+        {blocked ? null : plan.line}
+      </Section>
+    </View>
   )
 }
