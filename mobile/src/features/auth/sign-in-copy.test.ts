@@ -19,9 +19,9 @@ describe('sign-in wording (A-04)', () => {
     expect(SIGN_IN_COPY.title).not.toMatch(/Solana/)
   })
 
-  it('keeps the no-funds sentence word for word', () => {
+  it('keeps the no-funds sentence word for word (T-PD-07 A1: "Signing in", not every signature)', () => {
     expect(SIGN_IN_COPY.noFunds).toBe(
-      'Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase.',
+      'Signing in moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase.',
     )
   })
 

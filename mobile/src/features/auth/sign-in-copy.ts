@@ -6,6 +6,6 @@ export const SIGN_IN_COPY: { title: string; button: string; icon: IconName; how:
   button: 'Sign in with wallet',
   how: 'Your Solana wallet signs a one-time message to prove the address is yours.',
   icon: 'wallet',
-  noFunds: 'Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase.',
+  noFunds: 'Signing in moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase.',
   title: 'Sign in with wallet',
 }

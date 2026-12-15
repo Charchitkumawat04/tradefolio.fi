@@ -312,7 +312,7 @@ function PaperBar({
   }, [hidden])
   const note =
     cta.kind === 'signed_out'
-      ? 'Sign in with your wallet to save a paper trade. Virtual money only.'
+      ? 'Sign in to save virtual trades. Setting up a new paper portfolio costs a Solana network fee.'
       : cta.kind === 'pending'
         ? 'We could not confirm an earlier order. Check it before placing another.'
         : (cta.note ?? null)
@@ -336,7 +336,7 @@ function PaperBar({
       <Button
         accessibilityHint={
           cta.kind === 'signed_out'
-            ? 'Connects your wallet and signs in. Signing moves no funds.'
+            ? 'Connects your wallet and signs in. Signing in moves no funds.'
             : 'Goes to the paper order panel. Nothing is placed until you confirm there.'
         }
         disabled={cta.disabled || hidden}

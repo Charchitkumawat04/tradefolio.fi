@@ -69,7 +69,7 @@ export function PaperOrderCard({
       <SignInPanel
         explainOnly={!!signInFlow}
         flow={signInFlow}
-        why="To place a paper trade from this signal, sign in so it is saved to your wallet address."
+        why="Sign in to save virtual trades. Setting up a new paper portfolio costs a Solana network fee."
       />
     )
   }

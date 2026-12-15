@@ -42,7 +42,7 @@ export function ProfileScreen() {
   function confirmClear() {
     Alert.alert(
       'Clear local data?',
-      'This removes your preferences, challenge history and onboarding progress from this device and signs you out of tradefolio.fi. Your paper portfolio stays saved to your wallet address. A connected wallet stays connected until you disconnect it. This also deletes your plan and your diary from this phone.',
+      'This removes your preferences, challenge history and onboarding progress from this device and signs you out of tradefolio.fi. Your paper portfolio stays saved to your wallet address. A connected wallet stays connected until you disconnect it. Clearing this phone deletes your local plan and diary. It does not cancel remaining paid access or erase journey numbers and final figures linked to your wallet.',
       [
         { style: 'cancel', text: 'Cancel' },
         {
@@ -80,7 +80,10 @@ export function ProfileScreen() {
               </Fragment>
             ))}
           </Section>
-          <SignInPanel hideSignOutNotice why="Sign in to save paper trades to your address. Optional." />
+          <SignInPanel
+            hideSignOutNotice
+            why="Sign in for your paper portfolio or the plan and diary. Browse signals and play challenges without signing in."
+          />
         </View>
       ) : (
         <View style={{ borderRadius: radius.lg, gap: 12, overflow: 'hidden', padding: 20 }}>
@@ -88,7 +91,8 @@ export function ProfileScreen() {
             Connect a Solana wallet when you want to.
           </T>
           <T variant="body" tone={color.ink}>
-            A wallet only saves your paper trades: no seed phrase, and signing in moves no funds.
+            A wallet saves your paper trades, sets your paper capital and pays for the plan and diary if you choose
+            them. No seed phrase, and signing in moves no funds.
           </T>
           <WalletUiConnectButton connect={wallet.connect} variant="secondary" />
           {networkRow ? (

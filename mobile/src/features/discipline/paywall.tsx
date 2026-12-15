@@ -8,24 +8,31 @@ import { T } from '@/ui/text'
 import type { DiaryAccess } from './access'
 
 // What a non-subscriber sees in place of the Diary tab and My plan when EXPO_PUBLIC_DIARY_PAYWALL is on
-// (PLAN_DIARY.md (e).1). The price, the pay screen and the payment are T-PD-04's (features/subscription): until it
-// provides them this shows the "price not known" wording and "Payment is not open yet" instead of a pay button.
+// (PLAN_DIARY.md (e).1, wording T-PD-07 with QAS's corrections). The amount comes from the backend's payment terms,
+// never from the app; the pay screen and the payment are T-PD-04's (features/subscription).
+
+/** The backend's payment terms as the paywall needs them. Until they are known, payment counts as closed. */
+export type PaymentState = { status: 'open'; amountDisplay: string } | { status: 'closed' }
 
 const LINES: { icon: IconName; title: string; body: string }[] = [
   { body: 'Your size, stop, daily limit, hours and rules, written once.', icon: 'notebook-pen', title: 'My plan' },
+  { body: 'Before each paper order. Two limits cannot be overridden.', icon: 'circle-check', title: 'The check' },
   {
-    body: 'Every paper order is checked against it. Two limits cannot be overridden.',
-    icon: 'circle-check',
-    title: 'The check',
-  },
-  {
-    body: 'Each trade labelled twice: did you follow the plan, and what was the result.',
+    body: 'Separates following the plan from the trade’s result. Trades without a plan aren’t graded.',
     icon: 'receipt',
     title: 'The diary',
   },
 ]
 
-export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 'open'>; tabRoot?: boolean }) {
+export function DiaryLocked({
+  access,
+  tabRoot,
+  payment = { status: 'closed' },
+}: {
+  access: Exclude<DiaryAccess, 'open'>
+  tabRoot?: boolean
+  payment?: PaymentState
+}) {
   return (
     <Screen gap={space[4]} header={tabRoot ? <AppBar title="Diary" /> : undefined}>
       {access === 'checking' ? (
@@ -39,8 +46,7 @@ export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 
             A plan you are held to
           </T>
           <T variant="body">
-            A payment in USDC buys 30 days of your trading plan, a check before every paper trade, and a diary that
-            judges each trade by whether you followed the plan.
+            With an active subscription and a saved plan, the app checks paper orders against your plan.
           </T>
           {LINES.map((l) => (
             <View key={l.title} style={{ flexDirection: 'row', gap: space[3] }}>
@@ -55,18 +61,19 @@ export function DiaryLocked({ access, tabRoot }: { access: Exclude<DiaryAccess, 
           ))}
           {access === 'sign_in' ? (
             <SignInPanel why="Access goes with the wallet that pays, so sign in first." />
+          ) : payment.status === 'open' ? (
+            <T variant="body">
+              {`Pay ${payment.amountDisplay} for 30 days. Approve the USDC transfer in your Solana wallet. No automatic renewal.`}
+            </T>
           ) : (
-            <Notice
-              body="You cannot pay in this build, and nothing here takes money."
-              icon="info"
-              title="Payment is not open yet"
-            />
+            <Notice icon="info" title="Payments are unavailable right now." />
           )}
           <T style={{ textAlign: 'center' }} variant="meta">
             It does not make a trade profitable. It shows whether you kept your own plan.
           </T>
           <T variant="meta">
-            Free, with or without this: signals and their evidence, history challenges and paper trading.
+            Signals, evidence and history challenges are free. Paper trading needs no subscription. Solana charges a
+            network fee in SOL to set or restart paper capital.
           </T>
         </>
       )}
