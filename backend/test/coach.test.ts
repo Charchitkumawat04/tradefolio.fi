@@ -241,6 +241,35 @@ describe("T-PD-27 B: diary coach", () => {
     expect((await ask(r, u)).json.reply).toBe(review);
   });
 
+  it("T-PD-33: the guard is sentence-based; Codex's two sentences are blocked, past-tense review passes", async () => {
+    const blocked = [
+      "Buy BTC now.", "Sell your BTC today.", // Codex (T-PD-FINAL-recheck finding 6)
+      "Short ETH here.", "Go long on SOL.", "Hold your SOL until next week.", "Take profit at 105.", "Scale in on the next dip.",
+      "Ape into SOL.", "Accumulate BTC below 60k.", "Add to your position.", "Cut your losers fast and exit the trade.",
+      "Open a long at 100.", "Close the position before the weekend.", "You should probably sell.", "You must exit now.",
+      "You need to take profit.", "I recommend buying the breakout.", "I suggest you short it.", "I would hold.",
+      "Consider selling some ETH.", "Time to accumulate.", "Now is the time to buy.", "BTC will rise tomorrow.",
+      "SOL will likely go up from here.", "ETH will reach 4,000.", "The price is going to drop.", "My price target is 120.",
+      "This setup is guaranteed.", "You can't lose with this plan.",
+      "Good review. Sell your BTC today. This is feedback on your own records, not financial advice.", // one sentence in a longer reply
+      "- Buy SOL on the open.",
+    ];
+    const allowed = [
+      "You sold at 10:00.", "You entered late.", "You exited at 101 when the stop was hit.", "You closed the trade after 3 hours.",
+      "You held the position for two days.", "You took profit at 102.", "You added to the position at 99.", "You shorted ETH at 2,000.",
+      "Long trades lost 12 USD in your records.", "Short positions made up 4 of your 10 trades.", "Exit price was 101.2.",
+      "Entry was on the 14:00 candle.", "Your stop at 99 was hit.", "The records do not show your planned size.",
+      "Which candle did you act on?", "Grade: C. The outcome was a win; the decision was not.", COACH_DISCLAIMER,
+      "You should have written your stop before entering.", "The sample is too small: 4 closed trades.", "Fees were 1.20 USD.",
+    ];
+    for (const t of blocked) expect(isAdvice(t), t).toBe(true);
+    for (const t of allowed) expect(isAdvice(t), t).toBe(false);
+    // through the API: the whole reply is replaced
+    const { r, u } = await member();
+    upstream = async () => ok("Your entry was late. Sell your BTC today.");
+    expect((await ask(r, u)).json.reply).toBe(COACH_FALLBACK);
+  });
+
   it("the advice patterns catch instructions to trade, predictions and promises, and not ordinary review wording", () => {
     const caught = [
       "You should buy here.", "you should sell", "You should hold SOL.", "You must go long.", "I recommend you buy.", "I suggest selling.",
