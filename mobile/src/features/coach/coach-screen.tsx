@@ -21,6 +21,9 @@ import {
   CONSENT_NO,
   CONSENT_TEXT,
   CONSENT_YES,
+  dropConsent,
+  giveConsent,
+  hasConsent,
   initialChat,
   MAX_CHARS,
   requestBody,
@@ -41,10 +44,11 @@ export function CoachScreen() {
   if (access !== 'open') return <DiaryLocked access={access} />
   if (serverLocked) return <DiaryLocked access="locked" />
   if (!session) return <DiaryLocked access="sign_in" />
-  return <CoachChat onLocked={() => setServerLocked(true)} token={session.token} />
+  // T-PD-30 (finding 7): keyed by wallet, so another wallet starts with a cleared chat and its own consent.
+  return <CoachChat key={session.address} onLocked={() => setServerLocked(true)} token={session.token} wallet={session.address} />
 }
 
-function CoachChat({ token, onLocked }: { token: string; onLocked: () => void }) {
+function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string; onLocked: () => void }) {
   const [chat, setChat] = useState<ChatMessage[]>(initialChat)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -58,14 +62,20 @@ function CoachChat({ token, onLocked }: { token: string; onLocked: () => void })
     setBusy(true)
     setFailure(null)
     try {
-      const reply = await postCoach(token, requestBody(c))
-      if (gen === generation.current) setChat(addReply(c, reply))
+      const r = await postCoach(token, requestBody(c))
+      if (gen === generation.current) setChat(addReply(c, r.reply, r.replySig))
     } catch (e) {
       if (gen !== generation.current) return
       const f = coachFailure(e)
       if (f.kind === 'locked') onLocked()
-      else if (f.kind === 'consent') {
-        setLocal({ coachConsent: false })
+      else if (f.kind === 'reset') {
+        // T-PD-32: the server refused the history: the chat starts over, and says so. A late reply is dropped.
+        generation.current += 1
+        setChat(initialChat())
+        setFailure(f)
+        setBusy(false)
+      } else if (f.kind === 'consent') {
+        setLocal({ coachConsents: dropConsent(getLocal().coachConsents, wallet) })
         setAsking(true)
       } else setFailure(f)
     } finally {
@@ -75,7 +85,7 @@ function CoachChat({ token, onLocked }: { token: string; onLocked: () => void })
 
   function submit() {
     if (!canSend(draft, busy)) return
-    if (!getLocal().coachConsent) {
+    if (!hasConsent(getLocal().coachConsents, wallet)) {
       setAsking(true)
       return
     }
@@ -153,7 +163,7 @@ function CoachChat({ token, onLocked }: { token: string; onLocked: () => void })
       <ConsentSheet
         onNo={() => setAsking(false)}
         onYes={() => {
-          setLocal({ coachConsent: true })
+          setLocal({ coachConsents: giveConsent(getLocal().coachConsents, wallet) })
           setAsking(false)
           submit()
         }}

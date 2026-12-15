@@ -8,10 +8,17 @@ export const COACH_TIMEOUT_MS = 30_000
 
 type Send = (path: string, opts: Parameters<typeof request>[1]) => Promise<unknown>
 
-export async function postCoach(token: string, body: CoachRequest, send: Send = request): Promise<string> {
+/** T-PD-32: the reply and the server's signature of it (`reply_sig`), kept to send back with that assistant turn. */
+export interface CoachReply {
+  reply: string
+  replySig: string | undefined
+}
+
+export async function postCoach(token: string, body: CoachRequest, send: Send = request): Promise<CoachReply> {
   const r = await send('/v1/diary/coach', { auth: true, body, method: 'POST', timeoutMs: COACH_TIMEOUT_MS, token })
-  const reply = (r as { reply?: unknown } | null)?.reply
-  if (typeof reply !== 'string' || reply.trim() === '')
+  const o = (r ?? {}) as { reply?: unknown; reply_sig?: unknown }
+  if (typeof o.reply !== 'string' || o.reply.trim() === '')
     throw new ApiError(200, 'BAD_RESPONSE', 'The server answered, but the answer could not be read.')
-  return reply
+  const sig = typeof o.reply_sig === 'string' && o.reply_sig !== '' && o.reply_sig.length <= 512 ? o.reply_sig : undefined
+  return { reply: o.reply, replySig: sig }
 }
