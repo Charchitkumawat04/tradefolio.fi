@@ -227,3 +227,12 @@ describe('T-PD-14 P1.2: every retry goes back through review', () => {
     expect(payStep('dismiss-refused')).toBe('dismiss-refused')
   })
 })
+
+describe('T-PD-14 P2.3: unknown status never renders blank details', () => {
+  it('neutral words when price or recipient is not known', () => {
+    const v = payView(st('unknown'), { ...ctx, price: '', to: '' })
+    expect(JSON.stringify(v)).not.toMatch(/shows\s+to|to\s*,/)
+    expect(v.body).toMatch(/If it shows a payment to tradefolio\.fi, do not pay again\./)
+    expect(payView(st('unknown'), ctx).body).toMatch(/If it shows 12 USDC to 9aBc…4xYz, do not pay again\./)
+  })
+})

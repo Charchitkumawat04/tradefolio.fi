@@ -209,7 +209,10 @@ export function payView(
       return {
         ...base(
           'Check your wallet first',
-          `We could not tell whether your wallet sent the payment. Look at its recent activity before you try again. If it shows ${ctx.price} to ${ctx.to}, do not pay again.`,
+          // T-PD-14 P2.3: the details only when both are known; never a sentence with blanks.
+          ctx.price && ctx.to
+            ? `We could not tell whether your wallet sent the payment. Look at its recent activity before you try again. If it shows ${ctx.price} to ${ctx.to}, do not pay again.`
+            : 'We could not tell whether your wallet sent the payment. Look at its recent activity before you try again. If it shows a payment to tradefolio.fi, do not pay again.',
         ),
         secondary: { action: 'checked-nothing-sent', label: 'I have checked: nothing was sent' },
       }
