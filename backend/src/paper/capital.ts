@@ -112,7 +112,7 @@ function checkMemoTx(tx: Tx, address: string, message: string, issuedTs: number)
   }
   if (!tx.keys.some((k) => k.pubkey === address && k.signer)) throw new ApiError(422, "TX_WRONG_SIGNER", "The transaction was not signed by this wallet.");
   if (memos[0]!.parsed !== message) throw new ApiError(422, "MEMO_MISMATCH", "The memo does not match the issued commitment message.");
-  if (tx.blockTime !== null && tx.blockTime < issuedTs - 60) throw new ApiError(422, "TX_TOO_OLD", "The transaction is older than the commitment message.");
+  if (tx.blockTime < issuedTs - 60) throw new ApiError(422, "TX_TOO_OLD", "The transaction is older than the commitment message.");
 }
 
 interface NonceRow { address: string; journey: number; amount_micro_usd: number; message: string; issued_ts: number; expires_ts: number; used_ts: number | null }
@@ -161,12 +161,12 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
       throw new ApiError(409, "TX_ALREADY_USED", "That transaction already committed capital.");
     }
     if (!rpc) throw new ApiError(503, "RPC_NOT_CONFIGURED", "On-chain verification is not configured on this server.");
-    const found = await finalizedTransaction(rpc, txSig);
+    const found = await finalizedTransaction(rpc, txSig, now);
     if (found.kind === "not_found") throw new ApiError(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
     if (found.kind === "not_finalized") throw new ApiError(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
     checkMemoTx(found.tx, address, row.message, row.issued_ts);
     const landed = found.tx.blockTime;
-    if ((landed !== null && landed > row.expires_ts) || (now >= row.expires_ts && landed === null)) {
+    if (landed > row.expires_ts) {
       throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
     }
   }

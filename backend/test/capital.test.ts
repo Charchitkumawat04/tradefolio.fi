@@ -470,6 +470,33 @@ describe("capital commitment: memo transaction", () => {
     }
     expect(rpc.calls).toHaveLength(0);
   });
+
+  it("T-PD-05 finding 1: incomplete or contradictory evidence is refused before any write, and the nonce stays usable", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const del = (k: string) => (t: any) => { delete t.meta[k]; };
+    const cases: [string, { status?: Record<string, unknown>; tx?: (t: any) => void }][] = [
+      ["status without err", { status: { err: undefined } }],
+      ["status slot differs", { status: { slot: 9 } }],
+      ["status failed, meta success", { status: { err: { InstructionError: [0, "Custom"] } } }],
+      ["no meta.err", { tx: del("err") }],
+      ["no inner instructions", { tx: del("innerInstructions") }],
+      ["no block time", { tx: (t) => { t.blockTime = null; } }],
+      ["block time in the future", { tx: (t) => { t.blockTime = T.now + 3600; } }],
+    ];
+    for (const [name, m] of cases) {
+      const u = await session(r);
+      const f = await memoFlow(r, u);
+      const e = entries.get(f.sig)!;
+      if (m.tx) m.tx(e.tx);
+      if (m.status) e.statusOver = m.status;
+      const res = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+      expect([res.status, res.json.code], name).toEqual([503, "RPC_UNAVAILABLE"]);
+      expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address), name).toBe(0);
+      const good = txSig();
+      entries.set(good, { status: "finalized", tx: memoTx({ sig: good, signer: u.address, memo: f.ch.memo, blockTime: T.now }) });
+      expect((await r.post("/v1/paper/capital/commit", { nonce: f.ch.nonce, tx_signature: good }, u.auth)).status, name).toBe(201);
+    }
+  });
 });
 
 describe("kill switch: numbered journeys", () => {

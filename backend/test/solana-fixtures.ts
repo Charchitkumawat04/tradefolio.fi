@@ -14,7 +14,8 @@ export async function fixtureAddress(label: string): Promise<string> {
 export const txSig = (): string => base58Encode(crypto.getRandomValues(new Uint8Array(64)));
 
 export type Status = "finalized" | "confirmed" | "processed" | null;
-export interface Entry { status: Status; tx?: unknown }
+/** `statusOver` replaces fields of the getSignatureStatuses entry (undefined values delete the field). */
+export interface Entry { status: Status; tx?: unknown; statusOver?: Record<string, unknown> }
 export interface RpcControl { fail: null | "throw" | "http" | "rpc-error" | "garbage" }
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -31,7 +32,13 @@ export function fakeRpc(entries: Map<string, Entry>, control: RpcControl = { fai
     if (control.fail === "garbage") return json({ jsonrpc: "2.0", id: body.id, result: { value: "not-an-array" } });
     if (body.method === "getSignatureStatuses") {
       const e = entries.get(body.params[0][0]);
-      const value = e && e.status ? { slot: 1, confirmations: e.status === "finalized" ? null : 1, err: null, confirmationStatus: e.status } : null;
+      let value: Record<string, unknown> | null = e && e.status
+        ? { slot: (e.tx as any)?.slot ?? 1, confirmations: e.status === "finalized" ? null : 1, err: (e.tx as any)?.meta?.err ?? null, confirmationStatus: e.status }
+        : null;
+      if (value && e?.statusOver) {
+        value = { ...value, ...e.statusOver };
+        for (const [k, v] of Object.entries(e.statusOver)) if (v === undefined) delete value[k];
+      }
       return json({ jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value: [value] } });
     }
     if (body.method === "getTransaction") {

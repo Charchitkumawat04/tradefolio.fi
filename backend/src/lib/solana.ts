@@ -100,7 +100,8 @@ async function call(rpc: Rpc, method: string, params: unknown[]): Promise<unknow
 export interface TokenBalance { index: number; mint: string; owner: string | null; amount: bigint; programId: string | null; decimals: number | null }
 export interface Instruction { programId: string; parsed: unknown }
 export interface Tx {
-  blockTime: number | null;
+  slot: number;
+  blockTime: number;
   failed: boolean;
   keys: { pubkey: string; signer: boolean }[];
   instructions: Instruction[];
@@ -137,17 +138,23 @@ function balances(list: unknown): TokenBalance[] | null {
   return out;
 }
 
-/** Shape-check a jsonParsed getTransaction result. Null when anything required is missing or malformed. */
+/**
+ * Shape-check a jsonParsed getTransaction result (T-PD-05 finding 1: complete evidence only). Null when anything is missing or
+ * malformed: `meta` with an explicit `err` (null or an error), the slot, a block time, the inner instructions and both token balance
+ * lists (an absent list is not "none"), and the requested signature first. Nothing absent is defaulted.
+ */
 export function parseTx(raw: any, signature: string): Tx | null {
   const meta = raw?.meta;
   const msg = raw?.transaction?.message;
   if (!meta || typeof meta !== "object" || !msg || typeof msg !== "object") return null;
+  if (!("err" in meta) || meta.err === undefined) return null;
+  if (!Number.isSafeInteger(raw.slot) || raw.slot < 0 || !Number.isSafeInteger(raw.blockTime) || raw.blockTime <= 0) return null;
   if (!Array.isArray(raw.transaction.signatures) || raw.transaction.signatures[0] !== signature) return null;
   if (!Array.isArray(msg.accountKeys) || !Array.isArray(msg.instructions)) return null;
+  if (!Array.isArray(meta.innerInstructions) || !Array.isArray(meta.preTokenBalances) || !Array.isArray(meta.postTokenBalances)) return null;
   const keys = msg.accountKeys.map((k: any) => (k && isStr(k.pubkey) ? { pubkey: k.pubkey, signer: k.signer === true } : null));
   const instructions = msg.instructions.map(instr);
-  const innerGroups = meta.innerInstructions ?? [];
-  if (!Array.isArray(innerGroups)) return null;
+  const innerGroups = meta.innerInstructions;
   const inner: (Instruction | null)[] = [];
   for (const g of innerGroups) {
     if (!g || !Array.isArray(g.instructions)) return null;
@@ -155,32 +162,38 @@ export function parseTx(raw: any, signature: string): Tx | null {
   }
   const preLamports = Array.isArray(meta.preBalances) ? meta.preBalances.map(big) : null;
   const postLamports = Array.isArray(meta.postBalances) ? meta.postBalances.map(big) : null;
-  const preTokens = balances(meta.preTokenBalances ?? []);
-  const postTokens = balances(meta.postTokenBalances ?? []);
+  const preTokens = balances(meta.preTokenBalances);
+  const postTokens = balances(meta.postTokenBalances);
   if (keys.includes(null) || instructions.includes(null) || inner.includes(null) || !preLamports || !postLamports || preLamports.includes(null)
-    || postLamports.includes(null) || !preTokens || !postTokens) return null;
-  const blockTime = Number.isSafeInteger(raw.blockTime) ? (raw.blockTime as number) : null;
+    || postLamports.includes(null) || !preTokens || !postTokens || preLamports.length !== keys.length || postLamports.length !== keys.length) return null;
+  if ([...preTokens, ...postTokens].some((b) => b.index < 0 || b.index >= keys.length)) return null;
   return {
-    blockTime, failed: meta.err !== null && meta.err !== undefined, keys, instructions, inner: inner as Instruction[],
+    slot: raw.slot, blockTime: raw.blockTime, failed: meta.err !== null, keys, instructions, inner: inner as Instruction[],
     preLamports: preLamports as bigint[], postLamports: postLamports as bigint[], preTokens, postTokens,
   };
 }
 
+/** Block times may lead the server clock by this much; anything later is not plausible evidence. */
+export const BLOCK_TIME_SKEW_S = 120;
+
 /**
  * Look a transaction up at finalized commitment. The status call separates "never seen" from "seen but not yet finalized";
- * only a finalized transaction is fetched and returned.
+ * only a finalized transaction is fetched and returned. T-PD-05 finding 1: the status must state its error (null or an error) and its
+ * slot; the transaction must agree with both (same slot, failed exactly when the status says so); its block time must not be in the
+ * future. Anything missing or contradictory is RPC_UNAVAILABLE: nothing is written and the caller's nonce or intent stays usable.
  */
-export async function finalizedTransaction(rpc: Rpc, signature: string): Promise<TxLookup> {
+export async function finalizedTransaction(rpc: Rpc, signature: string, now: number): Promise<TxLookup> {
   const st: any = await call(rpc, "getSignatureStatuses", [[signature], { searchTransactionHistory: true }]);
   if (!st || typeof st !== "object" || !Array.isArray(st.value) || st.value.length !== 1) throw unavailable();
   const s = st.value[0];
   if (s === null) return { kind: "not_found" };
   if (typeof s !== "object") throw unavailable();
   if (s.confirmationStatus !== "finalized") return { kind: "not_finalized" };
+  if (!("err" in s) || s.err === undefined || !Number.isSafeInteger(s.slot)) throw unavailable();
   const raw = await call(rpc, "getTransaction", [signature, { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 0 }]);
   if (raw === null) return { kind: "not_finalized" };
   const tx = parseTx(raw, signature);
-  if (!tx) throw unavailable();
+  if (!tx || tx.slot !== s.slot || tx.failed !== (s.err !== null) || tx.blockTime > now + BLOCK_TIME_SKEW_S) throw unavailable();
   return { kind: "ok", tx };
 }
 

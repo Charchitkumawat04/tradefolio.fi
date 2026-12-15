@@ -429,3 +429,52 @@ describe("payment attribution (T-PD-05 finding 2)", () => {
     expect([v.status, v.json.code]).toEqual([422, "WRONG_PAYER"]);
   });
 });
+
+describe("complete chain evidence (T-PD-05 finding 1)", () => {
+  type Mutation = { status?: Record<string, unknown>; tx?: (tx: any) => void };
+  const del = (path: string) => (tx: any) => {
+    const parts = path.split(".");
+    const last = parts.pop()!;
+    delete parts.reduce((o, p) => o[p], tx)[last];
+  };
+  const cases: [string, Mutation][] = [
+    ["status without err", { status: { err: undefined } }],
+    ["status without slot", { status: { slot: undefined } }],
+    ["status slot differs from the transaction's", { status: { slot: 7 } }],
+    ["status says failed, metadata says success", { status: { err: { InstructionError: [0, "Custom"] } } }],
+    ["no meta.err", { tx: del("meta.err") }],
+    ["no inner instructions", { tx: del("meta.innerInstructions") }],
+    ["no pre token balances", { tx: del("meta.preTokenBalances") }],
+    ["no post token balances", { tx: del("meta.postTokenBalances") }],
+    ["no block time", { tx: (t) => { t.blockTime = null; } }],
+    ["a block time in the future", { tx: (t) => { t.blockTime = T.now + 3600; } }],
+    ["no slot", { tx: del("slot") }],
+    ["another signature first", { tx: (t) => { t.transaction.signatures = [txSig()]; } }],
+  ];
+
+  it("refuses each missing field and each contradiction before any write; the same reference then still pays", async () => {
+    const r = appWith();
+    for (const [name, m] of cases) {
+      const u = await session(r);
+      const p = await payment(r, u);
+      const e = entries.get(p.sig)!;
+      if (m.tx) m.tx(e.tx);
+      if (m.status) e.statusOver = m.status;
+      const v = await verify(r, u, p.sig);
+      expect([v.status, v.json.code], name).toEqual([503, "RPC_UNAVAILABLE"]);
+      expect(await count("SELECT COUNT(*) AS n FROM subscription_payments WHERE address = ?1", u.address), name).toBe(0);
+      // the intent stays usable: a complete transaction for the same reference is granted
+      const good = txSig();
+      entries.set(good, { status: "finalized", tx: tokenPayTx({ sig: good, payer: u.address, dstAta: REC.ata, dstOwner: REC.owner, mint: USDC_MINT, amount: 12_000_000n, memos: [p.ins.memo], blockTime: T.now - 5 }) });
+      expect((await r.post("/v1/subscription/verify", { signature: good, reference: p.ins.reference }, u.auth)).status, name).toBe(200);
+    }
+  });
+
+  it("a failure agreed by status and metadata is TX_FAILED", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u, { err: { InstructionError: [0, "Custom"] } });
+    const v = await verify(r, u, p.sig);
+    expect([v.status, v.json.code]).toEqual([422, "TX_FAILED"]);
+  });
+});

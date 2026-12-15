@@ -210,7 +210,7 @@ export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof
   const noRef = () => refuse(422, "REFERENCE_MISSING", "The payment does not carry an unused payment reference issued to this wallet.");
   if (refs.length === 0) throw noRef();
 
-  const found = await finalizedTransaction(cfg.rpc, signature);
+  const found = await finalizedTransaction(cfg.rpc, signature, clock());
   if (found.kind === "not_found") throw refuse(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
   if (found.kind === "not_finalized") throw refuse(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
   const tx = found.tx;
