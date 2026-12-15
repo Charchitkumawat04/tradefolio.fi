@@ -4,12 +4,16 @@
 import { validAddress } from "../lib/auth.ts";
 import { ApiError } from "../lib/errors.ts";
 import { base58Decode, base64Decode, bytesEqual, randomBytes, sha256Hex, toHex } from "../lib/encoding.ts";
-import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, CHAIN_CLOCK_SKEW_S, COMPUTE_BUDGET_PROGRAM, LIGHTHOUSE_PROGRAM, MEMO_PROGRAMS, recordedTransaction, type Rpc, TOKEN_PROGRAM, type Tx, USDC_MINT, validTxSignature } from "../lib/solana.ts";
+import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, CHAIN_CLOCK_SKEW_S, COMPUTE_BUDGET_PROGRAM, LIGHTHOUSE_PROGRAM, MEMO_PROGRAMS, recordedTransaction, type Rpc, TOKEN_PROGRAM, tokenDelta, type Tx, USDC_MINT, validTxSignature } from "../lib/solana.ts";
 import { type Clock, completeTransition, latestCommitment } from "./paper.ts";
 
 export const CAPITAL_NONCE_TTL_S = 900; // time to approve and land the memo transaction
 /** A memo transaction that landed before its message expired may still be reported this long after (app or server unreachable). */
 export const CAPITAL_LATE_REPORT_S = 86_400;
+/** T-PD-17: a paid restart that landed in time commits when reported up to 7 days after its note expired; its terms are kept that long. */
+export const RESTART_FEE_LATE_REPORT_S = 7 * 86_400;
+/** T-PD-17: the app's cap on what a paid restart may cost in network fees: 5,000 base + 100,000 priority (MAX_PRIORITY_FEE_LAMPORTS). */
+export const MAX_NETWORK_FEE_LAMPORTS = 105_000n;
 const USD = 1_000_000;
 
 export interface CapitalEnv {
@@ -126,13 +130,26 @@ export async function issueCapitalChallenge(db: D1Database, env: CapitalEnv, add
   // T-PD-13: journey 2 and later pay the restart fee. Its terms are fixed on the nonce now, so a later config change cannot alter them.
   const fee = journey > 1 ? await restartFeeConfig(env) : null;
   const message = commitmentMessage(env, address, journey, amount, nonce, now, expires, fee);
-  await db.prepare(`INSERT INTO capital_nonces (nonce, address, journey, amount_micro_usd, message, issued_ts, expires_ts, restart_fee_base_units, restart_fee_recipient, restart_fee_token_account)
-                    VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`)
-    .bind(nonce, address, journey, amount, message, now, expires, fee?.baseUnits.toString() ?? null, fee?.recipient ?? null, fee?.tokenAccount ?? null).run();
-  return {
-    nonce, journey, ends_journey: journey > 1 ? journey - 1 : null, amount_micro_usd: amount, message, memo: message, message_sha256: await sha256Hex(message),
-    expires_ts: expires, form: policy.form, restart_fee: restartFeeView(fee),
-  };
+  const view = async (n: string, amt: number, msg: string, exp: number, f: RestartFee | null) => ({
+    nonce: n, journey, ends_journey: journey > 1 ? journey - 1 : null, amount_micro_usd: amt, message: msg, memo: msg, message_sha256: await sha256Hex(msg),
+    expires_ts: exp, form: policy.form, restart_fee: restartFeeView(f),
+  });
+  const insert = `INSERT INTO capital_nonces (nonce, address, journey, amount_micro_usd, message, issued_ts, expires_ts, restart_fee_base_units, restart_fee_recipient,
+                    restart_fee_token_account) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10`;
+  const args = [nonce, address, journey, amount, message, now, expires, fee?.baseUnits.toString() ?? null, fee?.recipient ?? null, fee?.tokenAccount ?? null];
+  if (!fee) {
+    await db.prepare(insert).bind(...args).run();
+    return view(nonce, amount, message, expires, null);
+  }
+  // T-PD-17: one outstanding paid challenge per wallet and journey. While one is unused and unexpired, it is the answer (one atomic
+  // insert-if-none, then read the outstanding one), so a wallet is never offered two paid notes for the same journey at once.
+  const OUTSTANDING = "address = ?2 AND journey = ?3 AND used_ts IS NULL AND expires_ts > ?6 AND restart_fee_base_units IS NOT NULL";
+  await db.prepare(`${insert} WHERE NOT EXISTS (SELECT 1 FROM capital_nonces WHERE ${OUTSTANDING})`).bind(...args).run();
+  const out = await db.prepare(`SELECT nonce, address, journey, amount_micro_usd, message, issued_ts, expires_ts, used_ts, restart_fee_base_units, restart_fee_recipient,
+                                       restart_fee_token_account FROM capital_nonces WHERE ${OUTSTANDING} ORDER BY issued_ts, nonce LIMIT 1`)
+    .bind(null, address, journey, null, null, now).first<NonceRow>();
+  if (!out) throw new ApiError(409, "CONFLICT", "Try again.");
+  return view(out.nonce, out.amount_micro_usd, out.message, out.expires_ts, feeOf(out));
 }
 
 async function ed25519Verify(pub: Uint8Array, sig: Uint8Array, msg: Uint8Array): Promise<boolean> {
@@ -177,7 +194,7 @@ function tokensMoved(tx: Tx): boolean {
 }
 
 interface NonceRow {
-  address: string; journey: number; amount_micro_usd: number; message: string; issued_ts: number; expires_ts: number; used_ts: number | null;
+  nonce: string; address: string; journey: number; amount_micro_usd: number; message: string; issued_ts: number; expires_ts: number; used_ts: number | null;
   restart_fee_base_units: string | null; restart_fee_recipient: string | null; restart_fee_token_account: string | null;
 }
 
@@ -215,6 +232,7 @@ function checkRestartFeeTx(tx: Tx, address: string, message: string, issuedTs: n
   if (!tx.keys.some((k) => k.pubkey === address && k.signer)) throw new ApiError(422, "TX_WRONG_SIGNER", "The transaction was not signed by this wallet.");
   if (memo.ix.parsed !== message) throw new ApiError(422, "MEMO_MISMATCH", "The memo does not match the issued commitment message.");
   if (tx.blockTime < issuedTs - CHAIN_CLOCK_SKEW_S) throw new ApiError(422, "TX_TOO_OLD", "The transaction is older than the commitment message.");
+  if (tx.fee > MAX_NETWORK_FEE_LAMPORTS) throw invalid("the network fee is above the app's cap");
 
   // Token effects, from the meta.
   const dstIdx = tx.keys.findIndex((k) => k.pubkey === fee.tokenAccount);
@@ -223,7 +241,9 @@ function checkRestartFeeTx(tx: Tx, address: string, message: string, issuedTs: n
   const entry = (l: Tx["preTokens"], i: number) => l.filter((b) => b.index === i);
   for (const l of [tx.preTokens, tx.postTokens]) if (new Set(l.map((b) => b.index)).size !== l.length) throw invalid("duplicate balance records");
   const [dPre, dPost, sPre, sPost] = [entry(tx.preTokens, dstIdx)[0], entry(tx.postTokens, dstIdx)[0], entry(tx.preTokens, srcIdx)[0], entry(tx.postTokens, srcIdx)[0]];
-  const usdcOf = (b: Tx["preTokens"][number] | undefined, owner: string) => b === undefined || (b.mint === USDC_MINT && b.owner === owner && (b.programId === null || b.programId === TOKEN_PROGRAM));
+  // T-PD-17: classic Token and 6 decimals on both sides, before and after; a missing program or decimals is refused, as in the app.
+  const usdcOf = (b: Tx["preTokens"][number] | undefined, owner: string) =>
+    b === undefined || (b.mint === USDC_MINT && b.owner === owner && b.programId === TOKEN_PROGRAM && b.decimals === USDC_DECIMALS);
   if (!dPost || !sPre || !sPost || !usdcOf(dPre, fee.recipient) || !usdcOf(dPost, fee.recipient) || !usdcOf(sPre, address) || !usdcOf(sPost, address)) throw invalid("the balance records");
   const created = dPre === undefined;
   if (dPost.amount - (dPre?.amount ?? 0n) !== fee.baseUnits || sPre.amount - sPost.amount !== fee.baseUnits) throw invalid("the balances do not show exactly the fee");
@@ -237,6 +257,26 @@ function checkRestartFeeTx(tx: Tx, address: string, message: string, issuedTs: n
   const moved = tx.preLamports.some((pre, i) => i !== dstIdx && tx.postLamports[i] !== pre - (i === 0 ? tx.fee + rent : 0n));
   if (moved || dstIdx === 0) throw extra();
 }
+
+/** What a transaction paid the fee recipient for this note, in USDC base units: 0n unless it succeeded, was signed by the wallet,
+ *  carries this note's memo, and the recipient's USDC account rose. (T-PD-17: such a receipt is never dropped.) */
+function feePaid(tx: Tx, address: string, message: string, fee: RestartFee): bigint {
+  if (tx.failed || !tx.keys.some((k) => k.pubkey === address && k.signer)) return 0n;
+  if (!tx.instructions.some((i) => MEMO_PROGRAMS.has(i.programId) && i.parsed === message)) return 0n;
+  const idx = tx.keys.findIndex((k) => k.pubkey === fee.tokenAccount);
+  const paid = idx < 0 ? 0n : tokenDelta(tx, (b) => b.index === idx && b.mint === USDC_MINT);
+  return paid > 0n ? paid : 0n;
+}
+
+/** Record a paid receipt that started no journey (once per signature); returns the body fields that tell the app not to pay again. */
+async function keepReceipt(db: D1Database, address: string, nonce: string, sig: string, tx: Tx, paid: bigint, reason: string, now: number) {
+  await db.prepare("INSERT OR IGNORE INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts) VALUES (?1,?2,?3,?4,?5,?6,?7)")
+    .bind(sig, address, `restart:${nonce}`, paid.toString(), tx.blockTime, reason, now).run();
+  return { signature: sig, unmatched_fee: { signature: sig, amount: usdcText(paid), base_units: paid.toString() } };
+}
+
+const unmatched = (details: Record<string, unknown>) => new ApiError(409, "RESTART_FEE_UNMATCHED",
+  "This payment reached tradefolio.fi but could not start a journey. It is recorded; do not pay again. Contact support with its signature.", {}, details);
 
 /**
  * Verify the proof(s) for an issued message and record the commitment. Whatever proof is sent is verified; the configured form says
@@ -264,16 +304,28 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
       return capitalView(db, env, address);
     }
   }
+  const fee = feeOf(row);
   const current = await latestCommitment(db, address);
-  if ((current?.journey ?? 0) >= row.journey) throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "This journey's capital is already committed and cannot be changed.");
+  const taken = (current?.journey ?? 0) >= row.journey;
+  // T-PD-17: a paid receipt for a journey that another receipt already started (or for a used note) is kept, not refused away.
+  if (fee && typeof txSig === "string" && (taken || row.used_ts !== null) && rpc) {
+    if (await db.prepare("SELECT 1 AS x FROM capital_commitments WHERE tx_signature = ?1").bind(txSig).first()) {
+      throw new ApiError(409, "TX_ALREADY_USED", "That transaction already committed capital.");
+    }
+    const found = await recordedTransaction(db, rpc, txSig, now, "capital", address);
+    if (found.kind === "not_found") throw new ApiError(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
+    if (found.kind === "not_finalized") throw new ApiError(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
+    const paid = feePaid(found.tx, address, row.message, fee);
+    if (paid > 0n) throw unmatched(await keepReceipt(db, address, nonce!, txSig, found.tx, paid, "RESTART_FEE_UNMATCHED", now));
+  }
+  if (taken) throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "This journey's capital is already committed and cannot be changed.");
   if (row.used_ts !== null) throw new ApiError(409, "CAPITAL_NONCE_USED", "This commitment request was already used.");
   // A memo transaction may be reported late (the app or this server was unreachable after it landed). It still counts if Solana put
   // it in a block before the message expired; the block time is checked once the transaction is read.
   const lateMemo = policy.form === "memo_tx" && txSig !== undefined && signedB64 === null && sigB64 === null;
-  const deadline = row.expires_ts + (lateMemo ? CAPITAL_LATE_REPORT_S : 0);
+  const deadline = row.expires_ts + (feeOf(row) && txSig !== undefined ? RESTART_FEE_LATE_REPORT_S : lateMemo ? CAPITAL_LATE_REPORT_S : 0);
   if (now >= deadline) throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
 
-  const fee = feeOf(row);
   if (fee && txSig === undefined) throw new ApiError(422, "RESTART_FEE_INVALID", "This restart costs a fee, paid in the commitment transaction. Nothing was recorded.");
   if (policy.form === "message" && txSig !== undefined && !fee) throw new ApiError(422, "TX_NOT_ACCEPTED", "This server is configured for a signed message, not a transaction.");
   if (policy.form === "memo_tx" && txSig === undefined) throw new ApiError(422, "TX_REQUIRED", "Commit with the on-chain memo transaction.");
@@ -289,6 +341,7 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
     signature = sigB64;
   }
 
+  let landedTx: Tx | null = null;
   if (txSig !== undefined) {
     if (await db.prepare("SELECT 1 AS x FROM capital_commitments WHERE tx_signature = ?1").bind(txSig).first()) {
       throw new ApiError(409, "TX_ALREADY_USED", "That transaction already committed capital.");
@@ -297,14 +350,29 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
     const found = await recordedTransaction(db, rpc, txSig, now, "capital", address);
     if (found.kind === "not_found") throw new ApiError(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
     if (found.kind === "not_finalized") throw new ApiError(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
-    if (fee) checkRestartFeeTx(found.tx, address, row.message, row.issued_ts, fee);
-    else checkMemoTx(found.tx, address, row.message, row.issued_ts);
+    landedTx = found.tx;
+    try {
+      if (fee) checkRestartFeeTx(found.tx, address, row.message, row.issued_ts, fee);
+      else checkMemoTx(found.tx, address, row.message, row.issued_ts);
+    } catch (e) {
+      // T-PD-17: a refused transaction that nonetheless paid the fee keeps its code, and its receipt is recorded and returned.
+      const paid = fee && e instanceof ApiError ? feePaid(found.tx, address, row.message, fee) : 0n;
+      if (paid > 0n) Object.assign((e as ApiError).details, await keepReceipt(db, address, nonce!, txSig, found.tx, paid, (e as ApiError).code, now));
+      throw e;
+    }
     const landed = found.tx.blockTime;
     if (landed > row.expires_ts) {
+      const paid = fee ? feePaid(found.tx, address, row.message, fee) : 0n;
+      if (paid > 0n) throw unmatched(await keepReceipt(db, address, nonce!, txSig, found.tx, paid, "RESTART_FEE_LANDED_LATE", now));
       throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
     }
   }
 
+  // T-PD-17: a paid receipt that loses the write below to a concurrent commit is kept and answered RESTART_FEE_UNMATCHED.
+  const keepIfPaid = async (reason: string) => {
+    const paid = fee && landedTx && typeof txSig === "string" ? feePaid(landedTx, address, row.message, fee) : 0n;
+    if (paid > 0n) throw unmatched(await keepReceipt(db, address, nonce!, txSig as string, landedTx!, paid, reason, now));
+  };
   // One transaction: consume the nonce (still unexpired at write time), insert this journey's commitment, and, when the wallet has no
   // stored account in an earlier journey, close the previous journey's summary from its commitment (nothing was traded in it).
   const ts = clock();
@@ -323,11 +391,15 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
     if (/UNIQUE|PRIMARY KEY/i.test(msg) && /tx_signature/.test(msg)) throw new ApiError(409, "TX_ALREADY_USED", "That transaction already committed capital.");
-    if (/UNIQUE|PRIMARY KEY/i.test(msg)) throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "This journey's capital is already committed and cannot be changed.");
+    if (/UNIQUE|PRIMARY KEY/i.test(msg)) {
+      await keepIfPaid("RESTART_FEE_UNMATCHED");
+      throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "This journey's capital is already committed and cannot be changed.");
+    }
     throw e;
   }
   if ((results[0]!.meta.changes ?? 0) !== 1) {
     const cur = await db.prepare("SELECT used_ts FROM capital_nonces WHERE nonce = ?1").bind(nonce).first<{ used_ts: number | null }>();
+    await keepIfPaid(cur?.used_ts != null ? "RESTART_FEE_UNMATCHED" : "RESTART_FEE_LANDED_LATE");
     if (cur?.used_ts != null) throw new ApiError(409, "CAPITAL_NONCE_USED", "This commitment request was already used.");
     throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
   }

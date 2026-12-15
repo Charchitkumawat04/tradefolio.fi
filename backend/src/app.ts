@@ -107,7 +107,7 @@ export function createApp(deps: AppDeps = {}) {
   );
 
   app.onError((e, c) => {
-    if (e instanceof ApiError) return c.json({ code: e.code, message: e.message }, e.status as 400, e.headers);
+    if (e instanceof ApiError) return c.json({ ...e.details, code: e.code, message: e.message }, e.status as 400, e.headers);
     // No stack traces, no internals, no secrets in responses.
     return c.json({ code: "INTERNAL", message: "Internal error." }, 500);
   });
