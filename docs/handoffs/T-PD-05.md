@@ -99,3 +99,11 @@ Commit `ff607a2` (the contract note `7e80d45` came first). Both tests were red b
 Every median is more than 20 times below the 5 ms threshold, so nothing was cached or cut and no verification rule changed; the before and after figures are the same. Worker CPUs may be slower than this machine, and that margin covers it. If the recipient's ATA ever needs caching, it is constant per isolate (`payConfig`, `backend/src/pay/subscription.ts:48`).
 
 Commands at the addendum commit, in `backend/`: `npx tsc --noEmit` exits 0 (now including `bench/`). `npx vitest run` exits 0: 19 files, 309 tests passed, 0 skipped.
+
+## T-PD-10 F2 (P1), backend half
+
+### Contract change (committed before the code)
+
+`POST /v1/subscription/verify`: no new code and no new field.
+- **Late reports are accepted.** A payment that names one of the wallet's intents and landed inside it (block time from the intent's issue, less 120 s of clock skew, up to its `reference_expires_ts`) is granted however late it is reported, for as long as the intent is retained (7 days from issue). `422 TX_TOO_OLD` now means only that the payment landed **before** its intent was issued. It no longer depends on the time of the report (`PAYMENT_MAX_AGE_S` sets the intent's lifetime and nothing else).
+- **Refusals that may be real are recorded.** Every final refusal (4xx) given after the transaction was read and showed a credit into the recipient's USDC account writes the signature to `payment_reconciliation`, with the refusal code as `reason`, the credited amount and the block time. This covers `REFERENCE_EXPIRED`, `TX_TOO_OLD`, `REFERENCE_MISSING`, `AMBIGUOUS_PAYMENT`, `WRONG_PAYER`, `TRANSFER_NOT_TOP_LEVEL`, `AMOUNT_TOO_LOW` and `REFERENCE_ALREADY_PAID`; `TX_VERSION_UNSUPPORTED` was already recorded. Each signature is recorded once. The status code and code the app sees are unchanged. Retryable answers (404, 409 `TX_NOT_FINALIZED`, 503) record nothing here.
