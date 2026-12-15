@@ -76,7 +76,7 @@ Each is flagged for DL.
 Commands in `mobile/`:
 - `npx tsc --noEmit` exits 0.
 - `npx expo lint` exits 0.
-- `npx vitest run` exits 0: 95 files, 1479 tests.
+- `npx vitest run` exits 0: 94 files, 1479 tests.
 
 ## Left open
 
