@@ -11,7 +11,11 @@ import {
   planFacts,
   planFigures,
   planProblems,
+  DIARY_NEXT_STEP,
+  PLAN_NEXT,
+  planFooterMode,
   savedBanner,
+  savedLine,
   savePlanVersion,
   usd,
 } from './plan'
@@ -296,5 +300,41 @@ describe('savedBanner (T-PD-08 B10: shorter; the pending-limit timing kept)', ()
     expect(savedBanner({ pendingLoss: 20, pendingTrades: 5, version: 3 }, at, IST, { loss: 10, trades: 3 })).toBe(
       'Saved · v3 · 15 Dec 2026. Today: 3 trades, $10.00 loss limit. Tomorrow: 5, $20.00.',
     )
+  })
+})
+
+// Founder finding (A0): after Save plan the user stayed on a grey Save button with a 4-second banner and no next step.
+describe('after a save: a lasting saved state with the next step', () => {
+  it('the saved line names the version, and keeps the pending-limit sentence when it applies', () => {
+    expect(savedLine({ pendingLoss: null, pendingTrades: null, version: 2 }, { loss: 10, trades: 3 })).toBe(
+      'Plan saved. Version 2.',
+    )
+    expect(savedLine({ pendingLoss: null, pendingTrades: 5, version: 3 }, { loss: 10, trades: 3 })).toBe(
+      'Plan saved. Version 3. Today: 3 trades. Tomorrow: 5.',
+    )
+    expect(savedLine({ pendingLoss: 20, pendingTrades: 5, version: 3 }, { loss: 10, trades: 3 })).toBe(
+      'Plan saved. Version 3. Today: 3 trades, $10.00 loss limit. Tomorrow: 5, $20.00.',
+    )
+  })
+
+  it('the footer shows the next step whenever a saved plan is unchanged, and Save plan once anything is edited', () => {
+    expect(planFooterMode({ dirty: false, hasSaved: true })).toBe('next')
+    expect(planFooterMode({ dirty: true, hasSaved: true })).toBe('save')
+    expect(planFooterMode({ dirty: true, hasSaved: false })).toBe('save')
+    expect(planFooterMode({ dirty: false, hasSaved: false })).toBe('save')
+  })
+
+  it('the next-step buttons go to Discover and back to the diary', () => {
+    expect(PLAN_NEXT).toEqual({
+      primary: { href: '/discover', label: 'Find a signal to trade' },
+      secondary: { href: '/diary', label: 'Back to diary' },
+    })
+  })
+
+  it('the Diary with a plan and no trades says the next step in one sentence, naming the real control', () => {
+    expect(DIARY_NEXT_STEP).toBe(
+      'Next: open a signal on Discover and use Paper trade this signal. The app checks it against your limits.',
+    )
+    expect(DIARY_NEXT_STEP).not.toMatch(/\b(profit\w*|gains?|win\w*|earn\w*|returns?)\b/i)
   })
 })

@@ -1,5 +1,6 @@
+import { router } from 'expo-router'
 import { usePreventRemove } from 'expo-router/react-navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   Alert,
   type LayoutChangeEvent,
@@ -43,9 +44,11 @@ import {
   MAX_RULES,
   planFacts,
   planFigures,
+  planFooterMode,
   planProblems,
   type PlanField,
-  savedBanner,
+  PLAN_NEXT,
+  savedLine,
   tenths,
   usd,
 } from './plan'
@@ -115,7 +118,6 @@ function PlanEditor() {
   const tz = deviceTz()
   const [form, setForm] = useState<PlanForm>(() => formFromPlan(saved?.plan ?? EMPTY_PLAN))
   const [touched, setTouched] = useState<Set<PlanField>>(new Set())
-  const [banner, setBanner] = useState<string | null>(null)
   const [focusRule, setFocusRule] = useState<string | null>(null)
 
   const plan = useMemo(() => planFromForm(form), [form])
@@ -127,8 +129,11 @@ function PlanEditor() {
   // The first thing that stops a save, in the order the form shows it (T-PD-08 B5).
   const blocker = FIELD_ORDER.find((k) => problems[k])
   const canSave = dirty && blocker === undefined
+  const mode = planFooterMode({ dirty, hasSaved: saved !== null && saved !== undefined })
   const now = useNowSec()
   const today = limitsForToday(d.versions, now, tz)
+  // `now` ticks once a minute; the saved line reads the limits with the version just saved already in force.
+  const afterSave = saved ? limitsForToday(d.versions, Math.max(now, saved.savedAt), tz) : null
   const scrollRef = useRef<ScrollHandle | null>(null)
   const pair = usePairBasis(150)
   const [ys, setYs] = useState<Partial<Record<PlanField, number>>>({})
@@ -170,26 +175,11 @@ function PlanEditor() {
     ])
   })
 
-  useEffect(() => {
-    if (!banner) return
-    const id = setTimeout(() => setBanner(null), 4000)
-    return () => clearTimeout(id)
-  }, [banner])
-
   function onSave() {
     if (blocker) return goTo(blocker)
     if (!canSave) return
-    const at = nowSec()
-    const v = savePlan(plan, at)
-    const after = limitsForToday([...d.versions, v], at, tz)
-    setBanner(
-      savedBanner(
-        { pendingLoss: after?.pendingLoss ?? null, pendingTrades: after?.pendingTrades ?? null, version: v.version },
-        at,
-        tz,
-        { loss: after?.maxLossPerTradeUsd ?? 0, trades: after?.maxTradesPerDay ?? 0 },
-      ),
-    )
+    // The saved plan becomes the current one, so the form is unchanged and the footer turns to the saved state.
+    savePlan(plan, nowSec())
     setTouched(new Set())
   }
 
@@ -238,17 +228,41 @@ function PlanEditor() {
             paddingTop: space[3],
           }}
         >
-          {banner ? (
-            <View
-              accessibilityLiveRegion="polite"
-              style={{ backgroundColor: color.brandTint, borderRadius: radius.md, padding: space[3] }}
-            >
-              <T variant="note">{banner}</T>
-            </View>
-          ) : null}
-          {/* Save names the first thing that blocks it and goes there (T-PD-08 B5, UXR P2.1). */}
-          <Button disabled={!canSave && !blocker} label="Save plan" onPress={onSave} size="large" />
-          {blocker ? (
+          {mode === 'next' && saved ? (
+            // Founder finding: a saved, unchanged plan says so and offers the way on, instead of a grey Save button.
+            // It lasts until a field is edited, which brings Save plan back.
+            <>
+              <View
+                accessibilityLiveRegion="polite"
+                style={{ backgroundColor: color.brandTint, borderRadius: radius.md, padding: space[3] }}
+              >
+                <T variant="note">
+                  {savedLine(
+                    {
+                      pendingLoss: afterSave?.pendingLoss ?? null,
+                      pendingTrades: afterSave?.pendingTrades ?? null,
+                      version: saved.version,
+                    },
+                    { loss: afterSave?.maxLossPerTradeUsd ?? 0, trades: afterSave?.maxTradesPerDay ?? 0 },
+                  )}
+                </T>
+              </View>
+              <Button
+                label={PLAN_NEXT.primary.label}
+                onPress={() => router.navigate(PLAN_NEXT.primary.href)}
+                size="large"
+              />
+              <Button
+                label={PLAN_NEXT.secondary.label}
+                onPress={() => router.dismissTo(PLAN_NEXT.secondary.href)}
+                variant="secondary"
+              />
+            </>
+          ) : (
+            // Save names the first thing that blocks it and goes there (T-PD-08 B5, UXR P2.1).
+            <Button disabled={!canSave && !blocker} label="Save plan" onPress={onSave} size="large" />
+          )}
+          {mode === 'save' && blocker ? (
             <Pressable
               accessibilityHint="Goes to the field"
               accessibilityRole="button"

@@ -440,10 +440,44 @@ export function savedBanner(
   today: { trades: number; loss: number },
 ): string {
   // T-PD-08 B10 (UXR cuts 04/05): short, and a loosened limit still says what holds today and what starts tomorrow.
-  const head = `Saved · v${s.version} · ${dateLabel(savedAt, tz)}.`
+  return withPending(`Saved · v${s.version} · ${dateLabel(savedAt, tz)}.`, s, today)
+}
+
+/** A loosened limit says what holds today and what starts tomorrow; nothing is added when no limit is pending. */
+function withPending(
+  head: string,
+  s: { pendingTrades: number | null; pendingLoss: number | null },
+  today: { trades: number; loss: number },
+): string {
   if (s.pendingTrades !== null && s.pendingLoss !== null)
     return `${head} Today: ${today.trades} trades, ${usd(today.loss)} loss limit. Tomorrow: ${s.pendingTrades}, ${usd(s.pendingLoss)}.`
   if (s.pendingTrades !== null) return `${head} Today: ${today.trades} trades. Tomorrow: ${s.pendingTrades}.`
   if (s.pendingLoss !== null) return `${head} Loss limit today: ${usd(today.loss)}. Tomorrow: ${usd(s.pendingLoss)}.`
   return head
 }
+
+/**
+ * The lasting saved state in place of the Save button (founder finding: after a save the user did not know what to do
+ * next). It stays until a field is edited, and keeps the pending-limit sentence of `savedBanner`.
+ */
+export function savedLine(
+  s: { version: number; pendingTrades: number | null; pendingLoss: number | null },
+  today: { trades: number; loss: number },
+): string {
+  return withPending(`Plan saved. Version ${s.version}.`, s, today)
+}
+
+/** 'next' (the saved line and the way on) while a saved plan is unchanged; 'save' (Save plan) otherwise. */
+export function planFooterMode(s: { dirty: boolean; hasSaved: boolean }): 'save' | 'next' {
+  return s.hasSaved && !s.dirty ? 'next' : 'save'
+}
+
+/** The way on from a saved plan. */
+export const PLAN_NEXT = {
+  primary: { href: '/discover', label: 'Find a signal to trade' },
+  secondary: { href: '/diary', label: 'Back to diary' },
+} as const
+
+/** The Diary's first line with a plan and no trades yet. It names the signal screen's own section heading. */
+export const DIARY_NEXT_STEP =
+  'Next: open a signal on Discover and use Paper trade this signal. The app checks it against your limits.'

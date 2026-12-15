@@ -39,7 +39,7 @@ import {
   type EarlierJourney,
 } from './diary'
 import { DiaryLocked } from './paywall'
-import { timeLabel } from './plan'
+import { DIARY_NEXT_STEP, timeLabel } from './plan'
 import { useJourney } from './seams'
 import { useDiscipline } from './store'
 import { WhenStoreReady } from './store-gate'
@@ -159,13 +159,12 @@ function DiaryOpen() {
   if (placed.length === 0) {
     return (
       <Screen gap={space[4]} header={<AppBar right={journeyTag} title="Diary" />}>
+        {/* Founder finding: with a plan and no trades, the first line is the next step, in one sentence. */}
+        <T variant="bodyStrong">{DIARY_NEXT_STEP}</T>
         {head}
-        <View style={{ gap: space[2], marginTop: space[4] }}>
-          <T variant="bodyStrong">No trades in your diary yet.</T>
-          <T tone={color.muted} variant="body">
-            Choose a current signal in Discover to place a paper trade.
-          </T>
-        </View>
+        <T tone={color.muted} variant="body">
+          No trades in your diary yet.
+        </T>
         <Button label="Browse signals" onPress={() => router.push('/discover')} />
         {earlierRow}
       </Screen>
