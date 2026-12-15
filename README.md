@@ -206,6 +206,12 @@ v0.2.0, plan, payments and wallet actions:
     - **6, coach:** a reply that said "Sell your BTC today." passed the output check. The check is now sentence-based (T-PD-33), but it is a
       list of patterns, not a check that renders only approved feedback types.
   - Report: `docs/reviews/qa/T-PD-FINAL-recheck.md`.
+  - **Two further rechecks (`T-PD-FINAL-recheck2.md`, `T-PD-FINAL-recheck3.md`): both FAIL**, on the same three findings. After T-PD-37 the state is:
+    - **1, paid restart (partial):** one signing attempt is now reserved per quote, and a second concurrent attempt is refused. After a quote
+      expires, a new quote for the same journey can be reserved before 600 seconds have passed, so the lock does not yet span quotes.
+    - **5, journey P&L (partial):** unchanged.
+    - **6, coach (partial):** the pattern check caught 19 of the reviewer's 24 advice sentences. A second check asks the model to classify each
+      reply and replaces it unless the answer is a clear no; it depends on that classification being right.
 
 Website and earlier app (v0.1.x):
 
