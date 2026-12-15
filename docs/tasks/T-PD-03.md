@@ -1,4 +1,4 @@
-# T-PD-03: Backend for the fixed paper capital and the 5-dollar subscription
+# T-PD-03: Backend for the fixed paper capital and the 12-dollar subscription
 
 | Field | Value |
 |---|---|
