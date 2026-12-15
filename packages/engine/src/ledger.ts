@@ -27,14 +27,14 @@ export function assertLeverage(leverage: number): void {
 }
 
 /**
- * T-PD-27: the price at which a leveraged position has lost its margin: entry × (1 − 1/L) for a long, entry × (1 + 1/L) for a short,
- * rounded toward the entry (it liquidates no later than the exact price). At 1x there is none (null) on either side: a 1x order keeps
- * today's behaviour exactly (a 1x short gapping past twice its entry still exits as GAP, its loss capped at the margin as before).
+ * T-PD-27, T-PD-30 finding 4: the price at which a position has lost its margin: entry × (1 − 1/L) for a long, entry × (1 + 1/L) for a
+ * short, rounded toward the entry (it liquidates no later than the exact price). Only a 1x long has none (null); a 1x short liquidates
+ * at twice its entry.
  */
 export function liquidationPrice(direction: Direction, entryPrice: number, leverage: number): number | null {
   integer(entryPrice, 1, 'entry price');
   assertLeverage(leverage);
-  if (leverage === 1) return null;
+  if (direction === 'LONG' && leverage === 1) return null;
   const entry = BigInt(entryPrice);
   const l = BigInt(leverage);
   if (direction === 'LONG') return checked(ceilPositive(entry * (l - 1n), l), 'liquidation price');
@@ -42,22 +42,39 @@ export function liquidationPrice(direction: Direction, entryPrice: number, lever
 }
 
 /**
- * T-PD-27: what a position loses if it closes at its stop: notional × |entry − stop| / entry, plus the entry fee and the exit fee at
- * the stop, where notional = margin × leverage. Used for the plan's hard limits; not capped at the margin.
+ * T-PD-30 finding 3: the notional a margin buys: (margin − entry fee) × leverage with the entry fee on the notional, so
+ * margin × L / (1 + fee × L), rounded down. The filled position is the same to within one nano-unit of quantity.
  */
-export function lossAtStopMicroUsd(marginMicroUsd: number, leverage: number, entryPrice: number, stopPrice: number, feeBpsPerSide: number): number {
+export function positionNotionalMicroUsd(marginMicroUsd: number, leverage: number, feeBpsPerSide: number): number {
   integer(marginMicroUsd, 0, 'margin');
-  integer(entryPrice, 1, 'entry price');
-  integer(stopPrice, 1, 'stop price');
   assertLeverage(leverage);
   assertFee(feeBpsPerSide);
-  const notional = BigInt(marginMicroUsd) * BigInt(leverage);
-  const entry = BigInt(entryPrice);
-  const stop = BigInt(stopPrice);
-  const distance = ceilPositive(notional * (entry > stop ? entry - stop : stop - entry), entry);
-  const atStop = notional * stop / entry;
-  const fees = ceilPositive(notional * BigInt(feeBpsPerSide), RATE_SCALE) + ceilPositive(atStop * BigInt(feeBpsPerSide), RATE_SCALE);
-  return checked(distance + fees, 'loss at stop');
+  const l = BigInt(leverage);
+  return checked(BigInt(marginMicroUsd) * l * RATE_SCALE / (RATE_SCALE + BigInt(feeBpsPerSide) * l), 'position notional');
+}
+
+/**
+ * T-PD-30 finding 2: what an open position loses if it closes at its stop: the stop filled with the engine's spread and slippage, the
+ * price move on the real quantity, the entry fee and the exit fee, exactly as settlement would book it (so never above the margin).
+ */
+export function lossAtStop(position: OpenPosition, stopPrice: number, frictionBps: number): number {
+  integer(stopPrice, 1, 'stop price');
+  const fill = integerFill(stopPrice, position.direction === 'SHORT', frictionBps);
+  const net = settlePosition(position, fill).netPnl;
+  return net < 0 ? -net : 0;
+}
+
+/**
+ * T-PD-30 finding 2: the loss at the stop before the fill, from a reference price (the latest close): the entry filled with the
+ * engine's spread and slippage, sized from the margin, then `lossAtStop`. The app and the server use this one function.
+ */
+export function estimateLossAtStop(direction: Direction, marginMicroUsd: number, leverage: number, referencePrice: number, stopPrice: number,
+  costs: { readonly feeBpsPerSide: number; readonly halfSpreadBps: number; readonly slippageBpsPerSide: number }): number {
+  const friction = costs.halfSpreadBps + costs.slippageBpsPerSide;
+  const entryPrice = integerFill(referencePrice, direction === 'LONG', friction);
+  const size = sizePosition(marginMicroUsd, entryPrice, costs.feeBpsPerSide, leverage);
+  if (size === null) return 0;
+  return lossAtStop({ ...size, entryPrice, direction, feeBpsPerSide: costs.feeBpsPerSide, leverage }, stopPrice, friction);
 }
 
 export interface Settlement {
