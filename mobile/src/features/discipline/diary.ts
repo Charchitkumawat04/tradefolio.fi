@@ -17,6 +17,8 @@ export interface DiaryResult {
 
 export interface DiaryEntry {
   id: string
+  /** The journey this trade belongs to (kill switch): 1 until the user ends a journey and starts again. */
+  journey: number
   wallet: string
   /** Unix seconds, when the order was sent. */
   createdTs: number
@@ -44,6 +46,14 @@ export interface DiaryEntry {
   /** The idempotency key of an unconfirmed send, to match it when "Check order" finds the order. */
   key: string | null
   result: DiaryResult | null
+}
+
+/**
+ * The entries of one journey. The score, the four cells and the summaries are computed on the current journey; earlier
+ * journeys stay readable through the same functions. Entries written before journeys existed belong to journey 1.
+ */
+export function forJourney(entries: DiaryEntry[], journey: number): DiaryEntry[] {
+  return entries.filter((e) => (e.journey ?? 1) === journey)
 }
 
 export type ProcessLabel = 'followed' | 'broke' | 'no_plan'

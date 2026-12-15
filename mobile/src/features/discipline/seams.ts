@@ -1,5 +1,5 @@
-// The two seams between the discipline system (T-PD-01) and the wallet work of T-PD-04, which lives in
-// `features/subscription` and `features/capital`. T-PD-04 replaces only the bodies of these two hooks; nothing else in
+// The seams between the discipline system (T-PD-01) and the wallet work of T-PD-04, which lives in
+// `features/subscription` and `features/capital`. T-PD-04 replaces only the bodies of these hooks; nothing else in
 // `features/discipline` needs to change.
 
 import type { Entitlement } from './access'
@@ -22,4 +22,12 @@ export function useEntitlement(): Entitlement | 'error' | undefined {
  */
 export function useCommittedCapitalUsd(): number | null {
   return null
+}
+
+/**
+ * The current journey number (kill switch, DISCIPLINE_BRIEF.md): 1 until the user ends a journey and starts again.
+ * New diary entries carry it; the score and the summaries cover it.
+ */
+export function useJourney(): number {
+  return 1
 }

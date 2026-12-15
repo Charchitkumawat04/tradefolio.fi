@@ -6,6 +6,7 @@ import {
   breakSummaries,
   type DiaryEntry,
   entryNote,
+  forJourney,
   fourCell,
   noPlanCount,
   processLabel,
@@ -39,6 +40,7 @@ function entry(p: Partial<DiaryEntry> = {}): DiaryEntry {
     confirmedBreak: false,
     createdTs: 1000 + n,
     id: `e${n}`,
+    journey: 1,
     key: null,
     orderId: `o${n}`,
     orderStatus: 'OPEN',
@@ -220,5 +222,23 @@ describe('applyOrder and syncEntries: the server order fills in the result later
       orderStatus: 'PENDING',
       state: 'placed',
     })
+  })
+})
+
+describe('journeys (kill switch, criterion 7)', () => {
+  it('the score, the grid and the summaries cover the current journey; earlier ones stay readable', () => {
+    const j1 = [closed(entry(), 1), closed(broke(['size']), 1)]
+    const j2 = [closed(entry({ journey: 2 }), -1)]
+    const all = [...j1, ...j2]
+    expect(processScore(forJourney(all, 2))).toEqual({ closed: 1, followed: 1, share: 1 })
+    expect(processScore(forJourney(all, 1))).toEqual({ closed: 2, followed: 1, share: 0.5 })
+    expect(fourCell(forJourney(all, 2))).toEqual({ brokeLoss: 0, brokeProfit: 0, followedLoss: 1, followedProfit: 0 })
+  })
+
+  it('an entry written before journeys existed belongs to journey 1', () => {
+    const old = { ...entry() } as Partial<DiaryEntry>
+    delete old.journey
+    expect(forJourney([old as DiaryEntry], 1)).toHaveLength(1)
+    expect(forJourney([old as DiaryEntry], 2)).toHaveLength(0)
   })
 })
