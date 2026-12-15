@@ -332,8 +332,9 @@ describe('after a save: a lasting saved state with the next step', () => {
   })
 
   it('the Diary with a plan and no trades says the next step in one sentence, naming the real control', () => {
+    // T-PD-16: signals can be days apart, so the next step also names a trade from your own idea.
     expect(DIARY_NEXT_STEP).toBe(
-      'Next: open a signal on Discover and use Paper trade this signal. The app checks it against your limits.',
+      'Next: open a signal on Discover and use Paper trade this signal, or place a New paper trade from your own idea. The app checks it against your limits.',
     )
     expect(DIARY_NEXT_STEP).not.toMatch(/\b(profit\w*|gains?|win\w*|earn\w*|returns?)\b/i)
   })

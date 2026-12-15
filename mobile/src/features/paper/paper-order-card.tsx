@@ -63,6 +63,14 @@ export function PaperOrderCard({
               variant="secondary"
             />
           ) : null}
+          {panel.offerOwnIdea ? (
+            <Button
+              icon="receipt"
+              label="New paper trade"
+              onPress={() => router.push('/play/new-trade')}
+              variant="secondary"
+            />
+          ) : null}
         </Section>
       </View>
     )
