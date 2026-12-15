@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { ApiError } from '@/features/data/api'
 
+import { currentJourneyOf } from './capital-api'
 import { LIGHTHOUSE_PROGRAM } from './compute-budget'
 import { buildCommitmentTransaction } from './memo-tx'
 import { createKvPendingTxStore, memoryKv, type PendingTx } from './pending-tx'
@@ -864,5 +865,62 @@ describe('T-PD-18: the reviewed terms are dropped when an approval ends unsent',
     await flow.start({ amount: 1 })
     expect(flow.getState().status).toBe('not-sent')
     expect(flow.getState().reviewed).toBeNull()
+  })
+})
+
+describe('T-PD-22: the journey in force named by a refusal is saved with it, and used instead of the earlier one', () => {
+  const held = (cj: number | null) =>
+    new ApiError(409, 'RESTART_FEE_UNMATCHED', 'x', null, {
+      code: 'RESTART_FEE_UNMATCHED',
+      ...(cj !== null ? { current_journey: cj } : {}),
+    })
+  const paidDeps = (over: Partial<WalletTxFlowDeps<{ amount: number }, string>> = {}) =>
+    deps({
+      isPermanent: (e) => e instanceof ApiError && e.status === 409,
+      mayHaveMovedFunds: () => true,
+      prepare: async () => ({
+        built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+        detail: {
+          capital: { amountMicroUsd: 1, endsJourney: 1, journey: 2, nonce: 'h'.repeat(32), restartFee: { recipient: wallet.address, units: '5000000' } },
+        },
+      }),
+      refusedJourney: currentJourneyOf,
+      ...over,
+    })
+
+  it('commit 409 RESTART_FEE_UNMATCHED with current_journey 2: refused, the receipt and journey 2 kept across a relaunch', async () => {
+    postResult = () => Promise.reject(held(2))
+    const flow = createWalletTxFlow(paidDeps())
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('refused')
+    expect(flow.getState().pending?.refusedJourney).toBe(2)
+    const relaunched = createWalletTxFlow(paidDeps())
+    relaunched.resume()
+    expect(relaunched.getState()).toMatchObject({ signature: posted[0]!.signature, status: 'refused' })
+    expect(relaunched.getState().pending?.refusedJourney).toBe(2)
+  })
+
+  it('a lost race (CAPITAL_ALREADY_COMMITTED, another signature won) saves the journey the server names', async () => {
+    postResult = () =>
+      Promise.reject(new ApiError(409, 'CAPITAL_ALREADY_COMMITTED', 'x', null, { current_journey: 2 }))
+    const flow = createWalletTxFlow(paidDeps({ alreadyDone: async () => null }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('refused')
+    expect(flow.getState().pending?.refusedJourney).toBe(2)
+  })
+
+  it('Check again keeps the receipt and takes a newer journey from the newer answer; no second signing or send', async () => {
+    postResult = () => Promise.reject(held(null))
+    let signings = 0
+    const flow = createWalletTxFlow(paidDeps({ sign: (tx) => (signings++, wallet.sign(tx)) }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().pending?.refusedJourney).toBeUndefined()
+    postResult = () => Promise.reject(held(3))
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('refused')
+    expect(flow.getState().pending?.refusedJourney).toBe(3)
+    expect((store.load('capital', wallet.address) as PendingTx).refusedJourney).toBe(3)
+    expect(signings).toBe(1)
+    expect(chain.sent).toHaveLength(1)
   })
 })

@@ -326,6 +326,11 @@ export class ApiError extends Error {
     message: string,
     /** Seconds to wait, from the Retry-After header of a 429 or 503. */
     public readonly retryAfterSeconds: number | null = null,
+    /**
+     * T-PD-22: the other fields of the error body (never its `message`), for answers that carry data, such as
+     * 409 RESTART_FEE_UNMATCHED with the held receipt and `current_journey`. Read only through checked parsers.
+     */
+    public readonly details: Readonly<Record<string, unknown>> | null = null,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -421,9 +426,14 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   if (!res.ok) {
     // The server's own `message` is never kept: UI text comes from features/data/error-text.ts only (review A09).
     let code = `HTTP_${res.status}`
+    let details: Record<string, unknown> | null = null
     try {
       const body = (await res.json()) as { code?: unknown }
       if (typeof body.code === 'string' && CODE_SHAPE.test(body.code)) code = body.code
+      if (typeof body === 'object' && body !== null && !Array.isArray(body)) {
+        const { message: _message, ...rest } = body as Record<string, unknown>
+        details = rest
+      }
     } catch {
       // keep the default
     }
@@ -433,6 +443,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       code,
       `The server answered ${res.status} (${code}).`,
       parseRetryAfter(res.headers?.get?.('retry-after')),
+      details,
     )
   }
   opts.onDate?.(res.headers?.get?.('date') ?? null)
