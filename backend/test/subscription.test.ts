@@ -71,6 +71,82 @@ beforeEach(async () => {
   rpc = fakeRpc(entries, control);
 });
 
+describe("RPC trust (T-PD-05 finding 3)", () => {
+  const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+  let uniq = 0;
+  /** A second fake endpoint with its own chain view; requests are routed by URL. */
+  function twoEndpoints() {
+    const second = `https://second-${++uniq}.rpc.invalid`;
+    const entries2 = new Map<string, Entry>();
+    const rpc2 = fakeRpc(entries2, { fail: null });
+    const first = rpc;
+    rpc = { calls: first.calls, fn: ((input: RequestInfo | URL, init?: RequestInit) => (String(input) === second ? rpc2.fn(input, init) : first.fn(input, init))) as typeof fetch };
+    return { second, entries2, rpc2 };
+  }
+  const paid = () => count("SELECT COUNT(*) AS n FROM subscription_payments");
+
+  it("refuses an endpoint that does not serve mainnet; only a confirmed match is cached", async () => {
+    const r = appWith({ SOLANA_RPC_URL: `https://wrong-cluster-${++uniq}.rpc.invalid` });
+    const u = await session(r);
+    const p = await payment(r, u);
+    control.genesis = DEVNET_GENESIS;
+    const v = await verify(r, u, p.sig);
+    expect([v.status, v.json.code]).toEqual([503, "RPC_WRONG_CLUSTER"]);
+    expect(rpc.calls.map((c) => c.method)).toEqual(["getGenesisHash"]); // nothing else was asked
+    expect(await paid()).toBe(0);
+    control.genesis = undefined;
+    expect((await verify(r, u, p.sig)).status).toBe(200);
+    const q = await payment(r, u);
+    const before = rpc.calls.filter((c) => c.method === "getGenesisHash").length;
+    await verify(r, u, q.sig);
+    expect(rpc.calls.filter((c) => c.method === "getGenesisHash").length).toBe(before); // cached after the match
+  });
+
+  it("a second endpoint must be https and differ from the first, or payments fail closed", async () => {
+    for (const bad of ["http://second.rpc.invalid", FAKE_RPC_URL, "not a url"]) {
+      const r = appWith({ SOLANA_RPC_URL_2: bad });
+      const u = await session(r);
+      const res = await instructions(r, u);
+      expect([res.status, res.json.code]).toEqual([503, "PAYMENTS_MISCONFIGURED"]);
+    }
+  });
+
+  it("grants only when both endpoints agree, and checks the second one's cluster too", async () => {
+    const { second, entries2, rpc2 } = twoEndpoints();
+    const r = appWith({ SOLANA_RPC_URL_2: second });
+    const u = await session(r);
+    const p = await payment(r, u);
+    entries2.set(p.sig, entries.get(p.sig)!);
+    expect((await verify(r, u, p.sig)).status).toBe(200);
+    expect(rpc2.calls.map((c) => c.method)).toEqual(["getGenesisHash", "getSignatureStatuses", "getTransaction"]);
+  });
+
+  for (const [label, skew] of [
+    ["the status (the second endpoint has not seen it)", (_e: Entry) => undefined],
+    ["the slot", (e: Entry) => { const t = JSON.parse(JSON.stringify(e.tx)); t.slot += 1; return { ...e, tx: t }; }],
+    ["an effect (a lamport balance)", (e: Entry) => { const t = JSON.parse(JSON.stringify(e.tx)); t.meta.postBalances[0] -= 1; return { ...e, tx: t }; }],
+  ] as const) {
+    it(`a disagreement on ${label} grants nothing, is recorded, and leaves the intent usable`, async () => {
+      const { second, entries2 } = twoEndpoints();
+      const r = appWith({ SOLANA_RPC_URL_2: second });
+      const u = await session(r);
+      const p = await payment(r, u);
+      const other = skew(entries.get(p.sig)!);
+      if (other) entries2.set(p.sig, other);
+      const v = await verify(r, u, p.sig);
+      expect([v.status, v.json.code]).toEqual([503, "RPC_DISAGREEMENT"]);
+      expect(await paid()).toBe(0);
+      expect((await entitlement(r, u)).json.active).toBe(false);
+      const rec = await env.DB.prepare("SELECT signature, purpose, address, seen FROM rpc_disagreements").all<any>();
+      expect(rec.results).toEqual([{ signature: p.sig, purpose: "payment", address: u.address, seen: 1 }]);
+      const row = await env.DB.prepare("SELECT * FROM rpc_disagreements").first<Record<string, unknown>>();
+      expect(JSON.stringify(row)).not.toContain(".rpc.invalid"); // no endpoint URL is stored
+      entries2.set(p.sig, entries.get(p.sig)!); // the endpoints converge
+      expect((await verify(r, u, p.sig)).status).toBe(200);
+    });
+  }
+});
+
 describe("associated token account derivation", () => {
   it("matches vectors computed independently with @solana/addresses", async () => {
     for (const v of Object.values(ATA_VECTORS)) expect(await associatedTokenAddress(v.owner, USDC_MINT)).toBe(v.ata);
@@ -224,8 +300,9 @@ describe("payment verification", () => {
     expect(cols).toEqual(["address", "amount", "expires_ts", "paid_ts", "signature"]);
     const row = await env.DB.prepare("SELECT * FROM subscription_payments").first<any>();
     expect(row).toEqual({ signature: p.sig, address: u.address, amount: "12000000", paid_ts: H + 580, expires_ts: T.now + 30 * DAY });
-    expect(rpc.calls.map((c) => c.method)).toEqual(["getSignatureStatuses", "getTransaction"]);
-    expect(rpc.calls[1]!.params[1]).toMatchObject({ commitment: "finalized", encoding: "jsonParsed", maxSupportedTransactionVersion: 0 });
+    const lookups = rpc.calls.filter((c) => c.method !== "getGenesisHash"); // the mainnet check is cached per isolate (finding 3)
+    expect(lookups.map((c) => c.method)).toEqual(["getSignatureStatuses", "getTransaction"]);
+    expect(lookups[1]!.params[1]).toMatchObject({ commitment: "finalized", encoding: "jsonParsed", maxSupportedTransactionVersion: 0 });
   });
 
   it("accepts the reference as a read-only account key (Solana Pay) as well as in the memo", async () => {

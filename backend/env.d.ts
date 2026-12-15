@@ -10,6 +10,7 @@ declare namespace Cloudflare {
     APP_VERSION: string;
     // T-PD-03. Secrets (never in a committed file): SOLANA_RPC_URL, PAYMENT_RECIPIENT, SUBSCRIPTION_ALLOWLIST.
     SOLANA_RPC_URL?: string;
+    SOLANA_RPC_URL_2?: string; // T-PD-05 finding 3: optional second endpoint (secret, https); it must agree with the first
     CAPITAL_COMMITMENT_FORM?: string;
     CAPITAL_REQUIRED?: string;
     CAPITAL_MIN_MICRO_USD?: string;

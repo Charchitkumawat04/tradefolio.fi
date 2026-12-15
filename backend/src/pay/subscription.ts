@@ -4,7 +4,7 @@
 import { validAddress } from "../lib/auth.ts";
 import { base58Encode, randomBytes } from "../lib/encoding.ts";
 import { ApiError } from "../lib/errors.ts";
-import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, finalizedTransaction, type Instruction, MEMO_PROGRAMS, type Rpc, rpcFrom, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type TokenBalance, tokenDelta, type Tx, validTxSignature } from "../lib/solana.ts";
+import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, type Instruction, MEMO_PROGRAMS, recordedTransaction, type Rpc, rpcFrom, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type TokenBalance, tokenDelta, type Tx, validTxSignature } from "../lib/solana.ts";
 
 export const PERIOD_DAYS = 30;
 const PERIOD_S = PERIOD_DAYS * 86_400;
@@ -22,6 +22,7 @@ export interface PayEnv {
   PAYMENT_TOKEN_SYMBOL?: string;
   PAYMENT_MAX_AGE_S?: string;
   SOLANA_RPC_URL?: string;
+  SOLANA_RPC_URL_2?: string;
   SUBSCRIPTION_ALLOWLIST?: string;
 }
 
@@ -40,7 +41,7 @@ async function payConfig(env: PayEnv, fetchFn: typeof fetch): Promise<PayConfig>
   const bad = () => new ApiError(503, "PAYMENTS_MISCONFIGURED", "Payments are not available right now.");
   const { PAYMENT_RECIPIENT: recipient, PAYMENT_MINT: mint, PAYMENT_AMOUNT: amount, PAYMENT_DECIMALS: decimals } = env;
   const maxAge = env.PAYMENT_MAX_AGE_S ?? "86400";
-  const rpc = rpcFrom(env.SOLANA_RPC_URL, fetchFn);
+  const rpc = rpcFrom(env.SOLANA_RPC_URL, fetchFn, env.SOLANA_RPC_URL_2);
   if (!validAddress(recipient) || !validAddress(mint) || !amount || !/^[1-9]\d{0,18}$/.test(amount) || !decimals || !/^\d{1,2}$/.test(decimals) || Number(decimals) > 18
     || !/^\d{1,7}$/.test(maxAge) || Number(maxAge) < 600 || Number(maxAge) > 3 * 86_400 || !rpc) throw bad();
   return {
@@ -261,7 +262,7 @@ export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof
     if (!named) throw noRef();
   } else if (!(await db.prepare("SELECT 1 AS x FROM payment_references WHERE address = ?1 LIMIT 1").bind(address).first())) throw noRef();
 
-  const found = await finalizedTransaction(cfg.rpc, signature, clock());
+  const found = await recordedTransaction(db, cfg.rpc, signature, clock(), "payment", address);
   if (found.kind === "not_found") throw refuse(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
   if (found.kind === "not_finalized") throw refuse(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
   const tx = found.tx;

@@ -760,6 +760,26 @@ describe("kill switch: numbered journeys", () => {
     expect(await count("SELECT epoch_orders AS n FROM paper_accounts WHERE address = ?1", u.address)).toBe(0);
   });
 
+  it("T-PD-05 finding 3: a commitment needs both endpoints to agree; a disagreement commits nothing, is recorded, and the nonce stays usable", async () => {
+    const second = "https://second-capital.rpc.invalid";
+    const entries2 = new Map<string, Entry>();
+    const rpc2 = fakeRpc(entries2, { fail: null });
+    const first = rpc;
+    rpc = { calls: first.calls, fn: ((input: RequestInfo | URL, init?: RequestInit) => (String(input) === second ? rpc2.fn(input, init) : first.fn(input, init))) as typeof fetch };
+    const r = appWith({ ...PROD, SOLANA_RPC_URL_2: second });
+    const u = await session(r);
+    const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+    const sig = txSig();
+    entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now }) }); // the second endpoint has not seen it
+    T.now += 15;
+    const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth);
+    expect([res.status, res.json.code]).toEqual([503, "RPC_DISAGREEMENT"]);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
+    expect(await env.DB.prepare("SELECT purpose, address, seen FROM rpc_disagreements WHERE signature = ?1").bind(sig).first()).toEqual({ purpose: "capital", address: u.address, seen: 1 });
+    entries2.set(sig, entries.get(sig)!);
+    expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth)).status).toBe(201);
+  });
+
   it("every account read carries the journey number", async () => {
     const r = appWith(PROD);
     const u = await session(r);

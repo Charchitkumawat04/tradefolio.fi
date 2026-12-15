@@ -16,7 +16,9 @@ export const txSig = (): string => base58Encode(crypto.getRandomValues(new Uint8
 export type Status = "finalized" | "confirmed" | "processed" | null;
 /** `statusOver` replaces fields of the getSignatureStatuses entry (undefined values delete the field). */
 export interface Entry { status: Status; tx?: unknown; statusOver?: Record<string, unknown> }
-export interface RpcControl { fail: null | "throw" | "http" | "rpc-error" | "garbage" }
+export interface RpcControl { fail: null | "throw" | "http" | "rpc-error" | "garbage"; genesis?: string }
+/** Solana mainnet-beta's genesis hash (public). */
+export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 
@@ -30,6 +32,7 @@ export function fakeRpc(entries: Map<string, Entry>, control: RpcControl = { fai
     if (control.fail === "http") return new Response("bad gateway", { status: 502 });
     if (control.fail === "rpc-error") return json({ jsonrpc: "2.0", id: body.id, error: { code: -32005, message: "node is behind" } });
     if (control.fail === "garbage") return json({ jsonrpc: "2.0", id: body.id, result: { value: "not-an-array" } });
+    if (body.method === "getGenesisHash") return json({ jsonrpc: "2.0", id: body.id, result: control.genesis ?? MAINNET_GENESIS });
     if (body.method === "getSignatureStatuses") {
       const e = entries.get(body.params[0][0]);
       let value: Record<string, unknown> | null = e && e.status

@@ -348,7 +348,7 @@ export function createApp(deps: AppDeps = {}) {
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
     const body = await readObject(c);
     await capitalThrottle(c.env.DB, address, now);
-    return c.json(await commitCapital(c.env.DB, c.env, rpcFrom(c.env.SOLANA_RPC_URL, netFetch), address, body, clock), 201);
+    return c.json(await commitCapital(c.env.DB, c.env, rpcFrom(c.env.SOLANA_RPC_URL, netFetch, c.env.SOLANA_RPC_URL_2), address, body, clock), 201);
   });
 
   // ---- subscription (T-PD-03): 30 days per verified payment; the backend never signs or moves funds ---------------------------

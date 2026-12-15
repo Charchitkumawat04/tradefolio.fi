@@ -3,7 +3,7 @@
 // transaction (the production form) or, in test configuration only, by signing the message. Nothing here signs or moves funds.
 import { ApiError } from "../lib/errors.ts";
 import { base58Decode, base64Decode, bytesEqual, randomBytes, sha256Hex, toHex } from "../lib/encoding.ts";
-import { COMPUTE_BUDGET_PROGRAM, finalizedTransaction, MEMO_PROGRAMS, type Rpc, type Tx, validTxSignature } from "../lib/solana.ts";
+import { COMPUTE_BUDGET_PROGRAM, MEMO_PROGRAMS, recordedTransaction, type Rpc, type Tx, validTxSignature } from "../lib/solana.ts";
 import { type Clock, completeTransition, latestCommitment } from "./paper.ts";
 
 export const CAPITAL_NONCE_TTL_S = 900; // time to approve and land the memo transaction
@@ -170,7 +170,7 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
       throw new ApiError(409, "TX_ALREADY_USED", "That transaction already committed capital.");
     }
     if (!rpc) throw new ApiError(503, "RPC_NOT_CONFIGURED", "On-chain verification is not configured on this server.");
-    const found = await finalizedTransaction(rpc, txSig, now);
+    const found = await recordedTransaction(db, rpc, txSig, now, "capital", address);
     if (found.kind === "not_found") throw new ApiError(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
     if (found.kind === "not_finalized") throw new ApiError(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
     checkMemoTx(found.tx, address, row.message, row.issued_ts);

@@ -67,11 +67,39 @@ export function associatedTokenAddress(owner: string, mint: string, tokenProgram
 }
 
 // ---- JSON-RPC --------------------------------------------------------------------------------------
-export interface Rpc { url: string; fetch: typeof fetch }
+export interface Rpc { url: string; fetch: typeof fetch; second?: string }
 
-/** The configured RPC endpoint, or null when it is unset or not https. */
-export function rpcFrom(url: string | undefined, fetchFn: typeof fetch): Rpc | null {
-  return typeof url === "string" && /^https:\/\/[^\s]+$/.test(url) ? { url, fetch: fetchFn } : null;
+const httpsUrl = (u: unknown): u is string => typeof u === "string" && /^https:\/\/[^\s]+$/.test(u);
+
+/**
+ * The configured RPC endpoint, or null when it is unset or not https. T-PD-05 finding 3: an optional second endpoint
+ * (SOLANA_RPC_URL_2) must also be https when it is set at all; a malformed second endpoint disables verification (fails closed).
+ */
+export function rpcFrom(url: string | undefined, fetchFn: typeof fetch, second?: string): Rpc | null {
+  if (!httpsUrl(url)) return null;
+  if (second === undefined || second === "") return { url, fetch: fetchFn };
+  return httpsUrl(second) && second !== url ? { url, fetch: fetchFn, second } : null;
+}
+
+/** Solana mainnet-beta's genesis hash. An endpoint serving any other cluster (devnet, testnet, a local validator) is refused. */
+export const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+const genesisChecked = new Set<string>(); // per isolate; only a confirmed match is cached
+
+/** T-PD-05 finding 3: the endpoint must serve mainnet. Checked once per isolate and endpoint; anything else is RPC_WRONG_CLUSTER. */
+async function assertMainnet(rpc: Rpc, url: string): Promise<void> {
+  if (genesisChecked.has(url)) return;
+  const g = await call({ ...rpc, url }, "getGenesisHash", []);
+  if (g !== MAINNET_GENESIS_HASH) throw new ApiError(503, "RPC_WRONG_CLUSTER", "On-chain verification is not available right now. Nothing was recorded.");
+  genesisChecked.add(url);
+}
+
+/** Two endpoints answered differently. Nothing is granted; the caller records it for reconciliation. */
+export class RpcDisagreement extends ApiError {
+  detail: string;
+  constructor(detail: string) {
+    super(503, "RPC_DISAGREEMENT", "The Solana network gave conflicting answers. Nothing was recorded. Try again shortly.");
+    this.detail = detail;
+  }
 }
 
 const unavailable = () => new ApiError(503, "RPC_UNAVAILABLE", "The Solana network could not be reached. Nothing was recorded. Try again shortly.");
@@ -183,6 +211,40 @@ export const BLOCK_TIME_SKEW_S = 120;
  * future. Anything missing or contradictory is RPC_UNAVAILABLE: nothing is written and the caller's nonce or intent stays usable.
  */
 export async function finalizedTransaction(rpc: Rpc, signature: string, now: number): Promise<TxLookup> {
+  await assertMainnet(rpc, rpc.url);
+  if (rpc.second === undefined) return lookupOne(rpc, signature, now);
+  await assertMainnet(rpc, rpc.second);
+  const [a, b] = await Promise.all([lookupOne(rpc, signature, now), lookupOne({ ...rpc, url: rpc.second }, signature, now)]);
+  // T-PD-05 finding 3: both endpoints must agree on the status, the slot and every effect the backend reads.
+  if (a.kind !== b.kind) throw new RpcDisagreement(`status ${a.kind} vs ${b.kind}`);
+  if (a.kind === "ok" && b.kind === "ok") {
+    if (a.tx.slot !== b.tx.slot) throw new RpcDisagreement(`slot ${a.tx.slot} vs ${b.tx.slot}`);
+    if (canonical(a.tx) !== canonical(b.tx)) throw new RpcDisagreement("effects differ");
+  }
+  return a;
+}
+
+/**
+ * finalizedTransaction, with any disagreement between the two endpoints recorded for reconciliation before the 503 is answered.
+ * The record holds the signature, the wallet and what differed; never an endpoint URL.
+ */
+export async function recordedTransaction(db: D1Database, rpc: Rpc, signature: string, now: number, purpose: "payment" | "capital", address: string): Promise<TxLookup> {
+  try {
+    return await finalizedTransaction(rpc, signature, now);
+  } catch (e) {
+    if (e instanceof RpcDisagreement) {
+      await db.prepare(
+        `INSERT INTO rpc_disagreements (signature, purpose, address, detail, first_ts, last_ts) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+         ON CONFLICT(signature, purpose) DO UPDATE SET detail = excluded.detail, last_ts = excluded.last_ts, seen = seen + 1`,
+      ).bind(signature, purpose, address, e.detail.slice(0, 200), now).run();
+    }
+    throw e;
+  }
+}
+
+const canonical = (tx: Tx): string => JSON.stringify(tx, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+
+async function lookupOne(rpc: Rpc, signature: string, now: number): Promise<TxLookup> {
   const st: any = await call(rpc, "getSignatureStatuses", [[signature], { searchTransactionHistory: true }]);
   if (!st || typeof st !== "object" || !Array.isArray(st.value) || st.value.length !== 1) throw unavailable();
   const s = st.value[0];
