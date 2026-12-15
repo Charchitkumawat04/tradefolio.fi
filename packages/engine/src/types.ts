@@ -11,7 +11,8 @@ export interface Bar {
 
 export type Direction = 'LONG' | 'SHORT';
 export type SameBarRule = 'STOP_FIRST' | 'TARGET_FIRST';
-export type ExitReason = 'TP' | 'SL' | 'TIMEOUT' | 'MANUAL' | 'GAP';
+/** LIQUIDATED (T-PD-27): a leveraged paper position whose exit reference reached its liquidation price; closed at that price. */
+export type ExitReason = 'TP' | 'SL' | 'TIMEOUT' | 'MANUAL' | 'GAP' | 'LIQUIDATED';
 export type NoFillReason = 'INVALID_ENTRY_BAR' | 'MISSING_ENTRY_BAR' | 'ENTRY_NOT_OBSERVED'
   | 'BARRIERS_AT_FILL' | 'SIZE_TOO_SMALL';
 

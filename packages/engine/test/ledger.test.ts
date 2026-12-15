@@ -67,7 +67,8 @@ describe('integer paper ledger and order reducer', () => {
   it('rejects unaffordable orders, unsupported leverage and inverted absolute barriers', () => {
     const ledger = createLedger(100 * USD);
     expect(() => placeOrder(ledger, request(), decision, fee)).toThrow(/insufficient cash/);
-    expect(() => placeOrder(ledger, request('LONG', { leverage: 2 }), decision, fee)).toThrow(/1x/);
+    // T-PD-27: leverage 1 to 10 is supported; anything else is refused
+    for (const leverage of [0, 126, 1.5]) expect(() => placeOrder(ledger, request('LONG', { leverage }), decision, fee)).toThrow(/leverage/);
     expect(() => placeOrder(ledger, request('LONG', { notionalMicroUsd: 1, slPrice: 105 * USD }), decision, fee)).toThrow(/bracket/);
   });
 
