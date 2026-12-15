@@ -25,6 +25,7 @@ import { buildPaymentTransaction } from './payment-tx'
 import {
   effectiveEntitlement,
   isPayReplay,
+  parseRemembered,
   payBackendVerdict,
   payIsPermanent,
   subscriptionApi,
@@ -52,16 +53,15 @@ export function lastPaymentSignature(wallet: string): string | null {
 function remembered(wallet: string): RememberedEntitlement | null {
   try {
     const raw = storage.getString(rememberKey(wallet))
-    if (!raw) return null
-    const v = JSON.parse(raw) as { active?: unknown; until?: unknown }
-    if (typeof v.active !== 'boolean' || !(v.until === null || Number.isSafeInteger(v.until))) return null
-    return { active: v.active, until: v.until as number | null }
+    return raw ? parseRemembered(raw) : null
   } catch {
     return null
   }
 }
+/** T-PD-10 F9: with the server's time of the answer, so offline access is bounded by it (never a clock set back). */
 function remember(wallet: string, s: SubscriptionState) {
-  storage.set(rememberKey(wallet), JSON.stringify({ active: s.active, until: s.until }))
+  const seenTs = s.serverTs ?? Math.floor(Date.now() / 1000)
+  storage.set(rememberKey(wallet), JSON.stringify({ active: s.active, seenTs, until: s.until }))
 }
 export const intentStore = {
   clear: (wallet: string) => void storage.remove(intentKey(wallet)),

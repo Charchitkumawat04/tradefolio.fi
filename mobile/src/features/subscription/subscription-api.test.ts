@@ -7,9 +7,11 @@ import {
   isPayReplay,
   parseEntitlement,
   parseIntent,
+  parseRemembered,
   payBackendVerdict,
   payIsPermanent,
   type RememberedEntitlement,
+  serverSeconds,
 } from './subscription-api'
 
 const NOW = 1_800_000_000
@@ -33,8 +35,38 @@ describe('GET /v1/subscription', () => {
   })
 })
 
+describe('T-PD-10 F9: offline access is bounded by the server time of the last answer', () => {
+  const r: RememberedEntitlement = { active: true, seenTs: NOW, until: NOW + 30 * 86_400 }
+  const offline = { data: undefined, error: true }
+  it('an answer kept in memory while the latest read failed counts as offline: the same bounds apply', () => {
+    const stale = { data: { active: true, paymentsOpen: true, source: 'PAYMENT' as const, until: r.until }, error: true }
+    expect(effectiveEntitlement(stale, r, NOW + 72 * 3600 + 1)).toBe('error')
+    expect(effectiveEntitlement(stale, r, NOW - 1)).toBe('error')
+    expect(effectiveEntitlement(stale, r, NOW + 60)).toEqual({ active: true, until: r.until })
+  })
+  it('refused when the clock is before the last answer (set back)', () => {
+    expect(effectiveEntitlement(offline, r, NOW - 1)).toBe('error')
+    expect(effectiveEntitlement(offline, r, NOW)).toEqual({ active: true, until: r.until })
+  })
+  it('offline grace ends 72 hours after the last answer, even before the end date', () => {
+    expect(effectiveEntitlement(offline, r, NOW + 72 * 3600)).toEqual({ active: true, until: r.until })
+    expect(effectiveEntitlement(offline, r, NOW + 72 * 3600 + 1)).toBe('error')
+  })
+  it('the server time comes from the answer\'s Date header; without one, the phone\'s time at receipt', () => {
+    expect(serverSeconds('Tue, 15 Dec 2026 06:00:00 GMT', 1)).toBe(Date.UTC(2026, 11, 15, 6) / 1000)
+    expect(serverSeconds(null, 1234)).toBe(1234)
+    expect(serverSeconds('not a date', 1234)).toBe(1234)
+  })
+  it('a remembered answer without its time (written before this change) or with a bad one is not used', () => {
+    expect(parseRemembered(JSON.stringify({ active: true, until: NOW + 10 }))).toBeNull()
+    expect(parseRemembered(JSON.stringify({ active: true, seenTs: 'x', until: NOW + 10 }))).toBeNull()
+    expect(parseRemembered('{oops')).toBeNull()
+    expect(parseRemembered(JSON.stringify(r))).toEqual(r)
+  })
+})
+
 describe('the entitlement the plan and diary follow (criterion 6)', () => {
-  const remembered: RememberedEntitlement = { active: true, until: NOW + 3600 }
+  const remembered: RememberedEntitlement = { active: true, seenTs: NOW - 60, until: NOW + 3600 }
   it('is the backend answer when there is one', () => {
     expect(effectiveEntitlement({ data: { active: false, paymentsOpen: true, source: null, until: null }, error: false }, remembered, NOW)).toEqual({
       active: false,
@@ -50,7 +82,7 @@ describe('the entitlement the plan and diary follow (criterion 6)', () => {
   })
   it('offline with nothing remembered, or remembered without an end date, is "could not check"', () => {
     expect(effectiveEntitlement({ data: undefined, error: true }, null, NOW)).toBe('error')
-    expect(effectiveEntitlement({ data: undefined, error: true }, { active: true, until: null }, NOW)).toBe('error')
+    expect(effectiveEntitlement({ data: undefined, error: true }, { active: true, seenTs: NOW, until: null }, NOW)).toBe('error')
   })
 })
 

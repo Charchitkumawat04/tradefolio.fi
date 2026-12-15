@@ -10,6 +10,8 @@ export interface SubscriptionState {
   until: number | null
   source: 'PAYMENT' | 'ALLOWLIST' | null
   paymentsOpen: boolean
+  /** T-PD-10 F9: the server's time of this answer (Date header; the phone's time at receipt without one). */
+  serverTs?: number
 }
 
 export interface PaymentIntent {
@@ -20,8 +22,32 @@ export interface PaymentIntent {
   paidTs: number | null
 }
 
-/** The last answer from the backend, remembered on the phone per wallet (criterion 6 and (e).1). */
-export type RememberedEntitlement = Entitlement
+/**
+ * The last answer from the backend, remembered on the phone per wallet (criterion 6 and (e).1), with the server's time
+ * of that answer (T-PD-10 F9).
+ */
+export type RememberedEntitlement = Entitlement & { seenTs: number }
+
+/** T-PD-10 F9: the longest the phone keeps access offline after the last answer from the backend. */
+export const OFFLINE_GRACE_SEC = 72 * 3600
+
+/** The server's time of an answer, from its HTTP Date header; the phone's time at receipt when there is none. */
+export function serverSeconds(dateHeader: string | null, deviceSec: number): number {
+  const ms = dateHeader ? Date.parse(dateHeader) : Number.NaN
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : deviceSec
+}
+
+/** A remembered answer as stored; null when it is unreadable or has no time (written before T-PD-10). */
+export function parseRemembered(raw: string): RememberedEntitlement | null {
+  try {
+    const v = JSON.parse(raw) as { active?: unknown; until?: unknown; seenTs?: unknown }
+    if (typeof v.active !== 'boolean' || !(v.until === null || Number.isSafeInteger(v.until))) return null
+    if (!Number.isSafeInteger(v.seenTs)) return null
+    return { active: v.active, seenTs: v.seenTs as number, until: v.until as number | null }
+  } catch {
+    return null
+  }
+}
 
 const bad = (what: string) => new ApiError(200, 'BAD_RESPONSE', `The server's ${what} answer could not be read.`)
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)
@@ -68,9 +94,19 @@ export function effectiveEntitlement(
   remembered: RememberedEntitlement | null,
   nowSec: number,
 ): Entitlement | 'error' | undefined {
-  if (q.data) return { active: q.data.active, until: q.data.until }
+  // T-PD-10 F9: an answer kept in memory while the latest read failed is offline too: the bounds below apply.
+  if (q.data && !q.error) return { active: q.data.active, until: q.data.until }
   if (!q.error) return undefined
-  if (remembered?.active && remembered.until !== null && remembered.until > nowSec) return remembered
+  const r = remembered
+  if (
+    r?.active &&
+    r.until !== null &&
+    r.until > nowSec &&
+    // T-PD-10 F9: never with a clock before the last answer, and at most 72 hours after it.
+    nowSec >= r.seenTs &&
+    nowSec - r.seenTs <= OFFLINE_GRACE_SEC
+  )
+    return { active: r.active, until: r.until }
   return 'error'
 }
 
@@ -112,8 +148,13 @@ export function isPayReplay(e: unknown): boolean {
 type Guard = () => boolean
 
 export const subscriptionApi = {
-  entitlement: async (token: string, guard?: Guard) =>
-    parseEntitlement(await request<unknown>('/v1/subscription', { auth: true, guard, token })),
+  entitlement: async (token: string, guard?: Guard): Promise<SubscriptionState> => {
+    let date: string | null = null
+    const s = parseEntitlement(
+      await request<unknown>('/v1/subscription', { auth: true, guard, onDate: (d) => (date = d), token }),
+    )
+    return { ...s, serverTs: serverSeconds(date, Math.floor(Date.now() / 1000)) }
+  },
   /** A new intent, or (with `reference`) the same intent again while it is pending (T-PD-05). Checked by the caller. */
   instructions: (token: string, reference: string | null, guard?: Guard) =>
     request<unknown>(
@@ -128,15 +169,19 @@ export const subscriptionApi = {
         token,
       }),
     ),
-  verify: async (token: string, body: { signature: string; reference: string }, guard?: Guard) =>
-    parseEntitlement(
+  verify: async (token: string, body: { signature: string; reference: string }, guard?: Guard): Promise<SubscriptionState> => {
+    let date: string | null = null
+    const s = parseEntitlement(
       await request<unknown>('/v1/subscription/verify', {
         auth: true,
         body,
         guard,
         method: 'POST',
+        onDate: (d) => (date = d),
         timeoutMs: 30_000,
         token,
       }),
-    ),
+    )
+    return { ...s, serverTs: serverSeconds(date, Math.floor(Date.now() / 1000)) }
+  },
 }
