@@ -101,10 +101,10 @@ export function KillSwitchScreen() {
       <View style={{ gap: space[2] }}>
         <SectionHead title="What happens" />
         {[
-          `Journey ${n} ends. Any paper order that is open or waiting is closed.`,
-          'Its diary and final figures are kept as history. You can read them. You cannot change or delete them.',
-          'You choose a new paper capital and commit it in a new note on Solana. It sends no money. Solana charges its small network fee.',
-          `Journey ${n + 1} begins. Its number shows on your portfolio and your diary.`,
+          'You choose a new paper capital and approve a real Solana transaction. It records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL.',
+          `Once it is verified, pending and open paper orders are cancelled and journey ${n} ends.`,
+          `Journey ${n}'s results are kept. You can read them, not change them.`,
+          `Journey ${n + 1} starts, with its capital fixed. Its number shows on your portfolio and your diary.`,
         ].map((line, i) => (
           <View key={line} style={{ flexDirection: 'row', gap: space[3] }}>
             <T style={{ width: 16 }} variant="bodyStrong">

@@ -96,7 +96,10 @@ export function useEquityLabel(): string {
 export function KillSwitchHint() {
   return (
     <View style={{ gap: space[1] }}>
-      <T variant="meta">To start over, use the kill switch in Profile. It ends this journey and keeps it on the record.</T>
+      <T variant="meta">
+        To start over, use the kill switch in Profile. Once verified, it cancels pending and open paper orders, keeps
+        this journey&apos;s results and starts the next numbered journey.
+      </T>
     </View>
   )
 }

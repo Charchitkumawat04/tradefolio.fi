@@ -6,6 +6,7 @@ import {
   useCommittedCapitalUsd as useCommittedCapitalUsdFromBackend,
   useJourney as useJourneyFromBackend,
 } from '@/features/capital/use-capital'
+import { useEntitlement as useEntitlementFromBackend } from '@/features/subscription/use-subscription'
 
 import type { Entitlement } from './access'
 
@@ -18,7 +19,7 @@ import type { Entitlement } from './access'
  * the plan and diary show the paywall.
  */
 export function useEntitlement(): Entitlement | 'error' | undefined {
-  return { active: false, until: null }
+  return useEntitlementFromBackend()
 }
 
 /**

@@ -9,6 +9,7 @@ export default function PlayLayout() {
       <Stack.Screen name="index" />
       {/* T-PD-04: the commitment for the next journey, opened from the kill switch in Profile (title set by the screen). */}
       <Stack.Screen name="journey-commit" options={{ ...header, title: 'Paper journey' }} />
+      <Stack.Screen name="pay" options={{ ...header, title: 'Pay for 30 days' }} />
     </Stack>
   )
 }

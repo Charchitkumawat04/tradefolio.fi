@@ -209,6 +209,29 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     expect(posted.map((p) => p.signature)).toEqual([saved.signature])
   })
 
+  it('T-PD-05 rule (b): 409 CONFLICT and 503 RPC_UNAVAILABLE / RPC_DISAGREEMENT retry the same body, never a new note', async () => {
+    const { capitalIsPermanent } = await import('./capital-api')
+    const answers = [
+      new ApiError(409, 'CONFLICT', 'x'),
+      new ApiError(503, 'RPC_UNAVAILABLE', 'x'),
+      new ApiError(503, 'RPC_DISAGREEMENT', 'x'),
+    ]
+    postResult = () => (answers.length ? Promise.reject(answers.shift()) : Promise.resolve('recorded'))
+    const flow = createWalletTxFlow(deps({ isPermanent: capitalIsPermanent }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('unconfirmed')
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('unconfirmed')
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('unconfirmed')
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('done')
+    expect(chain.sent).toHaveLength(1)
+    expect(posted).toHaveLength(4)
+    const bodies = posted.map((p) => ({ nonce: p.capital!.nonce, txSignature: p.signature }))
+    for (const b of bodies) expect(b).toEqual(bodies[0])
+  })
+
   it('a backend that cannot be reached keeps the record; a permanent refusal is kept as refused', async () => {
     postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'x'))
     const flow = createWalletTxFlow(deps({ isPermanent: (e) => e instanceof ApiError && e.code === 'MEMO_MISMATCH' }))

@@ -14,6 +14,7 @@ import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { color, radius } from '@/theme/tokens'
 import { aboutLine } from '@/features/profile/about-line'
 import { PaperJourneySection } from '@/features/capital/kill-switch-screen'
+import { PlanAccessRow } from '@/features/subscription/paywall-offer'
 import { walletRows, type WalletRowId } from '@/features/profile/profile-routes'
 import { NOT_IN_BUILD, PROFILE_FEATURES } from '@/features/profile/roadmap'
 import { AppBar, Chip, Divider, Row, Screen, Section, SectionHead, type IconName } from '@/ui/primitives'
@@ -231,6 +232,7 @@ export function ProfileScreen() {
           label="Licences"
           onPress={() => router.push('/profile/licences')}
         />
+        <PlanAccessRow />
         <Divider />
         <Row
           detail="Preferences, challenge history, onboarding"

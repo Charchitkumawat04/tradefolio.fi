@@ -19,6 +19,8 @@ export interface PaymentDetail {
   amountDisplay: string
   tokenSymbol: string
   recipient: string
+  /** The intent this payment pays (T-PD-05): sent with the verify, and looked up by "Check again". */
+  reference: string
 }
 
 export interface PendingTx {
@@ -80,9 +82,11 @@ function parsePayment(v: unknown): PaymentDetail | undefined | null {
     typeof p.tokenSymbol === 'string' &&
     /^[A-Z]{2,10}$/.test(p.tokenSymbol) &&
     typeof p.recipient === 'string' &&
-    B58.test(p.recipient)
+    B58.test(p.recipient) &&
+    typeof p.reference === 'string' &&
+    B58.test(p.reference)
   )
-    return { amountDisplay: p.amountDisplay, recipient: p.recipient, tokenSymbol: p.tokenSymbol }
+    return { amountDisplay: p.amountDisplay, recipient: p.recipient, reference: p.reference, tokenSymbol: p.tokenSymbol }
   return null
 }
 

@@ -55,8 +55,8 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
         </T>
         <T tone={color.muted} variant="body">
           {endsJourney === null
-            ? 'The virtual money your paper trades start from. After you commit it, it can never be changed or reset. A loss stays lost, as it would with real money. The only way to start over is the kill switch in Profile, which ends this journey and keeps it on the record.'
-            : `The virtual money journey ${journey} starts from. After you commit it, it cannot be changed. Journey ${endsJourney} ends when this note is confirmed.`}
+            ? 'The virtual money your paper trades start from, fixed for this journey. You approve a real Solana transaction that records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL.'
+            : `The virtual money journey ${journey} starts from, fixed for that journey. The transaction records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL. Journey ${endsJourney} ends once it is verified.`}
         </T>
       </View>
 

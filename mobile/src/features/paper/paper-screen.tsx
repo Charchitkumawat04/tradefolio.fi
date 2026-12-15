@@ -32,7 +32,7 @@ export function PaperPortfolio() {
     return (
       <View style={{ gap: 14 }}>
         <PaperIntro />
-        <SignInPanel why="Paper trades are saved to your wallet address, so your virtual portfolio is there next time." />
+        <SignInPanel why="Sign in to save virtual trades. Signing in moves no funds. Setting up a new paper portfolio costs a Solana network fee." />
         <HowItMoves />
       </View>
     )
@@ -87,8 +87,8 @@ function PaperIntro() {
         Practise with virtual money.
       </T>
       <T variant="body" tone={color.ink}>
-        Virtual orders fill at the next completed hourly bar, with fees and slippage modelled. No real money is ever
-        involved.
+        Virtual orders fill at the next completed hourly bar, with fees and slippage modelled. Paper trades are virtual:
+        no deposits, payouts or prizes.
       </T>
     </View>
   )
@@ -108,8 +108,9 @@ function HowItMoves() {
       <Step icon="activity" text="Open with your stop, target and time limit" title="Open" />
       <Step icon="flag" text="Closed by target, stop, timeout or by you; net of fees on both sides" title="Closed" />
       <T variant="meta">
-        You choose your starting capital once, in a note your wallet writes on Solana; it costs Solana&apos;s small
-        network fee and sends no money.
+        Existing paper portfolios keep their starting capital. For a new portfolio or a kill-switch restart, approve a
+        real Solana transaction. It records your wallet address, journey number and virtual capital publicly. It sends
+        no money to anyone and costs a network fee in SOL. Capital is fixed for that journey.
       </T>
     </Section>
   )

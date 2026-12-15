@@ -38,6 +38,7 @@ describe('release build: no signing or settings tool is offered', () => {
       'kill-switch',
       'licences',
       'methodology',
+      'plan-access',
       'roadmap',
     ])
   })
