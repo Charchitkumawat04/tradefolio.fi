@@ -14,6 +14,8 @@ export default function PlayLayout() {
       <Stack.Screen name="pay" options={{ ...header, title: 'Pay for 30 days' }} />
       {/* T-PD-16: a paper trade from the user's own idea. */}
       <Stack.Screen name="new-trade" options={{ ...header, title: 'New paper trade' }} />
+      {/* T-PD-24: a Learn lesson; Previous and Next replace it, so back returns to Play. */}
+      <Stack.Screen name="learn/[id]" options={{ ...header, title: 'Learn' }} />
     </Stack>
   )
 }

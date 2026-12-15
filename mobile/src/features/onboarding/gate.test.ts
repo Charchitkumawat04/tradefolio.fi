@@ -19,7 +19,7 @@ describe('T-PD-19 first-run gate', () => {
     expect(entryRoute(FINISHED)).toBe('/discover')
   })
 
-  it('an older store without the earlier flag set still reaches the earlier onboarding last', () => {
-    expect(entryRoute({ onboarded: false, onboardingV1Done: true })).toBe('/onboarding')
+  it('T-PD-24: the earlier onboarding is removed; an older store without its flag goes to Discover', () => {
+    expect(entryRoute({ onboarded: false, onboardingV1Done: true })).toBe('/discover')
   })
 })

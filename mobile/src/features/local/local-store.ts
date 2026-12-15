@@ -14,17 +14,21 @@ export interface LocalState {
   assets: AssetId[]
   remindersOptIn: boolean
   notifyQualifiedOnly: boolean
-  seenChallenges: string[]
+  /** T-PD-24: Learn lessons opened on this device (lesson numbers). */
+  learnRead: number[]
+  /** T-PD-24: lesson 7's checklist, the ticked items (indexes). */
+  learnChecklist: number[]
 }
 
 const KEY = 'local-state-v1'
 const DEFAULTS: LocalState = {
   assets: [...ASSETS],
+  learnChecklist: [],
+  learnRead: [],
   notifyQualifiedOnly: true,
   onboarded: false,
   onboardingV1Done: false,
   remindersOptIn: false,
-  seenChallenges: [],
 }
 
 function read(): LocalState {

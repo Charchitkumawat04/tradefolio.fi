@@ -54,18 +54,15 @@ describe('headings read in one voice (T-A5-25 item 1)', () => {
     expect(read('features/profile/profile-screen.tsx')).toContain('when you want to.')
     // T-DT-07: nested screens take their title from the native stack header (DESIGN.md §7.8), not from the content.
     expect(read('app/(tabs)/profile/_layout.tsx')).toContain("title: 'How we test'")
-    const onboarding = read('features/onboarding/onboarding-screen.tsx')
-    expect(onboarding).toContain('trading edge.')
-    // T-DT-05 A-18: the challenge step no longer asks "Up or down? You decide." above the card's own question; its
-    // heading is now CHALLENGE_INTRO.title in welcome.ts.
-    expect(onboarding).toContain('{CHALLENGE_INTRO.title}')
-    expect(read('features/onboarding/welcome.ts')).toContain("title: 'A real history challenge'")
+    // T-PD-24: the earlier onboarding screen and its challenge step (T-DT-05 A-18) are removed with the challenge.
+    expect(fs.existsSync(path.join(SRC, 'features/onboarding/onboarding-screen.tsx'))).toBe(false)
+    expect(fs.existsSync(path.join(SRC, 'features/onboarding/welcome.ts'))).toBe(false)
   })
 
   it('no accent overrides the parent heading with its own size', () => {
     // the old serif accents carried fontSize 24-48 overrides; the nested Text now has none
     expect(read('features/profile/methodology-screen.tsx')).not.toMatch(/fontSize: 36/)
-    expect(read('features/onboarding/onboarding-screen.tsx')).not.toMatch(/fontSize: 48|fontSize: 30 \}\}>/)
+    expect(read('features/onboarding/paradox-screen.tsx')).not.toMatch(/fontSize: 48|fontSize: 30 \}\}>/)
     expect(read('features/profile/profile-screen.tsx')).not.toMatch(/fontSize: 28/)
     expect(read('features/signals/signal-screen.tsx')).not.toMatch(/style=\{\{ fontSize: 26 \}\}/)
   })
@@ -123,6 +120,7 @@ describe('eyebrows are sentence case (T-A5-25 item 2)', () => {
       expect(l, l).not.toBe(l.toUpperCase())
     }
     expect(NOT_IN_BUILD).toBe('Not in this build')
-    expect(labels).toContain('Real history')
+    // T-PD-24: the challenge card's "Real history" eyebrow went with the challenge.
+    expect(labels).not.toContain('Real history')
   })
 })
