@@ -25,6 +25,7 @@ import {
   restartFeeRefusedText,
   savedTerms,
 } from './commit-copy'
+import { signingInProgress, signingInProgressText } from './restart-attempt'
 import { RESTART_FEE_BASE_UNITS, RestartFeeRefused } from './restart-fee'
 import { AmountField, KeyValue, shortAddress, TransactionRow, WordForWord } from './ui'
 import { FEE_LAMPORTS, useCapitalFlow, useCommitNote, useLamports, useOnMainnet, useRestartBalances } from './use-capital'
@@ -77,6 +78,8 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
   // T-PD-30 (finding 1): or the fresh note asked for right before the wallet opened answered the hold.
   const held =
     endsJourney === null ? null : ((note.isError ? heldRestart(note.error) : null) ?? heldRestart(flow.prepareError))
+  // T-PD-37: the pre-sign reservation is held by another signing attempt for this wallet.
+  const signing = signingInProgress(flow.prepareError)
   const heldView = held ? heldRestartView({ ...held, ended: endsJourney }) : null
   const restart = terms.kind === 'paid' ? restartCopy({ journey: pending?.journey ?? journey, to: shortAddress(terms.recipient) }) : null
   const balances = useRestartBalances(capital.address, fee)
@@ -181,6 +184,9 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
           kind="warning"
           title="Read the note again"
         />
+      ) : signing ? (
+        // T-PD-37: another attempt holds this wallet's signing reservation; the wallet was not opened.
+        <Banner kind="warning" title={signingInProgressText(signing.minutes)} />
       ) : flow.prepareError && !held ? (
         <Banner body={`${plainApiError(flow.prepareError)} ${endsJourney === null ? 'Nothing was written and your paper capital is not set.' : `Nothing was written. Journey ${endsJourney} continues.`}`} kind="warning" title="Not committed" />
       ) : null}

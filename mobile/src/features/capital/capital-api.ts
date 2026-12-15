@@ -163,6 +163,8 @@ const RETRY = new Set([
   'COOLDOWN',
   // T-PD-05: the kill switch's journey transition lost a race; the same commit is retried and is idempotent.
   'CONFLICT',
+  // T-PD-37: another attempt holds the signing reservation; this receipt stays and is checked again, never refused.
+  'RESTART_SIGNING_IN_PROGRESS',
 ])
 const REPLAY = new Set(['CAPITAL_NONCE_USED', 'TX_ALREADY_USED', 'CAPITAL_ALREADY_COMMITTED'])
 
@@ -216,21 +218,34 @@ type Guard = () => boolean
 export const capitalApi = {
   capital: async (token: string, guard?: Guard) =>
     parseCapital(await request<unknown>('/v1/paper/capital', { auth: true, guard, token })),
-  challenge: async (token: string, body: { amountMicroUsd: number; restart: boolean }, guard?: Guard) =>
+  challenge: async (
+    token: string,
+    body: { amountMicroUsd: number; restart: boolean; attemptId?: string },
+    guard?: Guard,
+  ) =>
     parseChallenge(
       await request<unknown>('/v1/paper/capital/challenge', {
         auth: true,
-        body: { amount_micro_usd: body.amountMicroUsd, ...(body.restart ? { restart: true } : {}) },
+        body: {
+          amount_micro_usd: body.amountMicroUsd,
+          ...(body.restart ? { restart: true } : {}),
+          // T-PD-37: the pre-sign refresh of a paid restart reserves the note for this signing attempt.
+          ...(body.attemptId ? { reserve: { attempt_id: body.attemptId } } : {}),
+        },
         guard,
         method: 'POST',
         token,
       }),
     ),
-  commit: async (token: string, body: { nonce: string; txSignature: string }, guard?: Guard) =>
+  commit: async (token: string, body: { nonce: string; txSignature: string; attemptId?: string }, guard?: Guard) =>
     parseCapital(
       await request<unknown>('/v1/paper/capital/commit', {
         auth: true,
-        body: { nonce: body.nonce, tx_signature: body.txSignature },
+        body: {
+          nonce: body.nonce,
+          tx_signature: body.txSignature,
+          ...(body.attemptId ? { attempt_id: body.attemptId } : {}),
+        },
         guard,
         method: 'POST',
         timeoutMs: 30_000,
