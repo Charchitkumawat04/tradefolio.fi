@@ -60,3 +60,58 @@ All paths below are under `mobile/src/features/`.
 - **No device run, no wallet, nothing sent to any network.** The physical phone was not used. Screens were type-checked and linted, not rendered.
 - **The pay screen's "Show it" and the commitment's "Show the new note"** rely on react-query `refetch()` running while the query is disabled. That is react-query's documented behaviour, but no test covers it.
 - **EL's row in T-PD-10** (`check-release-env.js`, the paywall flag) is EL's on `agent/mobile`, and was not touched here.
+
+## T-PD-12: wallets that add instructions before signing (Phantom), commit `14e3b65`
+
+The founder's mainnet test with Phantom stopped at "Your wallet returned something other than this note". The app used to require the returned bytes to match ours exactly. It now checks their structure instead. All paths are under `mobile/src/features/`.
+
+**1. Our own compute budget** (`capital/compute-budget.ts`). Both transactions now start with SetComputeUnitLimit and SetComputeUnitPrice.
+
+| | Unit limit | Price | Priority fee |
+|---|---|---|---|
+| Commitment | 100,000 | 50,000 micro-lamports per unit | 5,000 lamports |
+| Payment | 200,000 | 50,000 micro-lamports per unit | 10,000 lamports |
+
+- Phantom's page `docs.phantom.com/developer-powertools/solana-priority-fees` says: "An existing `SetComputeUnitPrice` instruction prevents automatic fee augmentation".
+- The SOL the screens ask for now includes the priority fee: `FEE_LAMPORTS` and the payment's `needLamports`.
+- The exact-shape checks of what we build now expect these two instructions first: `assertOwnComputeBudget` in `capital/memo-tx.ts`, used by `assertCommitmentShape` and `assertPaymentShape`.
+
+**2. The structural check** (`capital/wallet-return.ts` `checkWalletReturn`, called in `capital/wallet-flow.ts` in place of `bytesEqual`). What the wallet returned is accepted only when all of these hold:
+- The version, the fee payer (the wallet, and the only signer) and the blockhash are ours.
+- Every one of our instructions is present, unchanged and in order: program, accounts with their roles, and data.
+- Every added instruction is the Compute Budget program or Lighthouse.
+- The Compute Budget holds only a unit limit and a unit price, each at most once, and no accounts.
+- **The priority-fee cap is 100,000 lamports (0.0001 SOL)**, computed as limit × price (`MAX_PRIORITY_FEE_LAMPORTS`).
+- No account is writable that was not writable in ours.
+- No address lookup table is used.
+
+The signature must now verify over the returned bytes, which are what is sent.
+
+**The Lighthouse id**, `L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95`, was checked character by character against `github.com/Jac0xb/lighthouse`: the README's mainnet-beta address and `declare_id!` in `programs/lighthouse/src/lib.rs`.
+- I found no Phantom page that prints the id. EL2 cites `docs.phantom.com/developer-powertools/lighthouse`, which says Phantom may add Lighthouse assertions.
+- Lighthouse may read any account. If Phantom uses a Lighthouse instruction that writes, such as a writable memory account, it is refused, and the refusal names Lighthouse.
+
+**3. A refusal is described in plain words.** `FlowState.walletChange` holds it, and the commitment and payment screens show it.
+- Example: "Your wallet changed this note before signing: it added an instruction for the System Program. It was not sent."
+- Programs are named (System, Token, Token-2022, Associated Token Account, Memo, Compute Budget, Lighthouse). An unknown program is shown by the first and last 4 characters of its id.
+- Other reasons are named too: a changed fee payer, blockhash or version, an added signer, a changed or removed instruction of ours, an account made writable, a lookup table, a compute budget setting not accepted, and a priority fee above 0.0001 SOL.
+
+**4. Unchanged:** the pending record is saved before the send, the transaction is sent once, and the wallet-changed check and the 300 s margin both still run.
+
+**Tests:**
+- `capital/wallet-return.test.ts` (new, 24 tests).
+  - Accepted: ours unchanged; Lighthouse at the end, or between ours, reading any account; a wallet price at the cap.
+  - Refused: System, Token, Associated Token, unknown program and a second memo, each named; memo changed, removed or reordered; fee payer; blockhash; extra signer; extra writable account; a second price; a heap frame; a compute budget instruction with accounts; a fee above the cap; a lookup table; bytes that do not decode.
+- `capital/wallet-flow.test.ts`, 3 "T-PD-12" tests:
+  - Lighthouse added: sent once, as signed.
+  - System instruction added: not sent, nothing saved, the program named.
+  - Signature over our bytes but changed bytes returned: discarded.
+- `commit-copy.test.ts` and `pay-copy.test.ts`: the plain-words sentences.
+
+**Earlier tests changed, none deleted:** the decode and tamper tests in `memo-tx.test.ts` and `payment-tx.test.ts` now expect our two compute-budget instructions first, so their instruction indices shift by 2. The commitment's shape error now reads "not exactly the compute budget and one memo".
+
+**Checks:** tsc exit 0, lint exit 0, vitest exit 0 (71 files, 1146 tests).
+
+**Deploy order matters.** Every commitment now carries our Compute Budget instructions, so EL2's backend change (`agent/pay` `1a6e681`: the memo commit accepts Compute Budget and Lighthouse) must be live before this app build. Otherwise each commitment gets `TX_EXTRA_INSTRUCTION`. Payment verify already ignored both programs.
+
+**Not done:** no device run with Phantom. Whether Phantom's Lighthouse instructions only read accounts is unconfirmed; if they write, the on-screen refusal will say so.
