@@ -71,3 +71,31 @@ Every new guard below was also mutation-checked: with the guard removed, its nam
 
 - `POST /v1/paper/capital/commit` and `POST /v1/subscription/verify` add a final **`422 TX_VERSION_UNSUPPORTED`**: the transaction is a version the backend does not read (RPC error -32015 at `maxSupportedTransactionVersion: 0`). It is not retryable with the same signature. Commit writes nothing and the nonce stays usable for a new (version 0 or legacy) transaction. Verify grants nothing and records the signature in `payment_reconciliation` (reason `TX_VERSION_UNSUPPORTED`), since the payment may be real.
 - No other change. A rate-limited RPC (HTTP 429 or -32005) is retried at most twice inside the request, then answers the existing `503 RPC_UNAVAILABLE`.
+
+### (a) Bounded retry on rate limits, (b) version 1 transactions
+
+Commit `ff607a2` (the contract note `7e80d45` came first). Both tests were red before the code.
+
+- **(a)** `call()` in `backend/src/lib/solana.ts` treats HTTP 429 and JSON-RPC -32005 as rate limits. It retries at most twice, after 150 ms and then 300 ms (450 ms in all), then answers `503 RPC_UNAVAILABLE`. Any other failure is not retried. Tests (`backend/test/subscription.test.ts`, describe "T-PD-05 addendum: rate-limited RPC and unsupported transaction versions"):
+  - "retries a rate limit (HTTP 429) at most twice inside the request, then answers 503 RPC_UNAVAILABLE"
+  - "retries a rate limit (error -32005) at most twice inside the request, then answers 503 RPC_UNAVAILABLE"
+  - Each checks that two refusals then an answer grant the payment within the same request, that three refusals give exactly three lookups and a 503, that each request finishes under 2 s, and that the intent is still usable afterwards.
+- **(b)** JSON-RPC -32015 is the new `TxVersionUnsupported`, a final `422 TX_VERSION_UNSUPPORTED`. Version 1 is never parsed. Commit writes nothing and keeps the nonce. Verify grants nothing and records the signature once in `payment_reconciliation` (reason `TX_VERSION_UNSUPPORTED`; amount and reference are `unknown` unless the reference was sent). Tests:
+  - "a version 1 payment is a final 422 TX_VERSION_UNSUPPORTED: nothing granted, recorded for reconciliation, no retry loop" (`backend/test/subscription.test.ts`)
+  - "T-PD-05 addendum: a version 1 memo transaction is a final 422 TX_VERSION_UNSUPPORTED; nothing written, the nonce stays usable" (`backend/test/capital.test.ts`; the same nonce then commits with a version 0 transaction)
+- Mutation check: allowing a third retry, or removing the -32015 branch, fails all four tests.
+
+### (c) CPU cost against the Workers free plan (~10 ms per request)
+
+`backend/bench/cpu.ts` runs each path 200 times after 20 warm-up runs, with every RPC answer stubbed. It measures wall-clock time with no I/O wait, so the figures are an upper bound on CPU. D1 and the session check are not included. Run on Node 26.5 on the founder's Mac:
+
+| Path | Median | Worst |
+|---|---|---|
+| ATA derivation (recipient, USDC) | 0.196 ms | 0.300 ms |
+| On-curve test (one candidate) | 0.220 ms | 0.471 ms |
+| Commit verification (status, tx, parse, memo check) | 0.024 ms | 0.249 ms |
+| Subscription verify (recipient ATA, status, tx, parse, references, attribution) | 0.246 ms | 0.855 ms |
+
+Every median is more than 20 times below the 5 ms threshold, so nothing was cached or cut and no verification rule changed; the before and after figures are the same. Worker CPUs may be slower than this machine, and that margin covers it. If the recipient's ATA ever needs caching, it is constant per isolate (`payConfig`, `backend/src/pay/subscription.ts:48`).
+
+Commands at the addendum commit, in `backend/`: `npx tsc --noEmit` exits 0 (now including `bench/`). `npx vitest run` exits 0: 19 files, 309 tests passed, 0 skipped.

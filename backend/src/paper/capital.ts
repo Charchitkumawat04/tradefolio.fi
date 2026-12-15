@@ -103,7 +103,7 @@ async function ed25519Verify(pub: Uint8Array, sig: Uint8Array, msg: Uint8Array):
 }
 
 /** Founder rule: the transaction holds exactly one memo, equal to the issued message, and nothing but compute-budget besides. */
-function checkMemoTx(tx: Tx, address: string, message: string, issuedTs: number): void {
+export function checkMemoTx(tx: Tx, address: string, message: string, issuedTs: number): void { // exported for bench/cpu.ts
   if (tx.failed) throw new ApiError(422, "TX_FAILED", "That transaction failed on chain.");
   const memos = tx.instructions.filter((i) => MEMO_PROGRAMS.has(i.programId));
   const others = tx.instructions.filter((i) => !MEMO_PROGRAMS.has(i.programId) && i.programId !== COMPUTE_BUDGET_PROGRAM);

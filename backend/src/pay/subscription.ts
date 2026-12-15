@@ -236,7 +236,7 @@ export function attributePayment(tx: Tx, cfg: { mint: string; decimals: number; 
 }
 
 /** References the transaction names: the reference of each tradefolio.fi memo, and each account key (Solana Pay). Bounded. */
-function namedReferences(tx: Tx): string[] {
+export function namedReferences(tx: Tx): string[] { // exported for bench/cpu.ts
   const prefix = memoFor("");
   const fromMemo = [...tx.instructions, ...tx.inner]
     .filter((i) => MEMO_PROGRAMS.has(i.programId) && typeof i.parsed === "string" && (i.parsed as string).startsWith(prefix))
