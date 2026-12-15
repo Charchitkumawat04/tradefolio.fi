@@ -8,9 +8,10 @@ A trader who scalps SOL, BTC and ETH writes down their own setup, is held to it 
 
 ## Paid and free
 
-- **Paid, 5 US dollars a month:** the trading plan, the pre-trade check and the diary.
+- **Paid, 12 US dollars a month** (the founder first said 5, then set 12 on 2026-12-15): the trading plan, the pre-trade check and the diary. Paid as 12 USDC on Solana. No automatic renewal: 30 days per payment.
 - **Free:** everything else (signals with their evidence, history challenges, paper trading).
-- Payment goes to the founder's Solana wallet.
+- Payment goes to a Solana wallet the founder named. The address lives only in the backend's configuration, never in a committed file.
+- Founder decision 2026-12-15: payments ship in the submission even if the security review has not passed by then. The review still runs and its findings go to the founder before release.
 
 ## The trading plan holds
 
@@ -18,7 +19,7 @@ Capital to trade; monthly target in per cent; margin mode; what is available to 
 
 ## Paper capital
 
-The paper trading capital is committed by the user with their wallet, on chain, and is then fixed.
+The user picks their paper trading capital once and commits it with their wallet in an on-chain memo transaction (no money is sent; Solana charges its network fee). After that it is fixed: no change, no reset.
 
 ## The eight paradoxes the app should help with
 
