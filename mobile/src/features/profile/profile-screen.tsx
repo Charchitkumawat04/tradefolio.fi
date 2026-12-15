@@ -232,7 +232,7 @@ export function ProfileScreen() {
           label="Licences"
           onPress={() => router.push('/profile/licences')}
         />
-        <PlanAccessRow />
+        <PlanAccessRow onNotActive={() => router.push('/diary')} />
         <Divider />
         <Row
           detail="Preferences, challenge history, onboarding"

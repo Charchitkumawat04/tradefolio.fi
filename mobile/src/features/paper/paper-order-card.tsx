@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 
 import { type SignInFlow, SignInPanel, useSignedIn } from '@/features/auth/sign-in-panel'
+import { SetCapitalButton, useNeedsCapital } from '@/features/capital/set-capital'
 import { initialChip, usePlanCheck } from '@/features/discipline/order-check'
 import type { SignalRecord } from '@/features/data/api'
 import { canPaperTrade } from '@/features/paper/order-plan'
@@ -38,6 +39,7 @@ export function PaperOrderCard({
   const [sizeUsd, setSizeUsd] = useState<number>(initialChip)
   // The pre-trade check against the user's plan, and the diary entry (T-PD-01, PLAN_DIARY.md (c)).
   const plan = usePlanCheck(signal, sizeUsd)
+  const needsCapital = useNeedsCapital()
   const check = canPaperTrade(signal, nowSec)
 
   if (!check.ok) {
@@ -71,6 +73,21 @@ export function PaperOrderCard({
         flow={signInFlow}
         why="Sign in to save virtual trades. Setting up a new paper portfolio costs a Solana network fee."
       />
+    )
+  }
+
+  if (needsCapital) {
+    // Signed in, no committed paper capital yet (PLAN_DIARY.md (f).1): the way to the commitment, not the order.
+    return (
+      <Section>
+        <T accessibilityRole="header" variant="bodyStrong">
+          Paper trade this signal
+        </T>
+        <T variant="meta">
+          Choose your paper capital once before your first paper order. Solana charges a network fee in SOL for it.
+        </T>
+        <SetCapitalButton />
+      </Section>
     )
   }
 

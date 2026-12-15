@@ -8,6 +8,8 @@ import { View } from 'react-native'
 
 import { useSignedIn } from '@/features/auth/sign-in-panel'
 import { utcDate } from '@/features/data/format'
+import { forJourney, processScore } from '@/features/discipline/diary'
+import { useDiscipline } from '@/features/discipline/store'
 import { usePendingOrder, usePortfolio } from '@/features/paper/use-paper'
 import { color, space } from '@/theme/tokens'
 import { Banner, Button, Row, Screen, Section, SectionHead, Skeleton } from '@/ui/primitives'
@@ -42,6 +44,7 @@ export function KillSwitchScreen() {
   const portfolio = usePortfolio()
   const pendingOrder = usePendingOrder(session?.address)
   const [understood, setUnderstood] = useState(false)
+  const discipline = useDiscipline()
 
   if (capital.isLoading || portfolio.isLoading) {
     return (
@@ -77,6 +80,7 @@ export function KillSwitchScreen() {
   const n = c.journey
   const started = `${formatUsd(c.amountMicroUsd ?? p.starting_cash_micro_usd)}${c.committedTs !== null && !c.legacy ? `, ${utcDate(c.committedTs)}` : ''}`
   const closed = p.orders.filter((o) => o.status === 'CLOSED').length
+  const followed = processScore(forJourney(discipline.diary, n))
   const orderWaiting = pendingOrder !== null && pendingOrder !== undefined
 
   return (
@@ -95,7 +99,10 @@ export function KillSwitchScreen() {
         <KeyValue k="Started from" v={started} />
         <KeyValue k="Equity now" v={formatUsd(p.equity_micro_usd)} />
         <KeyValue k="Closed trades" v={String(closed)} />
-        {/* "Followed the plan" comes from the diary (T-PD-01); left out here until the EL wires it (see the handoff). */}
+        {/* From the diary on this phone (T-PD-01); left out when this journey has no closed trade with a plan here. */}
+        {followed.closed > 0 ? (
+          <KeyValue k="Followed the plan" v={`${followed.followed} of ${followed.closed}`} />
+        ) : null}
       </View>
 
       <View style={{ gap: space[2] }}>

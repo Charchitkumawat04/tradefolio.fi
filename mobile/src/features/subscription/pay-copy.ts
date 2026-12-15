@@ -45,8 +45,11 @@ export function refusalReason(code: string | null): string {
       return 'the transaction held more than one payment'
     case 'TRANSFER_NOT_TOP_LEVEL':
       return 'the payment was made through another program'
+    case 'TX_VERSION_UNSUPPORTED':
+      return 'your wallet built a kind of transaction our server cannot check yet'
     default:
-      return `the server refused it (${code ?? 'no reason given'})`
+      // A code this app does not know: a plain sentence, never the code (T-PD-07 part 3).
+      return 'our server could not verify it'
   }
 }
 

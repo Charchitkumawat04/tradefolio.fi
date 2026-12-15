@@ -1,6 +1,7 @@
 import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
 
+import { EndingSoonLine } from '@/features/subscription/paywall-offer'
 import { color, radius, space } from '@/theme/tokens'
 import { CoinMark } from '@/ui/coin'
 import {
@@ -102,6 +103,7 @@ function DiaryOpen() {
 
   const head = (
     <>
+      <EndingSoonLine />
       <Row end={`Version ${s.plan.version}`} label="My plan" onPress={() => router.push('/diary/plan')} />
       {atLimit ? (
         <Notice

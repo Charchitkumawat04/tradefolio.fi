@@ -119,3 +119,18 @@ describe('the disabled button, (e).3', () => {
     expect(payBlockers({ ...b, usdc: null }).unreadable).toBe(true)
   })
 })
+
+describe('a refusal is always plain words, never the backend code (T-PD-07 part 3)', () => {
+  it.each(['TX_VERSION_UNSUPPORTED', 'SOMETHING_NEW_FROM_THE_BACKEND', null])('%s', (code) => {
+    const v = payView(st('refused', { refusedCode: code }), ctx)
+    const text = JSON.stringify(v)
+    expect(text).not.toMatch(/[A-Z]{2,}_[A-Z_]+/)
+    expect(text).not.toMatch(/no reason given/)
+  })
+
+  it('names the transaction version refusal', () => {
+    expect(JSON.stringify(payView(st('refused', { refusedCode: 'TX_VERSION_UNSUPPORTED' }), ctx))).toMatch(
+      /kind of transaction our server cannot check yet/,
+    )
+  })
+})

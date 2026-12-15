@@ -62,4 +62,9 @@ describe('the commitment screen states, (f).3 and (j).3', () => {
       expect(text).not.toMatch(/success|failed|error/i)
     }
   })
+  it('a refusal never shows the backend code (T-PD-07 part 3)', () => {
+    const text = JSON.stringify(commitView({ ...st('refused'), refusedCode: 'TX_VERSION_UNSUPPORTED' }, kill))
+    expect(text).not.toMatch(/TX_VERSION_UNSUPPORTED|refused\)/)
+    expect(text).toMatch(/tradefolio\.fi could not accept this note\. Journey 2 continues\./)
+  })
 })

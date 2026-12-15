@@ -85,7 +85,8 @@ export function commitView(
         locked: true,
         // NEW: no state in (f).3 covers a permanent refusal by the backend.
         refused: {
-          body: `tradefolio.fi could not accept this note (${s.refusedCode ?? 'refused'}). ${n === null ? 'Your paper capital is not set.' : `Journey ${n} continues.`} You can start again with a new note.`,
+          // The backend's code is never shown: a plain sentence for every refusal (T-PD-07 part 3).
+          body: `tradefolio.fi could not accept this note. ${n === null ? 'Your paper capital is not set.' : `Journey ${n} continues.`} You can start again with a new note.`,
           title: 'Not recorded',
         },
       }
