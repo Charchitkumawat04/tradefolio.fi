@@ -6,7 +6,7 @@ import { createApp } from "../src/app.ts";
 import { runPaperCleanup } from "../src/lib/limits.ts";
 import { base64Decode, sha256Hex } from "../src/lib/encoding.ts";
 import { assertContract, b64, grandfather, H, HOUR, newWallet, resetDb } from "./helpers.ts";
-import { COMPUTE_BUDGET_PROGRAM, type Entry, FAKE_RPC_URL, fakeRpc, MEMO_PROGRAM, memoTx, type RpcControl, SYSTEM_PROGRAM, txSig } from "./solana-fixtures.ts";
+import { COMPUTE_BUDGET_PROGRAM, computeUnitLimit, computeUnitPrice, type Entry, FAKE_RPC_URL, fakeRpc, LIGHTHOUSE_PROGRAM, lighthouseAssert, MEMO_PROGRAM, memoTx, type RpcControl, SYSTEM_PROGRAM, txSig } from "./solana-fixtures.ts";
 
 const enc = new TextEncoder();
 const MKT = "SOL-USD-1H";
@@ -338,13 +338,13 @@ describe("legacy accounts and the order path", () => {
 });
 
 describe("capital commitment: memo transaction", () => {
-  type MemoOpts = { signer?: string; memo?: (m: string) => string; status?: Entry["status"]; err?: unknown; sign?: boolean; extra?: unknown[]; before?: unknown[]; inner?: unknown[] };
+  type MemoOpts = { signer?: string; memo?: (m: string) => string; status?: Entry["status"]; err?: unknown; sign?: boolean; extra?: unknown[]; before?: unknown[]; inner?: unknown[]; keys?: string[]; meta?: Record<string, unknown> };
   async function memoFlow(r: ReturnType<typeof appWith>, u: Session, opts: MemoOpts = {}) {
     const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth)).json;
     const sig = txSig();
     entries.set(sig, {
       status: opts.status === undefined ? "finalized" : opts.status,
-      tx: memoTx({ sig, signer: opts.signer ?? u.address, memo: (opts.memo ?? ((m) => m))(ch.memo), blockTime: T.now + 5, err: opts.err, extra: opts.extra, before: opts.before, inner: opts.inner }),
+      tx: memoTx({ sig, signer: opts.signer ?? u.address, memo: (opts.memo ?? ((m) => m))(ch.memo), blockTime: T.now + 5, err: opts.err, extra: opts.extra, before: opts.before, inner: opts.inner, keys: opts.keys, meta: opts.meta }),
     });
     T.now += 10; // reported after it landed (QAS recheck P1.2: a block time ahead of the backend clock is not accepted)
     const body: Record<string, unknown> = { nonce: ch.nonce, tx_signature: sig };
@@ -450,6 +450,50 @@ describe("capital commitment: memo transaction", () => {
     }
     expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE used_ts IS NOT NULL")).toBe(0);
+  });
+
+  describe("T-PD-12: a wallet that adds ComputeBudget and Lighthouse instructions (Phantom)", () => {
+    const ASSERTED = "LighthouseAssertedTokenAccountFixture1111111"; // an account Lighthouse asserts on; nothing about it changes
+    const unchanged = (amount: string) => ({ accountIndex: 2, mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", owner: "SomeOwnerFixture", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount, decimals: 6, uiAmount: null, uiAmountString: "" } });
+    const phantom: MemoOpts = {
+      before: [computeUnitLimit, computeUnitPrice], extra: [lighthouseAssert(ASSERTED)], keys: [ASSERTED],
+      inner: [{ index: 3, instructions: [{ ...lighthouseAssert(ASSERTED), stackHeight: 2 }] }],
+      meta: { preTokenBalances: [unchanged("5000000")], postTokenBalances: [unchanged("5000000")] },
+    };
+
+    it("accepts the one exact memo beside ComputeBudget and Lighthouse instructions, with only the fee paid", async () => {
+      const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+      const u = await session(r);
+      const f = await memoFlow(r, u, phantom);
+      const res = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+      expect(res.status).toBe(201);
+      expect(res.json).toMatchObject({ committed: true, amount_micro_usd: 2_500 * USD });
+    });
+
+    it("still refuses anything else as TX_EXTRA_INSTRUCTION: other programs, inner moves, lamport or token changes", async () => {
+      const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+      const u = await session(r);
+      const sysTransfer = { program: "system", programId: SYSTEM_PROGRAM, stackHeight: null, parsed: { type: "transfer", info: { source: u.address, destination: "b", lamports: 1 } } };
+      const tokenTransfer = { program: "spl-token", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", stackHeight: null, parsed: { type: "transfer", info: { source: "a", destination: "b", authority: u.address, amount: "1" } } };
+      const lookalike = { ...lighthouseAssert(ASSERTED), programId: LIGHTHOUSE_PROGRAM.replace(/.$/, "6") };
+      const cases: [string, MemoOpts][] = [
+        ["a System transfer beside Lighthouse", { ...phantom, extra: [lighthouseAssert(ASSERTED), sysTransfer] }],
+        ["a Token transfer beside ComputeBudget", { ...phantom, before: [computeUnitLimit, tokenTransfer] }],
+        ["a program one character off the Lighthouse id", { ...phantom, extra: [lookalike] }],
+        ["a System transfer inside Lighthouse", { ...phantom, inner: [{ index: 3, instructions: [{ ...sysTransfer, stackHeight: 2 }] }] }],
+        ["the wallet pays more than the fee", { ...phantom, meta: { ...phantom.meta, postBalances: [999_994_999, 1, 2_039_280] } }],
+        ["another account gains lamports", { ...phantom, meta: { ...phantom.meta, postBalances: [999_995_000, 1, 2_039_281] } }],
+        ["a token balance changes", { ...phantom, meta: { preTokenBalances: [unchanged("5000000")], postTokenBalances: [unchanged("4999999")] } }],
+        ["a token balance appears", { ...phantom, meta: { preTokenBalances: [], postTokenBalances: [unchanged("1")] } }],
+      ];
+      for (const [label, opts] of cases) {
+        const f = await memoFlow(r, u, opts);
+        const res = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+        expect([res.status, res.json.code], label).toEqual([422, "TX_EXTRA_INSTRUCTION"]);
+      }
+      expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
+      expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE used_ts IS NOT NULL")).toBe(0);
+    });
   });
 
   it("an RPC failure grants nothing and leaves the nonce usable", async () => {

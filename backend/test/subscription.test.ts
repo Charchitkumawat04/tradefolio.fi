@@ -6,7 +6,7 @@ import { createApp } from "../src/app.ts";
 import { runHousekeeping } from "../src/lib/limits.ts";
 import { associatedTokenAddress } from "../src/lib/solana.ts";
 import { b64, H, newWallet, resetDb } from "./helpers.ts";
-import { ATA_VECTORS, type Entry, FAKE_RPC_URL, fakeRpc, fixtureAddress, type RpcControl, TOKEN_2022, tokenPayTx, txSig, USDC_MINT } from "./solana-fixtures.ts";
+import { ATA_VECTORS, computeUnitLimit, computeUnitPrice, type Entry, FAKE_RPC_URL, fakeRpc, fixtureAddress, lighthouseAssert, type RpcControl, TOKEN_2022, tokenPayTx, txSig, USDC_MINT } from "./solana-fixtures.ts";
 
 const enc = new TextEncoder();
 const DAY = 86_400;
@@ -344,6 +344,31 @@ describe("QAS recheck P1.2: the payment window, both boundaries", () => {
     expect((await verify(r, u, p.sig)).status).toBe(200);
     expect(rpc.calls.length).toBeGreaterThan(0);
     expect(rpc.calls.every((c) => c.redirect === "manual")).toBe(true);
+  });
+});
+
+describe("T-PD-12: a wallet that adds ComputeBudget and Lighthouse instructions (Phantom)", () => {
+  const phantom = { before: [computeUnitLimit, computeUnitPrice], after: [lighthouseAssert(REC.ata)] };
+
+  it("accepts the single top-level transfer beside the idempotent ATA create, the memo, ComputeBudget and Lighthouse", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u, phantom); // the fixture creates the recipient's account with createIdempotent
+    const ixs = (entries.get(p.sig)!.tx as any).transaction.message.instructions.map((i: any) => i.programId);
+    expect(new Set(ixs).size).toBe(5); // ComputeBudget, ATA, Token, Memo, Lighthouse
+    const v = await verify(r, u, p.sig);
+    expect(v.status).toBe(200);
+    expect(await env.DB.prepare("SELECT amount FROM subscription_payments WHERE signature = ?1").bind(p.sig).first()).toEqual({ amount: "12000000" });
+  });
+
+  it("attributes by the same rules: a short amount, a CPI transfer and two transfers are still refused", async () => {
+    const r = appWith();
+    for (const [over, code] of [[{ amount: 1_000_000n }, "AMOUNT_TOO_LOW"], [{ cpi: true }, "TRANSFER_NOT_TOP_LEVEL"], [{ twice: true }, "AMBIGUOUS_PAYMENT"]] as const) {
+      const u = await session(r);
+      const p = await payment(r, u, { ...phantom, ...over });
+      expect((await verify(r, u, p.sig)).json.code, code).toBe(code);
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(0);
   });
 });
 

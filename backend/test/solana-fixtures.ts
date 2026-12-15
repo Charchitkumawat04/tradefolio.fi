@@ -81,14 +81,26 @@ export const ATA_VECTORS = {
 } as const;
 
 /** A finalized memo transaction (jsonParsed) signed by `signer`. `extra` adds instructions; `inner` adds inner instructions. */
-export function memoTx(o: { sig: string; signer: string; memo: string; blockTime: number; err?: unknown; extra?: unknown[]; before?: unknown[]; inner?: unknown[] }) {
+/** Lighthouse (github.com/jac0xb/lighthouse, "Addresses": the same id on devnet and mainnet-beta); Phantom may add its assertions. */
+export const LIGHTHOUSE_PROGRAM = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95";
+/** Instructions as Phantom may add them (unparsed by jsonParsed): two ComputeBudget settings and a Lighthouse assertion. */
+export const computeUnitLimit = { programId: COMPUTE_BUDGET_PROGRAM, accounts: [], data: "JC3gyu", stackHeight: null };
+export const computeUnitPrice = { programId: COMPUTE_BUDGET_PROGRAM, accounts: [], data: "3DdGGhkhJbjm", stackHeight: null };
+export const lighthouseAssert = (account: string) => ({ programId: LIGHTHOUSE_PROGRAM, accounts: [account], data: "4UW4Fk3oS5ma", stackHeight: null });
+
+/** `keys` adds account keys after the signer and the memo program; `meta` overrides fields of the meta (lamports, token balances). */
+export function memoTx(o: { sig: string; signer: string; memo: string; blockTime: number; err?: unknown; extra?: unknown[]; before?: unknown[]; inner?: unknown[]; keys?: string[]; meta?: Record<string, unknown> }) {
+  const extraKeys = (o.keys ?? []).map((k) => key(k, false, false));
   return {
     slot: 1, blockTime: o.blockTime, version: 0,
-    meta: { err: o.err ?? null, fee: 5000, preBalances: [1_000_000_000, 1], postBalances: [999_995_000, 1], preTokenBalances: [], postTokenBalances: [], innerInstructions: o.inner ?? [], logMessages: [] },
+    meta: {
+      err: o.err ?? null, fee: 5000, preBalances: [1_000_000_000, 1, ...extraKeys.map(() => 2_039_280)], postBalances: [999_995_000, 1, ...extraKeys.map(() => 2_039_280)],
+      preTokenBalances: [], postTokenBalances: [], innerInstructions: o.inner ?? [], logMessages: [], ...o.meta,
+    },
     transaction: {
       signatures: [o.sig],
       message: {
-        accountKeys: [key(o.signer, true, true), key(MEMO_PROGRAM)],
+        accountKeys: [key(o.signer, true, true), key(MEMO_PROGRAM), ...extraKeys],
         instructions: [...(o.before ?? []), { program: "spl-memo", programId: MEMO_PROGRAM, parsed: o.memo, stackHeight: null }, ...(o.extra ?? [])],
         recentBlockhash: "11111111111111111111111111111111",
       },
@@ -111,6 +123,7 @@ export function tokenPayTx(o: {
   sig: string; payer: string; sourceOwner?: string; dstAta: string; dstOwner: string; mint: string; amount: bigint; memos?: string[]; refKeys?: string[];
   blockTime: number; err?: unknown; dstPre?: bigint; create?: boolean; kind?: "transfer" | "transferChecked"; tokenProgram?: string; decimals?: number;
   twice?: boolean; cpi?: boolean; unrelated?: boolean; authority?: string; dropBalances?: "dstPost" | "srcPre"; dupBalance?: boolean;
+  before?: unknown[]; after?: unknown[];
 }) {
   const owner = o.sourceOwner ?? o.payer;
   const program = o.tokenProgram ?? TOKEN_PROGRAM;
@@ -152,9 +165,11 @@ export function tokenPayTx(o: {
       message: {
         accountKeys: keys,
         instructions: [
+          ...(o.before ?? []),
           ...(created ? [createIx] : []),
           ...(o.cpi ? [proxy] : o.twice ? [transfer, transfer] : [transfer]),
           ...(o.memos ?? []).map((m) => ({ program: "spl-memo", programId: MEMO_PROGRAM, parsed: m, stackHeight: null })),
+          ...(o.after ?? []),
         ],
         recentBlockhash: "11111111111111111111111111111111",
       },
