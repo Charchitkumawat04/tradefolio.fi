@@ -148,12 +148,22 @@ export async function issueCapitalChallenge(db: D1Database, env: CapitalEnv, add
   }
   // T-PD-17: one outstanding paid challenge per wallet and journey. While one is unused and unexpired, it is the answer (one atomic
   // insert-if-none, then read the outstanding one), so a wallet is never offered two paid notes for the same journey at once.
+  // T-PD-30 finding 1: issuing AND returning a payable note are each one statement conditioned on no open restart hold and on the
+  // journey still being the one after the current commitment. A refusal recorded between the hold read above and these statements
+  // (or a commitment that moved the journey) therefore yields no note: the answer is the held receipt (or a conflict), never a payable
+  // quote, and an outstanding quote is never re-returned while a hold is open.
   const OUTSTANDING = "address = ?2 AND journey = ?3 AND used_ts IS NULL AND expires_ts > ?6 AND restart_fee_base_units IS NOT NULL";
-  await db.prepare(`${insert} WHERE NOT EXISTS (SELECT 1 FROM capital_nonces WHERE ${OUTSTANDING})`).bind(...args).run();
+  const PAYABLE = `NOT EXISTS (SELECT 1 FROM payment_reconciliation WHERE address = ?2 AND reference LIKE 'restart:%' AND resolved_ts IS NULL)
+                   AND COALESCE((SELECT MAX(journey) FROM capital_commitments WHERE address = ?2), 0) = ?3 - 1`;
+  await db.prepare(`${insert} WHERE NOT EXISTS (SELECT 1 FROM capital_nonces WHERE ${OUTSTANDING}) AND ${PAYABLE}`).bind(...args).run();
   const out = await db.prepare(`SELECT nonce, address, journey, amount_micro_usd, message, issued_ts, expires_ts, used_ts, restart_fee_base_units, restart_fee_recipient,
-                                       restart_fee_token_account FROM capital_nonces WHERE ${OUTSTANDING} ORDER BY issued_ts, nonce LIMIT 1`)
+                                       restart_fee_token_account FROM capital_nonces WHERE ${OUTSTANDING} AND ${PAYABLE} ORDER BY issued_ts, nonce LIMIT 1`)
     .bind(null, address, journey, null, null, now).first<NonceRow>();
-  if (!out) throw new ApiError(409, "CONFLICT", "Try again.");
+  if (!out) {
+    const held = await openHold(db, address);
+    if (held) throw holdError(held, { current_journey: current?.journey ?? null });
+    throw new ApiError(409, "CONFLICT", "Your journey changed. Try again.");
+  }
   return view(out.nonce, out.amount_micro_usd, out.message, out.expires_ts, feeOf(out));
 }
 

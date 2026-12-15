@@ -1285,6 +1285,64 @@ describe("kill switch: numbered journeys", () => {
           expect(res.json.restart_fee).toBeUndefined();
         };
 
+        /** an app whose database records a restart hold for `u` right before the statement matching `when` runs (an interleaved refusal) */
+        function appWithHoldBefore(when: RegExp, address: () => string, sig: string) {
+          let armed = true;
+          const db = new Proxy(env.DB, { get(target, prop) {
+            if (prop !== "prepare") return (target as any)[prop].bind ? (target as any)[prop].bind(target) : (target as any)[prop];
+            return (sql: string) => {
+              const stmt = target.prepare(sql);
+              if (!armed || !when.test(sql)) return stmt;
+              return new Proxy(stmt, { get(st, p2) {
+                if (p2 !== "bind") return (st as any)[p2].bind ? (st as any)[p2].bind(st) : (st as any)[p2];
+                return (...args: unknown[]) => {
+                  const bound = st.bind(...args);
+                  const fire = async () => {
+                    if (!armed) return;
+                    armed = false;
+                    await target.prepare("INSERT INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts) VALUES (?1, ?2, 'restart:x', '5000000', ?3, 'TX_EXTRA_INSTRUCTION', ?3)")
+                      .bind(sig, address(), T.now).run();
+                  };
+                  return new Proxy(bound, { get(b, p3) {
+                    const f = (b as any)[p3];
+                    if (p3 === "run" || p3 === "first" || p3 === "all") return async (...x: unknown[]) => { await fire(); return f.apply(b, x); };
+                    return typeof f === "function" ? f.bind(b) : f;
+                  } });
+                };
+              } });
+            };
+          } });
+          return appWith({ ...FEE, DB: db as any });
+        }
+
+        it("T-PD-30 finding 1: a refusal recorded between the hold read and the quote insert yields the held receipt, not a payable note", async () => {
+          let who = "";
+          const r = appWithHoldBefore(/INSERT INTO capital_nonces[\s\S]*WHERE NOT EXISTS/, () => who, "HoldSig1111111111111111111111111111111111111111111111");
+          const u = await session(r);
+          who = u.address;
+          await journeyOne(r, u);
+          const res = await challenge(r, u);
+          expect([res.status, res.json.code, res.json.signature]).toEqual([409, "RESTART_FEE_UNMATCHED", "HoldSig1111111111111111111111111111111111111111111111"]);
+          expect(res.json.nonce).toBeUndefined();
+          expect(res.json.restart_fee).toBeUndefined();
+          expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE address = ?1 AND journey = 2", u.address)).toBe(0);
+        });
+
+        it("T-PD-30 finding 1: an outstanding quote is not re-returned once a hold opens, even if the hold lands between the reads", async () => {
+          let who = "";
+          const sig = "HoldSig2222222222222222222222222222222222222222222222";
+          const r = appWithHoldBefore(/FROM capital_nonces WHERE address = \?2 AND journey = \?3 AND used_ts IS NULL/, () => who, sig);
+          const plain = appWith(FEE);
+          const u = await session(plain);
+          await journeyOne(plain, u);
+          const first = await challenge(plain, u); // an outstanding payable quote
+          expect([first.status, typeof first.json.nonce]).toEqual([200, "string"]);
+          who = u.address;
+          const again = await challenge(r, await session(r, u)); // the hold lands after the insert, before the read
+          expect([again.status, again.json.code, again.json.signature]).toEqual([409, "RESTART_FEE_UNMATCHED", sig]);
+          expect(again.json.nonce).toBeUndefined();
+        });
+
         it("P1.1 an open hold blocks a new challenge, also after the nonce expires; journey 1 is unaffected", async () => {
           const r = appWith(FEE);
           const u = await session(r);
