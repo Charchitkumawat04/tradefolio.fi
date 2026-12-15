@@ -32,7 +32,8 @@ const ROW_ICON: Record<RowState, { icon: IconName; tone: string; words: string }
 /** The chip selected first: the largest one not above the plan's position size ((c).2); $500 without a plan. */
 export function initialChip(): number {
   const v = currentPlan(getDiscipline())
-  return defaultChip(v ? planFigures(v.plan).positionUsd : null)
+  const position = v ? planFigures(v.plan).positionMicro : null
+  return defaultChip(position === null ? null : position / 1_000_000)
 }
 
 /** The clock at the tap (an event, not a render). */

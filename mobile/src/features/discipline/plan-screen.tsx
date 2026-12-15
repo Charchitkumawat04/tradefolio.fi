@@ -9,7 +9,17 @@ import { Field } from '@/ui/field'
 import { Button, Icon, Notice, Screen, SectionHead, Segmented } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import { formFromPlan, type NumberField, planFromForm, type PlanForm, samePlan } from './form'
+import { microUsd } from '@/features/paper/paper-format'
+
+import {
+  formFromPlan,
+  formProblems,
+  normalisedUsd,
+  type NumberField,
+  planFromForm,
+  type PlanForm,
+  samePlan,
+} from './form'
 import {
   COIN_NAME,
   COIN_ORDER,
@@ -22,13 +32,12 @@ import {
   type MarginMode,
   MAX_RULE_CHARS,
   MAX_RULES,
-  one,
-  pct1,
   planFacts,
   planFigures,
   planProblems,
   type PlanField,
   savedBanner,
+  tenths,
   usd,
 } from './plan'
 import { currentPlan, savePlan, useDiscipline } from './store'
@@ -64,7 +73,8 @@ function PlanEditor() {
   const [focusRule, setFocusRule] = useState<string | null>(null)
 
   const plan = useMemo(() => planFromForm(form), [form])
-  const problems = planProblems(plan)
+  // A field whose text does not read as one number says why, ahead of the plan's own checks (T-PD-08 B1).
+  const problems: Partial<Record<PlanField, string>> = { ...planProblems(plan), ...formProblems(form) }
   const facts = planFacts(plan)
   const fig = planFigures(plan)
   const dirty = !samePlan(saved?.plan ?? null, plan)
@@ -134,6 +144,7 @@ function PlanEditor() {
       onChangeText={(s) => set(k, s)}
       placeholder={placeholder}
       prefix={unit === '$' ? '$' : undefined}
+      reads={unit === '$' ? normalisedUsd(form[k]) : null}
       suffix={unit === '%' || unit === '×' ? unit : undefined}
       value={form[k]}
       {...extra}
@@ -189,14 +200,14 @@ function PlanEditor() {
       {num('capitalUsd', 'Trading capital', '$', '0.00', { helper: 'The money you trade with, in US dollars.' })}
       {num('availableUsd', 'Available to trade', '$', '0.00', {
         computed:
-          plan.availableUsd !== null && fig.reserveUsd !== null && fig.reservePct !== null
-            ? `Kept in reserve: ${usd(fig.reserveUsd)}, ${pct1(fig.reservePct)} of capital.`
+          plan.availableUsd !== null && fig.reserveMicro !== null && fig.reservePctTenths !== null
+            ? `Kept in reserve: ${microUsd(fig.reserveMicro)}, ${tenths(fig.reservePctTenths)}% of capital.`
             : null,
       })}
       {num('monthlyTargetPct', 'Monthly target', '%', '0.0', {
         computed:
-          fig.monthlyTargetUsd !== null && plan.capitalUsd !== null
-            ? `That is ${usd(fig.monthlyTargetUsd)} a month on ${usd(plan.capitalUsd)}.`
+          fig.monthlyTargetMicro !== null && plan.capitalUsd !== null
+            ? `That is ${microUsd(fig.monthlyTargetMicro)} a month on ${usd(plan.capitalUsd)}.`
             : null,
         helper: 'Your own aim. No trade is judged by it.',
         optional: true,
@@ -232,10 +243,10 @@ function PlanEditor() {
       )}
       {num('marginPerTradeUsd', 'Margin per trade', '$', '0.00', {
         computed:
-          fig.positionUsd !== null
+          fig.positionMicro !== null
             ? spot
-              ? `Position size: ${usd(fig.positionUsd)}.`
-              : `Position size: ${usd(fig.positionUsd)} (margin × leverage).`
+              ? `Position size: ${microUsd(fig.positionMicro)}.`
+              : `Position size: ${microUsd(fig.positionMicro)} (margin × leverage).`
             : null,
         helper: 'The money you put into one trade.',
       })}
@@ -247,12 +258,12 @@ function PlanEditor() {
         <View style={{ flex: 1 }}>{num('stopLossPct', 'Stop loss', '%', '0.0')}</View>
         <View style={{ flex: 1 }}>{num('takeProfitPct', 'Take profit', '%', '0.0')}</View>
       </View>
-      {fig.rewardToRisk !== null ? (
-        <T tone={color.ink2} variant="note">{`Reward to risk: ${one(fig.rewardToRisk)} to 1.`}</T>
+      {fig.rewardToRiskTenths !== null ? (
+        <T tone={color.ink2} variant="note">{`Reward to risk: ${tenths(fig.rewardToRiskTenths)} to 1.`}</T>
       ) : null}
-      {fig.lossAtStopUsd !== null && fig.positionUsd !== null ? (
+      {fig.lossAtStopMicro !== null && fig.positionMicro !== null ? (
         <T tone={color.ink2} variant="note">
-          {`At the stop, a ${usd(fig.positionUsd)} position loses ${usd(fig.lossAtStopUsd)} before fees.`}
+          {`At the stop, a ${microUsd(fig.positionMicro)} position loses ${microUsd(fig.lossAtStopMicro)} before fees.`}
         </T>
       ) : null}
       <T variant="meta">Both are measured from your entry price.</T>
@@ -264,13 +275,13 @@ function PlanEditor() {
         The app will not place a paper order past these two.
       </T>
       {num('maxLossPerTradeUsd', 'Most I will lose on one trade', '$', '0.00', {
-        computed: fig.maxLossPctOfCapital !== null ? `That is ${pct1(fig.maxLossPctOfCapital)} of your capital.` : null,
+        computed: fig.maxLossPctTenths !== null ? `That is ${tenths(fig.maxLossPctTenths)}% of your capital.` : null,
         extra: pendingLossNote,
       })}
       {num('maxTradesPerDay', 'Most trades in a day', '', '0', {
         computed:
-          fig.dayLossUsd !== null && fig.dayLossPct !== null && plan.maxTradesPerDay !== null
-            ? `If all ${plan.maxTradesPerDay} hit the limit, the day loses ${usd(fig.dayLossUsd)}, ${pct1(fig.dayLossPct)} of your capital.`
+          fig.dayLossMicro !== null && fig.dayLossPctTenths !== null && plan.maxTradesPerDay !== null
+            ? `If all ${plan.maxTradesPerDay} hit the limit, the day loses ${microUsd(fig.dayLossMicro)}, ${tenths(fig.dayLossPctTenths)}% of your capital.`
             : null,
         extra: pendingTradesNote,
         helper: 'A day runs midnight to midnight, your time.',

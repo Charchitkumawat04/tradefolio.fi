@@ -44,24 +44,25 @@ describe('formats (PLAN_DIARY.md: $1,250.00, 1.5%, 15 Dec 2026)', () => {
 
 describe('planFigures', () => {
   it('computes reserve, target, position, reward to risk, loss at the stop and the loss shares', () => {
+    // T-PD-08 B2: integer micro-USD and tenths of a per cent; the values are the same as before.
     const f = planFigures(PLAN)
-    expect(f.reserveUsd).toBe(400)
-    expect(f.reservePct).toBe(40)
-    expect(f.monthlyTargetUsd).toBe(50)
-    expect(f.positionUsd).toBe(500)
-    expect(f.rewardToRisk).toBe(2)
-    expect(f.lossAtStopUsd).toBe(5)
-    expect(f.maxLossPctOfCapital).toBe(1)
-    expect(f.dayLossUsd).toBe(30)
-    expect(f.dayLossPct).toBe(3)
+    expect(f.reserveMicro).toBe(400_000_000)
+    expect(f.reservePctTenths).toBe(400)
+    expect(f.monthlyTargetMicro).toBe(50_000_000)
+    expect(f.positionMicro).toBe(500_000_000)
+    expect(f.rewardToRiskTenths).toBe(20)
+    expect(f.lossAtStopMicro).toBe(5_000_000)
+    expect(f.maxLossPctTenths).toBe(10)
+    expect(f.dayLossMicro).toBe(30_000_000)
+    expect(f.dayLossPctTenths).toBe(30)
   })
 
   it('empty available means all of the capital', () => {
-    expect(planFigures({ ...PLAN, availableUsd: null }).reserveUsd).toBe(0)
+    expect(planFigures({ ...PLAN, availableUsd: null }).reserveMicro).toBe(0)
   })
 
   it('spot has no leverage: the position is the margin', () => {
-    expect(planFigures({ ...PLAN, marginMode: 'spot' }).positionUsd).toBe(100)
+    expect(planFigures({ ...PLAN, marginMode: 'spot' }).positionMicro).toBe(100_000_000)
   })
 
   it('leaves a figure out when its inputs are missing, instead of showing a made-up number', () => {

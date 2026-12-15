@@ -4,6 +4,7 @@
 // every function that needs a day or an hour takes the zone offset in minutes east of UTC (`tz`).
 
 import type { AssetId } from '@/features/local/local-store'
+import { microUsd } from '@/features/paper/paper-format'
 
 export type MarginMode = 'spot' | 'isolated' | 'cross'
 export type Market = 'spot' | 'perp'
@@ -72,26 +73,50 @@ export const EMPTY_PLAN: TradingPlan = {
   takeProfitPct: null,
 }
 
+// ---- exact numbers (T-PD-08 B1, B2) -------------------------------------------------------------------------------------
+// Money is compared and computed in integer micro-USD and percentages in hundredths of a per cent; a value is rounded
+// once, when it is shown. The form takes money in whole cents and per cents to two decimals, so these are exact.
+
+export const MICRO = 1_000_000
+/** Capital and money available: at most this. */
+export const MAX_CAPITAL_USD = 1_000_000_000
+/** Margin per trade and the loss limit: at most this, so margin × 100× leverage × a stop stays a safe integer. */
+export const MAX_TRADE_USD = 10_000_000
+
+/** Dollars → integer micro-USD. */
+export const toMicro = (n: number) => Math.round(n * MICRO)
+/** Per cent → integer hundredths of a per cent (1.5% → 150). */
+export const toBp = (n: number) => Math.round(n * 100)
+
+/** a × b ÷ d for integers, rounded half away from zero, exactly (BigInt, so the product cannot lose digits). */
+export function mulDivRound(a: number, b: number, d: number): number {
+  const zero = BigInt(0)
+  const n = BigInt(a) * BigInt(b)
+  const den = BigInt(d)
+  const an = n < zero ? -n : n
+  const ad = den < zero ? -den : den
+  const q = (BigInt(2) * an + ad) / (BigInt(2) * ad)
+  return Number(n < zero !== den < zero ? -q : q)
+}
+
 // ---- formats (PLAN_DIARY.md: $1,250.00, 1.5%, 5×, 09:00, 15 Dec 2026) ------------------------------------------------
 
-export const round2 = (n: number) => Math.round(n * 100) / 100
-const cents = (n: number) => Math.round(n * 100)
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
+/** Dollars → "$1,250.00", via exact micro-USD, half away from zero at the cent. */
 export function usd(n: number): string {
-  const v = round2(Math.abs(n))
-  const body = v.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })
-  return `${n < 0 && v !== 0 ? '−' : ''}$${body}`
+  return microUsd(toMicro(n))
 }
 
-/** One decimal: "40.0%". */
+/** Integer tenths → "1.2" (12), "14.5" (145). */
+export function tenths(t: number): string {
+  const a = Math.abs(t)
+  return `${t < 0 ? '−' : ''}${Math.floor(a / 10)}.${a % 10}`
+}
+
+/** One decimal: "40.0%". For a percentage that arrives as a float (a signal's stop); plan figures use `tenths`. */
 export function pct1(n: number): string {
-  return `${(Math.round(n * 10) / 10).toFixed(1)}%`
-}
-
-/** One decimal, no unit: "2.0". */
-export function one(n: number): string {
-  return (Math.round(n * 10) / 10).toFixed(1)
+  return `${tenths(Math.round(n * 10))}%`
 }
 
 /** A percentage without trailing zeros: "1", "1.5". */
@@ -135,25 +160,39 @@ export function deviceTz(): number {
 // ---- computed lines ----------------------------------------------------------------------------------------------------
 
 const has = (n: number | null | undefined): n is number => typeof n === 'number' && Number.isFinite(n)
+/** Typed, but not a number (the form gives NaN for text it cannot read). */
+const unreadable = (n: number | null | undefined) => typeof n === 'number' && !Number.isFinite(n)
+
+/** Integer micro-USD of a money field inside its bounds, else null (a figure is never built from an out-of-range value). */
+function moneyMicro(n: number | null, max: number): number | null {
+  return has(n) && n >= 0 && n <= max ? toMicro(n) : null
+}
+
+/** Hundredths of a per cent of a stop or target inside (0, 100), else null. */
+function exitBp(n: number | null): number | null {
+  return has(n) && n > 0 && n < 100 ? toBp(n) : null
+}
 
 export interface PlanFigures {
-  reserveUsd: number | null
-  reservePct: number | null
-  monthlyTargetUsd: number | null
+  reserveMicro: number | null
+  /** Tenths of a per cent of capital. */
+  reservePctTenths: number | null
+  monthlyTargetMicro: number | null
   /** Margin × leverage (spot: the margin). */
-  positionUsd: number | null
-  rewardToRisk: number | null
+  positionMicro: number | null
+  /** Tenths: 12 is "1.2 to 1". */
+  rewardToRiskTenths: number | null
   /** Position × stop loss, before fees. */
-  lossAtStopUsd: number | null
-  maxLossPctOfCapital: number | null
-  /** Most trades in a day × most to lose on one trade. */
-  dayLossUsd: number | null
-  dayLossPct: number | null
+  lossAtStopMicro: number | null
+  maxLossPctTenths: number | null
+  /** Most trades in a day × the loss limit at the stop. */
+  dayLossMicro: number | null
+  dayLossPctTenths: number | null
 }
 
 export function effectiveLeverage(p: TradingPlan): number | null {
   if (p.marginMode === 'spot') return 1
-  return has(p.leverage) ? p.leverage : null
+  return has(p.leverage) && Number.isInteger(p.leverage) && p.leverage >= 1 && p.leverage <= 100 ? p.leverage : null
 }
 
 /** Available to trade: what was typed, or all of the capital when it is empty. */
@@ -162,26 +201,30 @@ export function availableOf(p: TradingPlan): number | null {
 }
 
 export function planFigures(p: TradingPlan): PlanFigures {
-  const cap = has(p.capitalUsd) && p.capitalUsd > 0 ? p.capitalUsd : null
-  const avail = availableOf(p)
+  const capM = moneyMicro(p.capitalUsd, MAX_CAPITAL_USD)
+  const cap = capM !== null && capM > 0 ? capM : null
+  const avail = moneyMicro(availableOf(p), MAX_CAPITAL_USD)
   const lev = effectiveLeverage(p)
-  const position = has(p.marginPerTradeUsd) && lev !== null ? round2(p.marginPerTradeUsd * lev) : null
-  const reserve = cap !== null && avail !== null ? round2(cap - avail) : null
-  const dayLoss =
-    has(p.maxTradesPerDay) && has(p.maxLossPerTradeUsd) ? round2(p.maxTradesPerDay * p.maxLossPerTradeUsd) : null
+  const margin = moneyMicro(p.marginPerTradeUsd, MAX_TRADE_USD)
+  const limit = moneyMicro(p.maxLossPerTradeUsd, MAX_TRADE_USD)
+  const trades = has(p.maxTradesPerDay) && Number.isInteger(p.maxTradesPerDay) ? p.maxTradesPerDay : null
+  const sl = exitBp(p.stopLossPct)
+  const tp = exitBp(p.takeProfitPct)
+  const target = has(p.monthlyTargetPct) && p.monthlyTargetPct >= 0 && p.monthlyTargetPct <= 1000
+  const position = margin !== null && lev !== null ? margin * lev : null
+  const reserve = cap !== null && avail !== null ? cap - avail : null
+  const dayLoss = trades !== null && trades >= 1 && trades <= 50 && limit !== null ? trades * limit : null
+  const ofCap = (m: number | null) => (m !== null && cap !== null ? mulDivRound(m, 1000, cap) : null)
   return {
-    dayLossPct: dayLoss !== null && cap !== null ? (dayLoss / cap) * 100 : null,
-    dayLossUsd: dayLoss,
-    lossAtStopUsd: position !== null && has(p.stopLossPct) ? round2((position * p.stopLossPct) / 100) : null,
-    maxLossPctOfCapital: has(p.maxLossPerTradeUsd) && cap !== null ? (p.maxLossPerTradeUsd / cap) * 100 : null,
-    monthlyTargetUsd: cap !== null && has(p.monthlyTargetPct) ? round2((cap * p.monthlyTargetPct) / 100) : null,
-    positionUsd: position,
-    reservePct: reserve !== null && cap !== null ? (reserve / cap) * 100 : null,
-    reserveUsd: reserve,
-    rewardToRisk:
-      has(p.takeProfitPct) && has(p.stopLossPct) && p.stopLossPct > 0
-        ? Math.round((p.takeProfitPct / p.stopLossPct) * 100) / 100
-        : null,
+    dayLossMicro: dayLoss,
+    dayLossPctTenths: ofCap(dayLoss),
+    lossAtStopMicro: position !== null && sl !== null ? mulDivRound(position, sl, 10_000) : null,
+    maxLossPctTenths: ofCap(limit),
+    monthlyTargetMicro: cap !== null && target ? mulDivRound(cap, toBp(p.monthlyTargetPct!), 10_000) : null,
+    positionMicro: position,
+    reserveMicro: reserve,
+    reservePctTenths: ofCap(reserve),
+    rewardToRiskTenths: tp !== null && sl !== null ? mulDivRound(tp, 10, sl) : null,
   }
 }
 
@@ -198,30 +241,39 @@ export interface PlanFact {
 export function planFacts(p: TradingPlan): PlanFact[] {
   const out: PlanFact[] = []
   const f = planFigures(p)
-  const avail = availableOf(p)
-  const m = p.marginPerTradeUsd
-  if (has(m) && avail !== null && cents(m) > cents(avail)) {
-    out.push({ group: 'position', text: `Margin per trade is ${usd(m)}, above the ${usd(avail)} you have available.` })
+  const avail = moneyMicro(availableOf(p), MAX_CAPITAL_USD)
+  const cap = moneyMicro(p.capitalUsd, MAX_CAPITAL_USD)
+  const margin = moneyMicro(p.marginPerTradeUsd, MAX_TRADE_USD)
+  const limit = moneyMicro(p.maxLossPerTradeUsd, MAX_TRADE_USD)
+  const sl = exitBp(p.stopLossPct)
+  const tp = exitBp(p.takeProfitPct)
+  if (margin !== null && avail !== null && margin > avail) {
+    out.push({
+      group: 'position',
+      text: `Margin per trade is ${microUsd(margin)}, above the ${microUsd(avail)} you have available.`,
+    })
   }
-  if (has(p.takeProfitPct) && has(p.stopLossPct) && f.rewardToRisk !== null && p.takeProfitPct < p.stopLossPct) {
+  if (tp !== null && sl !== null && f.rewardToRiskTenths !== null && tp < sl) {
     out.push({
       group: 'exit',
-      text: `Reward to risk is ${one(p.takeProfitPct / p.stopLossPct)} to 1: the stop is further from entry than the target.`,
+      text: `Reward to risk is ${tenths(f.rewardToRiskTenths)} to 1: the stop is further from entry than the target.`,
     })
   }
-  if (f.lossAtStopUsd !== null && has(p.maxLossPerTradeUsd) && cents(f.lossAtStopUsd) > cents(p.maxLossPerTradeUsd)) {
+  if (f.lossAtStopMicro !== null && limit !== null && f.lossAtStopMicro > limit) {
     out.push({
       group: 'limits',
-      text: `Your stop and size risk ${usd(f.lossAtStopUsd)} per trade, above your ${usd(p.maxLossPerTradeUsd)} limit.`,
+      text: `Your stop and size risk ${microUsd(f.lossAtStopMicro)} per trade, above your ${microUsd(limit)} limit.`,
     })
   }
-  if (f.maxLossPctOfCapital !== null && f.maxLossPctOfCapital > 5) {
-    out.push({ group: 'limits', text: `One trade at your limit loses ${pct1(f.maxLossPctOfCapital)} of your capital.` })
+  // Above 5% of capital, compared exactly: limit × 20 > capital.
+  if (limit !== null && cap !== null && cap > 0 && limit * 20 > cap && f.maxLossPctTenths !== null) {
+    out.push({ group: 'limits', text: `One trade at your limit loses ${tenths(f.maxLossPctTenths)}% of your capital.` })
   }
-  if (has(p.maxTradesPerDay) && has(m) && avail !== null && cents(p.maxTradesPerDay * m) > cents(avail)) {
+  const trades = p.maxTradesPerDay
+  if (has(trades) && Number.isInteger(trades) && margin !== null && avail !== null && trades * margin > avail) {
     out.push({
       group: 'limits',
-      text: `${p.maxTradesPerDay} trades at ${usd(m)} margin need ${usd(p.maxTradesPerDay * m)}, above the ${usd(avail)} you have available.`,
+      text: `${trades} trades at ${microUsd(margin)} margin need ${microUsd(trades * margin)}, above the ${microUsd(avail)} you have available.`,
     })
   }
   return out
@@ -233,11 +285,16 @@ export type PlanField = keyof TradingPlan
 
 const ENTER = 'Enter a number.'
 const ABOVE0 = 'Must be above 0.'
+const NOT_A_NUMBER = 'Not a number.'
 
 /** Field → error. Empty when the plan can be saved. */
 export function planProblems(p: TradingPlan): Partial<Record<PlanField, string>> {
   const out: Partial<Record<PlanField, string>> = {}
-  const positive = (k: PlanField, n: number | null, needed: boolean) => {
+  const positive = (k: PlanField, n: number | null, needed: boolean, max?: number) => {
+    if (unreadable(n)) {
+      out[k] = NOT_A_NUMBER
+      return false
+    }
     if (!has(n)) {
       if (needed) out[k] = ENTER
       return false
@@ -246,27 +303,38 @@ export function planProblems(p: TradingPlan): Partial<Record<PlanField, string>>
       out[k] = ABOVE0
       return false
     }
+    if (max !== undefined && n > max) {
+      out[k] = `Must be ${usd(max)} or less.`
+      return false
+    }
     return true
   }
-  const capOk = positive('capitalUsd', p.capitalUsd, true)
-  if (positive('availableUsd', p.availableUsd, false) && capOk && cents(p.availableUsd!) > cents(p.capitalUsd!)) {
+  const capOk = positive('capitalUsd', p.capitalUsd, true, MAX_CAPITAL_USD)
+  if (
+    positive('availableUsd', p.availableUsd, false, MAX_CAPITAL_USD) &&
+    capOk &&
+    toMicro(p.availableUsd!) > toMicro(p.capitalUsd!)
+  ) {
     out.availableUsd = `Above your capital of ${usd(p.capitalUsd!)}.`
   }
-  if (has(p.monthlyTargetPct)) {
+  if (unreadable(p.monthlyTargetPct)) out.monthlyTargetPct = NOT_A_NUMBER
+  else if (has(p.monthlyTargetPct)) {
     if (p.monthlyTargetPct < 0) out.monthlyTargetPct = ABOVE0
     else if (p.monthlyTargetPct > 1000) out.monthlyTargetPct = 'Must be 1,000% or less.'
   }
   if (p.marginMode !== 'spot') {
-    if (!has(p.leverage)) out.leverage = ENTER
+    if (unreadable(p.leverage)) out.leverage = NOT_A_NUMBER
+    else if (!has(p.leverage)) out.leverage = ENTER
     else if (!Number.isInteger(p.leverage) || p.leverage < 1 || p.leverage > 100)
       out.leverage = 'A whole number from 1 to 100.'
   }
-  positive('marginPerTradeUsd', p.marginPerTradeUsd, true)
+  positive('marginPerTradeUsd', p.marginPerTradeUsd, true, MAX_TRADE_USD)
   for (const k of ['stopLossPct', 'takeProfitPct'] as const) {
     if (positive(k, p[k], false) && p[k]! >= 100) out[k] = 'Must be below 100%.'
   }
-  positive('maxLossPerTradeUsd', p.maxLossPerTradeUsd, true)
-  if (!has(p.maxTradesPerDay)) out.maxTradesPerDay = ENTER
+  positive('maxLossPerTradeUsd', p.maxLossPerTradeUsd, true, MAX_TRADE_USD)
+  if (unreadable(p.maxTradesPerDay)) out.maxTradesPerDay = NOT_A_NUMBER
+  else if (!has(p.maxTradesPerDay)) out.maxTradesPerDay = ENTER
   else if (!Number.isInteger(p.maxTradesPerDay) || p.maxTradesPerDay < 1 || p.maxTradesPerDay > 50) {
     out.maxTradesPerDay = 'A whole number from 1 to 50.'
   }
@@ -351,7 +419,7 @@ export function limitsForToday(versions: PlanVersion[], nowSec: number, tz: numb
     maxLossPerTradeUsd: loss,
     maxTradesPerDay: trades,
     pendingLoss:
-      has(current.maxLossPerTradeUsd) && cents(current.maxLossPerTradeUsd) > cents(loss)
+      has(current.maxLossPerTradeUsd) && toMicro(current.maxLossPerTradeUsd) > toMicro(loss)
         ? current.maxLossPerTradeUsd
         : null,
     pendingTrades: has(current.maxTradesPerDay) && current.maxTradesPerDay > trades ? current.maxTradesPerDay : null,

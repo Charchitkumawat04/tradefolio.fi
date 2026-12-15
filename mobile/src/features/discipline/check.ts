@@ -9,14 +9,16 @@
 // loses the same dollars at the stop as the leveraged trade the plan describes.
 
 import type { AssetId } from '@/features/local/local-store'
+import { microUsd } from '@/features/paper/paper-format'
 
 import {
   hourLabel,
   inCoinWindow,
   localDayStart,
+  MICRO,
   planFigures,
-  round2,
   timeLabel,
+  toMicro,
   type TodayLimits,
   type TradingPlan,
   usd,
@@ -75,8 +77,6 @@ export const ROW_NAME: Record<RowId, string> = {
 
 export const ORDER_CHIPS = [100, 500, 1000, 2500] as const
 
-const cents = (n: number) => Math.round(n * 100)
-
 /** "size, my hours, 1 rule". */
 export function breakListOf(rows: CheckRow[], rules: RuleTick[]): string {
   const parts: string[] = []
@@ -87,15 +87,31 @@ export function breakListOf(rows: CheckRow[], rules: RuleTick[]): string {
   return parts.join(', ')
 }
 
+/** The paper order's loss at the signal's stop, integer micro-USD (rounded at the micro-dollar, never at the cent). */
+export function lossAtStopMicro(sizeUsd: number, stopPct: number): number {
+  return Math.round(toMicro(sizeUsd) * stopPct)
+}
+
+/** The largest whole-dollar size whose loss at the stop is within the limit, checked in micro-USD. */
+function largestSizeWithin(limitMicro: number, stopPct: number): number {
+  if (stopPct <= 0) return 0
+  let s = Math.floor(limitMicro / MICRO / stopPct)
+  while (s > 0 && lossAtStopMicro(s, stopPct) > limitMicro) s -= 1
+  while (lossAtStopMicro(s + 1, stopPct) <= limitMicro) s += 1
+  return s
+}
+
 export function preTradeCheck(i: CheckInput): CheckOutcome {
   const p = i.plan
-  const position = planFigures(p).positionUsd ?? 0
-  const limit = i.limits.maxLossPerTradeUsd
+  // Compared in exact integer micro-USD before anything is rounded for display (T-PD-08 B1).
+  const position = planFigures(p).positionMicro ?? 0
+  const limit = toMicro(i.limits.maxLossPerTradeUsd)
   const maxTrades = i.limits.maxTradesPerDay
-  const loss = round2(i.sizeUsd * i.stopPct)
+  const size = toMicro(i.sizeUsd)
+  const loss = lossAtStopMicro(i.sizeUsd, i.stopPct)
 
-  const sizeOk = cents(i.sizeUsd) <= cents(position)
-  const lossOk = cents(loss) <= cents(limit)
+  const sizeOk = size <= position
+  const lossOk = loss <= limit
   const tradesOk = i.tradesToday < maxTrades
   const where = inCoinWindow(p, i.asset, i.nowSec, i.tz)
   const coin = p.coins[i.asset]
@@ -105,13 +121,13 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
       id: 'size',
       name: ROW_NAME.size,
       state: sizeOk ? 'pass' : 'mismatch',
-      text: `${usd(i.sizeUsd)}, ${sizeOk ? 'within' : 'above'} your ${usd(position)} position size.`,
+      text: `${microUsd(size)}, ${sizeOk ? 'within' : 'above'} your ${microUsd(position)} position size.`,
     },
     {
       id: 'loss',
       name: ROW_NAME.loss,
       state: lossOk ? 'pass' : 'hard',
-      text: `${usd(loss)} before fees, ${lossOk ? 'within' : 'above'} your ${usd(limit)} limit.`,
+      text: `${microUsd(loss)} before fees, ${lossOk ? 'within' : 'above'} your ${microUsd(limit)} limit.`,
     },
     {
       id: 'trades',
@@ -149,10 +165,10 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
       title: 'Done for today',
     }
   } else if (!lossOk) {
-    const maxSize = i.stopPct > 0 ? Math.floor(limit / i.stopPct) : 0
+    const maxSize = largestSizeWithin(limit, i.stopPct)
     hardBanner = {
       body:
-        `At ${usd(i.sizeUsd)} this trade loses ${usd(loss)} at the stop. Your limit is ${usd(limit)}. ` +
+        `At ${microUsd(size)} this trade loses ${microUsd(loss)} at the stop. Your limit is ${microUsd(limit)}. ` +
         (maxSize >= ORDER_CHIPS[0]
           ? `Sizes up to ${usd(maxSize)} stay within it.`
           : 'No size on this card stays within it.'),

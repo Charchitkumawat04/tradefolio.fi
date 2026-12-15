@@ -4,8 +4,10 @@
 import type { Order, OrderStatus } from '@/features/data/api'
 import type { AssetId } from '@/features/local/local-store'
 
+import { signedMicroUsd } from '@/features/paper/paper-format'
+
 import { breakListOf, type CheckRow, type RuleTick } from './check'
-import { usd } from './plan'
+import { mulDivRound } from './plan'
 
 export interface DiaryResult {
   status: 'CLOSED' | 'CANCELLED'
@@ -78,8 +80,8 @@ export function entryBreakList(e: DiaryEntry): string {
 export function resultText(e: DiaryEntry): string {
   if (e.result?.status === 'CANCELLED' || e.orderStatus === 'CANCELLED') return 'Cancelled before it filled'
   if (e.result?.status === 'CLOSED' && e.result.pnlMicro !== null) {
-    const v = e.result.pnlMicro / 1_000_000
-    return `${v > 0 ? '+' : ''}${usd(v)} after costs`
+    // From the ledger's integer micro-USD, rounded once (T-PD-08 B2).
+    return `${signedMicroUsd(e.result.pnlMicro)} after costs`
   }
   if (e.state === 'unknown' || e.state === 'sending') return 'Waiting for the order’s answer'
   if (e.orderStatus === 'PENDING') return 'Waiting to fill'
@@ -129,7 +131,7 @@ export function scoreView(s: { closed: number; followed: number; share: number |
   if (s.closed === 0) return { figure: null, line: 'No closed trades yet.' }
   if (s.closed < 5) return { figure: `${s.followed} of ${s.closed}`, line: 'closed trades followed the plan.' }
   return {
-    figure: `${Math.round((s.share ?? 0) * 100)}%`,
+    figure: `${mulDivRound(s.followed, 100, s.closed)}%`,
     line: `${s.followed} of ${s.closed} closed trades followed the plan.`,
   }
 }
