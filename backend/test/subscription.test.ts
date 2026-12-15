@@ -3,6 +3,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
+import { runHousekeeping } from "../src/lib/limits.ts";
 import { associatedTokenAddress } from "../src/lib/solana.ts";
 import { b64, H, newWallet, resetDb } from "./helpers.ts";
 import { ATA_VECTORS, type Entry, FAKE_RPC_URL, fakeRpc, fixtureAddress, type RpcControl, TOKEN_2022, tokenPayTx, txSig, USDC_MINT } from "./solana-fixtures.ts";
@@ -185,6 +186,78 @@ describe("T-PD-05 addendum: rate-limited RPC and unsupported transaction version
     expect(rpc.calls.filter((c) => c.method === "getTransaction")).toHaveLength(1); // a final answer is not retried
     expect((await verify(r, u, p.sig)).json.code).toBe("TX_VERSION_UNSUPPORTED"); // stable, and recorded once
     expect(await count("SELECT COUNT(*) AS n FROM payment_reconciliation")).toBe(1);
+  });
+});
+
+describe("T-PD-10 F2: a real payment is never refused for good without a record", () => {
+  const recon = () => env.DB.prepare("SELECT signature, address, reason, amount, paid_ts FROM payment_reconciliation ORDER BY recorded_ts, signature").all<any>().then((x) => x.results);
+
+  it("a payment that landed inside its intent is accepted however late it is reported, while the intent is retained", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u); // lands inside the intent, 20 s before now
+    T.now += 6 * DAY + 23 * 3600; // reported 6 days 23 hours later (the app or the backend was unreachable)
+    await runHousekeeping(env.DB, T.now); // the intent is still retained
+    const v = await verify(r, await session(r, u), p.sig);
+    expect(v.status).toBe(200);
+    expect(v.json).toMatchObject({ active: true, until_ts: T.now + 30 * DAY, signature: p.sig });
+    expect(await recon()).toEqual([]);
+  });
+
+  it("after the 7-day retention the intent is gone: refused before any RPC call, as before", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    T.now += 7 * DAY + 60;
+    await runHousekeeping(env.DB, T.now);
+    const s2 = await session(r, u);
+    const calls = rpc.calls.length;
+    expect((await verify(r, s2, p.sig)).json.code).toBe("REFERENCE_MISSING");
+    expect(rpc.calls.length).toBe(calls);
+  });
+
+  it("every final refusal after a credit into the recipient's account was seen is recorded once, with its code", async () => {
+    const r = appWith();
+    const other = await fixtureAddress("someone-else");
+    const cases: [string, Parameters<typeof payment>[2]][] = [
+      ["REFERENCE_EXPIRED", { blockTime: T.now + DAY + 10 }], // landed after the intent expired
+      ["TX_TOO_OLD", { blockTime: T.now - 3600 }], // landed before the intent was issued
+      ["AMOUNT_TOO_LOW", { amount: 1_000_000n }],
+      ["WRONG_PAYER", { authority: other }],
+      ["REFERENCE_MISSING", { memos: [] }],
+    ];
+    const expected: any[] = [];
+    for (const [code, over] of cases) {
+      T.now = H + 600;
+      let u = await session(r);
+      const p = await payment(r, u, over);
+      if (code === "REFERENCE_EXPIRED") { T.now += DAY + 60; u = await session(r, u); }
+      const v = await verify(r, u, p.sig);
+      expect([v.status, v.json.code], code).toEqual([422, code]);
+      expect((await verify(r, u, p.sig)).json.code, code).toBe(code); // the same answer again, recorded once
+      const tx = entries.get(p.sig)!.tx as any;
+      expected.push({ signature: p.sig, address: u.address, reason: code, amount: String(over?.amount ?? 12_000_000n), paid_ts: tx.blockTime });
+    }
+    const rows = await recon();
+    expect(rows).toHaveLength(cases.length);
+    for (const e of expected) expect(rows).toContainEqual(e);
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(0);
+  });
+
+  it("records nothing when no credit into the recipient's account was seen, or the answer is retryable", async () => {
+    const r = appWith();
+    const cases: [string, Parameters<typeof payment>[2]][] = [
+      ["TX_FAILED", { err: { InstructionError: [0, { Custom: 1 }] } }],
+      ["WRONG_RECIPIENT", { dstAta: OTHER.ata, dstOwner: OTHER.owner }],
+      ["TX_NOT_FINALIZED", { status: "confirmed" }],
+      ["TX_NOT_FOUND", { status: null }],
+    ];
+    for (const [code, over] of cases) {
+      const u = await session(r);
+      const p = await payment(r, u, over);
+      expect((await verify(r, u, p.sig)).json.code, code).toBe(code);
+    }
+    expect(await recon()).toEqual([]);
   });
 });
 

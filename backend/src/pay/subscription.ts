@@ -274,9 +274,31 @@ export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof
   if (found.kind === "not_found") throw refuse(404, "TX_NOT_FOUND", "That transaction was not found on chain yet.");
   if (found.kind === "not_finalized") throw refuse(409, "TX_NOT_FINALIZED", "That transaction is not finalized yet. Try again in a few seconds.");
   const tx = found.tx;
-  const now = clock();
+  // T-PD-10 F2: no age limit on the report. A payment is bound to one of this wallet's intents by the rules below, and the
+  // signature is a primary key, so a payment that landed inside its intent counts however late it is reported, for as long as the
+  // intent is retained (7 days). Every final refusal from here on, for a transaction that credited the recipient's account, is
+  // recorded for reconciliation: the money may be real.
+  try {
+    return await grant(db, env, cfg, address, signature, tx, named, clock, noRef, redeemed);
+  } catch (e) {
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.code !== "SIGNATURE_ALREADY_REDEEMED") {
+      // A failed transaction is reverted on chain: it moved nothing, whatever its balance lists say.
+      const credit = tx.failed ? 0n : tokenDelta(tx, (b) => b.mint === cfg.mint && tx.keys[b.index]?.pubkey === cfg.recipientAta);
+      if (credit > 0n) {
+        const ref = named?.reference ?? namedReferences(tx)[0] ?? "unknown";
+        await db.prepare("INSERT OR IGNORE INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts) VALUES (?1,?2,?3,?4,?5,?6,?7)")
+          .bind(signature, address, ref, credit.toString(), tx.blockTime, e.code, clock()).run();
+      }
+    }
+    throw e;
+  }
+}
+
+async function grant(
+  db: D1Database, env: PayEnv, cfg: PayConfig, address: string, signature: string, tx: Tx, named: IntentRow | null, clock: () => number,
+  noRef: () => ApiError, redeemed: () => ApiError,
+) {
   if (tx.failed) throw refuse(422, "TX_FAILED", "That transaction failed on chain. Nothing was paid.");
-  if (tx.blockTime < now - cfg.maxAgeS) throw refuse(422, "TX_TOO_OLD", "That transaction is too old to redeem.");
 
   // Exactly one of this wallet's intents, looked up directly by the references the transaction names.
   const names = namedReferences(tx);
