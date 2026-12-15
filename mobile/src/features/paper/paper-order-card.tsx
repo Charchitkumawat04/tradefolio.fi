@@ -153,7 +153,7 @@ export function PaperOrderCard({
         icon="receipt"
         label={action.label}
         loading={place.isPending}
-        onPress={() => plan.onPress(() => place.mutateAsync({ signalId: signal.id, sizeUsd }))}
+        onPress={() => plan.onPress((order) => place.mutateAsync(order))}
         variant={action.variant}
       />
       {blocked ? null : plan.line}

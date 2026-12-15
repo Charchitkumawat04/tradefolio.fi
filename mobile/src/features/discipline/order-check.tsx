@@ -1,8 +1,9 @@
 import { router } from 'expo-router'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useState, useSyncExternalStore } from 'react'
 import { Alert, Pressable, View } from 'react-native'
 
 import { useSignedIn } from '@/features/auth/sign-in-panel'
+import { sessionStore } from '@/features/auth/session-store'
 import type { SignalRecord } from '@/features/data/api'
 import type { FlowResult } from '@/features/paper/order-flow'
 import { usePortfolio } from '@/features/paper/use-paper'
@@ -12,11 +13,12 @@ import { Field } from '@/ui/field'
 import { Banner, Button, Icon, type IconName, Note } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import { canPlace, type CheckOutcome, defaultChip, preTradeCheck, type RowState } from './check'
+import { type CheckOutcome, defaultChip, preTradeCheck, type RowState } from './check'
 import { countToday } from './daily-count'
 import { applyOrder, buildEntry } from './diary'
-import { limitsForToday, pct1, planFigures } from './plan'
-import { useJourney } from './seams'
+import { deviceTz, limitsForToday, pct1, planFigures } from './plan'
+import { useJourney, useJourneyAtTap } from './seams'
+import { formKey, guardedSend, type Recheck, type SeenAtTap, type SendAccess, sendLock } from './send-guard'
 import {
   addEntry,
   currentPlan,
@@ -71,23 +73,57 @@ export interface PlanCheck {
   line: ReactNode
   /** The line after an order is placed: how the diary records it ((c).6). */
   after: ReactNode
-  /** Run the check again at the tap, write the diary entry, then send with `send`. */
-  onPress: (send: () => Promise<FlowResult>) => void
+  /**
+   * The tap. Takes the one send lock (a second tap does nothing), runs the check again on fresh values inside it, writes
+   * the diary entry, then sends with `send` and exactly the inputs that were checked (T-PD-08 A3).
+   */
+  onPress: (send: (order: CheckedOrder) => Promise<FlowResult>) => void
 }
+
+/** What goes to the order flow: exactly the inputs that were checked (T-PD-08 A3). */
+export interface CheckedOrder {
+  signalId: string
+  sizeUsd: number
+  expect: { sl_pct?: number; tp_pct?: number }
+}
+
+interface FormState {
+  key: string
+  ticked: string[]
+  reasoning: string
+  touched: boolean
+}
+const blankForm = (key: string): FormState => ({ key, reasoning: '', ticked: [], touched: false })
 
 export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   const access = useDiaryAccess()
   const s = useDisciplineNow()
   const portfolio = usePortfolio()
   const journey = useJourney()
+  const journeyAtTap = useJourneyAtTap()
   const { session } = useSignedIn()
-  const [ticked, setTicked] = useState<string[]>([])
-  const [reasoning, setReasoning] = useState('')
-  const [reasonTouched, setReasonTouched] = useState(false)
-  const [last, setLast] = useState<{ entryId: string; text: string } | null>(null)
-  const [countFailed, setCountFailed] = useState(false)
+  const wallet = session?.address ?? ''
+  const busy = useSyncExternalStore(sendLock.subscribe, sendLock.busy, sendLock.busy)
 
   const planV = access === 'open' ? s.plan : null
+  // T-PD-08 A3: the ticks and the reason belong to this signal, plan version, journey and account; a change of any of
+  // them clears them. What the screen said after a tap belongs to this wallet and signal.
+  const key = formKey({ journey, planVersion: planV?.version ?? null, signalId: signal.id, wallet })
+  const [form, setForm] = useState<FormState>(() => blankForm(key))
+  const f = form.key === key ? form : blankForm(key)
+  const ticked = f.ticked
+  const reasoning = f.reasoning
+  const reasonTouched = f.touched
+  const setTicked = (next: (t: string[]) => string[]) => setForm({ ...f, ticked: next(f.ticked) })
+  const setReasoning = (reasoning: string) => setForm({ ...f, reasoning })
+  const setReasonTouched = (touched: boolean) => setForm({ ...f, touched })
+  const [lastState, setLast] = useState<{ wallet: string; entryId: string; text: string } | null>(null)
+  const last = lastState?.wallet === wallet ? lastState : null
+  const noticeKey = `${wallet}|${signal.id}`
+  const [noticeState, setNotice] = useState<{ key: string; title: string; lines: string[] } | null>(null)
+  const notice = noticeState?.key === noticeKey ? noticeState : null
+
+  const sendAccess: SendAccess = planV ? 'checked' : 'unchecked'
   const asset = assetOf(signal)
   const outcome: CheckOutcome | null =
     planV && s.limits
@@ -105,85 +141,181 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
       : null
   const reasonMissing = reasoning.trim().length === 0
 
-  async function place(send: () => Promise<FlowResult>, confirmedBreak: boolean) {
+  // What the user sees now; compared at the tap with the same values read again inside the lock.
+  const seenNow: SeenAtTap = {
+    access: sendAccess,
+    breakList: outcome?.breakList ?? '',
+    journey,
+    limits: planV && s.limits ? { loss: s.limits.maxLossPerTradeUsd, trades: s.limits.maxTradesPerDay } : null,
+    outcome: outcome?.outcome ?? null,
+    planVersion: planV?.version ?? null,
+    signalId: signal.id,
+    sizeUsd,
+    stopPct: signal.sl_pct ?? null,
+    wallet,
+  }
+
+  /** Everything again, fresh: time, zone, wallet, journey, access, the plan in force, today's limits and count. */
+  async function recheck(): Promise<Recheck> {
     const now = clock()
-    let fresh: CheckOutcome | null = null
-    if (planV) {
-      // Again at the tap, with a fresh clock and a fresh count, exactly as eligibility is (c).3. T-PD-08 A4: by wallet
-      // and distinct order id across journeys, in today's fixed window, and only if a server list was read today.
-      const latest = await portfolio.refetch().catch(() => null)
-      if (latest?.isSuccess && latest.data) recordOrders(latest.data.orders, Math.floor(latest.dataUpdatedAt / 1000))
-      const st = getDiscipline()
-      const day = rollDay(now, s.tz)
-      const counted = countToday(day, st.ledger, st.diary, st.wallet ?? '')
-      if (!counted.trusted) {
-        setCountFailed(true)
-        return
-      }
-      setCountFailed(false)
-      const count = counted.count
-      const limits = limitsForToday(st.versions, now, s.tz, day.start)
-      if (!limits) return
-      fresh = preTradeCheck({
-        asset,
-        limits,
-        nowSec: now,
-        plan: planV.plan,
-        sizeUsd,
-        stopPct: signal.sl_pct ?? 0,
-        tickedRuleIds: ticked,
-        tradesToday: count,
-        tz: s.tz,
-      })
-      if (!canPlace(fresh, { confirmedBreak, reasoning })) return
-    }
-    const id = newEntryId()
-    addEntry(
-      buildEntry({
-        claim: plainRuleName(signal),
-        confirmedBreak: confirmedBreak && !!fresh && fresh.outcome === 'breaks',
-        id,
-        journey,
-        nowSec: now,
-        planVersion: planV?.version ?? null,
-        reasoning,
-        rows: fresh?.rows ?? [],
-        rules: fresh?.rules ?? [],
-        signal,
-        sizeUsd,
-        wallet: session?.address ?? '',
-      }),
-    )
-    let r: FlowResult
-    try {
-      r = await send()
-    } catch {
-      removeEntry(id)
-      return
-    }
-    if (r.kind === 'placed') {
-      const e = getDiscipline().diary.find((x) => x.id === id)
-      if (e) updateEntry(id, applyOrder(e, r.order))
-    } else if (r.kind === 'unknown') {
-      updateEntry(id, { key: r.pending.key, state: 'unknown' })
-    } else {
-      // Refused or not sent: nothing is written and today's count does not rise ((c).6).
-      removeEntry(id)
-      return
-    }
-    if (planV && fresh) {
-      const list = fresh.breakList
-      setLast({
-        entryId: id,
-        text: list ? `In your diary as: Broke the plan (${list}).` : 'In your diary as: Followed the plan.',
-      })
-      setTicked([])
-      setReasoning('')
-      setReasonTouched(false)
-    } else {
-      setLast({ entryId: id, text: 'In your diary as: No plan at the time.' })
+    const tz = deviceTz()
+    const freshWallet = sessionStore.snapshot()?.address ?? ''
+    const j = await journeyAtTap()
+    const acc = sendAccess
+    const base: SeenAtTap = { ...seenNow, access: acc, breakList: '', journey: j, limits: null, outcome: null, planVersion: null, wallet: freshWallet }
+    if (acc !== 'checked') return { outcome: null, seen: base }
+    let st = getDiscipline()
+    if (st.status !== 'ready' || (st.wallet ?? '') !== freshWallet) return { blocked: UNREADABLE_TITLE, outcome: null, seen: base }
+    const plan = currentPlan(st)
+    if (!plan) return { outcome: null, seen: base }
+    // Today's count (A4): a fresh server list, by wallet and distinct order id, in today's fixed window.
+    const latest = await portfolio.refetch().catch(() => null)
+    if (latest?.isSuccess && latest.data) recordOrders(latest.data.orders, Math.floor(latest.dataUpdatedAt / 1000))
+    st = getDiscipline()
+    const day = rollDay(now, tz)
+    const counted = countToday(day, st.ledger, st.diary, st.wallet ?? '')
+    if (!counted.trusted) return { blocked: COUNT_UNTRUSTED_TITLE, outcome: null, seen: base }
+    const limits = limitsForToday(st.versions, now, tz, day.start)
+    if (!limits) return { blocked: UNREADABLE_TITLE, outcome: null, seen: base }
+    const o = preTradeCheck({
+      asset,
+      limits,
+      nowSec: now,
+      plan: plan.plan,
+      sizeUsd,
+      stopPct: signal.sl_pct ?? 0,
+      tickedRuleIds: ticked,
+      tradesToday: counted.count,
+      tz,
+    })
+    return {
+      outcome: o,
+      seen: {
+        ...base,
+        breakList: o.breakList,
+        limits: { loss: limits.maxLossPerTradeUsd, trades: limits.maxTradesPerDay },
+        outcome: o.outcome,
+        planVersion: plan.version,
+      },
     }
   }
+
+  /** Inside the lock, after the fresh check passed: the diary entry first, then the one send. */
+  async function write(
+    fresh: Recheck,
+    confirmedBreak: boolean,
+    send: (order: CheckedOrder) => Promise<FlowResult>,
+  ): Promise<'sent' | 'not-written'> {
+    const o = fresh.outcome
+    const id = newEntryId()
+    let written = true
+    try {
+      addEntry(
+        buildEntry({
+          claim: plainRuleName(signal),
+          confirmedBreak: confirmedBreak && o?.outcome === 'breaks',
+          id,
+          journey: fresh.seen.journey,
+          nowSec: clock(),
+          planVersion: fresh.seen.planVersion,
+          reasoning,
+          rows: o?.rows ?? [],
+          rules: o?.rules ?? [],
+          signal,
+          sizeUsd,
+          wallet: fresh.seen.wallet,
+        }),
+      )
+    } catch {
+      // A checked order is never sent without its entry (it holds today's slot). An unchecked one may go without.
+      if (o) return 'not-written'
+      written = false
+    }
+    const safely = (fn: () => void) => {
+      try {
+        if (written) fn()
+      } catch {
+        // The store refused (it became unreadable): the order's own record in the portfolio remains.
+      }
+    }
+    let r: FlowResult
+    try {
+      r = await send({ expect: { sl_pct: signal.sl_pct, tp_pct: signal.tp_pct }, signalId: signal.id, sizeUsd })
+    } catch {
+      safely(() => removeEntry(id))
+      return 'sent'
+    }
+    if (r.kind === 'placed') {
+      const order = r.order
+      safely(() => {
+        const e = getDiscipline().diary.find((x) => x.id === id)
+        if (e) updateEntry(id, applyOrder(e, order))
+      })
+    } else if (r.kind === 'unknown') {
+      const k = r.pending.key
+      safely(() => updateEntry(id, { key: k, state: 'unknown' }))
+    } else {
+      // Refused or not sent: nothing is written and today's count does not rise ((c).6).
+      safely(() => removeEntry(id))
+      return 'sent'
+    }
+    if (!written) return 'sent'
+    const list = o?.breakList ?? ''
+    setLast({
+      entryId: id,
+      text: !o
+        ? 'In your diary as: No plan at the time.'
+        : list
+          ? `In your diary as: Broke the plan (${list}).`
+          : 'In your diary as: Followed the plan.',
+      wallet: fresh.seen.wallet,
+    })
+    setForm(blankForm(key))
+    return 'sent'
+  }
+
+  async function run(send: (order: CheckedOrder) => Promise<FlowResult>, confirmedBreak: boolean) {
+    setNotice(null)
+    const r = await guardedSend({
+      confirmedBreak,
+      lock: sendLock,
+      reasoning,
+      recheck,
+      seen: seenNow,
+      send: (fresh) => write(fresh, confirmedBreak, send),
+    }).catch(() => ({ kind: 'blocked' as const, reason: 'Nothing was sent. Try again.' }))
+    if (r.kind === 'changed') setNotice({ key: noticeKey, lines: r.changes, title: 'Nothing was sent. Since you checked:' })
+    else if (r.kind === 'blocked') setNotice({ key: noticeKey, lines: ['Nothing was sent.'], title: r.reason })
+    else if (r.result === 'not-written')
+      setNotice({ key: noticeKey, lines: [], title: 'Your diary could not be saved, so nothing was sent.' })
+  }
+
+  /** The tap: one lock from here to the end of the send (A3). */
+  function onPress(send: (order: CheckedOrder) => Promise<FlowResult>) {
+    if (!sendLock.acquire()) return
+    if (outcome && reasonMissing) {
+      setReasonTouched(true)
+      sendLock.release()
+      return
+    }
+    if (outcome?.outcome === 'breaks') {
+      Alert.alert(
+        'Place a trade that breaks your plan?',
+        outcome.alertBody,
+        [
+          { onPress: () => sendLock.release(), style: 'cancel', text: 'Go back' },
+          { onPress: () => void run(send, true), text: 'Place it anyway' },
+        ],
+        { cancelable: true, onDismiss: () => sendLock.release() },
+      )
+      return
+    }
+    void run(send, false)
+  }
+
+  const noticeBanner = notice ? (
+    <Banner body={notice.lines.join(' ') || undefined} kind="warning" title={notice.title} />
+  ) : null
 
   const offer =
     !s.plan && !s.planOffered ? (
@@ -241,12 +373,12 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     return {
       active: false,
       after,
-      banner: null,
+      banner: noticeBanner,
       block: null,
-      button: (label) => ({ disabled: false, label, variant: 'primary' }),
+      button: (label) => ({ disabled: busy, label: busy ? 'Checking…' : label, variant: 'primary' }),
       line: null,
       offer,
-      onPress: (send) => void place(send, false),
+      onPress,
     }
   }
 
@@ -334,8 +466,10 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   )
 
   // T-PD-08 A4: no checked order goes out on a count that cannot be trusted.
-  const countUntrusted = !s.countTrusted || countFailed
-  const banner = countUntrusted ? (
+  const countUntrusted = !s.countTrusted
+  const banner = noticeBanner ? (
+    noticeBanner
+  ) : countUntrusted ? (
     <Banner
       action={<Button label="Try again" onPress={() => void portfolio.refetch()} variant="text" />}
       body={COUNT_UNTRUSTED_BODY}
@@ -352,28 +486,17 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
     banner,
     block,
     button: (label) =>
-      outcome.outcome === 'breaks'
-        ? { disabled: reasonMissing || countUntrusted, label: 'This breaks my plan', variant: 'secondary' }
-        : { disabled: outcome.outcome === 'hard' || reasonMissing || countUntrusted, label, variant: 'primary' },
+      busy
+        ? { disabled: true, label: 'Checking…', variant: outcome.outcome === 'breaks' ? 'secondary' : 'primary' }
+        : outcome.outcome === 'breaks'
+          ? { disabled: reasonMissing || countUntrusted, label: 'This breaks my plan', variant: 'secondary' }
+          : { disabled: outcome.outcome === 'hard' || reasonMissing || countUntrusted, label, variant: 'primary' },
     line: outcome.line ? (
       <T style={{ textAlign: 'center' }} variant="meta">
         {outcome.line}
       </T>
     ) : null,
     offer,
-    onPress: (send) => {
-      if (reasonMissing) {
-        setReasonTouched(true)
-        return
-      }
-      if (outcome.outcome === 'breaks') {
-        Alert.alert('Place a trade that breaks your plan?', outcome.alertBody, [
-          { style: 'cancel', text: 'Go back' },
-          { onPress: () => void place(send, true), text: 'Place it anyway' },
-        ])
-        return
-      }
-      void place(send, false)
-    },
+    onPress,
   }
 }

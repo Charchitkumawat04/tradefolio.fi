@@ -193,12 +193,22 @@ export function checkPendingOrder(deps: OrderFlowDeps): Promise<FlowResult> {
   })
 }
 
-/** One signal plan, one preset size (whole virtual dollars). */
-export function placeFromSignal(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Promise<FlowResult> {
-  return withWalletLock(deps.wallet, () => place(deps, signalId, sizeUsd))
+export interface PlaceOptions {
+  /** T-PD-08 A3: the exits the pre-trade check used; the order is refused if the reloaded signal's differ. */
+  expect?: { sl_pct?: number; tp_pct?: number }
 }
 
-async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Promise<FlowResult> {
+/** One signal plan, one preset size (whole virtual dollars). */
+export function placeFromSignal(
+  deps: OrderFlowDeps,
+  signalId: string,
+  sizeUsd: number,
+  opts: PlaceOptions = {},
+): Promise<FlowResult> {
+  return withWalletLock(deps.wallet, () => place(deps, signalId, sizeUsd, opts))
+}
+
+async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number, opts: PlaceOptions): Promise<FlowResult> {
   if (!deps.valid()) return { kind: 'aborted' }
   let seconds = deps.cooldownSeconds()
   if (seconds > 0) return { kind: 'cooling', seconds }
@@ -225,6 +235,12 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number): Pr
       error: new OrderRefusal('This signal is no longer in the feed, so no order was placed.'),
       kind: 'not_placed',
     }
+  if (opts.expect && (opts.expect.sl_pct !== signal.sl_pct || opts.expect.tp_pct !== signal.tp_pct)) {
+    return {
+      error: new OrderRefusal("This signal's stop or target changed since it was checked, so no order was placed."),
+      kind: 'not_placed',
+    }
+  }
   const check = canPaperTrade(signal, deps.nowSec())
   if (!check.ok) return { error: new OrderRefusal(`${check.why} No order was placed.`), kind: 'not_placed' }
   const levels = close === null ? null : orderLevels(close, signal.sl_pct!, signal.tp_pct!)

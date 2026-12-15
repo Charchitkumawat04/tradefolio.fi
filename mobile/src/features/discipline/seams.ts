@@ -3,6 +3,7 @@
 // `features/discipline` needs to change.
 
 import {
+  useCapital,
   useCommittedCapitalUsd as useCommittedCapitalUsdFromBackend,
   useJourney as useJourneyFromBackend,
 } from '@/features/capital/use-capital'
@@ -36,4 +37,18 @@ export function useCommittedCapitalUsd(): number | null {
  */
 export function useJourney(): number {
   return useJourneyFromBackend()
+}
+
+/**
+ * T-PD-08 A3: the journey read again at the tap (the capital is refetched); the last known one if that read fails, since
+ * the backend itself refuses an order from a wallet whose commitment it does not have.
+ */
+export function useJourneyAtTap(): () => Promise<number> {
+  const capital = useCapital()
+  const refetch = capital.refetch
+  const known = capital.data?.journey ?? 1
+  return async () => {
+    const r = await refetch().catch(() => null)
+    return r?.data?.journey ?? known
+  }
 }

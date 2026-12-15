@@ -96,6 +96,27 @@ const rec = (over: Partial<PendingOrder> = {}): PendingOrder => ({
   ...over,
 })
 
+describe('T-PD-08 A3: the order sent is the one that was checked', () => {
+  it('refuses before saving or sending when the signal’s stop or target differs from what the check used', async () => {
+    for (const expectExits of [
+      { sl_pct: 0.02, tp_pct: 0.015 },
+      { sl_pct: 0.01, tp_pct: 0.03 },
+    ]) {
+      const { deps, kv, send } = setup()
+      const r = await placeFromSignal(deps, 'sig1', 500, { expect: expectExits })
+      expect(r.kind).toBe('not_placed')
+      expect(send).not.toHaveBeenCalled()
+      expect(kv.data.size).toBe(0)
+    }
+  })
+  it('sends when they match', async () => {
+    const { deps, send } = setup()
+    const r = await placeFromSignal(deps, 'sig1', 500, { expect: { sl_pct: 0.01, tp_pct: 0.015 } })
+    expect(r.kind).toBe('placed')
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('placing an order', () => {
   it('saves the request before sending, sends it, and forgets it once the order is returned', async () => {
     const { deps, kv, send } = setup()

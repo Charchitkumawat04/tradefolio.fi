@@ -13,6 +13,7 @@ import {
   stopTracking,
   type FlowResult,
   type OrderFlowDeps,
+  type PlaceOptions,
   type StopTrackingResult,
 } from './order-flow'
 import { newIdempotencyKey } from './paper-format'
@@ -112,8 +113,9 @@ function flowDeps(s: PaperSession): OrderFlowDeps {
 
 export function usePlaceOrder() {
   const qc = useQueryClient()
-  return useMutation<FlowResult, unknown, { signalId: string; sizeUsd: number }>({
-    mutationFn: ({ signalId, sizeUsd }) => placeFromSignal(flowDeps(captureSession(sessionStore)), signalId, sizeUsd),
+  return useMutation<FlowResult, unknown, { signalId: string; sizeUsd: number } & PlaceOptions>({
+    mutationFn: ({ signalId, sizeUsd, ...opts }) =>
+      placeFromSignal(flowDeps(captureSession(sessionStore)), signalId, sizeUsd, opts),
     onSettled: () => void qc.invalidateQueries({ queryKey: PAPER_KEY }),
   })
 }
