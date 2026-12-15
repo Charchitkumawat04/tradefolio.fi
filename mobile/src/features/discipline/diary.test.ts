@@ -1,0 +1,224 @@
+import { describe, expect, it } from 'vitest'
+
+import type { CheckRow } from './check'
+import {
+  applyOrder,
+  breakSummaries,
+  type DiaryEntry,
+  entryNote,
+  fourCell,
+  noPlanCount,
+  processLabel,
+  processScore,
+  resultText,
+  scoreView,
+  summaryProgress,
+  syncEntries,
+} from './diary'
+
+// T-PD-01 P3 with PLAN_DIARY.md (d): process is judged from the checks made at entry, never from the result; the
+// result is a separate label.
+
+const PASS: CheckRow[] = [
+  { id: 'size', name: 'Size', state: 'pass', text: '' },
+  { id: 'loss', name: 'Loss at the stop', state: 'pass', text: '' },
+  { id: 'trades', name: 'Trades today', state: 'pass', text: '' },
+  { id: 'hours', name: 'My hours', state: 'pass', text: '' },
+]
+const RULES = [
+  { id: 'r1', n: 1, text: 'I enter only after the hourly candle closes', ticked: true },
+  { id: 'r2', n: 2, text: 'I do not add to a losing trade', ticked: true },
+]
+
+let n = 0
+function entry(p: Partial<DiaryEntry> = {}): DiaryEntry {
+  n += 1
+  return {
+    asset: 'SOL',
+    claim: 'Price broke above its 24h high',
+    confirmedBreak: false,
+    createdTs: 1000 + n,
+    id: `e${n}`,
+    key: null,
+    orderId: `o${n}`,
+    orderStatus: 'OPEN',
+    planVersion: 1,
+    reasoning: 'r',
+    result: null,
+    rows: PASS,
+    rules: RULES,
+    signalId: 's',
+    sizeUsd: 500,
+    state: 'placed',
+    wallet: 'w',
+    ...p,
+  }
+}
+/** Broke: rows by id mismatched, and rule numbers left unticked. */
+const broke = (ids: string[], unticked: number[] = []) =>
+  entry({
+    confirmedBreak: true,
+    rows: PASS.map((r) => (ids.includes(r.id) ? { ...r, state: 'mismatch' as const } : r)),
+    rules: RULES.map((r) => (unticked.includes(r.n) ? { ...r, ticked: false } : r)),
+  })
+const closed = (e: DiaryEntry, pnlMicro: number, closedTs = 5000): DiaryEntry => ({
+  ...e,
+  orderStatus: 'CLOSED',
+  result: { closedTs, exitReason: 'TP', pnlMicro, status: 'CLOSED' },
+})
+const noPlan = () => entry({ planVersion: null, rows: [], rules: [] })
+
+describe('processLabel', () => {
+  it('followed when every row passed and every rule was ticked', () => {
+    expect(processLabel(entry())).toBe('followed')
+  })
+  it('broke on any mismatch or unticked rule', () => {
+    expect(processLabel(broke(['hours']))).toBe('broke')
+    expect(processLabel(broke([], [2]))).toBe('broke')
+  })
+  it('no plan at the time', () => {
+    expect(processLabel(noPlan())).toBe('no_plan')
+  })
+  it('never looks at the result', () => {
+    expect(processLabel(closed(entry(), -5_000_000))).toBe('followed')
+    expect(processLabel(closed(broke(['size']), 9_000_000))).toBe('broke')
+  })
+})
+
+describe('resultText (d).1', () => {
+  it('states, then the result after costs, ink in both directions', () => {
+    expect(resultText(entry({ orderStatus: 'PENDING' }))).toBe('Waiting to fill')
+    expect(resultText(entry())).toBe('Open')
+    expect(resultText(closed(entry(), 4_200_000))).toBe('+$4.20 after costs')
+    expect(resultText(closed(entry(), -6_100_000))).toBe('−$6.10 after costs')
+    expect(
+      resultText({ ...entry(), orderStatus: 'CANCELLED', result: { closedTs: 1, exitReason: null, pnlMicro: null, status: 'CANCELLED' } }),
+    ).toBe('Cancelled before it filled')
+  })
+})
+
+describe('fourCell, processScore and scoreView: closed trades with a plan only', () => {
+  const list = [
+    closed(entry(), 2_000_000),
+    closed(entry(), -1_000_000),
+    closed(entry(), 0), // zero after costs is under Loss
+    closed(broke(['size']), 3_000_000),
+    closed(broke([], [1]), -2_000_000),
+    entry(), // open: not counted yet
+    closed(noPlan(), 1_000_000), // no plan: not counted
+    entry({ state: 'not_placed' }),
+  ]
+
+  it('counts the four combinations', () => {
+    expect(fourCell(list)).toEqual({ brokeLoss: 1, brokeProfit: 1, followedLoss: 2, followedProfit: 1 })
+  })
+
+  it('the score is the share of closed trades that followed the plan', () => {
+    expect(processScore(list)).toEqual({ closed: 5, followed: 3, share: 0.6 })
+  })
+
+  it('shows the count alone under 5 closed trades, the per cent from 5', () => {
+    expect(scoreView({ closed: 0, followed: 0, share: null })).toEqual({ figure: null, line: 'No closed trades yet.' })
+    expect(scoreView({ closed: 3, followed: 2, share: 2 / 3 })).toEqual({
+      figure: '2 of 3',
+      line: 'closed trades followed the plan.',
+    })
+    expect(scoreView({ closed: 10, followed: 8, share: 0.8 })).toEqual({
+      figure: '80%',
+      line: '8 of 10 closed trades followed the plan.',
+    })
+  })
+
+  it('counts trades placed without a plan, for the line under the grid', () => {
+    expect(noPlanCount(list)).toBe(1)
+  })
+})
+
+describe('summaryProgress', () => {
+  it('says how many closed trades remain before the next summary', () => {
+    expect(summaryProgress(10)).toBe('Summary after 20 closed trades. 10 to go.')
+    expect(summaryProgress(20)).toBe('Summary after 40 closed trades. 20 to go.')
+    expect(summaryProgress(39)).toBe('Summary after 40 closed trades. 1 to go.')
+  })
+})
+
+describe('breakSummaries (d).3: every 20 closed trades with a plan', () => {
+  it('nothing before 20', () => {
+    expect(breakSummaries(Array.from({ length: 19 }, (_, i) => closed(entry(), 1, i)))).toEqual([])
+  })
+
+  it('one block per 20 in close order; breaks most often first, ties Size, My hours, then rules by number', () => {
+    const list = [
+      ...Array.from({ length: 12 }, (_, i) => closed(entry(), 1_000_000, 100 + i)),
+      ...Array.from({ length: 3 }, (_, i) => closed(broke(['hours']), -1_000_000, 200 + i)),
+      ...Array.from({ length: 2 }, (_, i) => closed(broke(['size'], [2]), 1_000_000, 300 + i)),
+      ...Array.from({ length: 3 }, (_, i) => closed(entry(), -2_000_000, 400 + i)),
+      closed(noPlan(), 1, 450), // not in the count of 20
+      closed(broke(['size']), 1, 500), // the 21st: next block
+    ]
+    const [s, ...rest] = breakSummaries(list)
+    expect(rest).toEqual([])
+    expect(s).toMatchObject({
+      breaks: [
+        { label: 'My hours', times: 3 },
+        { label: 'Size', times: 2 },
+        { label: 'Rule 2: I do not add to a losing trade.', times: 2 },
+      ],
+      followed: 15,
+      from: 1,
+      resultMicro: 12_000_000 - 3_000_000 + 2_000_000 - 6_000_000,
+      to: 20,
+    })
+    expect(s!.cells).toEqual({ brokeLoss: 3, brokeProfit: 2, followedLoss: 3, followedProfit: 12 })
+  })
+})
+
+describe('entryNote (d).2: same look in all four cases, the words differ', () => {
+  it('closed trades', () => {
+    expect(entryNote(closed(entry(), 1))).toEqual({
+      body: 'You followed your plan. The profit is one result. The plan is what you can repeat.',
+      title: 'A good trade',
+    })
+    expect(entryNote(closed(entry(), -1))).toMatchObject({ title: 'A good trade that lost' })
+    expect(entryNote(closed(broke(['size', 'hours']), 1))).toEqual({
+      body: 'You broke your plan: size, my hours. The profit does not change that. The same decision can lose next time.',
+      title: 'A broken plan that paid',
+    })
+    expect(entryNote(closed(broke(['size', 'hours']), -1))).toEqual({
+      body: 'You broke your plan: size, my hours. Look at the check, not at the size of the loss.',
+      title: 'A broken plan',
+    })
+  })
+
+  it('open, and no plan: one line, no panel', () => {
+    expect(entryNote(entry())).toEqual({ line: 'Followed the plan. The result is not in yet, and it will not change this.' })
+    expect(entryNote(broke(['size', 'hours']))).toEqual({
+      line: 'Broke the plan: size, my hours. The result is not in yet, and it will not change this.',
+    })
+    expect(entryNote(noPlan())).toEqual({ line: 'Placed without a plan, so there is nothing to check it against.' })
+  })
+})
+
+describe('applyOrder and syncEntries: the server order fills in the result later', () => {
+  it('a closed order sets the result after costs and the status', () => {
+    const e = applyOrder(entry({ orderId: 'x' }), { exit_reason: 'SL', exit_ts: 9, id: 'x', pnl_micro_usd: -1_200_000, status: 'CLOSED' })
+    expect(e.result).toEqual({ closedTs: 9, exitReason: 'SL', pnlMicro: -1_200_000, status: 'CLOSED' })
+    expect(e.orderStatus).toBe('CLOSED')
+  })
+
+  it('returns the same list when nothing changed', () => {
+    const list = [entry({ orderId: 'a' })]
+    expect(syncEntries(list, [{ id: 'a', status: 'OPEN' }])).toBe(list)
+    expect(syncEntries(list, [{ id: 'a', status: 'PENDING' }])).not.toBe(list)
+  })
+
+  it('an unconfirmed send is matched by its key when "Check order" finds the order', () => {
+    const u = entry({ key: 'k1', orderId: null, state: 'unknown' })
+    expect(syncEntries([u], [], { key: 'k1', order: { id: 'srv', status: 'PENDING' } })[0]).toMatchObject({
+      key: null,
+      orderId: 'srv',
+      orderStatus: 'PENDING',
+      state: 'placed',
+    })
+  })
+})

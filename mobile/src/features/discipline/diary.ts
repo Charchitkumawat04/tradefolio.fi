@@ -1,0 +1,260 @@
+// The diary (T-PD-01 P3, PLAN_DIARY.md part (d)). Each paper trade is labelled twice and separately: process, computed
+// from the checks made at entry and never from the result; and result, profit or loss after costs once it closes. Pure.
+
+import type { Order, OrderStatus } from '@/features/data/api'
+import type { AssetId } from '@/features/local/local-store'
+
+import { breakListOf, type CheckRow, type RuleTick } from './check'
+import { usd } from './plan'
+
+export interface DiaryResult {
+  status: 'CLOSED' | 'CANCELLED'
+  /** Profit or loss after costs, micro-USD; null for an order that never filled. */
+  pnlMicro: number | null
+  closedTs: number | null
+  exitReason: string | null
+}
+
+export interface DiaryEntry {
+  id: string
+  wallet: string
+  /** Unix seconds, when the order was sent. */
+  createdTs: number
+  signalId: string
+  asset: AssetId
+  /** The signal's sentence, e.g. "Price broke above its 24h high". */
+  claim: string
+  sizeUsd: number
+  /** The plan version in force; null when no plan was saved (not judged). */
+  planVersion: number | null
+  /** The four rows as they were at the tap. Empty without a plan. */
+  rows: CheckRow[]
+  /** The rules and their ticks as they were at the tap. */
+  rules: RuleTick[]
+  confirmedBreak: boolean
+  /** "Why this trade?", as typed. Never edited after the order is placed. */
+  reasoning: string
+  /**
+   * sending: the send has started. placed: the server returned the order. unknown: sent, answer lost (the saved order
+   * waits for "Check order"). not_placed: refused; nothing exists, and it is not shown.
+   */
+  state: 'sending' | 'placed' | 'unknown' | 'not_placed'
+  orderId: string | null
+  orderStatus: OrderStatus | null
+  /** The idempotency key of an unconfirmed send, to match it when "Check order" finds the order. */
+  key: string | null
+  result: DiaryResult | null
+}
+
+export type ProcessLabel = 'followed' | 'broke' | 'no_plan'
+
+export const PROCESS_TEXT: Record<ProcessLabel, string> = {
+  broke: 'Broke the plan',
+  followed: 'Followed the plan',
+  no_plan: 'No plan at the time',
+}
+
+/** From the checks only. A result never changes it. */
+export function processLabel(e: DiaryEntry): ProcessLabel {
+  if (e.planVersion === null) return 'no_plan'
+  return e.rows.some((r) => r.state !== 'pass') || e.rules.some((r) => !r.ticked) ? 'broke' : 'followed'
+}
+
+export function entryBreakList(e: DiaryEntry): string {
+  return breakListOf(e.rows, e.rules)
+}
+
+/** Shown in the list and on the entry: "Open", "+$4.20 after costs", ... */
+export function resultText(e: DiaryEntry): string {
+  if (e.result?.status === 'CANCELLED' || e.orderStatus === 'CANCELLED') return 'Cancelled before it filled'
+  if (e.result?.status === 'CLOSED' && e.result.pnlMicro !== null) {
+    const v = e.result.pnlMicro / 1_000_000
+    return `${v > 0 ? '+' : ''}${usd(v)} after costs`
+  }
+  if (e.state === 'unknown' || e.state === 'sending') return 'Waiting for the order’s answer'
+  if (e.orderStatus === 'PENDING') return 'Waiting to fill'
+  return 'Open'
+}
+
+const isPlaced = (e: DiaryEntry) => e.state === 'placed'
+const isClosed = (e: DiaryEntry) => isPlaced(e) && e.result?.status === 'CLOSED' && e.result.pnlMicro !== null
+const profit = (e: DiaryEntry) => (e.result?.pnlMicro ?? 0) > 0
+
+/** Closed trades with a plan, in close order. */
+function judgedClosed(entries: DiaryEntry[]): DiaryEntry[] {
+  return entries
+    .filter((e) => isClosed(e) && processLabel(e) !== 'no_plan')
+    .sort((a, b) => (a.result!.closedTs ?? 0) - (b.result!.closedTs ?? 0) || a.createdTs - b.createdTs)
+}
+
+export interface FourCell {
+  followedProfit: number
+  followedLoss: number
+  brokeProfit: number
+  brokeLoss: number
+}
+
+/** Closed trades with a plan, by process and result. "Profit" is above $0.00 after costs; anything else is "Loss". */
+export function fourCell(entries: DiaryEntry[]): FourCell {
+  const c: FourCell = { brokeLoss: 0, brokeProfit: 0, followedLoss: 0, followedProfit: 0 }
+  for (const e of judgedClosed(entries)) {
+    const f = processLabel(e) === 'followed'
+    c[f ? (profit(e) ? 'followedProfit' : 'followedLoss') : profit(e) ? 'brokeProfit' : 'brokeLoss'] += 1
+  }
+  return c
+}
+
+/** The share of closed trades with a plan that followed it. */
+export function processScore(entries: DiaryEntry[]): { closed: number; followed: number; share: number | null } {
+  const list = judgedClosed(entries)
+  const followed = list.filter((e) => processLabel(e) === 'followed').length
+  return { closed: list.length, followed, share: list.length ? followed / list.length : null }
+}
+
+/** (d).1: under 5 closed trades the figure is the count, from 5 the per cent with the count under it. */
+export function scoreView(s: { closed: number; followed: number; share: number | null }): { figure: string | null; line: string } {
+  if (s.closed === 0) return { figure: null, line: 'No closed trades yet.' }
+  if (s.closed < 5) return { figure: `${s.followed} of ${s.closed}`, line: 'closed trades followed the plan.' }
+  return { figure: `${Math.round((s.share ?? 0) * 100)}%`, line: `${s.followed} of ${s.closed} closed trades followed the plan.` }
+}
+
+/** Trades placed without a plan (not counted), for the line under the grid. Cancelled-before-fill ones are left out. */
+export function noPlanCount(entries: DiaryEntry[]): number {
+  return entries.filter((e) => isPlaced(e) && processLabel(e) === 'no_plan' && e.orderStatus !== 'CANCELLED').length
+}
+
+export const BLOCK = 20
+
+export function summaryProgress(closedWithPlan: number): string {
+  const next = (Math.floor(closedWithPlan / BLOCK) + 1) * BLOCK
+  return `Summary after ${next} closed trades. ${next - closedWithPlan} to go.`
+}
+
+export interface BreakSummary {
+  /** 1-based positions among closed trades with a plan, e.g. 1 to 20. */
+  from: number
+  to: number
+  /** Unix seconds of the first and last order placed in the block. */
+  firstTs: number
+  lastTs: number
+  followed: number
+  cells: FourCell
+  /** Each check broken at least once, most often first; ties Size, My hours, then rules by number. */
+  breaks: { label: string; times: number }[]
+  /** Sum of the results after costs, micro-USD. */
+  resultMicro: number
+}
+
+const ruleLabel = (r: RuleTick) => `Rule ${r.n}: ${/[.!?]$/.test(r.text) ? r.text : `${r.text}.`}`
+
+/** One summary per complete block of 20 closed trades with a plan. Counted on the phone, no model call (criterion 9). */
+export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
+  const list = judgedClosed(entries)
+  const out: BreakSummary[] = []
+  for (let start = 0; start + BLOCK <= list.length; start += BLOCK) {
+    const block = list.slice(start, start + BLOCK)
+    const tally = new Map<string, { label: string; times: number; rank: number }>()
+    const add = (key: string, label: string, rank: number) => {
+      const t = tally.get(key) ?? { label, rank, times: 0 }
+      t.times += 1
+      tally.set(key, t)
+    }
+    for (const e of block) {
+      for (const r of e.rows) {
+        if (r.state === 'pass') continue
+        if (r.id === 'size') add('size', 'Size', 0)
+        else if (r.id === 'hours') add('hours', 'My hours', 1)
+      }
+      for (const r of e.rules) if (!r.ticked) add(`rule:${r.n}:${r.text}`, ruleLabel(r), 2 + r.n)
+    }
+    const breaks = [...tally.values()]
+      .sort((a, b) => b.times - a.times || a.rank - b.rank)
+      .map(({ label, times }) => ({ label, times }))
+    const placedTimes = block.map((e) => e.createdTs)
+    out.push({
+      breaks,
+      cells: fourCell(block),
+      firstTs: Math.min(...placedTimes),
+      followed: block.filter((e) => processLabel(e) === 'followed').length,
+      from: start + 1,
+      lastTs: Math.max(...placedTimes),
+      resultMicro: block.reduce((s, e) => s + (e.result?.pnlMicro ?? 0), 0),
+      to: start + BLOCK,
+    })
+  }
+  return out
+}
+
+/** (d).2: the panel for a closed trade, or one line while it is open or when it had no plan. */
+export function entryNote(e: DiaryEntry): { title: string; body: string } | { line: string } {
+  const p = processLabel(e)
+  if (p === 'no_plan') return { line: 'Placed without a plan, so there is nothing to check it against.' }
+  const list = entryBreakList(e)
+  if (!isClosed(e)) {
+    return {
+      line:
+        p === 'followed'
+          ? 'Followed the plan. The result is not in yet, and it will not change this.'
+          : `Broke the plan: ${list}. The result is not in yet, and it will not change this.`,
+    }
+  }
+  if (p === 'followed') {
+    return profit(e)
+      ? { body: 'You followed your plan. The profit is one result. The plan is what you can repeat.', title: 'A good trade' }
+      : { body: 'You followed your plan. The loss is one result. The plan is what you can repeat.', title: 'A good trade that lost' }
+  }
+  return profit(e)
+    ? {
+        body: `You broke your plan: ${list}. The profit does not change that. The same decision can lose next time.`,
+        title: 'A broken plan that paid',
+      }
+    : { body: `You broke your plan: ${list}. Look at the check, not at the size of the loss.`, title: 'A broken plan' }
+}
+
+type OrderView = Pick<Order, 'id' | 'status'> & Partial<Pick<Order, 'exit_ts' | 'exit_reason' | 'pnl_micro_usd' | 'entry_ts'>>
+
+/** The entry with what the server now says about its order. */
+export function applyOrder(e: DiaryEntry, o: OrderView): DiaryEntry {
+  const base: DiaryEntry = { ...e, key: null, orderId: o.id, orderStatus: o.status, state: 'placed' }
+  if (o.status === 'CLOSED') {
+    return {
+      ...base,
+      result: { closedTs: o.exit_ts ?? null, exitReason: o.exit_reason ?? null, pnlMicro: o.pnl_micro_usd ?? null, status: 'CLOSED' },
+    }
+  }
+  if (o.status === 'CANCELLED') {
+    return { ...base, result: { closedTs: o.exit_ts ?? null, exitReason: null, pnlMicro: null, status: 'CANCELLED' } }
+  }
+  return { ...base, result: null }
+}
+
+const sameResult = (a: DiaryResult | null, b: DiaryResult | null) =>
+  a === b ||
+  (!!a && !!b && a.status === b.status && a.pnlMicro === b.pnlMicro && a.closedTs === b.closedTs && a.exitReason === b.exitReason)
+
+/**
+ * Entries brought up to date with the server's orders. Returns the same array when nothing changed (so the store does
+ * not write). `found` is the answer of a "Check order" for an unconfirmed send: matched by its key.
+ */
+export function syncEntries(entries: DiaryEntry[], orders: OrderView[], found?: { key: string; order: OrderView }): DiaryEntry[] {
+  const byId = new Map(orders.map((o) => [o.id, o]))
+  let changed = false
+  const next = entries.map((e) => {
+    let o = e.orderId ? byId.get(e.orderId) : undefined
+    if (!o && found && e.key === found.key && e.state !== 'placed') o = found.order
+    if (!o) return e
+    const u = applyOrder(e, o)
+    if (
+      u.state === e.state &&
+      u.orderId === e.orderId &&
+      u.orderStatus === e.orderStatus &&
+      u.key === e.key &&
+      sameResult(u.result, e.result)
+    ) {
+      return e
+    }
+    changed = true
+    return u
+  })
+  return changed ? next : entries
+}

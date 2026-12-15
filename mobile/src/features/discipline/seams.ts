@@ -1,0 +1,25 @@
+// The two seams between the discipline system (T-PD-01) and the wallet work of T-PD-04, which lives in
+// `features/subscription` and `features/capital`. T-PD-04 replaces only the bodies of these two hooks; nothing else in
+// `features/discipline` needs to change.
+
+import type { Entitlement } from './access'
+
+/**
+ * The session wallet's subscription to the plan and diary (12 USDC a month).
+ * - `undefined` while the answer is not in;
+ * - `'error'` when it could not be read;
+ * - otherwise `{ active, until }`.
+ * Only read when EXPO_PUBLIC_DIARY_PAYWALL is on. Until T-PD-04 provides it, nobody is entitled, so with the flag on
+ * the plan and diary show the paywall.
+ */
+export function useEntitlement(): Entitlement | 'error' | undefined {
+  return { active: false, until: null }
+}
+
+/**
+ * The paper capital the wallet committed on chain, in US dollars, or `null` when none is committed (or not known yet).
+ * Until T-PD-04 provides it: `null`, and the plan's "Trading capital" is typed by the user as today.
+ */
+export function useCommittedCapitalUsd(): number | null {
+  return null
+}

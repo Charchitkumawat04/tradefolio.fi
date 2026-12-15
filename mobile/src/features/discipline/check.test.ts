@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest'
+
+import { canPlace, defaultChip, preTradeCheck, tradesToday } from './check'
+import type { TodayLimits } from './plan'
+import { IST, PLAN } from './test-fixtures'
+
+// T-PD-01 P2 with PLAN_DIARY.md (c): the pre-trade check on the paper order card. Loss at the stop and trades today are
+// hard limits; size, my hours and unticked rules need "This breaks my plan" and mark the trade.
+
+const ist = (h: number, m = 0, day = 15) => Date.UTC(2026, 11, day, h, m) / 1000 - IST * 60
+const LIMITS: TodayLimits = { maxLossPerTradeUsd: 10, maxTradesPerDay: 3, pendingLoss: null, pendingTrades: null }
+const base = {
+  asset: 'SOL' as const,
+  limits: LIMITS,
+  nowSec: ist(14, 5),
+  plan: PLAN, // position size $500 (100 × 5)
+  sizeUsd: 500,
+  stopPct: 0.015, // the signal's stop: what the paper order uses
+  tickedRuleIds: ['r1', 'r2'],
+  tradesToday: 1,
+  tz: IST,
+}
+const rows = (o: ReturnType<typeof preTradeCheck>) => Object.fromEntries(o.rows.map((r) => [r.id, r]))
+
+describe('preTradeCheck: the four rows (c).3', () => {
+  it('every check passing: follows my plan', () => {
+    const o = preTradeCheck(base)
+    expect(o.rows.map((r) => [r.name, r.state, r.text])).toEqual([
+      ['Size', 'pass', '$500.00, within your $500.00 position size.'],
+      ['Loss at the stop', 'pass', '$7.50 before fees, within your $10.00 limit.'],
+      ['Trades today', 'pass', 'This is trade 2 of 3.'],
+      ['My hours', 'pass', 'SOL, 13:00 to 16:00. It is 14:05.'],
+    ])
+    expect(o.outcome).toBe('follows')
+    expect(o.line).toBe('Follows my plan.')
+    expect(o.hardBanner).toBeNull()
+  })
+
+  it('size is compared with the plan’s position size (margin × leverage)', () => {
+    expect(rows(preTradeCheck({ ...base, sizeUsd: 1000, stopPct: 0.005 })).size).toMatchObject({
+      state: 'mismatch',
+      text: '$1,000.00, above your $500.00 position size.',
+    })
+  })
+
+  it('my hours: outside, any time, and a coin not in the plan', () => {
+    expect(rows(preTradeCheck({ ...base, nowSec: ist(21, 14) })).hours).toMatchObject({
+      state: 'mismatch',
+      text: 'SOL, 13:00 to 16:00. It is 21:14.',
+    })
+    const any = { ...PLAN, coins: { ...PLAN.coins, SOL: { ...PLAN.coins.SOL, anyTime: true } } }
+    expect(rows(preTradeCheck({ ...base, nowSec: ist(4), plan: any })).hours).toMatchObject({
+      state: 'pass',
+      text: 'SOL, any time.',
+    })
+    expect(rows(preTradeCheck({ ...base, asset: 'ETH' })).hours).toMatchObject({
+      state: 'mismatch',
+      text: 'ETH is not in your plan.',
+    })
+  })
+
+  it('rules: each unticked rule is a mismatch, listed in order with its number', () => {
+    const o = preTradeCheck({ ...base, tickedRuleIds: ['r2', 'gone'] })
+    expect(o.rules).toEqual([
+      { id: 'r1', n: 1, text: 'I enter only after the hourly candle closes', ticked: false },
+      { id: 'r2', n: 2, text: 'I do not add to a losing trade', ticked: true },
+    ])
+    expect(o.outcome).toBe('breaks')
+  })
+})
+
+describe('the three outcomes (c).5', () => {
+  it('breaks: names size, my hours and the rule count, in that order', () => {
+    const o = preTradeCheck({ ...base, nowSec: ist(21, 14), sizeUsd: 600, stopPct: 0.01, tickedRuleIds: ['r1'] })
+    expect(o.outcome).toBe('breaks')
+    expect(o.breakList).toBe('size, my hours, 1 rule')
+    expect(o.line).toBe('Does not match: size, my hours, 1 rule.')
+    expect(o.alertBody).toBe('It does not match: size, my hours, 1 rule. The diary will mark it "Broke the plan" whatever the result.')
+    expect(preTradeCheck({ ...base, tickedRuleIds: [] }).breakList).toBe('2 rules')
+  })
+
+  it('loss at the stop past the limit is hard, with the largest size that stays within it', () => {
+    const o = preTradeCheck({ ...base, sizeUsd: 1000 })
+    expect(rows(o).loss).toMatchObject({ state: 'hard', text: '$15.00 before fees, above your $10.00 limit.' })
+    expect(o.outcome).toBe('hard')
+    expect(o.hardBanner).toEqual({
+      body: 'At $1,000.00 this trade loses $15.00 at the stop. Your limit is $10.00. Sizes up to $666.00 stay within it.',
+      title: 'Past your loss limit',
+    })
+  })
+
+  it('when no chip size stays within the limit, it says so', () => {
+    const o = preTradeCheck({ ...base, limits: { ...LIMITS, maxLossPerTradeUsd: 1 }, sizeUsd: 100 })
+    expect(o.hardBanner?.body).toBe(
+      'At $100.00 this trade loses $1.50 at the stop. Your limit is $1.00. No size on this card stays within it.',
+    )
+  })
+
+  it('trades today at the limit is hard: done for today, and it wins over the loss banner', () => {
+    const o = preTradeCheck({ ...base, sizeUsd: 1000, tradesToday: 3 })
+    expect(rows(o).trades).toMatchObject({ state: 'hard', text: 'You have placed 3 of 3 today.' })
+    expect(o.hardBanner).toEqual({
+      body: 'You have placed 3 of 3 trades today. Your plan stops here. Paper orders open again at midnight.',
+      title: 'Done for today',
+    })
+  })
+
+  it('a hard limit outranks a mismatch', () => {
+    expect(preTradeCheck({ ...base, tickedRuleIds: [], tradesToday: 3 }).outcome).toBe('hard')
+  })
+
+  it('the limits that hold today are used, not the newest saved values', () => {
+    const looser = { ...PLAN, maxLossPerTradeUsd: 50, maxTradesPerDay: 9 }
+    expect(preTradeCheck({ ...base, plan: looser, tradesToday: 3 }).outcome).toBe('hard')
+  })
+})
+
+describe('canPlace', () => {
+  const follows = preTradeCheck(base)
+  const breaks = preTradeCheck({ ...base, tickedRuleIds: [] })
+  const hard = preTradeCheck({ ...base, tradesToday: 3 })
+
+  it('needs one line of reasoning, every time', () => {
+    expect(canPlace(follows, { confirmedBreak: false, reasoning: '  ' })).toBe(false)
+    expect(canPlace(follows, { confirmedBreak: false, reasoning: 'Breakout held' })).toBe(true)
+  })
+  it('a break needs the explicit confirmation', () => {
+    expect(canPlace(breaks, { confirmedBreak: false, reasoning: 'x' })).toBe(false)
+    expect(canPlace(breaks, { confirmedBreak: true, reasoning: 'x' })).toBe(true)
+  })
+  it('a hard limit cannot be confirmed past', () => {
+    expect(canPlace(hard, { confirmedBreak: true, reasoning: 'x' })).toBe(false)
+  })
+})
+
+describe('defaultChip (c).2', () => {
+  it('the largest chip not above the position size, else $100', () => {
+    expect(defaultChip(500)).toBe(500)
+    expect(defaultChip(2000)).toBe(1000)
+    expect(defaultChip(5000)).toBe(2500)
+    expect(defaultChip(50)).toBe(100)
+    expect(defaultChip(null)).toBe(500)
+  })
+})
+
+describe('tradesToday: placed since local midnight, not counting cancelled-before-fill', () => {
+  it('counts server orders of today and unconfirmed sends', () => {
+    const n = tradesToday(ist(14), IST, {
+      orders: [
+        { created_ts: ist(0, 1), entry_ts: ist(1), status: 'CLOSED' },
+        { created_ts: ist(9), entry_ts: null, status: 'CANCELLED' }, // cancelled before it filled
+        { created_ts: ist(10), entry_ts: null, status: 'PENDING' },
+        { created_ts: ist(23, 59, 14), entry_ts: null, status: 'OPEN' }, // yesterday
+      ],
+      unconfirmedSendTimes: [ist(12)],
+    })
+    expect(n).toBe(3)
+  })
+
+  it('without the portfolio, counts today’s diary sends', () => {
+    expect(tradesToday(ist(14), IST, { diarySendTimes: [ist(2), ist(3), ist(23, 0, 14)], orders: null, unconfirmedSendTimes: [] })).toBe(2)
+  })
+})
