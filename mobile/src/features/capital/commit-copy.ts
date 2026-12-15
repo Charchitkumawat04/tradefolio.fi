@@ -35,6 +35,26 @@ const BASE: CommitView = {
   waiting: null,
 }
 
+/** T-PD-13: the restart fee's words on the commitment screen (journey 2 and later, when the note carries the fee). */
+export function restartCopy(ctx: { journey: number; to: string }) {
+  return {
+    button: `Pay 5 USDC and start journey ${ctx.journey}`,
+    feeLine: { k: 'Restart fee', v: `5 USDC, to tradefolio.fi · ${ctx.to}` },
+    moneySent: '5 USDC, the restart fee, to tradefolio.fi. Nothing else.',
+    under: 'One payment per restart. Your first journey was free.',
+  }
+}
+
+/** T-PD-13: the kill switch's checkbox names the fee. `n` is the journey that ends. */
+export function killSwitchConsent(n: number): string {
+  return `I end journey ${n}. It stays in my history. I pay 5 USDC to start journey ${n + 1}.`
+}
+
+/** T-PD-13: the server asked for any other fee: refused before the wallet opens. */
+export function restartFeeRefusedText(endsJourney: number): string {
+  return `tradefolio.fi asked for a restart fee other than 5 USDC, so your wallet was not opened. Nothing was paid. Journey ${endsJourney} continues.`
+}
+
 export function commitView(
   s: { status: FlowStatus; notSent: NotSentReason | null; refusedCode: string | null; walletChange?: string | null },
   ctx: { endsJourney: number | null },

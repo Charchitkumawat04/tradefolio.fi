@@ -22,7 +22,12 @@ import {
   type CapitalState,
   type Challenge,
 } from './capital-api'
-import { COMMIT_UNIT_LIMIT, feeLamports } from './compute-budget'
+import { PINNED_MINT } from '@/features/subscription/instructions'
+import { payBackendVerdict } from '@/features/subscription/subscription-api'
+import { deriveAssociatedTokenAddress, TOKEN_ACCOUNT_RENT_LAMPORTS } from '@/features/swap/verify'
+
+import { COMMIT_UNIT_LIMIT, feeLamports, RESTART_UNIT_LIMIT } from './compute-budget'
+import { checkRestartFee, type RestartFee } from './restart-fee'
 import { buildCommitmentTransaction } from './memo-tx'
 import { createKvPendingTxStore } from './pending-tx'
 import { createTxRpc } from './solana-rpc'
@@ -154,7 +159,47 @@ async function fetchNote(wallet: string, target: CommitTarget): Promise<Challeng
     (t, g) => capitalApi.challenge(t, { amountMicroUsd: target.amountMicroUsd, restart: target.endsJourney !== null }, g),
     wallet,
   )
-  return checkChallenge(raw, { ...target, wallet }, Math.floor(Date.now() / 1000))
+  const note = checkChallenge(raw, { ...target, wallet }, Math.floor(Date.now() / 1000))
+  // T-PD-13: the restart fee is checked here, before the note is shown or anything is built.
+  return { ...note, restartFee: await checkRestartFee(raw.restartFeeRaw, { journey: note.journey, wallet }) }
+}
+
+export interface UsdcBalances {
+  usdc: bigint | null
+  lamports: bigint | null
+  needLamports: bigint
+  /** T-PD-10 F4: the one-time deposit to open the recipient's USDC account; 0 when it exists. */
+  depositLamports: bigint
+}
+
+/**
+ * The wallet's own USDC (its canonical account; none = 0), its SOL, and the SOL a USDC transfer to
+ * `recipientTokenAccount` needs with `units` compute units. Shared by the payment and the T-PD-13 restart fee.
+ */
+export function useUsdcBalances(wallet: string | null, recipientTokenAccount: string | null, units: number) {
+  return useQuery({
+    enabled: wallet !== null && recipientTokenAccount !== null,
+    queryFn: async (): Promise<UsdcBalances> => {
+      const w = wallet as string
+      const ata = await deriveAssociatedTokenAddress(w, PINNED_MINT)
+      const [acct, lamports, recipientExists] = await Promise.all([
+        txRpc.tokenAccount(ata),
+        txRpc.lamports(w),
+        txRpc.accountExists(recipientTokenAccount as string),
+      ])
+      const usdc = acct === null ? 0n : acct.mint === PINNED_MINT && acct.owner === w ? acct.amount : null
+      const depositLamports = recipientExists ? 0n : TOKEN_ACCOUNT_RENT_LAMPORTS
+      return { depositLamports, lamports, needLamports: feeLamports(units) + depositLamports, usdc }
+    },
+    queryKey: ['usdc-balances', wallet ?? 'none', recipientTokenAccount ?? 'none', units],
+    retry: 1,
+    staleTime: 15_000,
+  })
+}
+
+/** T-PD-13: the wallet's USDC and SOL for a restart that carries the fee. */
+export function useRestartBalances(wallet: string | null, fee: RestartFee | null | undefined) {
+  return useUsdcBalances(wallet, fee?.recipientTokenAccount ?? null, RESTART_UNIT_LIMIT)
 }
 
 // ---- the flow (one per app: a note that may be on Solana belongs to the wallet, not to a screen) ------------------
@@ -167,6 +212,9 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
     const c = await call((t, g) => capitalApi.capital(t, g), p.wallet)
     return c.committed && c.txSignature === p.signature ? c : null
   },
+  // T-PD-13: a restart moves 5 USDC, so, as for the payment (T-PD-10 F1), its record is cleared only when the backend
+  // agrees (404 TX_NOT_FOUND after the expiry, or 422 TX_FAILED). The commit endpoint answers both.
+  backendVerdict: payBackendVerdict,
   finalityBudgetMs: 75_000,
   isPermanent: capitalIsPermanent,
   kind: 'capital',
@@ -179,7 +227,8 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
     const fresh = note
     const lifetime = await txRpc.latestBlockhash()
     return {
-      built: buildCommitmentTransaction({ lifetime, memo: fresh.memo, wallet }),
+      // T-PD-13: journey 2+ pays its 5 USDC restart fee in this same transaction (the note's checked fee only).
+      built: buildCommitmentTransaction({ fee: fresh.restartFee ?? null, lifetime, memo: fresh.memo, wallet }),
       detail: {
         capital: {
           amountMicroUsd: fresh.amountMicroUsd,

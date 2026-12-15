@@ -542,3 +542,30 @@ describe("T-PD-10 F1: a payment's record is never cleared on the RPC endpoint's 
     expect(store.load('payment', wallet.address)).not.toBeNull()
   })
 })
+
+describe('T-PD-13: a restart moves 5 USDC, so its record too waits for the backend', () => {
+  const verdict = (e: unknown) =>
+    e instanceof ApiError ? (e.code === 'TX_NOT_FOUND' ? 'not-found' : e.code === 'TX_FAILED' ? 'failed' : null) : null
+  it('one wrong RPC answer and an unreachable backend: the record is kept and a second tap sends nothing', async () => {
+    postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'answer lost'))
+    const flow = createWalletTxFlow(deps({ backendVerdict: verdict }))
+    await flow.start({ amount: 1 })
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    postResult = () => Promise.reject(new ApiError(503, 'RPC_UNAVAILABLE', 'x'))
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('unconfirmed')
+    expect(store.load('capital', wallet.address)).not.toBeNull()
+    await flow.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1)
+  })
+  it('cleared once the backend also says TX_NOT_FOUND after the expiry', async () => {
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const flow = createWalletTxFlow(deps({ backendVerdict: verdict }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('expired')
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+})

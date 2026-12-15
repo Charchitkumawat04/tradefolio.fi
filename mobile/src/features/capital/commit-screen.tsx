@@ -6,15 +6,18 @@ import { useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 
 import { plainApiError } from '@/features/data/error-text'
+import { depositLine, payBlockers } from '@/features/subscription/pay-copy'
+import { usdcText } from '@/features/subscription/use-subscription'
 import { color, space } from '@/theme/tokens'
 import { Banner, Button, SectionHead } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { checkAmount, formatUsd, rangeHelper } from './amount'
 import type { CapitalState } from './capital-api'
-import { commitView } from './commit-copy'
-import { AmountField, KeyValue, TransactionRow, WordForWord } from './ui'
-import { FEE_LAMPORTS, useCapitalFlow, useCommitNote, useLamports, useOnMainnet } from './use-capital'
+import { commitView, restartCopy, restartFeeRefusedText } from './commit-copy'
+import { RESTART_FEE_BASE_UNITS, RestartFeeRefused } from './restart-fee'
+import { AmountField, KeyValue, shortAddress, TransactionRow, WordForWord } from './ui'
+import { FEE_LAMPORTS, useCapitalFlow, useCommitNote, useLamports, useOnMainnet, useRestartBalances } from './use-capital'
 import { ShowAgain } from './wallet-flow'
 
 export function CommitForm({ capital, endsJourney }: { capital: CapitalState; endsJourney: number | null }) {
@@ -42,9 +45,28 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
     note.data.amountMicroUsd === target.amountMicroUsd &&
     note.data.journey === target.journey &&
     note.data.endsJourney === target.endsJourney
-  const canCommit = view.button && !view.busy && noteReady && onMainnet && !tooLittleSol
+  // T-PD-13: a restart whose note carries the 5 USDC fee (journey 2+): its own lines, balance check and button.
+  const fee = endsJourney !== null && noteReady ? (note.data?.restartFee ?? null) : null
+  const restart = fee ? restartCopy({ journey, to: shortAddress(fee.recipient) }) : null
+  const balances = useRestartBalances(capital.address, fee)
+  const blockers =
+    fee && balances.data
+      ? payBlockers({
+          ...balances.data,
+          amount: RESTART_FEE_BASE_UNITS,
+          price: '5 USDC',
+          usdcText: balances.data.usdc === null ? null : usdcText(balances.data.usdc),
+        })
+      : null
+  const feeBlocked = fee !== null && (blockers === null || blockers.unreadable || blockers.usdc !== null || blockers.sol !== null)
+  const deposit = fee && balances.data ? depositLine(balances.data.depositLamports) : null
+  const canCommit = view.button && !view.busy && noteReady && onMainnet && !(fee ? feeBlocked : tooLittleSol)
 
-  const commitLabel = endsJourney === null ? `Commit ${shownAmount ?? '$0.00'}` : `End journey ${endsJourney} and commit ${shownAmount ?? '$0.00'}`
+  const commitLabel = restart
+    ? restart.button
+    : endsJourney === null
+      ? `Commit ${shownAmount ?? '$0.00'}`
+      : `End journey ${endsJourney} and commit ${shownAmount ?? '$0.00'}`
 
   if (view.done && flow.result) return null // the portfolio opens with its panel (capital-gate.tsx)
 
@@ -57,7 +79,9 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
         <T tone={color.muted} variant="body">
           {endsJourney === null
             ? 'The virtual money your paper trades start from, fixed for this journey. You approve a real Solana transaction that records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL.'
-            : `The virtual money journey ${journey} starts from, fixed for that journey. The transaction records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL. Journey ${endsJourney} ends once it is verified.`}
+            : restart
+              ? `The virtual money journey ${journey} starts from, fixed for that journey. The transaction pays the 5 USDC restart fee and records your wallet address, journey number and virtual capital publicly. It costs a network fee in SOL. Journey ${endsJourney} ends once it is verified.`
+              : `The virtual money journey ${journey} starts from, fixed for that journey. The transaction records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL. Journey ${endsJourney} ends once it is verified.`}
         </T>
       </View>
 
@@ -72,8 +96,11 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
 
       <View style={{ gap: space[1] }}>
         <SectionHead title="What you will approve" />
-        <KeyValue k="Money sent" v="None, to anyone" />
+        <KeyValue k="Money sent" v={restart ? restart.moneySent : 'None, to anyone'} />
+        {restart ? <KeyValue k={restart.feeLine.k} v={restart.feeLine.v} /> : null}
         <KeyValue k="Network fee" v="Solana's own small fee, paid in SOL from your wallet. None of it goes to tradefolio.fi" />
+        {deposit ? <KeyValue k={deposit.k} v={deposit.v} /> : null}
+        {restart ? <T variant="meta">{restart.under}</T> : null}
         <KeyValue k="What it is" v="A public note on Solana" />
         <KeyValue k="Can change" v="Never" />
       </View>
@@ -86,7 +113,10 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
         <T variant="meta">Anyone can read it on Solana. It shows this wallet&apos;s address and the amount.</T>
       </View>
 
-      {note.isError && target ? (
+      {note.isError && target && note.error instanceof RestartFeeRefused && endsJourney !== null ? (
+        // T-PD-13: the server asked for another fee; nothing is built and the wallet is not opened.
+        <Banner body={restartFeeRefusedText(endsJourney)} kind="error" title="Restart fee not accepted" />
+      ) : note.isError && target ? (
         <Banner
           action={<Button label="Try again" onPress={() => void note.refetch()} variant="text" />}
           body="Check your connection. Nothing was written."
@@ -115,7 +145,12 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
       {!onMainnet ? (
         <Banner body="Your paper capital is written on Solana mainnet. Switch the app to mainnet first." kind="warning" title="Not on mainnet" />
       ) : null}
-      {tooLittleSol && view.button ? (
+      {fee && view.button && blockers?.unreadable ? (
+        <Banner body="Check your connection, then try again. Nothing was paid." kind="warning" title="Could not read your wallet's balances" />
+      ) : null}
+      {fee && view.button && blockers?.usdc ? <Banner body={blockers.usdc} kind="warning" title="Not enough USDC" /> : null}
+      {fee && view.button && blockers?.sol ? <Banner kind="warning" title={blockers.sol} /> : null}
+      {!fee && tooLittleSol && view.button ? (
         <Banner kind="warning" title="Your wallet has too little SOL for Solana's network fee." />
       ) : null}
 

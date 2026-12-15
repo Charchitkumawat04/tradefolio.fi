@@ -10,16 +10,15 @@ import { createMMKV } from 'react-native-mmkv'
 
 import { useActiveSession } from '@/features/auth/active-session'
 import { sessionStore } from '@/features/auth/session-store'
-import { feeLamports, PAY_UNIT_LIMIT } from '@/features/capital/compute-budget'
-import { pendingTxStore, sessionWallet, txRpc } from '@/features/capital/use-capital'
+import { PAY_UNIT_LIMIT } from '@/features/capital/compute-budget'
+import { pendingTxStore, sessionWallet, txRpc, useUsdcBalances, type UsdcBalances } from '@/features/capital/use-capital'
 import { assertShownIsUsable, createWalletTxFlow, type FlowState } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 import type { Entitlement } from '@/features/discipline/access'
 import { captureSession, paperCall } from '@/features/paper/paper-ops'
 import { cooldown } from '@/features/paper/use-paper'
-import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
 
-import { amountText, PINNED_MINT, type PaymentInstructions } from './instructions'
+import { amountText, type PaymentInstructions } from './instructions'
 import { resolveInstructions, verifyBody } from './intent'
 import { keptRefusal } from './pay-copy'
 import { buildPaymentTransaction } from './payment-tx'
@@ -163,34 +162,11 @@ export function usePayInstructions(enabled: boolean) {
   })
 }
 
-export interface PayBalances {
-  usdc: bigint | null
-  lamports: bigint | null
-  needLamports: bigint
-  /** T-PD-10 F4: the one-time deposit to open the recipient's USDC account; 0 when it exists. */
-  depositLamports: bigint
-}
+export type PayBalances = UsdcBalances
 
 /** The wallet's own USDC (its canonical account; none = 0), its SOL, and the SOL the payment needs. */
 export function usePayBalances(wallet: string | null, i: PaymentInstructions | undefined) {
-  return useQuery({
-    enabled: wallet !== null && i !== undefined,
-    queryFn: async (): Promise<PayBalances> => {
-      const w = wallet as string
-      const ata = await deriveAssociatedTokenAddress(w, PINNED_MINT)
-      const [acct, lamports, recipientExists] = await Promise.all([
-        txRpc.tokenAccount(ata),
-        txRpc.lamports(w),
-        txRpc.accountExists((i as PaymentInstructions).recipientTokenAccount),
-      ])
-      const usdc = acct === null ? 0n : acct.mint === PINNED_MINT && acct.owner === w ? acct.amount : null
-      const depositLamports = recipientExists ? 0n : TOKEN_ACCOUNT_RENT_LAMPORTS
-      return { depositLamports, lamports, needLamports: feeLamports(PAY_UNIT_LIMIT) + depositLamports, usdc }
-    },
-    queryKey: ['pay-balances', wallet ?? 'none', i?.recipientTokenAccount ?? 'none'],
-    retry: 1,
-    staleTime: 15_000,
-  })
+  return useUsdcBalances(wallet, i?.recipientTokenAccount ?? null, PAY_UNIT_LIMIT)
 }
 
 export const usdcText = (base: bigint) => `${amountText(base, 6)} USDC`

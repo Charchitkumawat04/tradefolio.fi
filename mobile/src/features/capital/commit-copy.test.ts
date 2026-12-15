@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { commitView } from './commit-copy'
+import { commitView, killSwitchConsent, restartCopy, restartFeeRefusedText } from './commit-copy'
 
 const first = { endsJourney: null }
 const kill = { endsJourney: 2 }
@@ -95,5 +95,27 @@ describe('T-PD-12: a wallet that changed the note is named in plain words', () =
   })
   it('without a known change, the earlier sentence stays', () => {
     expect(commitView(st('not-sent', 'discarded'), first).banner?.body).toMatch(/^Your wallet returned something other than this note/)
+  })
+})
+
+describe('T-PD-13: the restart fee, in words', () => {
+  it('journey 2+: its own fee line, the one-per-restart line, and the button names the payment', () => {
+    const c = restartCopy({ journey: 3, to: 'AbCd…WxYz' })
+    expect(c.feeLine).toEqual({ k: 'Restart fee', v: '5 USDC, to tradefolio.fi · AbCd…WxYz' })
+    expect(c.moneySent).toBe('5 USDC, the restart fee, to tradefolio.fi. Nothing else.')
+    expect(c.under).toBe('One payment per restart. Your first journey was free.')
+    expect(c.button).toBe('Pay 5 USDC and start journey 3')
+  })
+  it('the kill switch consent names the fee', () => {
+    expect(killSwitchConsent(2)).toBe('I end journey 2. It stays in my history. I pay 5 USDC to start journey 3.')
+  })
+  it('a fee the app does not accept: the wallet is not opened, plainly', () => {
+    expect(restartFeeRefusedText(2)).toBe(
+      'tradefolio.fi asked for a restart fee other than 5 USDC, so your wallet was not opened. Nothing was paid. Journey 2 continues.',
+    )
+  })
+  it('no refund or profit language anywhere', () => {
+    const all = JSON.stringify([restartCopy({ journey: 2, to: 'x' }), killSwitchConsent(1), restartFeeRefusedText(1)])
+    expect(all).not.toMatch(/refund|profit|earn|return on/i)
   })
 })
