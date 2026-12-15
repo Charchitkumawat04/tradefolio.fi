@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: tradefolio.fi API
-  version: 0.5.3
+  version: 0.6.0
   description: |
-    Contract v0.5.3 (read-only GET /v1/paper/orders/by-key/{key}). v0.5.2 (paper close 409 names ORDER_NOT_ACTIVE and retryable CONFLICT). v0.5.1 (paper 409 CONFLICT and 429 RATE_LIMITED documented). v0.5.0 (setups/evidence settled after T-A3-03: research grade names, PRE_FINAL state, optional stats when no locked test exists, past-trigger paging; paper cancel reasons and 400s). v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
+    Contract v0.6.0 (paper capital committed once per numbered journey in an on-chain memo transaction, kill switch, journey history; 30-day subscription verified from a USDC payment made by the user's own wallet; POST /v1/paper/reset is refused for a committed wallet; additive apart from that refusal and the new 409 CAPITAL_NOT_COMMITTED on orders). v0.5.3 (read-only GET /v1/paper/orders/by-key/{key}). v0.5.2 (paper close 409 names ORDER_NOT_ACTIVE and retryable CONFLICT). v0.5.1 (paper 409 CONFLICT and 429 RATE_LIMITED documented). v0.5.0 (setups/evidence settled after T-A3-03: research grade names, PRE_FINAL state, optional stats when no locked test exists, past-trigger paging; paper cancel reasons and 400s). v0.4.1 (additive: signal resolution GAP and NO_FILL, optional rule_family; ADR 0003 §2a). v0.4 (additive: ForwardBand and PastTrigger for chart overlays, ADR 0005). v0.3 added live signal fields and feed filters (ADR 0003). v0.2 added BTC/ETH markets and the live quote endpoint. Single writer: A0.
     FROZEN sections: health, markets, candles, auth, paper, challenges, signals.
     PROVISIONAL sections (fields may change once the quant protocol is approved): setups, evidence, experiments.
 
@@ -15,7 +15,8 @@ info:
     - Ratios and statistics are JSON numbers and are never used in ledger arithmetic.
     - Every data-bearing response carries `source` and `attribution`.
     - No endpoint returns future bars relative to its stated `data_cutoff_ts`.
-    - Paper trading only. No endpoint moves real funds.
+    - Paper trading only. No endpoint moves real funds: the backend holds no key and signs nothing. The capital commitment and the subscription payment are transactions made and signed by the user's own wallet; the backend only reads them from Solana and verifies them.
+    - Capital and subscription endpoints answer `cache-control: private, no-store`.
 servers:
   - url: http://localhost:8787
     description: wrangler dev
@@ -26,6 +27,7 @@ tags:
   - name: play
   - name: auth
   - name: paper
+  - name: subscription
   - name: audit
 paths:
   /health:
@@ -135,7 +137,7 @@ paths:
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Portfolio" } } } }
         "401": { $ref: "#/components/responses/Error" }
-        "409": { description: "`code` is CONFLICT (concurrent write; retry). A committed mutation is never reported as CONFLICT", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`code` is CONFLICT (concurrent write, or a pending journey transition that could not be completed; retry). A committed mutation is never reported as CONFLICT", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/orders/by-key/{key}:
     get:
       tags: [paper]
@@ -160,7 +162,7 @@ paths:
         "201": { description: created, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
         "400": { description: "`code` is BAD_REQUEST, INVALID_MARKET, INVALID_SETUP_ID or INVALID_IDEMPOTENCY_KEY", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "401": { $ref: "#/components/responses/Error" }
-        "409": { description: "`code` is POSITION_ALREADY_OPEN, DATA_STALE or CONFLICT (lost concurrent write; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`code` is POSITION_ALREADY_OPEN, DATA_STALE, CONFLICT (lost concurrent write; retry) or CAPITAL_NOT_COMMITTED (the wallet has no capital commitment; commit first)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "422": { description: "`code` is INVALID_AMOUNT, INSUFFICIENT_CASH, UNSUPPORTED_LEVERAGE or INVALID_SL_TP", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/positions/{orderId}/close:
@@ -178,13 +180,110 @@ paths:
   /v1/paper/reset:
     post:
       tags: [paper]
-      summary: Reset the virtual portfolio to its starting balance. History is kept in the ledger as a RESET event.
+      summary: "Refused since v0.6.0 for any wallet with a capital commitment: capital is fixed for a journey, and the only restart is the kill switch (POST /v1/paper/capital/challenge with `restart: true`). For a wallet with no commitment it answers 200 and writes nothing."
       security: [ { session: [] } ]
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Portfolio" } } } }
         "401": { $ref: "#/components/responses/Error" }
-        "409": { description: "`code` is CONFLICT (concurrent write; retry). A committed mutation is never reported as CONFLICT", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`code` is CAPITAL_FIXED, or CONFLICT (concurrent write; retry). A committed mutation is never reported as CONFLICT", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/paper/capital:
+    get:
+      tags: [paper]
+      summary: The session wallet's capital commitment for its current journey, and the commitment policy.
+      security: [ { session: [] } ]
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/PaperCapital" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/paper/capital/challenge:
+    post:
+      tags: [paper]
+      summary: "Issue the message that commits virtual capital for the next journey. The user picks the amount once per journey. `restart: true` is the kill switch: it ends the current journey and starts the next numbered one. The message expires after 15 minutes."
+      security: [ { session: [] } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [amount_micro_usd], properties: { amount_micro_usd: { type: integer, description: "whole cents, within the policy's range" }, restart: { type: boolean, description: "true = kill switch" } } } } } }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/CapitalChallenge" } } } }
+        "400": { description: "`code` is BAD_REQUEST", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { description: "`code` is CAPITAL_ALREADY_COMMITTED (committed and `restart` is not true)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "`code` is CAPITAL_OUT_OF_RANGE", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/paper/capital/commit:
+    post:
+      tags: [paper]
+      summary: "Record the commitment from a finalized, successful Solana transaction signed by the session wallet, with exactly one Memo instruction whose text equals the issued message and nothing else but compute-budget instructions. The transaction sends no money to anyone. For a kill switch the 201 comes only after the old journey is closed. A retry of the same body is idempotent."
+      security: [ { session: [] } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [nonce, tx_signature], properties: { nonce: { type: string }, tx_signature: { type: string, description: base58 transaction signature } } } } } }
+      responses:
+        "201": { description: committed, content: { application/json: { schema: { $ref: "#/components/schemas/PaperCapital" } } } }
+        "400": { description: "`code` is INVALID_TX_SIGNATURE or BAD_REQUEST", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { description: "`code` is TX_NOT_FOUND (not seen yet; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`code` is CAPITAL_NONCE_USED, CAPITAL_NONCE_EXPIRED (the memo landed after the message expired), CAPITAL_ALREADY_COMMITTED, TX_ALREADY_USED, TX_NOT_FINALIZED (retry) or CONFLICT (retry the same body)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "`code` is CAPITAL_NONCE_UNKNOWN, TX_REQUIRED, TX_FAILED, TX_EXTRA_INSTRUCTION, TX_WRONG_SIGNER, MEMO_MISMATCH or TX_TOO_OLD", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`code` is RPC_UNAVAILABLE (missing or contradictory chain evidence), RPC_DISAGREEMENT (two configured providers disagree) or RPC_NOT_CONFIGURED. Nothing was written and the nonce is not spent; retry the same body later", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/paper/journeys:
+    get:
+      tags: [paper]
+      summary: Read-only history of the session wallet's ended journeys, newest first, at most 200. The equity of a position open at the end is marked at the last stored close.
+      security: [ { session: [] } ]
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/JourneyHistory" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { description: "`code` is CONFLICT (a pending journey transition could not be completed; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/subscription:
+    get:
+      tags: [subscription]
+      summary: Whether the session wallet may use the plan, the pre-trade check and the diary. A paid entitlement stays active if payments are later switched off.
+      security: [ { session: [] } ]
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Subscription" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/subscription/payment-instructions:
+    get:
+      tags: [subscription]
+      summary: "Terms for one purchase of 30 days. Without a query, each call issues a new payment intent (a reference) with stored terms and an expiry. To retry the same purchase, pass `reference`. The client builds one top-level `transferChecked` of `amount` into `recipient_token_account` plus a Memo carrying `memo`, and the user's wallet signs it. No automatic renewal."
+      security: [ { session: [] } ]
+      parameters:
+        - { name: reference, in: query, required: false, schema: { type: string }, description: "an intent issued earlier to this wallet; returns the same terms while it is pending" }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/PaymentInstructions" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { description: "`code` is PAYMENTS_NOT_OPEN", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: "`code` is PAYMENT_INTENT_UNKNOWN", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED (honour Retry-After) or TOO_MANY_OPEN_PAYMENTS (the wallet has 10 unexpired, unpaid intents)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`code` is PAYMENTS_MISCONFIGURED", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/subscription/payment-intents/{reference}:
+    get:
+      tags: [subscription]
+      summary: State of one of the session wallet's own payment intents.
+      security: [ { session: [] } ]
+      parameters: [ { name: reference, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/PaymentIntent" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { description: "`code` is PAYMENT_INTENT_UNKNOWN (also for another wallet's intent)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/subscription/verify:
+    post:
+      tags: [subscription]
+      summary: "Verify a finalized payment and grant 30 days. The payment must be the single top-level classic SPL token transfer of the intent's amount and mint into the intent's recipient token account, with the session wallet as its signing authority, landed before the intent expired. A payment while active adds 30 days to the current expiry. No refusal grants anything; a retryable one leaves the intent usable."
+      security: [ { session: [] } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [signature], properties: { signature: { type: string, description: base58 transaction signature }, reference: { type: string, description: "the intent being paid (recommended); otherwise read from the transaction's memo" } } } } } }
+      responses:
+        "200": { description: "The entitlement, plus `signature`", content: { application/json: { schema: { allOf: [ { $ref: "#/components/schemas/Subscription" }, { type: object, required: [signature], properties: { signature: { type: string } } } ] } } } }
+        "400": { description: "`code` is INVALID_SIGNATURE or BAD_REQUEST", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { description: "`code` is PAYMENTS_NOT_OPEN", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: "`code` is TX_NOT_FOUND (not seen yet; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: "`code` is SIGNATURE_ALREADY_REDEEMED, TX_NOT_FINALIZED (retry) or REFERENCE_ALREADY_PAID (another signature already paid this intent; the second payment is recorded for manual reconciliation and grants nothing)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "`code` is REFERENCE_MISSING, REFERENCE_EXPIRED, TX_FAILED, TX_TOO_OLD, WRONG_PAYER, AMOUNT_TOO_LOW, WRONG_TOKEN (also Token-2022 or wrong decimals), WRONG_RECIPIENT, AMBIGUOUS_PAYMENT or TRANSFER_NOT_TOP_LEVEL", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`code` is RPC_UNAVAILABLE, RPC_DISAGREEMENT or PAYMENTS_MISCONFIGURED. Nothing was written; retry later", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/signals:
     get:
       tags: [audit]
@@ -451,6 +550,97 @@ components:
         fees_paid_micro_usd: { type: integer }
         orders: { type: array, items: { $ref: "#/components/schemas/Order" } }
         as_of_ts: { type: integer }
+        journey: { type: [integer, "null"], description: "current journey number; null before any commitment (v0.6.0)" }
+    PaperCapital:
+      type: object
+      required: [address, journey, committed, amount_micro_usd, committed_ts, legacy, signature_verified, tx_signature, policy]
+      properties:
+        address: { type: string }
+        journey: { type: [integer, "null"] }
+        committed: { type: boolean }
+        amount_micro_usd: { type: [integer, "null"] }
+        committed_ts: { type: [integer, "null"] }
+        legacy: { type: boolean, description: "true for an account that existed before v0.6.0 and was given journey 1 by migration, with no transaction" }
+        signature_verified: { type: boolean }
+        tx_signature: { type: [string, "null"], description: "the memo transaction, public on Solana" }
+        policy:
+          type: object
+          required: [form, required, min_micro_usd, max_micro_usd]
+          properties:
+            form: { enum: [memo_tx, message], description: "production uses memo_tx" }
+            required: { type: boolean, description: "always true since v0.6.0" }
+            min_micro_usd: { type: integer }
+            max_micro_usd: { type: integer }
+    CapitalChallenge:
+      type: object
+      required: [nonce, journey, ends_journey, amount_micro_usd, message, memo, message_sha256, expires_ts, form]
+      properties:
+        nonce: { type: string, description: 32 hex characters }
+        journey: { type: integer, description: the journey this commitment starts }
+        ends_journey: { type: [integer, "null"], description: "the journey a kill switch ends; null for a first commitment" }
+        amount_micro_usd: { type: integer }
+        message: { type: string, description: "human-readable, at most 400 bytes: wallet, journey, capital, nonce, issue and expiry time" }
+        memo: { type: string, description: "the same text; the client puts it verbatim into one Memo instruction" }
+        message_sha256: { type: string }
+        expires_ts: { type: integer }
+        form: { enum: [memo_tx, message] }
+    JourneyHistory:
+      type: object
+      required: [address, current_journey, journeys]
+      properties:
+        address: { type: string }
+        current_journey: { type: [integer, "null"] }
+        journeys:
+          type: array
+          items:
+            type: object
+            required: [journey, capital_micro_usd, started_ts, ended_ts, final_cash_micro_usd, final_equity_micro_usd, realized_pnl_micro_usd, fees_paid_micro_usd, orders_total, orders_open_at_end]
+            properties:
+              journey: { type: integer }
+              capital_micro_usd: { type: integer }
+              started_ts: { type: integer, description: "for a legacy journey 1 this is the account's last update before migration, not a true start" }
+              ended_ts: { type: integer }
+              final_cash_micro_usd: { type: integer }
+              final_equity_micro_usd: { type: integer }
+              realized_pnl_micro_usd: { type: integer }
+              fees_paid_micro_usd: { type: integer }
+              orders_total: { type: integer }
+              orders_open_at_end: { type: integer }
+    Subscription:
+      type: object
+      required: [address, active, until_ts, source, payments_open]
+      properties:
+        address: { type: string }
+        active: { type: boolean }
+        until_ts: { type: [integer, "null"], description: "expiry; the last expiry when inactive; null if never paid or on the allowlist" }
+        source: { enum: [PAYMENT, ALLOWLIST, null] }
+        payments_open: { type: boolean }
+    PaymentInstructions:
+      type: object
+      required: [recipient, recipient_token_account, mint, token_symbol, decimals, amount, amount_display, period_days, auto_renew, reference, memo, reference_expires_ts, solana_pay_url]
+      properties:
+        recipient: { type: string, description: owner address of the receiving account }
+        recipient_token_account: { type: string, description: its associated token account for `mint` }
+        mint: { type: string }
+        token_symbol: { type: string }
+        decimals: { type: integer }
+        amount: { type: string, description: base units }
+        amount_display: { type: string }
+        period_days: { type: integer }
+        auto_renew: { type: boolean, description: always false }
+        reference: { type: string, description: "the payment intent, base58, 32 bytes" }
+        memo: { type: string }
+        reference_expires_ts: { type: integer }
+        solana_pay_url: { type: string }
+    PaymentIntent:
+      type: object
+      required: [reference, status, expires_ts, signature, paid_ts]
+      properties:
+        reference: { type: string }
+        status: { enum: [pending, paid, expired] }
+        expires_ts: { type: integer }
+        signature: { type: [string, "null"] }
+        paid_ts: { type: [integer, "null"] }
     ForwardBand:
       type: object
       description: "How price moved after past triggers of a rule on a market, as fractions of the reference entry price, per hour offset. Computed from train and validation periods only (ADR 0005 §3). Not a forecast."
