@@ -5,7 +5,7 @@ import { OWN_IDEA_CLAIM, OWN_IDEA_ID } from '@/features/paper/own-idea'
 
 import { preTradeCheck } from './check'
 import { buildEntry } from './diary'
-import { isOwnIdea, ownIdeaSubject, signalSubject } from './subject'
+import { entryRowText, isOwnIdea, ownIdeaSubject, signalSubject } from './subject'
 
 const signal = {
   evidence_grade: 'B',
@@ -78,5 +78,13 @@ describe('T-PD-16: the plan check runs on a trade subject (a signal, or your own
     const ok = preTradeCheck({ ...base, asset: 'ETH', stopPct: s.sl_pct ?? 0 })
     const wide = preTradeCheck({ ...base, asset: 'ETH', stopPct: 0.1 })
     expect(ok.outcome).not.toBe(wide.outcome)
+  })
+})
+
+describe('T-PD-18: an own idea is measured at your stop, also in entries saved before the fix', () => {
+  it('the saved row text is shown with "at your stop" for an own idea, unchanged for a signal', () => {
+    const row = { id: 'loss', state: 'pass', text: "Loss $10.00 at this signal's stop, within $20.00." } as never
+    expect(entryRowText({ signalId: OWN_IDEA_ID }, row)).toBe('Loss $10.00 at your stop, within $20.00.')
+    expect(entryRowText({ signalId: 'sig1' }, row)).toBe("Loss $10.00 at this signal's stop, within $20.00.")
   })
 })

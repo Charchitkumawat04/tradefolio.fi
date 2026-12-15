@@ -36,3 +36,11 @@ export function ownIdeaSubject(a: { market_id: string; sl_pct: number | undefine
 
 /** A diary entry with no signal behind it (no link to a signal page). */
 export const isOwnIdea = (e: { signalId: string }) => e.signalId === OWN_IDEA_ID
+
+/**
+ * T-PD-18: a saved check row as shown on the entry. An own idea is measured at the user's own stop; entries saved before
+ * the wording fix said "at this signal's stop", so that phrase is corrected when shown.
+ */
+export function entryRowText(e: { signalId: string }, r: { text: string }): string {
+  return isOwnIdea(e) ? r.text.replaceAll("at this signal's stop", 'at your stop') : r.text
+}
