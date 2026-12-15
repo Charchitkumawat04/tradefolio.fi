@@ -101,15 +101,33 @@ export const motion = {
   pressMs: 120,
   /** A disclosure opening; a chevron turning. */
   expandMs: 200,
+  /** The selected tab's pill settling in (T-PD-11). Short, slightly underdamped; skipped under reduced motion. */
+  tabSpring: { damping: 17, mass: 0.6, stiffness: 320 },
 } as const
 
 /**
- * Font family names as registered with expo-font in src/theme/fonts.ts (SIMPLE_CHANGES.md §1.3). Two families, four
+ * The floating tab bar's glass (T-PD-11). Over a blur, the veil keeps labels readable on busy charts; without blur
+ * (reduce transparency, high-contrast text, Android below 12) the bar is solid `paper`.
+ */
+export const glass = {
+  veil: 'rgba(255,255,255,0.72)',
+  /** Light top edge, the "lit" rim of the glass. */
+  rim: 'rgba(255,255,255,0.9)',
+  /** Hairline that still shows over white content. */
+  edge: 'rgba(11,42,34,0.10)',
+  shadow: '0px 10px 28px rgba(11,42,34,0.16), 0px 2px 6px rgba(11,42,34,0.08)',
+  blur: 36,
+} as const
+
+/**
+ * Font family names as registered with expo-font in src/theme/fonts.ts (SIMPLE_CHANGES.md §1.3). Two families, five
  * files, all SIL OFL 1.1. Instrument Sans stands in for General Sans, whose licence does not allow bundling (§7).
  */
 export const font = {
-  /** Instrument Sans 600: titles, claims, figures. */
+  /** Instrument Sans 600: titles, claims, figures; the selected tab label. */
   display: 'InstrumentSans-SemiBold',
+  /** Instrument Sans 500: unselected tab labels (T-PD-11). */
+  displayMedium: 'InstrumentSans-Medium',
   /** Inter 400: body, notes, meta, notices. */
   sans: 'Inter-Regular',
   /** Inter 500: labels, unselected controls. */

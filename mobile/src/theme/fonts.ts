@@ -5,6 +5,8 @@ import { useFonts } from 'expo-font'
 // No monospace font is bundled: hashes and addresses use the system `monospace`.
 export function useAppFonts() {
   return useFonts({
+    // Instrument Sans and Inter are the landing page's faces (web/src/main.css --f-display, --f-body); both SIL OFL 1.1.
+    'InstrumentSans-Medium': require('@expo-google-fonts/instrument-sans/500Medium/InstrumentSans_500Medium.ttf'),
     'InstrumentSans-SemiBold': require('@expo-google-fonts/instrument-sans/600SemiBold/InstrumentSans_600SemiBold.ttf'),
     'Inter-Medium': require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf'),
     'Inter-Regular': require('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'),

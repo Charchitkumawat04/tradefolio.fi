@@ -22,7 +22,7 @@ export function licenceItems(lightweightChartsVersion: string): LicenceItem[] {
       licence: 'SIL Open Font Licence 1.1',
       linkLabel: 'Licence text',
       name: 'Instrument Sans, Inter',
-      note: 'Instrument Sans for titles, claims and figures; Inter for everything else.',
+      note: 'Instrument Sans for titles, claims, figures and tab labels; Inter for everything else.',
       url: 'https://openfontlicense.org',
     },
     {
@@ -56,7 +56,7 @@ export function licenceItems(lightweightChartsVersion: string): LicenceItem[] {
     {
       licence: 'MIT',
       linkLabel: 'Source',
-      name: 'React Native, Expo, react-native-svg, react-native-webview, Uniwind, TanStack Query, MMKV, Wallet UI',
+      name: 'React Native, Expo, expo-blur, react-native-svg, react-native-webview, Uniwind, TanStack Query, MMKV, Wallet UI',
       note: 'App platform.',
       url: 'https://github.com/expo/expo',
     },
