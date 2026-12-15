@@ -124,3 +124,12 @@ Code commit `03dc778` (the contract note `36f3aa8` came first). Both behaviours 
 - Remaining risk: the reconciliation row records the wallet that asked, which may not be the payer (anyone may submit a public signature). Each signature is recorded once, and the first asker's address is kept. The founder settles from the transaction itself, so the row is a pointer, not proof. Verify admission bounds how many rows can be written (30 per wallet, 600 overall, per 600 s).
 
 Commands in `backend/`: `npx tsc --noEmit` exits 0. `npx vitest run` exits 0: 19 files, 313 tests passed, 0 skipped.
+
+## QAS recheck at `69b00d9` (main:docs/reviews/qa/T-PD-05-recheck.md)
+
+### Contract change (committed before the code)
+
+No new code, no new field.
+- **A block time ahead of the backend clock is never accepted** (`POST /v1/subscription/verify` and `POST /v1/paper/capital/commit`). A finalized transaction whose block time is after backend time answers `409 TX_NOT_FINALIZED` ("try again in a few seconds"). Nothing is consumed (no intent spent, no nonce used, no reconciliation row), and the same request succeeds once backend time reaches the block time. A block time more than 120 s ahead stays `503 RPC_UNAVAILABLE` (implausible evidence), which is also retryable.
+- **The lower bound is one stated skew of 120 s on both flows.** A payment is accepted from its intent's issue time minus 120 s; a commitment memo from its message's issue time minus 120 s (it was 60 s). One second earlier gives `422 TX_TOO_OLD`. The reason: Solana's block time is a stake-weighted estimate that can trail the backend's clock. The skew grants nothing by itself, because the reference and the nonce are random and unknown before they are issued. Upper bounds are exact: `reference_expires_ts` and the message's `expires_ts`.
+- `422 TX_VERSION_UNSUPPORTED` keeps its code; its message now says to keep the signature and contact support, never to send again.
