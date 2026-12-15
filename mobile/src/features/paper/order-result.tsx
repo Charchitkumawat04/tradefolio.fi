@@ -6,7 +6,7 @@ import { isCapitalNotCommitted } from '@/features/capital/capital-api'
 import { SetCapitalNotice } from '@/features/capital/set-capital'
 import { plainApiError } from '@/features/data/error-text'
 import { isReceiptMiss, OrderRefusal, type FlowResult } from '@/features/paper/order-flow'
-import { orderStatusLine } from '@/features/paper/paper-format'
+import { orderStatusLine, PENDING_PLACED_BODY } from '@/features/paper/paper-format'
 import {
   retryPendingRead,
   useCheckOrder,
@@ -40,7 +40,7 @@ export function OrderResultNotice({ result }: { result: FlowResult | undefined }
           }
           body={
             result.order.status === 'PENDING'
-              ? 'It is pending until the next hourly open. You can cancel it in Play before then.'
+              ? PENDING_PLACED_BODY
               : orderStatusLine(result.order)
           }
           icon="circle-check"

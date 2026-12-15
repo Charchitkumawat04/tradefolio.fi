@@ -1,7 +1,7 @@
 import { router } from 'expo-router'
 import { View } from 'react-native'
 
-import { EXIT_TEXT, priceMicro, signedMicroUsd } from '@/features/paper/paper-format'
+import { EXIT_TEXT, PENDING_FILL_LINE, priceMicro, signedMicroUsd } from '@/features/paper/paper-format'
 import { usePortfolio } from '@/features/paper/use-paper'
 import { GradeBadge } from '@/features/signals/signal-card'
 import { SIGNAL_NOTICE } from '@/features/signals/signal-types'
@@ -17,7 +17,7 @@ import { DiaryLocked } from './paywall'
 import { dateLabel, deviceTz, timeLabel, usd } from './plan'
 import { useDiscipline } from './store'
 import { WhenStoreReady } from './store-gate'
-import { isOwnIdea } from './subject'
+import { entryRowText, isOwnIdea } from './subject'
 import { OWN_IDEA_NOTICE } from '@/features/paper/own-idea'
 import { useDiaryAccess } from './use-access'
 
@@ -125,6 +125,8 @@ function EntryOpen({ id }: { id: string }) {
       <View>
         <KeyValue icon={PROCESS_ICON[p]} k="Process" v={PROCESS_TEXT[p]} />
         <KeyValue k="Result" v={resultText(e)} />
+        {/* T-PD-18: when a pending order's fill shows. */}
+        {e.state === 'placed' && e.orderStatus === 'PENDING' ? <T variant="meta">{PENDING_FILL_LINE}</T> : null}
       </View>
       {note ? (
         <T tone={color.ink2} variant="note">
@@ -149,7 +151,7 @@ function EntryOpen({ id }: { id: string }) {
           <View style={{ gap: space[3] }}>
             {e.rows.map((r) => (
               <View
-                accessibilityLabel={`${ROW_ICON[r.state].words} ${ROW_NAME[r.id]}. ${r.text}`}
+                accessibilityLabel={`${ROW_ICON[r.state].words} ${ROW_NAME[r.id]}. ${entryRowText(e, r)}`}
                 accessible
                 key={r.id}
                 style={{ flexDirection: 'row', gap: space[2] }}
@@ -160,7 +162,7 @@ function EntryOpen({ id }: { id: string }) {
                 <View style={{ flex: 1 }}>
                   <T variant="noteStrong">{ROW_NAME[r.id]}</T>
                   <T tone={color.ink2} variant="note">
-                    {r.text}
+                    {entryRowText(e, r)}
                   </T>
                 </View>
               </View>
