@@ -73,6 +73,11 @@ function is32ByteAddress(v: unknown): v is string {
   }
 }
 
+/** A payee the app may pay (the subscription, and the T-PD-13 restart fee): an address, not the payer, no program id or mint. */
+export function isAcceptableRecipient(v: unknown, wallet: string): v is string {
+  return is32ByteAddress(v) && v !== wallet && !NOT_A_RECIPIENT.has(v)
+}
+
 /** Base units → "12.00" (two decimals at least, more only when needed). */
 export function amountText(amount: bigint, decimals: number): string {
   const s = amount.toString().padStart(decimals + 1, '0')
@@ -108,13 +113,7 @@ export async function checkInstructions(raw: unknown, ctx: { wallet: string; now
   if (o.memo !== `${MEMO_PREFIX}${reference}`) stop('memo')
   if (typeof o.reference_expires_ts !== 'number' || !Number.isSafeInteger(o.reference_expires_ts)) stop('expired')
   if ((o.reference_expires_ts as number) <= ctx.nowSec) stop('expired')
-  if (
-    !is32ByteAddress(o.recipient) ||
-    o.recipient === ctx.wallet ||
-    o.recipient === reference ||
-    NOT_A_RECIPIENT.has(o.recipient)
-  )
-    stop('recipient')
+  if (!isAcceptableRecipient(o.recipient, ctx.wallet) || o.recipient === reference) stop('recipient')
   const recipient = o.recipient as string
   // The token account must be the recipient's canonical USDC account (the one the backend verifies against).
   const ata = await deriveAssociatedTokenAddress(recipient, PINNED_MINT)
