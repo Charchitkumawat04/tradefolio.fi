@@ -187,8 +187,9 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
     if (cur?.used_ts != null) throw new ApiError(409, "CAPITAL_NONCE_USED", "This commitment request was already used.");
     throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
   }
-  // close the previous journey now if the wallet has an account in it (also done lazily by the next account read or write)
-  if (row.journey > 1) await syncAccount(db, address, clock);
+  // Close the previous journey now if the wallet has an account in it. The commitment is already recorded, so a failure here must
+  // not report the commit as failed: the next account read or write applies the same rollover.
+  if (row.journey > 1) await syncAccount(db, address, clock).catch(() => undefined);
   return capitalView(db, env, address);
 }
 

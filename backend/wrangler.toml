@@ -32,3 +32,14 @@ CAPITAL_COMMITMENT_FORM = "memo_tx"
 CAPITAL_REQUIRED = "false"
 CAPITAL_MIN_MICRO_USD = "100000000"
 CAPITAL_MAX_MICRO_USD = "1000000000000"
+# T-PD-03 subscription (founder, 2026-12-15): 12.00 USDC for 30 days per payment, no automatic renewal. Payments ship on;
+# PAYMENTS_ENABLED = "false" (anything but "true") is the off switch. The mint is the public USDC mint, not a wallet.
+# Secrets, set at deploy and never committed: PAYMENT_RECIPIENT (the founder's wallet; payments are verified against its
+# associated USDC token account), SOLANA_RPC_URL, and optionally SUBSCRIPTION_ALLOWLIST (comma-separated test wallets).
+# Without PAYMENT_RECIPIENT or SOLANA_RPC_URL, instructions and verify answer 503 PAYMENTS_MISCONFIGURED.
+PAYMENTS_ENABLED = "true"
+PAYMENT_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+PAYMENT_AMOUNT = "12000000"
+PAYMENT_DECIMALS = "6"
+PAYMENT_TOKEN_SYMBOL = "USDC"
+PAYMENT_MAX_AGE_S = "86400"

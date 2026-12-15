@@ -91,6 +91,8 @@ export async function runHousekeeping(db: D1Database, now: number): Promise<void
     db.prepare("DELETE FROM rate_limits WHERE expires_ts < ?1").bind(cutoff),
     // T-PD-03: issued commitment messages. Commitments and journey summaries are never deleted.
     db.prepare("DELETE FROM capital_nonces WHERE expires_ts < ?1").bind(cutoff),
+    // T-PD-03: payment references, spent or not, after 7 days (longer than any accepted payment age). Payments are kept.
+    db.prepare("DELETE FROM payment_references WHERE created_ts < ?1").bind(now - 7 * 86_400),
   ]);
 }
 

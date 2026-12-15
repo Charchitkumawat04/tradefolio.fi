@@ -1,0 +1,363 @@
+// T-PD-03 part B: a 30-day entitlement granted only after the backend has verified a USDC payment on Solana.
+// Every address here is a label-derived fixture; the RPC is fake; nothing reaches a network.
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../src/app.ts";
+import { associatedTokenAddress } from "../src/lib/solana.ts";
+import { b64, H, newWallet, resetDb } from "./helpers.ts";
+import { ATA_VECTORS, type Entry, FAKE_RPC_URL, fakeRpc, fixtureAddress, type RpcControl, tokenPayTx, txSig, USDC_MINT } from "./solana-fixtures.ts";
+
+const enc = new TextEncoder();
+const DAY = 86_400;
+const T = { now: H + 600 };
+const REC = ATA_VECTORS.recipient;
+const OTHER = ATA_VECTORS["other-recipient"];
+const VARS = {
+  PAYMENTS_ENABLED: "true", PAYMENT_RECIPIENT: REC.owner, PAYMENT_MINT: USDC_MINT, PAYMENT_AMOUNT: "12000000", PAYMENT_DECIMALS: "6", PAYMENT_TOKEN_SYMBOL: "USDC",
+  PAYMENT_MAX_AGE_S: String(DAY), SOLANA_RPC_URL: FAKE_RPC_URL, SUBSCRIPTION_ALLOWLIST: "",
+};
+
+let entries: Map<string, Entry>;
+let control: RpcControl;
+let rpc: ReturnType<typeof fakeRpc>;
+
+function appWith(vars: Record<string, string> = {}) {
+  const a = createApp({ now: () => T.now, fetch: rpc.fn });
+  const e = { ...env, ...VARS, ...vars } as any;
+  const send = async (path: string, init?: RequestInit) => {
+    const res = await a.request(path, init, e);
+    const text = await res.text();
+    return { status: res.status, json: text ? JSON.parse(text) : null, headers: res.headers };
+  };
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    send(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+  return { send, post };
+}
+type R = ReturnType<typeof appWith>;
+
+/** Sign in (a fresh wallet, or the same wallet again after a session expired). */
+async function session(r: R = appWith(), existing?: Awaited<ReturnType<typeof newWallet>>) {
+  const w = existing ?? (await newWallet());
+  const ch = (await r.post("/v1/auth/challenge", { address: w.address })).json;
+  const bytes = enc.encode(ch.message);
+  const v = await r.post("/v1/auth/verify", { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) });
+  expect(v.status).toBe(200);
+  return { ...w, auth: { authorization: `Bearer ${v.json.token}` } };
+}
+type Session = Awaited<ReturnType<typeof session>>;
+
+const instructions = (r: R, u: Session) => r.send("/v1/subscription/payment-instructions", { headers: u.auth });
+const entitlement = (r: R, u: Session) => r.send("/v1/subscription", { headers: u.auth });
+const verify = (r: R, u: Session, signature: unknown) => r.post("/v1/subscription/verify", { signature }, u.auth);
+const count = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).first<{ n: number }>())!.n;
+
+/** Fetch instructions, put a matching finalized payment on the fake chain (overridable), and return its signature. */
+async function payment(r: R, u: Session, over: Partial<Parameters<typeof tokenPayTx>[0]> & { status?: Entry["status"] } = {}) {
+  const ins = (await instructions(r, u)).json;
+  const sig = txSig();
+  const { status, ...txOver } = over;
+  entries.set(sig, {
+    status: status === undefined ? "finalized" : status,
+    tx: tokenPayTx({ sig, payer: u.address, dstAta: REC.ata, dstOwner: REC.owner, mint: USDC_MINT, amount: 12_000_000n, memos: [ins.memo], blockTime: T.now - 20, ...txOver }),
+  });
+  return { ins, sig };
+}
+
+beforeEach(async () => {
+  await resetDb();
+  T.now = H + 600;
+  entries = new Map();
+  control = { fail: null };
+  rpc = fakeRpc(entries, control);
+});
+
+describe("associated token account derivation", () => {
+  it("matches vectors computed independently with @solana/addresses", async () => {
+    for (const v of Object.values(ATA_VECTORS)) expect(await associatedTokenAddress(v.owner, USDC_MINT)).toBe(v.ata);
+    expect(await fixtureAddress("recipient")).toBe(REC.owner);
+  });
+});
+
+describe("production configuration (wrangler.toml)", () => {
+  it("ships payments on, the memo transaction required, 12 USDC, and no recipient or allow-list in the file", () => {
+    const e = env as any;
+    expect(e.PAYMENTS_ENABLED).toBe("true");
+    expect(e.CAPITAL_COMMITMENT_FORM).toBe("memo_tx");
+    expect(e.PAYMENT_MINT).toBe(USDC_MINT);
+    expect(e.PAYMENT_AMOUNT).toBe("12000000");
+    expect(e.PAYMENT_DECIMALS).toBe("6");
+    expect(e.PAYMENT_RECIPIENT).toBeUndefined();
+    expect(e.SUBSCRIPTION_ALLOWLIST).toBeUndefined();
+  });
+});
+
+describe("payments switched off", () => {
+  it("instructions and verify say not open yet; entitlement is inactive unless allow-listed", async () => {
+    const r = appWith({ PAYMENTS_ENABLED: "false" });
+    const u = await session(r);
+    for (const res of [await instructions(r, u), await verify(r, u, txSig())]) {
+      expect(res.status).toBe(403);
+      expect(res.json.code).toBe("PAYMENTS_NOT_OPEN");
+      expect(res.json.message).toMatch(/not open yet/i);
+    }
+    expect(rpc.calls).toHaveLength(0);
+    expect((await entitlement(r, u)).json).toEqual({ address: u.address, active: false, until_ts: null, source: null, payments_open: false });
+    const listed = appWith({ PAYMENTS_ENABLED: "false", SUBSCRIPTION_ALLOWLIST: ` not-an-address, ${u.address} ` });
+    const e = await entitlement(listed, u);
+    expect(e.status).toBe(200);
+    expect(e.headers.get("cache-control")).toBe("private, no-store");
+    expect(e.json).toEqual({ address: u.address, active: true, until_ts: null, source: "ALLOWLIST", payments_open: false });
+    expect(await count("SELECT COUNT(*) AS n FROM payment_references")).toBe(0);
+  });
+
+  it("anything other than the exact word true is off", async () => {
+    for (const v of ["", "TRUE", "1", "yes"]) {
+      const r = appWith({ PAYMENTS_ENABLED: v });
+      const u = await session(r);
+      expect((await instructions(r, u)).json.code, v).toBe("PAYMENTS_NOT_OPEN");
+    }
+  });
+
+  it("an entitlement already paid for stays active after payments are switched off", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    expect((await verify(r, u, p.sig)).status).toBe(200);
+    const off = await entitlement(appWith({ PAYMENTS_ENABLED: "false" }), u);
+    expect(off.json).toMatchObject({ active: true, source: "PAYMENT", until_ts: T.now + 30 * DAY, payments_open: false });
+  });
+
+  it("every endpoint needs a session", async () => {
+    const r = appWith();
+    expect((await r.send("/v1/subscription")).status).toBe(401);
+    expect((await r.send("/v1/subscription/payment-instructions")).status).toBe(401);
+    expect((await r.post("/v1/subscription/verify", { signature: txSig() })).status).toBe(401);
+  });
+});
+
+describe("payment instructions", () => {
+  it("come from configuration, with a one-time reference bound to the wallet and reused until spent", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const a = await instructions(r, u);
+    expect(a.status).toBe(200);
+    expect(a.headers.get("cache-control")).toBe("private, no-store");
+    expect(a.json).toMatchObject({
+      recipient: REC.owner, recipient_token_account: REC.ata, mint: USDC_MINT, token_symbol: "USDC", decimals: 6, amount: "12000000", amount_display: "12.00",
+      period_days: 30, auto_renew: false,
+    });
+    expect(a.json.reference).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+    expect(a.json.memo).toBe(`tradefolio.fi subscription ${a.json.reference}`);
+    expect(a.json.reference_expires_ts).toBe(T.now + DAY);
+    const url = new URL(a.json.solana_pay_url);
+    expect(url.protocol).toBe("solana:");
+    expect(url.pathname).toBe(REC.owner);
+    expect(Object.fromEntries(url.searchParams)).toEqual({ amount: "12", "spl-token": USDC_MINT, reference: a.json.reference, label: "tradefolio.fi", message: "tradefolio.fi plan and diary, 30 days", memo: a.json.memo });
+    T.now += 60;
+    expect((await instructions(r, u)).json.reference).toBe(a.json.reference);
+    const v = await session(r);
+    expect((await instructions(r, v)).json.reference).not.toBe(a.json.reference);
+    expect(await count("SELECT COUNT(*) AS n FROM payment_references")).toBe(2);
+  });
+
+  it("a misconfigured payment setting is a clear 503, never a half-built answer", async () => {
+    for (const bad of [{ PAYMENT_RECIPIENT: "" }, { PAYMENT_RECIPIENT: "not-base58-0OIl" }, { PAYMENT_MINT: "" }, { PAYMENT_AMOUNT: "12.5" }, { PAYMENT_AMOUNT: "0" }, { PAYMENT_DECIMALS: "x" }, { SOLANA_RPC_URL: "http://insecure.invalid" }] as Record<string, string>[]) {
+      const r = appWith(bad);
+      const u = await session(r);
+      const i = await instructions(r, u);
+      expect([i.status, i.json.code], JSON.stringify(bad)).toEqual([503, "PAYMENTS_MISCONFIGURED"]);
+      expect((await verify(r, u, txSig())).json.code).toBe("PAYMENTS_MISCONFIGURED");
+    }
+    expect(rpc.calls).toHaveLength(0);
+  });
+});
+
+describe("payment verification", () => {
+  it("grants 30 days for a finalized payment of the configured USDC amount to the recipient's token account, carrying the reference", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    T.now += 40;
+    const v = await verify(r, u, p.sig);
+    expect(v.status).toBe(200);
+    expect(v.headers.get("cache-control")).toBe("private, no-store");
+    expect(v.json).toEqual({ address: u.address, active: true, until_ts: T.now + 30 * DAY, source: "PAYMENT", payments_open: true, signature: p.sig });
+    expect((await entitlement(r, u)).json).toEqual({ address: u.address, active: true, until_ts: T.now + 30 * DAY, source: "PAYMENT", payments_open: true });
+    // stores no more than wallet, signature, amount, time, expiry
+    const cols = (await env.DB.prepare("PRAGMA table_info(subscription_payments)").all<{ name: string }>()).results.map((c) => c.name).sort();
+    expect(cols).toEqual(["address", "amount", "expires_ts", "paid_ts", "signature"]);
+    const row = await env.DB.prepare("SELECT * FROM subscription_payments").first<any>();
+    expect(row).toEqual({ signature: p.sig, address: u.address, amount: "12000000", paid_ts: H + 580, expires_ts: T.now + 30 * DAY });
+    expect(rpc.calls.map((c) => c.method)).toEqual(["getSignatureStatuses", "getTransaction"]);
+    expect(rpc.calls[1]!.params[1]).toMatchObject({ commitment: "finalized", encoding: "jsonParsed", maxSupportedTransactionVersion: 0 });
+  });
+
+  it("accepts the reference as a read-only account key (Solana Pay) as well as in the memo", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const ins = (await instructions(r, u)).json;
+    const p = await payment(r, u, { memos: [], refKeys: [ins.reference] });
+    expect((await verify(r, u, p.sig)).status).toBe(200);
+  });
+
+  it("counts only the increase of a destination that already held USDC", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const ok = await payment(r, u, { dstPre: 500_000_000n });
+    expect((await verify(r, u, ok.sig)).status).toBe(200);
+    const v = await session(r);
+    const short = await payment(r, v, { dstPre: 500_000_000n, amount: 1n });
+    expect((await verify(r, v, short.sig)).json.code).toBe("AMOUNT_TOO_LOW");
+  });
+
+  it("a replayed signature is refused for the same and for another wallet, before any RPC call, and extends nothing", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    const first = await verify(r, u, p.sig);
+    expect(first.status).toBe(200);
+    const calls = rpc.calls.length;
+    const again = await verify(r, u, p.sig);
+    expect([again.status, again.json.code]).toEqual([409, "SIGNATURE_ALREADY_REDEEMED"]);
+    const v = await session(r);
+    await instructions(r, v);
+    const theirs = await verify(r, v, p.sig);
+    expect([theirs.status, theirs.json.code]).toEqual([409, "SIGNATURE_ALREADY_REDEEMED"]);
+    expect(rpc.calls.length).toBe(calls);
+    expect((await entitlement(r, u)).json.until_ts).toBe(first.json.until_ts);
+    expect((await entitlement(r, v)).json.active).toBe(false);
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(1);
+  });
+
+  it("two verifications of one signature racing each other grant once", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    const [a, b] = await Promise.all([verify(r, u, p.sig), verify(r, u, p.sig)]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(1);
+  });
+
+  it("refuses the wrong recipient, a non-associated account of the recipient, the wrong token and a short amount", async () => {
+    const r = appWith();
+    const otherMint = await fixtureAddress("other-mint");
+    const cases: [Parameters<typeof payment>[2], string][] = [
+      [{ dstAta: OTHER.ata, dstOwner: OTHER.owner }, "WRONG_RECIPIENT"],
+      [{ dstAta: "RecipientsSecondUsdcAccountFixture", dstOwner: REC.owner }, "WRONG_RECIPIENT"],
+      [{ mint: otherMint, dstAta: "RecipientsOtherMintAccountFixture" }, "WRONG_TOKEN"],
+      [{ amount: 11_999_999n }, "AMOUNT_TOO_LOW"],
+    ];
+    for (const [over, code] of cases) {
+      const u = await session(r);
+      const p = await payment(r, u, over);
+      const v = await verify(r, u, p.sig);
+      expect([v.status, v.json.code], code).toEqual([422, code]);
+      expect((await entitlement(r, u)).json.active).toBe(false);
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM payment_references WHERE used_signature IS NOT NULL")).toBe(0);
+  });
+
+  it("refuses another wallet's payment; accepts a payment whose source owner is the session wallet when someone else paid the fee", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const other = await session(r);
+    const p = await payment(r, u, { payer: other.address });
+    const v = await verify(r, u, p.sig);
+    expect([v.status, v.json.code]).toEqual([422, "WRONG_PAYER"]);
+    const q = await payment(r, u, { payer: other.address, sourceOwner: u.address });
+    expect((await verify(r, u, q.sig)).status).toBe(200);
+  });
+
+  it("refuses a missing reference, another wallet's reference and a spent reference", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const v = await session(r);
+    const none = await payment(r, u, { memos: [] });
+    expect((await verify(r, u, none.sig)).json.code).toBe("REFERENCE_MISSING");
+    const vIns = (await instructions(r, v)).json;
+    const theirs = await payment(r, u, { memos: [vIns.memo] });
+    expect((await verify(r, u, theirs.sig)).json.code).toBe("REFERENCE_MISSING");
+    const ok = await payment(r, u);
+    expect((await verify(r, u, ok.sig)).status).toBe(200);
+    const sig = txSig(); // a second transaction reusing the spent reference
+    entries.set(sig, { status: "finalized", tx: tokenPayTx({ sig, payer: u.address, dstAta: REC.ata, dstOwner: REC.owner, mint: USDC_MINT, amount: 12_000_000n, memos: [ok.ins.memo], blockTime: T.now - 5 }) });
+    const spent = await verify(r, u, sig);
+    expect([spent.status, spent.json.code]).toEqual([422, "REFERENCE_MISSING"]);
+    expect((await instructions(r, u)).json.reference).not.toBe(ok.ins.reference); // a fresh one is issued after use
+  });
+
+  it("refuses unfinalized, unknown, failed, too old and pre-reference transactions", async () => {
+    const r = appWith();
+    const cases: [Parameters<typeof payment>[2], number, string][] = [
+      [{ status: "confirmed" }, 409, "TX_NOT_FINALIZED"],
+      [{ status: "processed" }, 409, "TX_NOT_FINALIZED"],
+      [{ status: null }, 404, "TX_NOT_FOUND"],
+      [{ err: { InstructionError: [0, { Custom: 1 }] } }, 422, "TX_FAILED"],
+      [{ blockTime: T.now - DAY - 1 }, 422, "TX_TOO_OLD"],
+      [{ blockTime: T.now - 3600 }, 422, "TX_TOO_OLD"], // before its reference was issued
+    ];
+    for (const [over, status, code] of cases) {
+      const u = await session(r);
+      const p = await payment(r, u, over);
+      const v = await verify(r, u, p.sig);
+      expect([v.status, v.json.code], code).toEqual([status, code]);
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(0);
+  });
+
+  it("an RPC failure grants nothing, does not spend the reference, and a retry succeeds", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u);
+    for (const mode of ["throw", "http", "rpc-error", "garbage"] as const) {
+      control.fail = mode;
+      const v = await verify(r, u, p.sig);
+      expect([v.status, v.json.code], mode).toEqual([503, "RPC_UNAVAILABLE"]);
+      expect(JSON.stringify(v.json)).not.toContain("fixture.invalid");
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM payment_references WHERE used_signature IS NOT NULL")).toBe(0);
+    control.fail = null;
+    expect((await verify(r, u, p.sig)).status).toBe(200);
+  });
+
+  it("an entitlement expires after 30 days; a payment while active extends it; one after expiry starts again from now", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const start = T.now;
+    expect((await verify(r, u, (await payment(r, u)).sig)).status).toBe(200);
+    // sessions last 24 hours, so the same wallet signs in again after each jump
+    T.now = start + 10 * DAY;
+    let s = await session(r, u);
+    const ext = await verify(r, s, (await payment(r, s)).sig);
+    expect(ext.json.until_ts).toBe(start + 60 * DAY);
+    T.now = start + 60 * DAY - 1;
+    s = await session(r, u);
+    expect((await entitlement(r, s)).json.active).toBe(true);
+    T.now = start + 60 * DAY; // the instant of expiry is already expired
+    expect((await entitlement(r, s)).json).toEqual({ address: u.address, active: false, until_ts: start + 60 * DAY, source: null, payments_open: true });
+    T.now = start + 70 * DAY;
+    s = await session(r, u);
+    const again = await verify(r, s, (await payment(r, s)).sig);
+    expect(again.json.until_ts).toBe(start + 100 * DAY);
+  });
+
+  it("refuses a malformed signature without calling the RPC", async () => {
+    const r = appWith();
+    const u = await session(r);
+    for (const bad of ["abc", "0OIl".repeat(22), 7, null, "1".repeat(90)]) {
+      const v = await verify(r, u, bad);
+      expect([v.status, v.json.code], String(bad)).toEqual([400, "INVALID_SIGNATURE"]);
+    }
+    expect(rpc.calls).toHaveLength(0);
+  });
+
+  it("refuses verification before any instructions were issued to the wallet", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const v = await verify(r, u, txSig());
+    expect([v.status, v.json.code]).toEqual([422, "REFERENCE_MISSING"]);
+    expect(rpc.calls).toHaveLength(0);
+  });
+});
