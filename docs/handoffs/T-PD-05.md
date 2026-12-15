@@ -64,3 +64,10 @@ Every new guard below was also mutation-checked: with the guard removed, its nam
 4. **`CAPITAL_COMMITMENT_FORM="message"`** (sign-in-wallet message, no tx) is still selectable by explicit config, for tests. Production uses `memo_tx`, and an unknown value falls back to `memo_tx`.
 5. **To deploy (not done by me):** apply migrations `0009`, `0010` and `0011`, and optionally `wrangler secret put SOLANA_RPC_URL_2`.
 6. **App (T-PD-04, third engineer):** follow contract notes 2, 4 and 5 above (keep the reference of the purchase in progress, send it on verify, and retry the same commit body on `409 CONFLICT`). The WIP is in `.worktrees/paymobile` at `2d1666e`, with notes in `WIP.md`.
+
+## Addendum (A0 live probe, 2026-12-15)
+
+### Contract change (committed before the code)
+
+- `POST /v1/paper/capital/commit` and `POST /v1/subscription/verify` add a final **`422 TX_VERSION_UNSUPPORTED`**: the transaction is a version the backend does not read (RPC error -32015 at `maxSupportedTransactionVersion: 0`). It is not retryable with the same signature. Commit writes nothing and the nonce stays usable for a new (version 0 or legacy) transaction. Verify grants nothing and records the signature in `payment_reconciliation` (reason `TX_VERSION_UNSUPPORTED`), since the payment may be real.
+- No other change. A rate-limited RPC (HTTP 429 or -32005) is retried at most twice inside the request, then answers the existing `503 RPC_UNAVAILABLE`.
