@@ -35,8 +35,8 @@ CAPITAL_REQUIRED = "true"
 # T-PD-13: every kill-switch restart (journey 2 and later) pays this many USDC base units (6 decimals) to PAYMENT_RECIPIENT, in the
 # commitment transaction itself. "0" switches the fee off. Missing or malformed: restarts answer 503 (fail closed). Journey 1 is free.
 RESTART_FEE_USDC_BASE_UNITS = "5000000"
-# AI Coach model (T-PD-36, founder 2026-12-16): Claude Sonnet 5.5 on the Anthropic Messages API.
-COACH_MODEL = "claude-sonnet-5-5"
+# AI Coach model. A0's default; the founder may name another model from their OpenAI account.
+COACH_MODEL = "gpt-4o-mini"
 CAPITAL_MIN_MICRO_USD = "100000000"
 CAPITAL_MAX_MICRO_USD = "1000000000000"
 # T-PD-03 subscription (founder, 2026-12-15): 12.00 USDC for 30 days per payment, no automatic renewal. Payments ship on;
@@ -45,8 +45,8 @@ CAPITAL_MAX_MICRO_USD = "1000000000000"
 # associated USDC token account), SOLANA_RPC_URL, and optionally SUBSCRIPTION_ALLOWLIST (comma-separated test wallets).
 # Without PAYMENT_RECIPIENT or SOLANA_RPC_URL, instructions and verify answer 503 PAYMENTS_MISCONFIGURED.
 PAYMENTS_ENABLED = "true"
-# T-PD-27 B, T-PD-36: the diary coach (POST /v1/diary/coach) answers 503 COACH_NOT_CONFIGURED until the ANTHROPIC_API_KEY secret
-# is set (never in this file) and COACH_MODEL is set.
+# T-PD-27 B: the diary coach (POST /v1/diary/coach) answers 503 COACH_NOT_CONFIGURED until both the OPENAI_API_KEY secret and a
+# COACH_MODEL var are set. Neither is set here: A0 and the founder choose the model and set the key.
 PAYMENT_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 PAYMENT_AMOUNT = "12000000"
 PAYMENT_DECIMALS = "6"
