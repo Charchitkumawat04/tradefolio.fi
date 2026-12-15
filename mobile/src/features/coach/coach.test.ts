@@ -38,7 +38,7 @@ describe('copy, exactly', () => {
       'I read your paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?',
     )
     expect(CONSENT_TEXT).toBe(
-      'Your messages in this chat and your last 30 paper trades are sent to OpenAI to write the reply. Continue?',
+      'Your messages in this chat and your last 30 paper trades are sent to Anthropic (Claude) to write the reply. Continue?',
     )
     expect([CONSENT_YES, CONSENT_NO]).toEqual(['Continue', 'Not now'])
     expect(NOT_CONFIGURED).toBe('The AI Coach is not switched on yet.')
@@ -136,7 +136,10 @@ describe('T-PD-30 (finding 7): consent per signed-in wallet and disclosure versi
   it('a consent to an older wording (or the old device-wide flag) does not count', () => {
     expect(hasConsent(['WalletA:v1'], 'WalletA')).toBe(false)
     expect(consentId('WalletA')).toBe(`WalletA:v${CONSENT_VERSION}`)
-    expect(CONSENT_VERSION).toBeGreaterThanOrEqual(2)
+    expect(CONSENT_VERSION).toBeGreaterThanOrEqual(3)
+    // T-PD-36: a consent given to the OpenAI wording (v2) asks again.
+    expect(hasConsent(['WalletA:v2'], 'WalletA')).toBe(false)
+    expect(CONSENT_TEXT).not.toContain('OpenAI')
   })
   it('a consent refusal from the server drops only that wallet', () => {
     const given = giveConsent(giveConsent([], 'WalletA'), 'WalletB')
