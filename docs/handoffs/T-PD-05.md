@@ -161,3 +161,18 @@ Code commit `c0ee3fd` (the contract note `00ab75d` came first). Every new P1 tes
 - **Legacy start time:** journeys from migration `0007` still show the account's last update as their start. Marking it unknown needs `started_ts` to be nullable in `contracts/openapi.yaml` (A0).
 
 Commands in `backend/`: `npx tsc --noEmit` exits 0. `npx vitest run` exits 0: 19 files, 324 tests passed, 0 skipped.
+
+## T-PD-12: wallets that add instructions (Phantom)
+
+### Contract change (committed before the code)
+
+`POST /v1/paper/capital/commit` (memo transaction): no new code and no new field.
+- **Accepted now:** besides the one exact Memo, a transaction may hold ComputeBudget instructions and Lighthouse assertion instructions (program `L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95`).
+  - The id was verified from the Lighthouse README, github.com/jac0xb/lighthouse, "Addresses": the same id for devnet and mainnet-beta.
+  - Phantom's page, docs.phantom.com/developer-powertools/lighthouse, says Phantom "may" add "Lighthouse assertion instructions" but does not print the id.
+  - The only inner instructions accepted are Lighthouse's own.
+- **Stricter, for every memo transaction:**
+  - every account's lamport balance is unchanged, except the fee payer's, which falls by exactly the fee;
+  - no token balance changes.
+  - Anything else is still `422 TX_EXTRA_INSTRUCTION`, as is any other program (System, Token or other) at top level or inner.
+- `POST /v1/subscription/verify`: unchanged. ComputeBudget and Lighthouse instructions beside the transfer, the idempotent ATA create and the memo were already ignored; attribution keeps its rules.
