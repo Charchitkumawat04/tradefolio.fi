@@ -299,7 +299,7 @@ paths:
   /v1/diary/coach:
     post:
       tags: [paper]
-      summary: "AI Coach (T-PD-27, T-PD-32): one OpenAI reply about the wallet's own past paper decisions. Sends the chat and the last 30 paper trades; feedback on past decisions only"
+      summary: "AI Coach (T-PD-27, T-PD-32): one reply from Anthropic (Claude, T-PD-36) about the wallet's own past paper decisions. Sends the chat and the last 30 paper trades; feedback on past decisions only"
       security: [ { session: [] } ]
       requestBody:
         required: true
@@ -332,7 +332,7 @@ paths:
         "413": { description: "`code` is PAYLOAD_TOO_LARGE (512 KB on this route)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "`code` is COACH_LIMIT (30 replies per wallet per UTC day)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "502": { description: "`code` is COACH_UPSTREAM_ERROR", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "503": { description: "`code` is COACH_NOT_CONFIGURED (no OpenAI key or model)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "`code` is COACH_NOT_CONFIGURED (no Anthropic API key or model)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "504": { description: "`code` is COACH_TIMEOUT (25 s)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 components:
   securitySchemes:
