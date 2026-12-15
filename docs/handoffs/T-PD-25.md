@@ -1,6 +1,6 @@
 # Handoff T-PD-25: one design language on every screen, glass, roadmap, onboarding hand-off
 
-Owner: DL. Branch `agent/design`, after merging `agent/mobile` and then `main` (`d8a3750`). Primitives commit `11a3f5e` (2026-12-15 13:57 UTC, 4 minutes after the start). Code commit `383f4e3`. Written 2026-12-15 14:25 UTC. Not merged to `main`, not pushed, not deployed.
+Owner: DL. Branch `agent/design`, after merging `agent/mobile` and then `main` (`d8a3750`). Primitives commit `11a3f5e` (2026-12-15 13:57 UTC, 4 minutes after the start). Code commit `383f4e3`. Written 2026-12-15 14:21 UTC. Not merged to `main`, not pushed, not deployed.
 
 **Nothing here has been seen running.** No emulator was attached (`adb devices`: 0 emulators at 13:59 and 14:20 UTC), and I do not use the physical phone. tsc, lint and the tests pass and the Android bundle builds. The look, the blur, the motion and the scrolling are unverified on a device. What to check first is under "Not run on a device".
 
