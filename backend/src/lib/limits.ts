@@ -127,7 +127,7 @@ export async function runPaperCleanup(db: D1Database, now: number): Promise<Clea
               'horizon_bars', o.horizon_bars, 'created_ts', o.created_ts, 'entry_ts', o.entry_ts, 'entry_price', o.entry_price, 'exit_ts', o.exit_ts,
               'exit_price', o.exit_price, 'exit_reason', o.exit_reason, 'cancel_reason', o.cancel_reason, 'fees_micro_usd', o.fees_micro_usd,
               'pnl_micro_usd', o.pnl_micro_usd, 'close_requested', json(CASE WHEN o.close_requested = 1 THEN 'true' ELSE 'false' END),
-              'leverage', o.leverage, 'liquidation_price', o.liquidation_price)
+              'leverage', o.leverage, 'liquidation_price', o.liquidation_price, 'max_loss_micro_usd', o.max_loss_micro_usd)
               FROM orders o WHERE o.id = idempotency_receipts.order_id)
            WHERE order_id IN (SELECT id FROM orders WHERE created_ts < ?1 AND status IN ('CLOSED', 'CANCELLED') ORDER BY created_ts LIMIT ?2)`,
         ).bind(oCut, CLEANUP_BATCH),

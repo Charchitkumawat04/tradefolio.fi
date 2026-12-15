@@ -1,6 +1,6 @@
 // T-PD-27 part A: paper long and short with leverage 1 to 125 (virtual money only).
 import { describe, expect, it } from 'vitest';
-import { applyLedgerEvents, createLedger, liquidationPrice, lossAtStopMicroUsd, placeOrder, sizePosition, step } from '../src/index.js';
+import { applyLedgerEvents, createLedger, estimateLossAtStop, liquidationPrice, lossAtStop, placeOrder, positionNotionalMicroUsd, sizePosition, step } from '../src/index.js';
 import type { Direction, Ledger, OrderRequest } from '../src/index.js';
 import { bar, ZERO } from './bars.js';
 
@@ -64,7 +64,7 @@ describe('T-PD-27 leveraged paper positions', () => {
     expect(liquidationPrice('LONG', 100 * USD, 10)).toBe(90 * USD);
     expect(liquidationPrice('SHORT', 100 * USD, 2)).toBe(150 * USD);
     expect(liquidationPrice('LONG', 100 * USD, 1)).toBeNull();
-    expect(liquidationPrice('SHORT', 100 * USD, 1)).toBeNull(); // 1x keeps today's behaviour exactly
+    expect(liquidationPrice('SHORT', 100 * USD, 1)).toBe(200 * USD); // T-PD-30: only a 1x long has none
     expect(liquidationPrice('LONG', 7, 3)).toBe(5); // 4.67 rounds toward the entry
     expect(liquidationPrice('SHORT', 7, 3)).toBe(9); // 9.33 rounds toward the entry
   });
@@ -103,12 +103,79 @@ describe('T-PD-27 leveraged paper positions', () => {
     expect(short.closed.order).toMatchObject({ exit: { reason: 'SL', reference: 105 * USD } });
   });
 
-  it('A7: loss at the stop is notional × stop distance plus fees', () => {
-    expect(lossAtStopMicroUsd(100 * USD, 5, 100 * USD, 95 * USD, 0)).toBe(25 * USD);
-    // 1% fees: entry 5.00 on 500, exit 4.75 on 475 at the stop
-    expect(lossAtStopMicroUsd(100 * USD, 5, 100 * USD, 95 * USD, 100)).toBe(25 * USD + 5 * USD + 4_750_000);
-    expect(lossAtStopMicroUsd(100 * USD, 3, 100 * USD, 104 * USD, 0)).toBe(12 * USD); // a short's stop above
-    expect(lossAtStopMicroUsd(100 * USD, 1, 100 * USD, 95 * USD, 0)).toBe(5 * USD);
+  it('A7: loss at the stop is the move on the real quantity plus both fees', () => {
+    const pos = (direction: Direction, leverage: number, feeBpsPerSide: number) =>
+      ({ ...sizePosition(100 * USD, 100 * USD, feeBpsPerSide, leverage)!, entryPrice: 100 * USD, direction, feeBpsPerSide, leverage });
+    expect(lossAtStop(pos('LONG', 5, 0), 95 * USD, 0)).toBe(25 * USD);
+    expect(lossAtStop(pos('SHORT', 3, 0), 104 * USD, 0)).toBe(12 * USD); // a short's stop above
+    expect(lossAtStop(pos('LONG', 1, 0), 95 * USD, 0)).toBe(5 * USD);
+    // it is what the engine books when the stop is hit, fees and fill cost included
+    const costs = { feeBpsPerSide: 10, halfSpreadBps: 5, slippageBpsPerSide: 10 };
+    const t = trade(request('LONG', 5), bar(3, 100 * USD, 100_500_000, 94 * USD, 94 * USD), costs);
+    const entry = (t.filled.order as any).entry;
+    expect(t.closed.order).toMatchObject({ exit: { reason: 'SL' } });
+    expect(lossAtStop(entry, 95 * USD, 15)).toBe(-(t.closed.order as any).settlement.netPnl);
+  });
+
+  it('T-PD-30 (Codex): $100 margin, 10x, 1% stop costs about $14.80 with the configured costs, so a $10 limit refuses it', () => {
+    const costs = { feeBpsPerSide: 10, halfSpreadBps: 5, slippageBpsPerSide: 10 };
+    const long = estimateLossAtStop('LONG', 100 * USD, 10, 100 * USD, 99 * USD, costs);
+    const short = estimateLossAtStop('SHORT', 100 * USD, 10, 100 * USD, 101 * USD, costs);
+    expect(long).toBeGreaterThan(14_700_000);
+    expect(long).toBeLessThan(14_900_000);
+    expect(short).toBeGreaterThan(14_800_000);
+    expect(short).toBeLessThan(15_000_000);
+    expect(long > 10 * USD && short > 10 * USD).toBe(true);
+    // the same number the engine books at a stop exit after a fill at that reference
+    const t = trade(request('LONG', 10, { slPrice: 99 * USD, tpPrice: 102 * USD }), bar(3, 100 * USD, 100_100_000, 98 * USD, 98 * USD), costs);
+    expect(-(t.closed.order as any).settlement.netPnl).toBe(long);
+  });
+
+  it('T-PD-30: the plan limit refuses at placement and cancels before opening (PLAN_LOSS_EXCEEDED) if the real fill exceeds it', () => {
+    const costs = { feeBpsPerSide: 10, halfSpreadBps: 5, slippageBpsPerSide: 10 };
+    const req = request('LONG', 10, { slPrice: 99 * USD, tpPrice: 102 * USD, maxLossMicroUsd: 10 * USD });
+    expect(() => placeOrder(createLedger(1_000 * USD), req, decision, costs)).toThrow(/plan limit/);
+    const est = estimateLossAtStop('LONG', 100 * USD, 10, 100 * USD, 99 * USD, costs);
+    expect(placeOrder(createLedger(1_000 * USD), { ...req, maxLossMicroUsd: est }, decision, costs).order.status).toBe('PENDING');
+    // accepted at exactly the estimate, then the market opens higher: the stop is further away at the real fill, so it is cancelled
+    let ledger = createLedger(1_000 * USD);
+    const placed = placeOrder(ledger, { ...req, maxLossMicroUsd: est }, decision, costs);
+    ledger = applyLedgerEvents(ledger, placed.events);
+    const filled = step(placed.order, bar(2, 100_200_000, 100_300_000, 100_100_000, 100_200_000), costs);
+    expect(filled.order).toMatchObject({ status: 'CANCELLED', reason: 'PLAN_LOSS_EXCEEDED' });
+    expect(applyLedgerEvents(ledger, filled.events)).toMatchObject({ cashMicroUsd: 1_000 * USD, reservation: null });
+  });
+
+  it('T-PD-30 sizing: notional = margin × L / (1 + fee × L); at 125x a $100 margin fills $11,111.11', () => {
+    expect(positionNotionalMicroUsd(100 * USD, 125, 10)).toBe(11_111_111_111);
+    expect(positionNotionalMicroUsd(100 * USD, 1, 0)).toBe(100 * USD);
+    for (const lev of [1, 5, 10, 125]) {
+      const size = sizePosition(100 * USD, 100 * USD, 10, lev)!;
+      const filled = size.qtyNano / 10; // micro-USD at 100
+      expect(Math.abs(filled - positionNotionalMicroUsd(100 * USD, lev, 10))).toBeLessThanOrEqual(100); // within one nano-unit × 100
+      expect(size.collateralMicroUsd + size.entryFeeMicroUsd).toBeLessThanOrEqual(100 * USD);
+    }
+  });
+
+  it('T-PD-30: a 1x short liquidates at twice its entry; a 1x long never does', () => {
+    const s = trade(request('SHORT', 1, { slPrice: 150 * USD, tpPrice: 90 * USD }), bar(3, 250 * USD, 251 * USD, 249 * USD, 250 * USD));
+    expect((s.filled.order as any).entry.liquidationPrice).toBe(200 * USD);
+    expect(s.closed.order).toMatchObject({ exitPrice: 200 * USD, exit: { reason: 'LIQUIDATED', reference: 200 * USD }, settlement: { netPnl: -100 * USD } });
+    expect(() => placeOrder(createLedger(1_000 * USD), request('SHORT', 1, { slPrice: 200 * USD }), decision, ZERO)).toThrow(/liquidation/);
+    const l = trade(request('LONG', 1), bar(3, 1, 2, 1, 1)); // opens at almost zero
+    expect((l.filled.order as any).entry.liquidationPrice).toBeNull();
+    expect((l.closed.order as any).exit.reason).not.toBe('LIQUIDATED');
+  });
+
+  it('T-PD-30: LIQUIDATED settles at exactly the rounded liquidation price, with no further fill cost (125x short)', () => {
+    const costs = { feeBpsPerSide: 10, halfSpreadBps: 5, slippageBpsPerSide: 10 };
+    const t = trade(request('SHORT', 125, { slPrice: 100_200_000, tpPrice: 99 * USD }), bar(3, 101 * USD, 101_100_000, 100_900_000, 101 * USD), costs);
+    const entry = (t.filled.order as any).entry;
+    expect(entry.entryPrice).toBe(99_850_000); // 100 sold with 15 bps of cost
+    const liq = Math.floor(99_850_000 * 126 / 125);
+    expect(entry.liquidationPrice).toBe(liq);
+    expect(t.closed.order).toMatchObject({ exitPrice: liq, exit: { reason: 'LIQUIDATED', reference: liq } });
+    expect(-(t.closed.order as any).settlement.netPnl).toBeLessThanOrEqual(100 * USD);
   });
 
   it('125x: the maths holds at the founder\'s maximum leverage', () => {
@@ -134,7 +201,7 @@ describe('T-PD-27 leveraged paper positions', () => {
     const sized = sizePosition(100 * USD, 100 * USD, 10, 125)!;
     expect(sized.collateralMicroUsd + sized.entryFeeMicroUsd).toBeLessThanOrEqual(100 * USD);
     expect(sized.qtyNano / 10).toBeGreaterThan(11_111 * USD);
-    expect(lossAtStopMicroUsd(100 * USD, 125, 100 * USD, 99_500_000, 0)).toBe(62_500_000);
+    expect(lossAtStop({ ...sizePosition(100 * USD, 100 * USD, 0, 125)!, entryPrice: 100 * USD, direction: 'LONG', feeBpsPerSide: 0, leverage: 125 }, 99_500_000, 0)).toBe(62_500_000);
   });
 
   it('positions stored before leverage existed settle as 1x', () => {

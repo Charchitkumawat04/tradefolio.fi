@@ -14,7 +14,7 @@ export type SameBarRule = 'STOP_FIRST' | 'TARGET_FIRST';
 /** LIQUIDATED (T-PD-27): a leveraged paper position whose exit reference reached its liquidation price; closed at that price. */
 export type ExitReason = 'TP' | 'SL' | 'TIMEOUT' | 'MANUAL' | 'GAP' | 'LIQUIDATED';
 export type NoFillReason = 'INVALID_ENTRY_BAR' | 'MISSING_ENTRY_BAR' | 'ENTRY_NOT_OBSERVED'
-  | 'BARRIERS_AT_FILL' | 'SIZE_TOO_SMALL';
+  | 'BARRIERS_AT_FILL' | 'SIZE_TOO_SMALL' | 'PLAN_LOSS_EXCEEDED';
 
 export interface Costs {
   readonly feeBpsPerSide: number;
