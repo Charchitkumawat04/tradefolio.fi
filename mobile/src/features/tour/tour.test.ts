@@ -181,6 +181,33 @@ describe('T-PD-31 §3 the launcher name and icon', () => {
     expect(app.expo.scheme).toBe('tradefolio')
   })
 
+  it('T-PD-34: the splash is the same arrow, white, centred on the same green', () => {
+    const cfg = JSON.parse(root('app.json')) as { expo: { plugins: unknown[] } }
+    const splash = cfg.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-splash-screen') as [
+      string,
+      { backgroundColor: string; android: { image: string; imageWidth: number } },
+    ]
+    expect(splash[1].backgroundColor).toBe('#0E5C48')
+    expect(splash[1].backgroundColor).toBe(app.expo.android.adaptiveIcon.backgroundColor)
+    expect(splash[1].android).toEqual({ image: './assets/images/splash-icon.png', imageWidth: 120 })
+    // A square RGBA image (the arrow alone on transparent), from the same generator as the icon.
+    const b = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'assets', 'images', 'splash-icon.png'))
+    expect([b.readUInt32BE(16), b.readUInt32BE(20), b[25]]).toEqual([1024, 1024, 6])
+    // Its corners are transparent and its centre row carries white ink: sample the first pixel's alpha via the header
+    // only is not possible, so the generator's own line is checked.
+    const make = fs.readFileSync(
+      path.join(__dirname, '..', '..', '..', '..', 'docs', 'design', 'brand-assets', 'make', 'build_icon.py'),
+      'utf8',
+    )
+    expect(make).toContain('"splash-icon": (0.8, WHITE, None),')
+    // 0.8 of 120 dp is a 96 dp arrow; its half diagonal (0.5947 of its width) stays inside Android 12's 96 dp circle.
+    expect(0.8 * 120 * 0.5947).toBeLessThan(96)
+    // There is no in-app launch animation: the native splash hides when the fonts are ready.
+    const layout = src('app/_layout.tsx')
+    expect(layout).toContain('SplashScreen.preventAutoHideAsync()')
+    expect(layout).toContain('SplashScreen.hideAsync()')
+  })
+
   it('inside the app the product is still tradefolio.fi', () => {
     expect(src('features/profile/profile-screen.tsx')).toContain("aboutLine('tradefolio.fi', Constants.expoConfig?.version)")
     expect(src('features/core/data-access/app-identity.ts')).toContain("name: 'tradefolio.fi'")

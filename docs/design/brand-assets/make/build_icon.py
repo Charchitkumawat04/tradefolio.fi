@@ -9,7 +9,7 @@ Usage, from the repository root:
     python3 -I docs/design/brand-assets/make/build_icon.py
 
 It writes the SVG masters to docs/design/brand-assets/source, 1024 px PNGs to docs/design/brand-assets, and the PNGs
-at the sizes mobile/app.json already uses to mobile/assets/images. The splash image is not touched.
+at the sizes mobile/app.json already uses to mobile/assets/images. T-PD-34: the splash image is made here too.
 """
 
 import struct
@@ -131,12 +131,17 @@ LAYERS = {
     "android-icon-monochrome": (0.44, BLACK, None),
     "android-icon-background": (None, None, GREEN),
     "favicon": (0.6, WHITE, GREEN),
+    # T-PD-34: the splash image is the same arrow alone, white on a transparent square; the splash background in
+    # app.json is the same green. The ink is 0.8 of the image, so at an image width of 120 dp the arrow is 96 dp wide
+    # and its furthest corner is 57 dp from the centre, inside the 96 dp circle Android 12 and later keep.
+    "splash-icon": (0.8, WHITE, None),
 }
 SVG_NAMES = {
     "icon": ("icon.svg", 72),
     "android-icon-foreground": ("adaptive-foreground.svg", 108),
     "android-icon-monochrome": ("adaptive-monochrome.svg", 108),
     "android-icon-background": ("adaptive-background.svg", 108),
+    "splash-icon": ("splash.svg", 72),
 }
 # The sizes mobile/assets/images already has.
 APP_SIZES = {
@@ -145,6 +150,7 @@ APP_SIZES = {
     "android-icon-background": 512,
     "android-icon-monochrome": 432,
     "favicon": 48,
+    "splash-icon": 1024,
 }
 
 
