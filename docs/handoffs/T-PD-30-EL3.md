@@ -38,3 +38,12 @@ Commands in `mobile/`:
 - `npx tsc --noEmit` exits 0.
 - `npx expo lint` exits 0.
 - `npx vitest run` exits 0: 99 files, 1567 tests.
+
+## Addition: T-PD-32 §2 item 2 (app side)
+
+- **Signature kept.** `coach/coach-api.ts` `postCoach` now returns `{ reply, replySig }`. It keeps the server's `reply_sig` when it is a non-empty string of at most 512 characters.
+- **Signature sent back.** `addReply` stores it on the assistant message as `replySig`. `requestBody` sends it back as `reply_sig` on that assistant turn.
+  - Assistant turns are sent exactly as written and are not cut at 2,000 characters, because cutting would break the signature. User turns are still cut.
+- **First message.** The fixed first message (`local`) is never sent, as before; this is now tested here too.
+- **Refused history.** `400 COACH_BAD_HISTORY` maps to `kind: 'reset'`. The screen clears the chat, drops any late reply and shows exactly "Chat reset. Start again."
+- **Checks after the addition:** tsc 0, lint 0, vitest 99 files / 1571 tests.

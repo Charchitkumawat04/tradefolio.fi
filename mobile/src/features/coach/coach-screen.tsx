@@ -62,13 +62,19 @@ function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string;
     setBusy(true)
     setFailure(null)
     try {
-      const reply = await postCoach(token, requestBody(c))
-      if (gen === generation.current) setChat(addReply(c, reply))
+      const r = await postCoach(token, requestBody(c))
+      if (gen === generation.current) setChat(addReply(c, r.reply, r.replySig))
     } catch (e) {
       if (gen !== generation.current) return
       const f = coachFailure(e)
       if (f.kind === 'locked') onLocked()
-      else if (f.kind === 'consent') {
+      else if (f.kind === 'reset') {
+        // T-PD-32: the server refused the history: the chat starts over, and says so. A late reply is dropped.
+        generation.current += 1
+        setChat(initialChat())
+        setFailure(f)
+        setBusy(false)
+      } else if (f.kind === 'consent') {
         setLocal({ coachConsents: dropConsent(getLocal().coachConsents, wallet) })
         setAsking(true)
       } else setFailure(f)
