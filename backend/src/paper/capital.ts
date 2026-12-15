@@ -3,7 +3,7 @@
 // transaction (the production form) or, in test configuration only, by signing the message. Nothing here signs or moves funds.
 import { ApiError } from "../lib/errors.ts";
 import { base58Decode, base64Decode, bytesEqual, randomBytes, sha256Hex, toHex } from "../lib/encoding.ts";
-import { CHAIN_CLOCK_SKEW_S, COMPUTE_BUDGET_PROGRAM, MEMO_PROGRAMS, recordedTransaction, type Rpc, type Tx, validTxSignature } from "../lib/solana.ts";
+import { CHAIN_CLOCK_SKEW_S, COMPUTE_BUDGET_PROGRAM, LIGHTHOUSE_PROGRAM, MEMO_PROGRAMS, recordedTransaction, type Rpc, type Tx, validTxSignature } from "../lib/solana.ts";
 import { type Clock, completeTransition, latestCommitment } from "./paper.ts";
 
 export const CAPITAL_NONCE_TTL_S = 900; // time to approve and land the memo transaction
@@ -102,17 +102,36 @@ async function ed25519Verify(pub: Uint8Array, sig: Uint8Array, msg: Uint8Array):
   }
 }
 
-/** Founder rule: the transaction holds exactly one memo, equal to the issued message, and nothing but compute-budget besides. */
+/** Programs a wallet may add beside the memo without changing what it proves (T-PD-12: Phantom adds both). */
+const MEMO_TX_COMPANIONS: ReadonlySet<string> = new Set([COMPUTE_BUDGET_PROGRAM, LIGHTHOUSE_PROGRAM]);
+
+/**
+ * Founder rule: the transaction holds exactly one memo, equal to the issued message. Besides it, only ComputeBudget and Lighthouse
+ * assertion instructions (T-PD-12), and inner instructions only from Lighthouse. Nothing moves: every lamport balance is unchanged
+ * except the fee payer's, which falls by exactly the fee, and no token balance changes.
+ */
 export function checkMemoTx(tx: Tx, address: string, message: string, issuedTs: number): void { // exported for bench/cpu.ts
   if (tx.failed) throw new ApiError(422, "TX_FAILED", "That transaction failed on chain.");
   const memos = tx.instructions.filter((i) => MEMO_PROGRAMS.has(i.programId));
-  const others = tx.instructions.filter((i) => !MEMO_PROGRAMS.has(i.programId) && i.programId !== COMPUTE_BUDGET_PROGRAM);
-  if (memos.length !== 1 || others.length > 0 || tx.inner.length > 0) {
-    throw new ApiError(422, "TX_EXTRA_INSTRUCTION", "The commitment transaction must hold one memo and nothing else.");
+  const others = tx.instructions.filter((i) => !MEMO_PROGRAMS.has(i.programId) && !MEMO_TX_COMPANIONS.has(i.programId));
+  const innerOthers = tx.inner.filter((i) => i.programId !== LIGHTHOUSE_PROGRAM);
+  const lamportsMoved = tx.preLamports.some((pre, i) => tx.postLamports[i] !== pre - (i === 0 ? tx.fee : 0n));
+  if (memos.length !== 1 || others.length > 0 || innerOthers.length > 0 || lamportsMoved || tokensMoved(tx)) {
+    throw new ApiError(422, "TX_EXTRA_INSTRUCTION", "The commitment transaction must hold one memo and move nothing.");
   }
   if (!tx.keys.some((k) => k.pubkey === address && k.signer)) throw new ApiError(422, "TX_WRONG_SIGNER", "The transaction was not signed by this wallet.");
   if (memos[0]!.parsed !== message) throw new ApiError(422, "MEMO_MISMATCH", "The memo does not match the issued commitment message.");
   if (tx.blockTime < issuedTs - CHAIN_CLOCK_SKEW_S) throw new ApiError(422, "TX_TOO_OLD", "The transaction is older than the commitment message.");
+}
+
+/** True when any token balance differs between before and after (an entry that appears or disappears counts as a change). */
+function tokensMoved(tx: Tx): boolean {
+  const map = (l: Tx["preTokens"]) => new Map(l.map((b) => [`${b.index}:${b.mint}`, b.amount]));
+  const pre = map(tx.preTokens);
+  const post = map(tx.postTokens);
+  if (pre.size !== post.size || pre.size !== tx.preTokens.length || post.size !== tx.postTokens.length) return true; // duplicates too
+  for (const [k, v] of pre) if (post.get(k) !== v) return true;
+  return false;
 }
 
 interface NonceRow { address: string; journey: number; amount_micro_usd: number; message: string; issued_ts: number; expires_ts: number; used_ts: number | null }

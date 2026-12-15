@@ -8,6 +8,11 @@ export const MEMO_PROGRAMS: ReadonlySet<string> = new Set(["MemoSq4gqABAXKb96qnH
 export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+/**
+ * Lighthouse (T-PD-12): a program of runtime assertions that Phantom may add to a transaction before signing (docs.phantom.com,
+ * "Lighthouse"). Id from the Lighthouse README (github.com/jac0xb/lighthouse, "Addresses": the same on devnet and mainnet-beta).
+ */
+export const LIGHTHOUSE_PROGRAM = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95";
 export const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"; // as in mobile/src/features/swap/route.ts; never accepted for payment
 const RPC_TIMEOUT_MS = 8000;
 
@@ -178,6 +183,7 @@ export interface Tx {
   slot: number;
   blockTime: number;
   failed: boolean;
+  fee: bigint;
   keys: { pubkey: string; signer: boolean }[];
   instructions: Instruction[];
   inner: Instruction[];
@@ -235,6 +241,8 @@ export function parseTx(raw: any, signature: string): Tx | null {
     if (!g || !Array.isArray(g.instructions)) return null;
     for (const i of g.instructions) inner.push(instr(i));
   }
+  const fee = big(meta.fee);
+  if (fee === null) return null;
   const preLamports = Array.isArray(meta.preBalances) ? meta.preBalances.map(big) : null;
   const postLamports = Array.isArray(meta.postBalances) ? meta.postBalances.map(big) : null;
   const preTokens = balances(meta.preTokenBalances);
@@ -243,7 +251,7 @@ export function parseTx(raw: any, signature: string): Tx | null {
     || postLamports.includes(null) || !preTokens || !postTokens || preLamports.length !== keys.length || postLamports.length !== keys.length) return null;
   if ([...preTokens, ...postTokens].some((b) => b.index < 0 || b.index >= keys.length)) return null;
   return {
-    slot: raw.slot, blockTime: raw.blockTime, failed: meta.err !== null, keys, instructions, inner: inner as Instruction[],
+    slot: raw.slot, blockTime: raw.blockTime, failed: meta.err !== null, fee, keys, instructions, inner: inner as Instruction[],
     preLamports: preLamports as bigint[], postLamports: postLamports as bigint[], preTokens, postTokens,
   };
 }

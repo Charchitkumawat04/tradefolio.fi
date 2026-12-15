@@ -161,3 +161,44 @@ Code commit `c0ee3fd` (the contract note `00ab75d` came first). Every new P1 tes
 - **Legacy start time:** journeys from migration `0007` still show the account's last update as their start. Marking it unknown needs `started_ts` to be nullable in `contracts/openapi.yaml` (A0).
 
 Commands in `backend/`: `npx tsc --noEmit` exits 0. `npx vitest run` exits 0: 19 files, 324 tests passed, 0 skipped.
+
+## T-PD-12: wallets that add instructions (Phantom)
+
+### Contract change (committed before the code)
+
+`POST /v1/paper/capital/commit` (memo transaction): no new code and no new field.
+- **Accepted now:** besides the one exact Memo, a transaction may hold ComputeBudget instructions and Lighthouse assertion instructions (program `L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95`).
+  - The id was verified from the Lighthouse README, github.com/jac0xb/lighthouse, "Addresses": the same id for devnet and mainnet-beta.
+  - Phantom's page, docs.phantom.com/developer-powertools/lighthouse, says Phantom "may" add "Lighthouse assertion instructions" but does not print the id.
+  - The only inner instructions accepted are Lighthouse's own.
+- **Stricter, for every memo transaction:**
+  - every account's lamport balance is unchanged, except the fee payer's, which falls by exactly the fee;
+  - no token balance changes.
+  - Anything else is still `422 TX_EXTRA_INSTRUCTION`, as is any other program (System, Token or other) at top level or inner.
+- `POST /v1/subscription/verify`: unchanged. ComputeBudget and Lighthouse instructions beside the transfer, the idempotent ATA create and the memo were already ignored; attribution keeps its rules.
+
+### Result
+
+Code commit `5a39216` (the contract note `1a6e681` came first). The acceptance test was red before the code.
+
+- **Program id.** I verified `L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95` myself, not taken from the brief. The Lighthouse README (github.com/jac0xb/lighthouse, "Addresses") gives it for devnet and mainnet-beta. Phantom's page (docs.phantom.com/developer-powertools/lighthouse) confirms that Phantom may add "Lighthouse assertion instructions" but prints no id. The README does not state that assertions never move funds, so the backend checks the effects itself (below) instead of trusting the program.
+- **Code.**
+  - `backend/src/lib/solana.ts:15` `LIGHTHOUSE_PROGRAM`.
+  - `backend/src/lib/solana.ts:186`: `fee` is now a required part of parsed evidence; a missing `meta.fee` is incomplete evidence, `503`.
+  - `backend/src/paper/capital.ts:106–136` `checkMemoTx` requires all of the following, otherwise `422 TX_EXTRA_INSTRUCTION`:
+    - one memo equal to the message;
+    - other top-level instructions only ComputeBudget or Lighthouse;
+    - inner instructions only Lighthouse;
+    - every lamport balance unchanged except the fee payer's, which falls by exactly `meta.fee`;
+    - token balances identical before and after (a balance that appears, disappears or is duplicated counts as a change).
+- **Tests.**
+  - `backend/test/capital.test.ts:455`, describe "T-PD-12: a wallet that adds ComputeBudget and Lighthouse instructions (Phantom)":
+    - "accepts the one exact memo beside ComputeBudget and Lighthouse instructions, with only the fee paid": two ComputeBudget, a Lighthouse assertion at the end, a Lighthouse inner instruction, and an asserted token account whose balance does not change.
+    - "still refuses anything else as TX_EXTRA_INSTRUCTION: other programs, inner moves, lamport or token changes": a System transfer beside Lighthouse; a Token transfer beside ComputeBudget; a program one character off the Lighthouse id; a System transfer inside Lighthouse; the wallet paying 1 lamport more than the fee; another account gaining a lamport; a token balance changing; a token balance appearing. No commitment and no nonce used.
+  - `backend/test/subscription.test.ts:350`, same describe, confirming verify **without a code change**:
+    - "accepts the single top-level transfer beside the idempotent ATA create, the memo, ComputeBudget and Lighthouse": 12 USDC granted.
+    - "attributes by the same rules: a short amount, a CPI transfer and two transfers are still refused": `AMOUNT_TOO_LOW`, `TRANSFER_NOT_TOP_LEVEL` and `AMBIGUOUS_PAYMENT`, each with Phantom's additions.
+- Mutation check: removing the inner, lamport and token guards fails the refusal test. All earlier memo tests pass unchanged.
+- Not covered: if Phantom's Lighthouse ever writes to a memory account it creates (rent paid by the wallet), the lamport rule refuses that commitment as `TX_EXTRA_INSTRUCTION`. The nonce stays usable; the fix would be an explicit, tested allowance for that exact shape.
+
+Commands in `backend/`: `npx tsc --noEmit` exits 0. `npx vitest run` exits 0: 19 files, 328 tests passed, 0 skipped.
