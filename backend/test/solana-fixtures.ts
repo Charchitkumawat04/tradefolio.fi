@@ -177,3 +177,51 @@ export function tokenPayTx(o: {
   };
 }
 
+
+/** Rent-exempt minimum of a 165-byte token account (lamports). */
+export const TOKEN_ACCOUNT_RENT = 2_039_280;
+
+/**
+ * T-PD-13: a kill-switch restart in the T-PD-13 shape. In order: ATA createIdempotent for the recipient's USDC account,
+ * a classic Token transferChecked of `amount` (default the 5 USDC fee) from the wallet's USDC account, then the commitment memo.
+ * `created`: the recipient account did not exist and this transaction created it (its rent paid by the wallet, the fee payer).
+ * Tests mutate the returned object for the refusal cases.
+ */
+export function restartFeeTx(o: {
+  sig: string; signer: string; memo: string; blockTime: number; feeAta: string; feeOwner: string; amount?: bigint; created?: boolean;
+  before?: unknown[]; after?: unknown[];
+}) {
+  const amount = o.amount ?? 5_000_000n;
+  const srcAta = `${o.sig.slice(0, 8)}WalletUsdcFixture`;
+  const keys = [key(o.signer, true, true), key(srcAta, false, true), key(o.feeAta, false, true), key(o.feeOwner), key(USDC_MINT), key(MEMO_PROGRAM), key(TOKEN_PROGRAM), key(ATA_PROGRAM), key(SYSTEM_PROGRAM)];
+  const rent = o.created ? TOKEN_ACCOUNT_RENT : 0;
+  const bal = (accountIndex: number, owner: string, a: bigint) => ({ accountIndex, mint: USDC_MINT, owner, programId: TOKEN_PROGRAM, uiTokenAmount: { amount: a.toString(), decimals: 6, uiAmount: null, uiAmountString: "" } });
+  const dstPre = 7_000_000n;
+  const create = {
+    program: "spl-associated-token-account", programId: ATA_PROGRAM, stackHeight: null,
+    parsed: { type: "createIdempotent", info: { source: o.signer, account: o.feeAta, wallet: o.feeOwner, mint: USDC_MINT, systemProgram: SYSTEM_PROGRAM, tokenProgram: TOKEN_PROGRAM } },
+  };
+  const transfer = {
+    program: "spl-token", programId: TOKEN_PROGRAM, stackHeight: null,
+    parsed: { type: "transferChecked", info: { source: srcAta, destination: o.feeAta, mint: USDC_MINT, authority: o.signer, tokenAmount: { amount: amount.toString(), decimals: 6, uiAmount: null, uiAmountString: "" } } },
+  };
+  const memo = { program: "spl-memo", programId: MEMO_PROGRAM, parsed: o.memo, stackHeight: null };
+  const before = o.before ?? [];
+  const createIndex = before.length;
+  return {
+    slot: 1, blockTime: o.blockTime, version: 0,
+    meta: {
+      err: null, fee: 5000,
+      preBalances: keys.map((_, i) => (i === 0 ? 1_000_000_000 : i === 2 ? (o.created ? 0 : TOKEN_ACCOUNT_RENT) : i === 1 ? TOKEN_ACCOUNT_RENT : 1)),
+      postBalances: keys.map((_, i) => (i === 0 ? 1_000_000_000 - 5000 - rent : i === 2 ? TOKEN_ACCOUNT_RENT : i === 1 ? TOKEN_ACCOUNT_RENT : 1)),
+      preTokenBalances: [bal(1, o.signer, 100_000_000n), ...(o.created ? [] : [bal(2, o.feeOwner, dstPre)])],
+      postTokenBalances: [bal(1, o.signer, 100_000_000n - amount), bal(2, o.feeOwner, (o.created ? 0n : dstPre) + amount)],
+      innerInstructions: o.created ? [{ index: createIndex, instructions: [
+        { program: "system", programId: SYSTEM_PROGRAM, stackHeight: 2, parsed: { type: "createAccount", info: { source: o.signer, newAccount: o.feeAta, lamports: TOKEN_ACCOUNT_RENT, space: 165, owner: TOKEN_PROGRAM } } },
+        { program: "spl-token", programId: TOKEN_PROGRAM, stackHeight: 2, parsed: { type: "initializeAccount3", info: { account: o.feeAta, mint: USDC_MINT, owner: o.feeOwner } } },
+      ] }] : [],
+      logMessages: [],
+    },
+    transaction: { signatures: [o.sig], message: { accountKeys: keys, instructions: [...before, create, transfer, memo, ...(o.after ?? [])], recentBlockhash: "11111111111111111111111111111111" } },
+  };
+}

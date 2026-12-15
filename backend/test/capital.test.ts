@@ -6,14 +6,14 @@ import { createApp } from "../src/app.ts";
 import { runPaperCleanup } from "../src/lib/limits.ts";
 import { base64Decode, sha256Hex } from "../src/lib/encoding.ts";
 import { assertContract, b64, grandfather, H, HOUR, newWallet, resetDb } from "./helpers.ts";
-import { COMPUTE_BUDGET_PROGRAM, computeUnitLimit, computeUnitPrice, type Entry, FAKE_RPC_URL, fakeRpc, LIGHTHOUSE_PROGRAM, lighthouseAssert, MEMO_PROGRAM, memoTx, type RpcControl, SYSTEM_PROGRAM, txSig } from "./solana-fixtures.ts";
+import { ATA_VECTORS, COMPUTE_BUDGET_PROGRAM, computeUnitLimit, restartFeeTx, TOKEN_ACCOUNT_RENT, USDC_MINT, computeUnitPrice, type Entry, FAKE_RPC_URL, fakeRpc, LIGHTHOUSE_PROGRAM, lighthouseAssert, MEMO_PROGRAM, memoTx, type RpcControl, SYSTEM_PROGRAM, txSig } from "./solana-fixtures.ts";
 
 const enc = new TextEncoder();
 const MKT = "SOL-USD-1H";
 const P = 100_000_000;
 const USD = 1_000_000;
 const T = { now: H + 600 };
-const BASE = { CAPITAL_COMMITMENT_FORM: "message", CAPITAL_MIN_MICRO_USD: String(100 * USD), CAPITAL_MAX_MICRO_USD: String(1_000_000 * USD), CAPITAL_REQUIRED: "false", SOLANA_RPC_URL: FAKE_RPC_URL };
+const BASE = { CAPITAL_COMMITMENT_FORM: "message", CAPITAL_MIN_MICRO_USD: String(100 * USD), CAPITAL_MAX_MICRO_USD: String(1_000_000 * USD), CAPITAL_REQUIRED: "false", SOLANA_RPC_URL: FAKE_RPC_URL, RESTART_FEE_USDC_BASE_UNITS: "0" }; // T-PD-13 fee tests switch it on
 
 let entries: Map<string, Entry>;
 let control: RpcControl;
@@ -610,7 +610,7 @@ describe("kill switch: numbered journeys", () => {
     expect(h.current_journey).toBe(2);
     expect(h.journeys).toEqual([{
       journey: 1, capital_micro_usd: 2_500 * USD, started_ts: H + 615, ended_ts: res.json.committed_ts, final_cash_micro_usd: 1_500 * USD,
-      final_equity_micro_usd: 2_500 * USD, realized_pnl_micro_usd: 0, fees_paid_micro_usd: 0, orders_total: 1, orders_open_at_end: 1,
+      final_equity_micro_usd: 2_500 * USD, realized_pnl_micro_usd: 0, fees_paid_micro_usd: 0, orders_total: 1, orders_open_at_end: 1, restart_fee: null, // T-PD-13: journey 1 is free
     }]);
     // read-only, never deleted
     await expect(env.DB.prepare("UPDATE journey_summaries SET final_cash_micro_usd = 1 WHERE address = ?1").bind(u.address).run()).rejects.toThrow(/read-only/);
@@ -647,7 +647,7 @@ describe("kill switch: numbered journeys", () => {
     expect(second.res.status).toBe(201);
     expect((await summaries(r, u)).journeys).toEqual([{
       journey: 1, capital_micro_usd: 2_500 * USD, started_ts: first.res.json.committed_ts, ended_ts: second.res.json.committed_ts, final_cash_micro_usd: 2_500 * USD,
-      final_equity_micro_usd: 2_500 * USD, realized_pnl_micro_usd: 0, fees_paid_micro_usd: 0, orders_total: 0, orders_open_at_end: 0,
+      final_equity_micro_usd: 2_500 * USD, realized_pnl_micro_usd: 0, fees_paid_micro_usd: 0, orders_total: 0, orders_open_at_end: 0, restart_fee: null, // T-PD-13: journey 1 is free
     }]);
     expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json).toMatchObject({ journey: 2, starting_cash_micro_usd: 700 * USD });
   });
@@ -886,6 +886,225 @@ describe("kill switch: numbered journeys", () => {
         expect(res.status, `+${late}`).toBe(status);
         if (status === 409) expect(res.json.code).toBe("CAPITAL_NONCE_EXPIRED");
       }
+    });
+  });
+
+  describe("T-PD-13: 5 USDC restart fee", () => {
+    const REC = ATA_VECTORS.recipient;
+    const OTHER = ATA_VECTORS["other-recipient"];
+    const FEE = { ...PROD, RESTART_FEE_USDC_BASE_UNITS: "5000000", PAYMENT_RECIPIENT: REC.owner };
+    type Tx = ReturnType<typeof restartFeeTx>;
+    const ixs = (t: Tx) => t.transaction.message.instructions as any[];
+    const transferOf = (t: Tx) => ixs(t).find((i) => i.parsed?.type === "transferChecked" || i.parsed?.type === "transfer");
+
+    async function journeyOne(r: ReturnType<typeof appWith>, u: Session) {
+      expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+    }
+    /** challenge a restart, put a fee transaction on the fake chain (mutated by `edit`), commit it */
+    async function restart(r: ReturnType<typeof appWith>, u: Session, edit: (t: Tx) => void = () => {}, opts: { created?: boolean; before?: unknown[]; after?: unknown[]; amount?: bigint } = {}) {
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
+      expect(ch.status).toBe(200);
+      const sig = txSig();
+      const tx = restartFeeTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now, feeAta: REC.ata, feeOwner: REC.owner, ...opts });
+      edit(tx);
+      entries.set(sig, { status: "finalized", tx });
+      T.now += 15;
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth);
+      return { ch: ch.json, sig, res };
+    }
+    const nothingWritten = async (u: Session, nonce: string) => {
+      expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1 AND journey > 1", u.address)).toBe(0);
+      expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE nonce = ?1 AND used_ts IS NULL", nonce)).toBe(1);
+    };
+
+    it("journey 1 is free: no restart_fee, and a fee transfer in a first commitment is refused as before", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+      expect(ch.json.restart_fee).toBeNull();
+      const sig = txSig();
+      entries.set(sig, { status: "finalized", tx: restartFeeTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now, feeAta: REC.ata, feeOwner: REC.owner }) });
+      T.now += 15;
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth);
+      expect([res.status, res.json.code]).toEqual([422, "TX_EXTRA_INSTRUCTION"]);
+      await journeyOne(r, u);
+    });
+
+    it("journey 2 with the exact fee is accepted, recorded, and shown per journey", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      await journeyOne(r, u);
+      const { ch, sig, res } = await restart(r, u);
+      expect(ch.restart_fee).toEqual({ amount: "5.00", currency: "USDC", base_units: "5000000", mint: USDC_MINT, decimals: 6, recipient: REC.owner, recipient_token_account: REC.ata });
+      expect(res.status).toBe(201);
+      expect(res.json).toMatchObject({ journey: 2, amount_micro_usd: 5_000 * USD, tx_signature: sig });
+      expect(await env.DB.prepare("SELECT restart_fee_base_units AS f FROM capital_commitments WHERE address = ?1 AND journey = 2").bind(u.address).first()).toEqual({ f: "5000000" });
+      expect((await restart(r, u)).res.status).toBe(201); // journey 3 pays again
+      const h = await summaries(r, u);
+      expect(h.journeys.map((j: any) => [j.journey, j.restart_fee])).toEqual([[2, "5.00"], [1, null]]);
+    });
+
+    // T-PD-13 truth fix: with a fee, 5 USDC moves, so the note must not say "It moves no funds".
+    const OLD_LINE = "This commits virtual capital. It moves no funds. It cannot be changed.";
+    const FEE_LINE = "This commits virtual capital. Restart fee: 5.00 USDC to tradefolio.fi. It cannot be changed.";
+    const lines = (m: string) => m.split("\n");
+
+    it("the note names the restart fee when one is charged; journey 1 and fee-off keep the old line", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      const first = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+      expect(lines(first.json.message)[4]).toBe(OLD_LINE);
+      await journeyOne(r, u);
+      const { ch, res } = await restart(r, u);
+      expect(lines(ch.message)[4]).toBe(FEE_LINE);
+      expect(ch.message).not.toMatch(/moves no funds/i);
+      expect(ch.memo).toBe(ch.message);
+      expect(new TextEncoder().encode(ch.message).length).toBeLessThanOrEqual(440); // 420 at the 1,000,000.00 USD maximum and journey 99
+      expect(res.status).toBe(201);
+      const off = appWith({ ...FEE, RESTART_FEE_USDC_BASE_UNITS: "0" });
+      const v = await session(off);
+      await journeyOne(off, v);
+      const free = await off.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, v.auth);
+      expect(free.json.restart_fee).toBeNull();
+      expect(lines(free.json.message)[4]).toBe(OLD_LINE);
+    });
+
+    it("a fee nonce issued with the old line before this fix still verifies with that line", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      await journeyOne(r, u);
+      const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth)).json;
+      const old = ch.message.replace(FEE_LINE, OLD_LINE);
+      expect(old).not.toBe(ch.message);
+      await env.DB.prepare("UPDATE capital_nonces SET message = ?1 WHERE nonce = ?2").bind(old, ch.nonce).run();
+      const sig = txSig();
+      entries.set(sig, { status: "finalized", tx: restartFeeTx({ sig, signer: u.address, memo: old, blockTime: T.now, feeAta: REC.ata, feeOwner: REC.owner }) });
+      T.now += 15;
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: sig }, u.auth);
+      expect(res.status).toBe(201);
+      expect(await env.DB.prepare("SELECT message FROM capital_commitments WHERE address = ?1 AND journey = 2").bind(u.address).first()).toEqual({ message: old });
+    });
+
+    it("creating the recipient's account in the same transaction: its rent is allowed, and only for that account", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      await journeyOne(r, u);
+      const overRent = await restart(r, u, (t) => { (t.meta as any).postBalances[2] = TOKEN_ACCOUNT_RENT + 1; (t.meta as any).postBalances[0] -= 1; }, { created: true });
+      expect([overRent.res.status, overRent.res.json.code]).toEqual([422, "TX_EXTRA_INSTRUCTION"]);
+      const elsewhere = await restart(r, u, (t) => { (t.meta as any).preBalances[3] = 0; (t.meta as any).postBalances[3] = TOKEN_ACCOUNT_RENT; (t.meta as any).postBalances[0] -= TOKEN_ACCOUNT_RENT; });
+      expect([elsewhere.res.status, elsewhere.res.json.code]).toEqual([422, "TX_EXTRA_INSTRUCTION"]);
+      await nothingWritten(u, elsewhere.ch.nonce);
+      expect((await restart(r, u, () => {}, { created: true })).res.status).toBe(201);
+    });
+
+    it("refuses a wrong fee as RESTART_FEE_INVALID and writes nothing", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      await journeyOne(r, u);
+      const cases: [string, (t: Tx) => void, { amount?: bigint }?][] = [
+        ["4.999999 USDC", () => {}, { amount: 4_999_999n }],
+        ["5.000001 USDC", () => {}, { amount: 5_000_001n }],
+        ["wrong mint", (t) => { transferOf(t).parsed.info.mint = "So11111111111111111111111111111111111111112"; }],
+        ["wrong decimals", (t) => { transferOf(t).parsed.info.tokenAmount.decimals = 9; }],
+        ["wrong recipient account", (t) => { transferOf(t).parsed.info.destination = OTHER.ata; ixs(t)[0].parsed.info.account = OTHER.ata; ixs(t)[0].parsed.info.wallet = OTHER.owner; }],
+        ["missing transfer", (t) => { ixs(t).splice(1, 1); }],
+        ["plain transfer, not transferChecked", (t) => { const x = transferOf(t); x.parsed = { type: "transfer", info: { source: x.parsed.info.source, destination: REC.ata, authority: u.address, amount: "5000000" } }; }],
+        ["another authority", (t) => { transferOf(t).parsed.info.authority = OTHER.owner; }],
+        ["missing account create", (t) => { ixs(t).splice(0, 1); }],
+        ["two transfers", (t) => { ixs(t).splice(1, 0, transferOf(t)); }],
+        ["memo before the transfer", (t) => { const [c, x, m] = ixs(t); t.transaction.message.instructions = [c, m, x]; }],
+        ["balances disagree with the instruction", (t) => { t.meta.postTokenBalances[1]!.uiTokenAmount.amount = "11000000"; }],
+      ];
+      for (const [label, edit, opts] of cases) {
+        const { ch, res } = await restart(r, u, edit, opts ?? {});
+        expect([res.status, res.json.code], label).toEqual([422, "RESTART_FEE_INVALID"]);
+        await nothingWritten(u, ch.nonce);
+      }
+    });
+
+    it("refuses anything else that moves as TX_EXTRA_INSTRUCTION", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      await journeyOne(r, u);
+      const sys = { program: "system", programId: SYSTEM_PROGRAM, stackHeight: null, parsed: { type: "transfer", info: { source: u.address, destination: OTHER.owner, lamports: 1 } } };
+      const cases: [string, (t: Tx) => void][] = [
+        ["a System transfer", (t) => { ixs(t).push(sys); }],
+        ["another token balance changes", (t) => {
+          t.meta.preTokenBalances.push({ ...t.meta.preTokenBalances[0]!, accountIndex: 3, owner: "x", uiTokenAmount: { ...t.meta.preTokenBalances[0]!.uiTokenAmount, amount: "5" } });
+          t.meta.postTokenBalances.push({ ...t.meta.postTokenBalances[0]!, accountIndex: 3, owner: "x", uiTokenAmount: { ...t.meta.postTokenBalances[0]!.uiTokenAmount, amount: "4" } });
+        }],
+        ["the wallet pays more than fee and rent", (t) => { (t.meta as any).postBalances[0] -= 1; (t.meta as any).postBalances[3] += 1; }],
+      ];
+      for (const [label, edit] of cases) {
+        const { ch, res } = await restart(r, u, edit);
+        expect([res.status, res.json.code], label).toEqual([422, "TX_EXTRA_INSTRUCTION"]);
+        await nothingWritten(u, ch.nonce);
+      }
+    });
+
+    it("accepts ComputeBudget and Lighthouse beside the fee", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      await journeyOne(r, u);
+      expect((await restart(r, u, () => {}, { before: [computeUnitLimit, computeUnitPrice], after: [lighthouseAssert(REC.ata)] })).res.status).toBe(201);
+    });
+
+    it("a signature pays one restart only", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      await journeyOne(r, u);
+      const first = await restart(r, u);
+      expect(first.res.status).toBe(201);
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: first.sig }, u.auth);
+      expect([res.status, res.json.code]).toEqual([409, "TX_ALREADY_USED"]);
+      expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(2);
+    });
+
+    it("RESTART_FEE_USDC_BASE_UNITS \"0\" switches the fee off and restores the T-PD-12 rule for every journey", async () => {
+      const r = appWith({ ...FEE, RESTART_FEE_USDC_BASE_UNITS: "0" });
+      const u = await session(r);
+      await journeyOne(r, u);
+      const withFee = await restart(r, u);
+      expect(withFee.ch.restart_fee).toBeNull();
+      expect([withFee.res.status, withFee.res.json.code]).toEqual([422, "TX_EXTRA_INSTRUCTION"]);
+      const { ch, res } = await memoCommit(r, u, 5_000 * USD, true);
+      expect(ch.restart_fee).toBeNull();
+      expect(res.status).toBe(201);
+    });
+
+    it("the fee is fixed when the challenge is issued: a config change before the commit does not drop it", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      await journeyOne(r, u);
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
+      const off = appWith({ ...FEE, RESTART_FEE_USDC_BASE_UNITS: "0" });
+      const sig = txSig();
+      entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
+      T.now += 15;
+      const res = await off.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth);
+      expect([res.status, res.json.code]).toEqual([422, "RESTART_FEE_INVALID"]);
+    });
+
+    it("fails closed when the fee is on but misconfigured; a first journey is unaffected", async () => {
+      // "" stands for a missing setting (BASE sets "0" for the older tests)
+      for (const bad of [{ PAYMENT_RECIPIENT: "" }, { PAYMENT_RECIPIENT: "not-base58-0OIl" }, { RESTART_FEE_USDC_BASE_UNITS: "5.00" }, { RESTART_FEE_USDC_BASE_UNITS: "" }]) {
+        const r = appWith({ ...FEE, ...bad });
+        const u = await session(r);
+        await journeyOne(r, u);
+        const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
+        expect([ch.status, ch.json.code], JSON.stringify(bad)).toEqual([503, "RESTART_FEE_MISCONFIGURED"]);
+      }
+    });
+
+    it("a restart in the test-only message form cannot pay the fee", async () => {
+      const r = appWith({ ...FEE, CAPITAL_COMMITMENT_FORM: "message" });
+      const u = await session(r);
+      expect((await commit(r, u, 2_500 * USD)).status).toBe(201);
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
+      const bytes = enc.encode(ch.json.message);
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, signed_message: b64(bytes), signature: b64(await u.sign(bytes)) }, u.auth);
+      expect([res.status, res.json.code]).toEqual([422, "RESTART_FEE_INVALID"]);
     });
   });
 

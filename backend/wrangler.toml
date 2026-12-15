@@ -32,6 +32,9 @@ APP_VERSION = "0.1.0"
 # checked by genesis hash). Optional SOLANA_RPC_URL_2 (secret, https, a different provider): when set, both must agree or nothing is granted.
 CAPITAL_COMMITMENT_FORM = "memo_tx"
 CAPITAL_REQUIRED = "true"
+# T-PD-13: every kill-switch restart (journey 2 and later) pays this many USDC base units (6 decimals) to PAYMENT_RECIPIENT, in the
+# commitment transaction itself. "0" switches the fee off. Missing or malformed: restarts answer 503 (fail closed). Journey 1 is free.
+RESTART_FEE_USDC_BASE_UNITS = "5000000"
 CAPITAL_MIN_MICRO_USD = "100000000"
 CAPITAL_MAX_MICRO_USD = "1000000000000"
 # T-PD-03 subscription (founder, 2026-12-15): 12.00 USDC for 30 days per payment, no automatic renewal. Payments ship on;
