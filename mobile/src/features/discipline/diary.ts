@@ -75,7 +75,7 @@ export function processLabel(e: DiaryEntry): ProcessLabel {
 }
 
 export function entryBreakList(e: DiaryEntry): string {
-  return breakListOf(e.rows, e.rules)
+  return breakListOf(e.rows, e.rules, 'missed')
 }
 
 /** Shown in the list and on the entry: "Open", "+$4.20 after costs", ... */
@@ -210,9 +210,7 @@ export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
  * costs); a trade is never called good or bad. This is the one line under them: what broke, or null.
  */
 export function entryNote(e: DiaryEntry): string | null {
-  if (processLabel(e) !== 'broke') return null
-  const list = entryBreakList(e)
-  return `${list.charAt(0).toUpperCase()}${list.slice(1)}.`
+  return processLabel(e) === 'broke' ? `${entryBreakList(e)}.` : null
 }
 
 type OrderView = Pick<Order, 'id' | 'status'> &

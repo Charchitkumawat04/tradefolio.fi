@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { canPlace, defaultChip, exitDifferences, preTradeCheck, tradesToday } from './check'
+import { breakListOf, canPlace, defaultChip, exitDifferences, preTradeCheck, tradesToday } from './check'
 import type { TodayLimits } from './plan'
 import { IST, PLAN } from './test-fixtures'
 
@@ -71,15 +71,21 @@ describe('preTradeCheck: the four rows (c).3', () => {
 })
 
 describe('the three outcomes (c).5', () => {
-  it('breaks: names size, my hours and the rule count, in that order', () => {
+  // T-PD-08 B5 (UXR P2.4, P3.1) and the B10 cuts: an unchecked rule is named by its number; the alert title carries
+  // what does not match and the body keeps only the diary consequence.
+  it('breaks: names size, my hours and each unticked rule by number, in that order', () => {
     const o = preTradeCheck({ ...base, nowSec: ist(21, 14), sizeUsd: 600, stopPct: 0.01, tickedRuleIds: ['r1'] })
     expect(o.outcome).toBe('breaks')
-    expect(o.breakList).toBe('size, my hours, 1 rule')
-    expect(o.line).toBe('Does not match: size, my hours, 1 rule.')
-    expect(o.alertBody).toBe(
-      'It does not match: size, my hours, 1 rule. The diary will mark it "Broke the plan" whatever the result.',
-    )
-    expect(preTradeCheck({ ...base, tickedRuleIds: [] }).breakList).toBe('2 rules')
+    expect(o.breakList).toBe('Over size, outside my hours, Rule 2 unchecked')
+    expect(o.line).toBe('Over size, outside my hours, Rule 2 unchecked.')
+    expect(o.alertTitle).toBe('Breaks your plan: over size, outside my hours, Rule 2 unchecked')
+    expect(o.alertBody).toBe('The diary will mark it "Broke the plan" whatever the result.')
+    expect(preTradeCheck({ ...base, tickedRuleIds: [] }).breakList).toBe('Rule 1 unchecked, Rule 2 unchecked')
+  })
+
+  it('the diary names a missed rule by number', () => {
+    const o = preTradeCheck({ ...base, tickedRuleIds: ['r2'] })
+    expect(breakListOf(o.rows, o.rules, 'missed')).toBe('Rule 1 missed')
   })
 
   it('loss at the stop past the limit is hard, with the largest size that stays within it', () => {

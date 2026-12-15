@@ -48,10 +48,11 @@ export interface CheckOutcome {
   rows: CheckRow[]
   rules: RuleTick[]
   outcome: 'follows' | 'breaks' | 'hard'
-  /** "size, my hours, 1 rule": what does not match, in that order. Empty when nothing does. */
+  /** "Over size, outside my hours, Rule 2 unchecked": what does not match, in that order. Empty when nothing does. */
   breakList: string
   /** The line under the button; null when a hard limit is passed (the banner replaces it). */
   line: string | null
+  alertTitle: string
   alertBody: string
   hardBanner: { title: string; body: string } | null
 }
@@ -80,14 +81,17 @@ export const ROW_NAME: Record<RowId, string> = {
 
 export const ORDER_CHIPS = [100, 500, 1000, 2500] as const
 
-/** "size, my hours, 1 rule". */
-export function breakListOf(rows: CheckRow[], rules: RuleTick[]): string {
+/**
+ * "Over size, outside my hours, Rule 2 unchecked": what does not match, each rule by its number (T-PD-08 B5). The diary
+ * says "missed" for a rule, after the fact.
+ */
+export function breakListOf(rows: CheckRow[], rules: RuleTick[], rule: 'unchecked' | 'missed' = 'unchecked'): string {
   const parts: string[] = []
-  if (rows.some((r) => r.id === 'size' && r.state === 'mismatch')) parts.push('size')
-  if (rows.some((r) => r.id === 'hours' && r.state === 'mismatch')) parts.push('my hours')
-  const k = rules.filter((r) => !r.ticked).length
-  if (k) parts.push(`${k} ${k === 1 ? 'rule' : 'rules'}`)
-  return parts.join(', ')
+  if (rows.some((r) => r.id === 'size' && r.state === 'mismatch')) parts.push('over size')
+  if (rows.some((r) => r.id === 'hours' && r.state === 'mismatch')) parts.push('outside my hours')
+  for (const r of rules) if (!r.ticked) parts.push(`Rule ${r.n} ${rule}`)
+  const s = parts.join(', ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 /** The paper order's loss at the signal's stop, integer micro-USD (rounded at the micro-dollar, never at the cent). */
@@ -181,10 +185,11 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
 
   const outcome: CheckOutcome['outcome'] = hardBanner ? 'hard' : breakList ? 'breaks' : 'follows'
   return {
-    alertBody: `It does not match: ${breakList}. The diary will mark it "Broke the plan" whatever the result.`,
+    alertBody: 'The diary will mark it "Broke the plan" whatever the result.',
+    alertTitle: `Breaks your plan: ${breakList.charAt(0).toLowerCase()}${breakList.slice(1)}`,
     breakList,
     hardBanner,
-    line: outcome === 'hard' ? null : outcome === 'breaks' ? `Does not match: ${breakList}.` : 'Follows my plan.',
+    line: outcome === 'hard' ? null : outcome === 'breaks' ? `${breakList}.` : 'Follows my plan.',
     outcome,
     rows,
     rules,

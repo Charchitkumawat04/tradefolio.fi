@@ -188,9 +188,9 @@ describe('B4: following the plan is never called a good trade; process and resul
   })
 
   it('a broken plan names what broke, whatever the result', () => {
-    expect(entryNote(closed(broke(['size', 'hours']), 1))).toBe('Size, my hours.')
-    expect(entryNote(closed(broke(['size', 'hours']), -1))).toBe('Size, my hours.')
-    expect(entryNote(broke(['size', 'hours']))).toBe('Size, my hours.')
+    expect(entryNote(closed(broke(['size', 'hours']), 1))).toBe('Over size, outside my hours.')
+    expect(entryNote(closed(broke(['size', 'hours']), -1))).toBe('Over size, outside my hours.')
+    expect(entryNote(broke(['size', 'hours']))).toBe('Over size, outside my hours.')
   })
 
   it('no text the diary produces calls a trade good', () => {

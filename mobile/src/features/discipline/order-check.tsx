@@ -289,15 +289,13 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
         </View>
       ) : null}
       <Field
-        accessibilityLabel="Why this trade?"
+        accessibilityLabel="Why this trade? Required."
         counterFrom={120}
-        error={reasonTouched && reasonMissing ? 'Write one line before you place the order.' : null}
-        label="Why this trade?"
+        error={reasonTouched && reasonMissing ? 'Add a reason to continue.' : null}
+        label="Why this trade? (required)"
         maxLength={140}
         multiline
-        onBlur={() => setReasonTouched(true)}
         onChangeText={setReasoning}
-        placeholder="What you see now, in one line."
         value={reasoning}
       />
     </View>
@@ -316,9 +314,10 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
       outcome.outcome === 'breaks'
         ? { disabled: reasonMissing, label: 'This breaks my plan', variant: 'secondary' }
         : { disabled: outcome.outcome === 'hard' || reasonMissing, label, variant: 'primary' },
+    // Until the reason is written, the line says what is missing; then the outcome, announced (T-PD-08 B5).
     line: outcome.line ? (
-      <T style={{ textAlign: 'center' }} variant="meta">
-        {outcome.line}
+      <T accessibilityLiveRegion="polite" style={{ textAlign: 'center' }} variant="meta">
+        {reasonMissing ? 'Add a reason to continue.' : outcome.line}
       </T>
     ) : null,
     offer,
@@ -328,7 +327,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
         return
       }
       if (outcome.outcome === 'breaks') {
-        Alert.alert('Place a trade that breaks your plan?', outcome.alertBody, [
+        Alert.alert(outcome.alertTitle, outcome.alertBody, [
           { style: 'cancel', text: 'Go back' },
           { onPress: () => void place(send, true), text: 'Place it anyway' },
         ])
