@@ -93,12 +93,12 @@ describe("N01: paper writes are bounded", () => {
     expect(await count("SELECT COUNT(*) AS n FROM paper_accounts WHERE version > 0")).toBe(0);
     await bar(H);
     await place(u.auth);
-    expect((await post("/v1/paper/reset", {}, u.auth)).status).toBe(200);
-    expect(await count("SELECT COUNT(*) AS n FROM ledger_events WHERE kind = 'RESET'")).toBe(1);
+    // T-PD-03: trading gave the wallet a (legacy) capital commitment; a reset is now refused and writes nothing
     const v = await count("SELECT version AS n FROM paper_accounts");
-    expect((await post("/v1/paper/reset", {}, u.auth)).status).toBe(200); // now clean again
+    const refused = await post("/v1/paper/reset", {}, u.auth);
+    expect([refused.status, refused.json.code]).toEqual([409, "CAPITAL_FIXED"]);
     expect(await count("SELECT version AS n FROM paper_accounts")).toBe(v);
-    expect(await count("SELECT COUNT(*) AS n FROM ledger_events WHERE kind = 'RESET'")).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM ledger_events WHERE kind = 'RESET'")).toBe(0);
   });
   it("retention: cleanup prunes events and finished orders after 90 days, never open ones, and a receipt keeps the key replayable", async () => {
     const u = await session();

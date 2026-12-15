@@ -270,6 +270,9 @@ describe("T3-04: outcomes are reported truthfully under contention", () => {
     const u = await session();
     await bar(H);
     await place(appWith(), u.auth);
+    // T-PD-03 refuses reset for a committed wallet. The reset path is kept for a wallet without a commitment, so this T3-04
+    // regression runs it on one: the legacy commitment the order created is removed first.
+    await env.DB.prepare("DELETE FROM capital_commitments WHERE address = ?1").bind(u.address).run();
     const bump = hooked(/SELECT version FROM paper_accounts/, { before: async () => { await env.DB.prepare("UPDATE paper_accounts SET version = version + 1").run(); } });
     const r = await postJson(appWith(bump), "/v1/paper/reset", {}, u.auth);
     expect(r.status).toBe(200);

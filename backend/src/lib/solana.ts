@@ -1,0 +1,186 @@
+// Read-only Solana helpers (T-PD-03): address checks, associated-token-account derivation, and a JSON-RPC reader for finalized
+// transactions. Nothing here holds a key, signs or sends a transaction. Every RPC answer is untrusted data: it is shape-checked and
+// anything unexpected fails closed as RPC_UNAVAILABLE. The RPC URL may carry a provider key, so it never appears in a response or log.
+import { ApiError } from "./errors.ts";
+import { base58Decode, base58Encode } from "./encoding.ts";
+
+export const MEMO_PROGRAMS: ReadonlySet<string> = new Set(["MemoSq4gqABAXKQ7Uxv1ovA9pzLn4pyMyT8TBCYDb4p", "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo"]);
+export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
+export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+export const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hHZbqH9nqC8gMrGKKjKRY4i6e";
+const RPC_TIMEOUT_MS = 8000;
+
+/** A base58 transaction signature: 64 bytes. */
+export function validTxSignature(s: unknown): s is string {
+  if (typeof s !== "string" || s.length < 64 || s.length > 88) return false;
+  const raw = base58Decode(s);
+  return raw !== null && raw.length === 64;
+}
+
+// ---- ed25519 curve membership and program-derived addresses ---------------------------------------
+const P = 2n ** 255n - 19n;
+const mod = (a: bigint) => ((a % P) + P) % P;
+function pow(b: bigint, e: bigint): bigint {
+  let r = 1n;
+  b = mod(b);
+  while (e > 0n) {
+    if (e & 1n) r = (r * b) % P;
+    b = (b * b) % P;
+    e >>= 1n;
+  }
+  return r;
+}
+const D = mod(-121665n * pow(121666n, P - 2n));
+
+/**
+ * True when 32 bytes decompress to a point on the ed25519 curve (the same test as curve25519-dalek's decompress, which Solana uses):
+ * with y the low 255 bits reduced mod p, x² = (y² − 1) / (d·y² + 1) must have a square root.
+ */
+export function onCurve(bytes: Uint8Array): boolean {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(bytes[i]! & (i === 31 ? 0x7f : 0xff));
+  y = mod(y);
+  const y2 = (y * y) % P;
+  const x2 = mod((y2 - 1n) * pow(mod(D * y2 + 1n), P - 2n));
+  return x2 === 0n || pow(x2, (P - 1n) / 2n) === 1n;
+}
+
+/** Solana find_program_address: the first off-curve sha256(seeds ‖ bump ‖ program ‖ "ProgramDerivedAddress"), bump from 255 down. */
+export async function findProgramAddress(seeds: Uint8Array[], program: string): Promise<string> {
+  const programBytes = base58Decode(program)!;
+  const marker = new TextEncoder().encode("ProgramDerivedAddress");
+  for (let bump = 255; bump >= 0; bump--) {
+    const parts = [...seeds, Uint8Array.of(bump), programBytes, marker];
+    const buf = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0;
+    for (const p of parts) { buf.set(p, o); o += p.length; }
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+    if (!onCurve(hash)) return base58Encode(hash);
+  }
+  throw new Error("no program address");
+}
+
+/** The associated token account of `owner` for `mint` (classic token program). */
+export function associatedTokenAddress(owner: string, mint: string, tokenProgram = TOKEN_PROGRAM): Promise<string> {
+  return findProgramAddress([base58Decode(owner)!, base58Decode(tokenProgram)!, base58Decode(mint)!], ASSOCIATED_TOKEN_PROGRAM);
+}
+
+// ---- JSON-RPC --------------------------------------------------------------------------------------
+export interface Rpc { url: string; fetch: typeof fetch }
+
+/** The configured RPC endpoint, or null when it is unset or not https. */
+export function rpcFrom(url: string | undefined, fetchFn: typeof fetch): Rpc | null {
+  return typeof url === "string" && /^https:\/\/[^\s]+$/.test(url) ? { url, fetch: fetchFn } : null;
+}
+
+const unavailable = () => new ApiError(503, "RPC_UNAVAILABLE", "The Solana network could not be reached. Nothing was recorded. Try again shortly.");
+
+async function call(rpc: Rpc, method: string, params: unknown[]): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await rpc.fetch(rpc.url, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+    });
+  } catch {
+    throw unavailable();
+  }
+  if (!res.ok) throw unavailable();
+  let body: any;
+  try {
+    body = await res.json();
+  } catch {
+    throw unavailable();
+  }
+  if (!body || typeof body !== "object" || body.error !== undefined || !("result" in body)) throw unavailable();
+  return body.result;
+}
+
+export interface TokenBalance { index: number; mint: string; owner: string | null; amount: bigint }
+export interface Instruction { programId: string; parsed: unknown }
+export interface Tx {
+  blockTime: number | null;
+  failed: boolean;
+  keys: { pubkey: string; signer: boolean }[];
+  instructions: Instruction[];
+  inner: Instruction[];
+  preLamports: bigint[];
+  postLamports: bigint[];
+  preTokens: TokenBalance[];
+  postTokens: TokenBalance[];
+}
+export type TxLookup = { kind: "not_found" } | { kind: "not_finalized" } | { kind: "ok"; tx: Tx };
+
+const isStr = (x: unknown): x is string => typeof x === "string";
+function big(x: unknown): bigint | null {
+  if (typeof x === "number" && Number.isSafeInteger(x) && x >= 0) return BigInt(x);
+  if (typeof x === "string" && /^\d{1,30}$/.test(x)) return BigInt(x);
+  return null;
+}
+function instr(x: any): Instruction | null {
+  if (!x || typeof x !== "object" || !isStr(x.programId)) return null;
+  return { programId: x.programId, parsed: x.parsed };
+}
+function balances(list: unknown): TokenBalance[] | null {
+  if (!Array.isArray(list)) return null;
+  const out: TokenBalance[] = [];
+  for (const b of list as any[]) {
+    const amount = big(b?.uiTokenAmount?.amount);
+    if (!b || !Number.isInteger(b.accountIndex) || !isStr(b.mint) || amount === null) return null;
+    out.push({ index: b.accountIndex, mint: b.mint, owner: isStr(b.owner) ? b.owner : null, amount });
+  }
+  return out;
+}
+
+/** Shape-check a jsonParsed getTransaction result. Null when anything required is missing or malformed. */
+export function parseTx(raw: any, signature: string): Tx | null {
+  const meta = raw?.meta;
+  const msg = raw?.transaction?.message;
+  if (!meta || typeof meta !== "object" || !msg || typeof msg !== "object") return null;
+  if (!Array.isArray(raw.transaction.signatures) || raw.transaction.signatures[0] !== signature) return null;
+  if (!Array.isArray(msg.accountKeys) || !Array.isArray(msg.instructions)) return null;
+  const keys = msg.accountKeys.map((k: any) => (k && isStr(k.pubkey) ? { pubkey: k.pubkey, signer: k.signer === true } : null));
+  const instructions = msg.instructions.map(instr);
+  const innerGroups = meta.innerInstructions ?? [];
+  if (!Array.isArray(innerGroups)) return null;
+  const inner: (Instruction | null)[] = [];
+  for (const g of innerGroups) {
+    if (!g || !Array.isArray(g.instructions)) return null;
+    for (const i of g.instructions) inner.push(instr(i));
+  }
+  const preLamports = Array.isArray(meta.preBalances) ? meta.preBalances.map(big) : null;
+  const postLamports = Array.isArray(meta.postBalances) ? meta.postBalances.map(big) : null;
+  const preTokens = balances(meta.preTokenBalances ?? []);
+  const postTokens = balances(meta.postTokenBalances ?? []);
+  if (keys.includes(null) || instructions.includes(null) || inner.includes(null) || !preLamports || !postLamports || preLamports.includes(null)
+    || postLamports.includes(null) || !preTokens || !postTokens) return null;
+  const blockTime = Number.isSafeInteger(raw.blockTime) ? (raw.blockTime as number) : null;
+  return {
+    blockTime, failed: meta.err !== null && meta.err !== undefined, keys, instructions, inner: inner as Instruction[],
+    preLamports: preLamports as bigint[], postLamports: postLamports as bigint[], preTokens, postTokens,
+  };
+}
+
+/**
+ * Look a transaction up at finalized commitment. The status call separates "never seen" from "seen but not yet finalized";
+ * only a finalized transaction is fetched and returned.
+ */
+export async function finalizedTransaction(rpc: Rpc, signature: string): Promise<TxLookup> {
+  const st: any = await call(rpc, "getSignatureStatuses", [[signature], { searchTransactionHistory: true }]);
+  if (!st || typeof st !== "object" || !Array.isArray(st.value) || st.value.length !== 1) throw unavailable();
+  const s = st.value[0];
+  if (s === null) return { kind: "not_found" };
+  if (typeof s !== "object") throw unavailable();
+  if (s.confirmationStatus !== "finalized") return { kind: "not_finalized" };
+  const raw = await call(rpc, "getTransaction", [signature, { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 0 }]);
+  if (raw === null) return { kind: "not_finalized" };
+  const tx = parseTx(raw, signature);
+  if (!tx) throw unavailable();
+  return { kind: "ok", tx };
+}
+
+/** Net change of `mint` held in token accounts matching `where`, from the transaction's own pre/post balances. */
+export function tokenDelta(tx: Tx, where: (b: TokenBalance) => boolean): bigint {
+  const sum = (l: TokenBalance[]) => l.filter(where).reduce((n, b) => n + b.amount, 0n);
+  return sum(tx.postTokens) - sum(tx.preTokens);
+}

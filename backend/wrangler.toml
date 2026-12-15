@@ -24,3 +24,11 @@ SIWS_CHAIN_ID = "mainnet"
 # Comma-separated list of allowed browser origins. Empty = no CORS headers.
 CORS_ORIGINS = ""
 APP_VERSION = "0.1.0"
+# T-PD-03 paper capital (founder, 2026-12-15): the on-chain memo transaction is the required form ("message" is for tests only);
+# the user picks the amount once per journey within this range (micro-USD). CAPITAL_REQUIRED = "true" refuses orders before a
+# commitment; "false" keeps the v0.1 app working (its first order gets a legacy 10,000 commitment).
+# SOLANA_RPC_URL is a secret: `wrangler secret put SOLANA_RPC_URL` (https only; it may carry a provider key).
+CAPITAL_COMMITMENT_FORM = "memo_tx"
+CAPITAL_REQUIRED = "false"
+CAPITAL_MIN_MICRO_USD = "100000000"
+CAPITAL_MAX_MICRO_USD = "1000000000000"

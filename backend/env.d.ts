@@ -8,6 +8,20 @@ declare namespace Cloudflare {
     SIWS_CHAIN_ID: string;
     CORS_ORIGINS: string;
     APP_VERSION: string;
+    // T-PD-03. Secrets (never in a committed file): SOLANA_RPC_URL, PAYMENT_RECIPIENT, SUBSCRIPTION_ALLOWLIST.
+    SOLANA_RPC_URL?: string;
+    CAPITAL_COMMITMENT_FORM?: string;
+    CAPITAL_REQUIRED?: string;
+    CAPITAL_MIN_MICRO_USD?: string;
+    CAPITAL_MAX_MICRO_USD?: string;
+    PAYMENTS_ENABLED?: string;
+    PAYMENT_RECIPIENT?: string;
+    PAYMENT_MINT?: string;
+    PAYMENT_AMOUNT?: string;
+    PAYMENT_DECIMALS?: string;
+    PAYMENT_TOKEN_SYMBOL?: string;
+    PAYMENT_MAX_AGE_S?: string;
+    SUBSCRIPTION_ALLOWLIST?: string;
     TEST_MIGRATIONS: import("cloudflare:test").D1Migration[];
   }
 }

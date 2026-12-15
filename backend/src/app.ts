@@ -6,6 +6,8 @@ import { ApiError } from "./lib/errors.ts";
 import { admit, clientId, LIMITS } from "./lib/limits.ts";
 import { getQuote } from "./lib/quote.ts";
 import { type Clock, closeOrder, createOrder, getPortfolio, lookupOrderByKey, resetPortfolio } from "./paper/paper.ts";
+import { capitalPolicy, capitalView, commitCapital, issueCapitalChallenge, journeyHistory } from "./paper/capital.ts";
+import { rpcFrom } from "./lib/solana.ts";
 import { evidenceFor, experimentLookup, MARKER_DEFAULT_LIMIT, parseMarkerPaging, parseSetupId, setupFeed } from "./research/setups.ts";
 import { freshness, getMarket, type MarketConfig, MARKETS, sourceFor } from "./lib/markets.ts";
 
@@ -305,8 +307,38 @@ export function createApp(deps: AppDeps = {}) {
       throw new ApiError(400, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key must be 8 to 64 characters of letters, digits, _ or -.");
     }
     const body = await readObject(c);
-    const r = await createOrder(c.env.DB, address, clock, key, body);
+    const r = await createOrder(c.env.DB, address, clock, key, body, { requireCommitment: capitalPolicy(c.env).required });
     return c.json(r.order, r.status);
+  });
+
+  // ---- paper capital and journeys (T-PD-03): committed once per journey; the kill switch starts the next journey --------------
+  const capitalThrottle = (db: D1Database, address: string, now: number) =>
+    admit(db, "capital", `wallet:${address}`, LIMITS.capitalWallet, LIMITS.capitalGlobal, now);
+
+  app.get("/v1/paper/capital", async (c) => {
+    const { address } = await authenticate(c.env, c.req.header("authorization"), c.get("now"));
+    return c.json(await capitalView(c.env.DB, c.env, address));
+  });
+
+  app.get("/v1/paper/journeys", async (c) => {
+    const { address } = await authenticate(c.env, c.req.header("authorization"), c.get("now"));
+    return c.json(await journeyHistory(c.env.DB, address));
+  });
+
+  app.post("/v1/paper/capital/challenge", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    const body = await readObject(c);
+    await capitalThrottle(c.env.DB, address, now);
+    return c.json(await issueCapitalChallenge(c.env.DB, c.env, address, body, now));
+  });
+
+  app.post("/v1/paper/capital/commit", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    const body = await readObject(c);
+    await capitalThrottle(c.env.DB, address, now);
+    return c.json(await commitCapital(c.env.DB, c.env, rpcFrom(c.env.SOLANA_RPC_URL, netFetch), address, body, clock), 201);
   });
 
   app.post("/v1/paper/positions/:orderId/close", async (c) => {

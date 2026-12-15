@@ -60,6 +60,12 @@ export const LIMITS = {
   // paper writes (order, close, reset): per wallet and global (N01)
   paperWallet: { max: 30, windowS: 600 },
   paperGlobal: { max: 1200, windowS: 600 },
+  // capital challenge and commit (T-PD-03): a commit may cost two RPC calls
+  capitalWallet: { max: 30, windowS: 600 },
+  capitalGlobal: { max: 600, windowS: 600 },
+  // subscription instructions and verify (T-PD-03): a verify may cost two RPC calls
+  payWallet: { max: 20, windowS: 600 },
+  payGlobal: { max: 600, windowS: 600 },
 } as const;
 
 /**
@@ -83,6 +89,8 @@ export async function runHousekeeping(db: D1Database, now: number): Promise<void
     db.prepare("DELETE FROM auth_nonces WHERE expires_ts < ?1").bind(cutoff),
     db.prepare("DELETE FROM sessions WHERE expires_ts < ?1").bind(cutoff),
     db.prepare("DELETE FROM rate_limits WHERE expires_ts < ?1").bind(cutoff),
+    // T-PD-03: issued commitment messages. Commitments and journey summaries are never deleted.
+    db.prepare("DELETE FROM capital_nonces WHERE expires_ts < ?1").bind(cutoff),
   ]);
 }
 

@@ -26,7 +26,9 @@ export function post(path: string, body: unknown, headers: Record<string, string
 }
 
 export async function resetDb() {
-  for (const t of ["candle_revisions", "candles", "ingest_runs", "auth_nonces", "sessions", "challenge_attempts", "challenges", "ledger_events", "orders", "paper_accounts", "rate_limits"]) {
+  // journey_summaries is never deleted (a trigger refuses it); tests use fresh wallets, so its rows never collide
+  for (const t of ["candle_revisions", "candles", "ingest_runs", "auth_nonces", "sessions", "challenge_attempts", "challenges", "ledger_events", "orders", "paper_accounts", "rate_limits",
+    "capital_nonces", "capital_commitments"]) {
     await env.DB.prepare(`DELETE FROM ${t}`).run();
   }
   await env.DB.prepare("UPDATE upstream_state SET lease_until = 0, cooldown_until = 0, hour_bucket = 0, hour_count = 0").run();
