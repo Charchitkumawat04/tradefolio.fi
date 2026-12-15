@@ -1,6 +1,6 @@
 # Handoff T-PD-23: Discover as cards, profile button, expanding navigation pill
 
-Owner: DL. Branch `agent/design`, after merging `agent/mobile` and then `main` (`6e78370`, the packet). Code commit `6095e34`. Written 2026-12-15 12:30 UTC. Not merged to `main`, not pushed, not deployed.
+Owner: DL. Branch `agent/design`, after merging `agent/mobile` and then `main` (`6e78370`, the packet). Code commit `6095e34`. Written 2026-12-15 12:27 UTC. Not merged to `main`, not pushed, not deployed.
 
 **Nothing here has been seen running.** No emulator was attached, and I do not use the physical phone. The build bundles and the tests pass; the look, the animation and the navigation are unverified on a device. The list of what to check first is under "Not done".
 
