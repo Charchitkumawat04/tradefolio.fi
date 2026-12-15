@@ -7,7 +7,8 @@
 
 export const VIEW = 240
 
-export const FOLIO_MOODS = ['hello', 'curious', 'thinking', 'surprised', 'proud', 'wink', 'calm', 'cheer'] as const
+// Eight moods from the first packet, and `oops` from its addendum (shown after a wrong pick; kind, never mocking).
+export const FOLIO_MOODS = ['hello', 'curious', 'thinking', 'surprised', 'proud', 'wink', 'calm', 'cheer', 'oops'] as const
 export type FolioMood = (typeof FOLIO_MOODS)[number]
 
 export const TONE = {
@@ -21,9 +22,14 @@ export const TONE = {
   leaf: '#8AD6B2',
   leafDark: '#5DBB93',
   line: '#0D4F3E',
-  spark: '#4FB58F',
-  /** The soft green stage Folio stands on. */
+  /** Sparks and confetti: light, because `hello` and `cheer` stand on the deep stage. */
+  spark: '#C9EEDB',
+  /** The soft green stage beside a question. */
   stage: '#D5ECE0',
+  /** The deep stage of the welcome and the end, close to the founder's image: dark at the top, lighter at the bottom. */
+  stageDeepBottom: '#86CDAC',
+  stageDeepTop: '#0B4134',
+  sweat: '#A9DDEA',
   tongue: '#7CCFAA',
   white: '#FFFFFF',
 } as const
@@ -34,6 +40,13 @@ export type Shape =
   | { t: 'ellipse'; cx: number; cy: number; rx: number; ry: number; fill: string }
 
 const line = (d: string, sw: number, stroke: string = TONE.line): Shape => ({ d, stroke, sw, t: 'path' })
+
+/** What part of the 240 box is drawn. `head` is head and shoulders with the badge just in view, for the small size. */
+export const BOX = {
+  full: { w: VIEW, x: 0, y: 0 },
+  head: { w: 168, x: 36, y: 6 },
+} as const
+export type FolioCrop = keyof typeof BOX
 
 // Points the moving parts turn about, in the 240 box.
 export const PIVOT = {
@@ -107,8 +120,8 @@ export function armShapes(side: 'L' | 'R', art: ArmArt): Shape[] {
 // ---- Face -------------------------------------------------------------------------------------------------------
 
 export type EyeKind = 'smile' | 'closed' | 'round' | 'wide' | 'up'
-export type MouthKind = 'open' | 'openBig' | 'small' | 'flat' | 'o' | 'wide' | 'side' | 'gentle'
-export type BrowKind = 'none' | 'think' | 'raised'
+export type MouthKind = 'open' | 'openBig' | 'small' | 'flat' | 'o' | 'wide' | 'side' | 'gentle' | 'wobble'
+export type BrowKind = 'none' | 'think' | 'raised' | 'worried'
 
 const EYE_Y = 96
 const EYE_X = { L: 97, R: 149 } as const
@@ -163,6 +176,9 @@ export function mouthShapes(kind: MouthKind): Shape[] {
       return [line('M114 113 Q125 121 135 108', 3.8)]
     case 'gentle':
       return [line('M113 113 Q122 119.5 131 113', 3.5)]
+    case 'wobble':
+      // Small and off to one side: unsure, not sad.
+      return [line('M117 117 Q121 113 125 116 Q128 118 131 115', 3.5)]
   }
 }
 
@@ -174,8 +190,17 @@ export function browShapes(kind: BrowKind): Shape[] {
       return [line('M90 82 L105 81', 3), line('M139 78 Q148 72 157 76', 3)]
     case 'raised':
       return [line('M90 78 Q98 72 106 78', 3), line('M138 78 Q146 72 154 78', 3)]
+    case 'worried':
+      // Soft, with the inner ends lifted.
+      return [line('M88 83 Q97 80 106 77', 3), line('M140 77 Q149 80 158 83', 3)]
   }
 }
+
+/** A tiny sweat drop by the temple, for `oops`. */
+export const SWEAT: readonly Shape[] = [
+  { d: 'M176 66 Q183.5 78 176 83 Q168.5 78 176 66 Z', fill: TONE.sweat, t: 'path' },
+  { cx: 174.2, cy: 77.6, fill: TONE.white, r: 1.5, t: 'circle' },
+]
 
 /** Three small strokes by the waving hand, as in the founder's image. */
 export const SPARKS: readonly Shape[] = [
@@ -188,7 +213,7 @@ export const SPARKS: readonly Shape[] = [
 export const CONFETTI = [
   { fill: TONE.leaf, r: 4, x: 50, y: 118 },
   { fill: TONE.spark, r: 3.5, x: 192, y: 112 },
-  { fill: TONE.hoodLight, r: 3, x: 176, y: 62 },
+  { fill: TONE.cream, r: 3, x: 176, y: 62 },
 ] as const
 export const CONFETTI_RISE = 24
 
@@ -231,6 +256,7 @@ export const MOODS: Record<FolioMood, MoodSpec> = {
     mouth: 'open',
     tilt: 0,
   },
+  oops: { armL: DOWN_L, armR: DOWN_R, blinks: true, brows: 'worried', eyes: ['round', 'round'], mouth: 'wobble', tilt: -6 },
   proud: {
     armL: { art: 'hip', deg: 0 },
     armR: { art: 'hip', deg: 0 },
@@ -275,12 +301,31 @@ export function faceShapes(mood: FolioMood): { eyes: Shape[]; rest: Shape[] } {
   const m = MOODS[mood]
   return {
     eyes: [...eyeShapes(m.eyes[0], 'L'), ...eyeShapes(m.eyes[1], 'R')],
-    rest: [...browShapes(m.brows), ...mouthShapes(m.mouth), ...(mood === 'hello' ? SPARKS : [])],
+    rest: [
+      ...browShapes(m.brows),
+      ...mouthShapes(m.mouth),
+      ...(mood === 'hello' ? SPARKS : []),
+      ...(mood === 'oops' ? SWEAT : []),
+    ],
   }
 }
 
+/** The deep stage as an SVG document: the same two colours and halo that folio.tsx draws. */
+export function deepStageSvg(size: number): string {
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${VIEW} ${VIEW}">`,
+    `<defs><linearGradient id="deep" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${TONE.stageDeepTop}"/><stop offset="1" stop-color="${TONE.stageDeepBottom}"/></linearGradient>`,
+    `<radialGradient id="halo" cx="0.5" cy="0.46" r="0.5"><stop offset="0" stop-color="${TONE.white}" stop-opacity="${HALO_OPACITY}"/><stop offset="1" stop-color="${TONE.white}" stop-opacity="0"/></radialGradient></defs>`,
+    `<rect width="${VIEW}" height="${VIEW}" fill="url(#deep)"/><rect width="${VIEW}" height="${VIEW}" fill="url(#halo)"/>`,
+    '</svg>',
+  ].join('')
+}
+/** How strong the light patch behind Folio is on the deep stage, so the hood stays readable on the dark top. */
+export const HALO_OPACITY = 0.34
+
 /** Folio in one mood, still, as a complete SVG document. The layers and their order are those of folio.tsx. */
-export function folioSvg(mood: FolioMood, size: number = VIEW): string {
+export function folioSvg(mood: FolioMood, size: number = VIEW, crop: FolioCrop = 'full'): string {
+  const box = BOX[crop]
   const m = MOODS[mood]
   const face = faceShapes(mood)
   const head = `<g${m.tilt ? ` transform="rotate(${m.tilt} ${PIVOT.neck.x} ${PIVOT.neck.y})"` : ''}>${group(LEAF)}${group(HEAD)}${group(face.eyes)}${group(face.rest)}</g>`
@@ -289,7 +334,7 @@ export function folioSvg(mood: FolioMood, size: number = VIEW): string {
       ? CONFETTI.map((c) => `<circle cx="${c.x}" cy="${c.y - CONFETTI_RISE / 2}" r="${c.r}" fill="${c.fill}"/>`).join('')
       : ''
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${VIEW} ${VIEW}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${box.x} ${box.y} ${box.w} ${box.w}">`,
     group(CAPE),
     group(BODY),
     head,

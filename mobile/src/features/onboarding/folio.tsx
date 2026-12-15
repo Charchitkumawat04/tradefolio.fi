@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, {
   cancelAnimation,
@@ -12,17 +12,20 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
-import Svg, { Circle, Ellipse, Path } from 'react-native-svg'
+import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg'
 
 import {
   armShapes,
   BADGE,
   BODY,
+  BOX,
   CAPE,
   CONFETTI,
   CONFETTI_RISE,
   faceShapes,
+  type FolioCrop,
   type FolioMood,
+  HALO_OPACITY,
   HEAD,
   LEAF,
   MOODS,
@@ -38,16 +41,55 @@ import {
 // UI thread. With reduced motion nothing loops and a mood changes at once.
 
 export type { FolioMood } from './folio-art'
-export const FOLIO_STAGE = TONE.stage
+
+type Box = { w: number; x: number; y: number }
+
+/**
+ * The rounded stage Folio stands on. It has the size the mascot image had, so the layout does not move. `soft` is the
+ * pale green beside a question. `deep` is the welcome and the end: dark green at the top, lighter at the bottom, close
+ * to the founder's image, with a light patch behind Folio so the hood stays readable. Drawn once; nothing animates.
+ */
+export function FolioStage({ size, tone, children }: { size: number; tone: 'soft' | 'deep'; children: ReactNode }) {
+  return (
+    <View
+      style={{
+        backgroundColor: tone === 'deep' ? TONE.stageDeepTop : TONE.stage,
+        borderCurve: 'continuous',
+        borderRadius: size >= 200 ? 32 : 28,
+        height: size,
+        overflow: 'hidden',
+        width: size,
+      }}
+    >
+      {tone === 'deep' ? (
+        <Svg height={size} style={StyleSheet.absoluteFill} viewBox={`0 0 ${VIEW} ${VIEW}`} width={size}>
+          <Defs>
+            <LinearGradient id="folioDeep" x1="0" x2="0" y1="0" y2="1">
+              <Stop offset="0" stopColor={TONE.stageDeepTop} />
+              <Stop offset="1" stopColor={TONE.stageDeepBottom} />
+            </LinearGradient>
+            <RadialGradient cx="0.5" cy="0.46" id="folioHalo" r="0.5">
+              <Stop offset="0" stopColor={TONE.white} stopOpacity={HALO_OPACITY} />
+              <Stop offset="1" stopColor={TONE.white} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect fill="url(#folioDeep)" height={VIEW} width={VIEW} />
+          <Rect fill="url(#folioHalo)" height={VIEW} width={VIEW} />
+        </Svg>
+      ) : null}
+      {children}
+    </View>
+  )
+}
 
 const FACE_FADE = 160
 const SQUASH = 240
 const POSE = 240
 const sine = Easing.inOut(Easing.sin)
 
-function Shapes({ shapes, size }: { shapes: readonly Shape[]; size: number }) {
+function Shapes({ shapes, size, box }: { shapes: readonly Shape[]; size: number; box: Box }) {
   return (
-    <Svg height={size} viewBox={`0 0 ${VIEW} ${VIEW}`} width={size}>
+    <Svg height={size} viewBox={`${box.x} ${box.y} ${box.w} ${box.w}`} width={size}>
       {shapes.map((s, i) =>
         s.t === 'circle' ? (
           <Circle cx={s.cx} cy={s.cy} fill={s.fill} key={i} r={s.r} />
@@ -73,34 +115,42 @@ function Shapes({ shapes, size }: { shapes: readonly Shape[]; size: number }) {
 function Face({
   mood,
   size,
+  box,
   opacity,
   blink,
   look,
 }: {
   mood: FolioMood
   size: number
+  box: Box
   opacity: SharedValue<number>
   blink: SharedValue<number>
   look: SharedValue<number>
 }) {
-  const k = size / VIEW
+  const k = size / box.w
   const face = faceShapes(mood)
   const whole = useAnimatedStyle(() => ({ opacity: opacity.value }))
   const eyes = useAnimatedStyle(() => ({ transform: [{ translateY: look.value }, { scaleY: blink.value }] }))
   return (
     <Animated.View style={[StyleSheet.absoluteFill, whole]}>
-      <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: [PIVOT.eyes.x * k, PIVOT.eyes.y * k, 0] }, eyes]}>
-        <Shapes shapes={face.eyes} size={size} />
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { transformOrigin: [(PIVOT.eyes.x - box.x) * k, (PIVOT.eyes.y - box.y) * k, 0] },
+          eyes,
+        ]}
+      >
+        <Shapes box={box} shapes={face.eyes} size={size} />
       </Animated.View>
       <View style={StyleSheet.absoluteFill}>
-        <Shapes shapes={face.rest} size={size} />
+        <Shapes box={box} shapes={face.rest} size={size} />
       </View>
     </Animated.View>
   )
 }
 
-function Dot({ at, rise, size }: { at: number; rise: SharedValue<number>; size: number }) {
-  const k = size / VIEW
+function Dot({ at, rise, size, box }: { at: number; rise: SharedValue<number>; size: number; box: Box }) {
+  const k = size / box.w
   const c = CONFETTI[at]
   // Each dot runs a third of the loop behind the one before it.
   const offset = at / CONFETTI.length
@@ -116,9 +166,9 @@ function Dot({ at, rise, size }: { at: number; rise: SharedValue<number>; size: 
           backgroundColor: c.fill,
           borderRadius: c.r * k,
           height: 2 * c.r * k,
-          left: (c.x - c.r) * k,
+          left: (c.x - c.r - box.x) * k,
           position: 'absolute',
-          top: (c.y - c.r) * k,
+          top: (c.y - c.r - box.y) * k,
           width: 2 * c.r * k,
         },
         style,
@@ -128,12 +178,24 @@ function Dot({ at, rise, size }: { at: number; rise: SharedValue<number>; size: 
 }
 
 /**
- * Folio in one of eight moods. `size` is 96 beside a question and 240 on the welcome and the end. `lookDown` turns the
- * eyes toward the choices. Decorative: hidden from screen readers (the speech bubble carries the words).
+ * Folio in one mood. `size` is the side of the square he is drawn in. `crop="head"` draws head and shoulders with the
+ * badge just in view, so the face reads at the small size beside a question; the default is the whole body. `lookDown`
+ * turns the eyes toward the choices. Decorative: hidden from screen readers (the speech bubble carries the words).
  */
-export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size: number; lookDown?: boolean }) {
+export function Folio({
+  mood,
+  size,
+  crop = 'full',
+  lookDown = false,
+}: {
+  mood: FolioMood
+  size: number
+  crop?: FolioCrop
+  lookDown?: boolean
+}) {
   const reduced = useReducedMotion()
-  const k = size / VIEW
+  const box = BOX[crop]
+  const k = size / box.w
   const spec = MOODS[mood]
 
   // Two face slots take turns. A new mood is put into the slot that is hidden at that moment, and the two then swap
@@ -265,7 +327,7 @@ export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size:
   const right = useAnimatedStyle(() => ({ transform: [{ rotate: `${armR.value + wave.value}deg` }] }))
   const glint = useAnimatedStyle(() => ({ opacity: 0.75 * shine.value, transform: [{ scale: 0.5 + 0.9 * shine.value }] }))
 
-  const origin = (p: { x: number; y: number }) => ({ transformOrigin: [p.x * k, p.y * k, 0] })
+  const origin = (p: { x: number; y: number }) => ({ transformOrigin: [(p.x - box.x) * k, (p.y - box.y) * k, 0] })
   const fill = StyleSheet.absoluteFill
   const glintSize = 12 * k
 
@@ -278,23 +340,23 @@ export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size:
     >
       <Animated.View style={[fill, origin(PIVOT.feet), whole]}>
         <View style={fill}>
-          <Shapes shapes={CAPE} size={size} />
+          <Shapes box={box} shapes={CAPE} size={size} />
         </View>
         <View style={fill}>
-          <Shapes shapes={BODY} size={size} />
+          <Shapes box={box} shapes={BODY} size={size} />
         </View>
         <Animated.View style={[fill, origin(PIVOT.neck), head]}>
           <Animated.View style={[fill, origin(PIVOT.leaf), leaf]}>
-            <Shapes shapes={LEAF} size={size} />
+            <Shapes box={box} shapes={LEAF} size={size} />
           </Animated.View>
           <View style={fill}>
-            <Shapes shapes={HEAD} size={size} />
+            <Shapes box={box} shapes={HEAD} size={size} />
           </View>
-          <Face blink={blink} look={look} mood={faces.a} opacity={faceA} size={size} />
-          {faces.b ? <Face blink={blink} look={look} mood={faces.b} opacity={faceB} size={size} /> : null}
+          <Face blink={blink} box={box} look={look} mood={faces.a} opacity={faceA} size={size} />
+          {faces.b ? <Face blink={blink} box={box} look={look} mood={faces.b} opacity={faceB} size={size} /> : null}
         </Animated.View>
         <View style={fill}>
-          <Shapes shapes={BADGE} size={size} />
+          <Shapes box={box} shapes={BADGE} size={size} />
         </View>
         <Animated.View
           style={[
@@ -302,21 +364,21 @@ export function Folio({ mood, size, lookDown = false }: { mood: FolioMood; size:
               backgroundColor: TONE.white,
               borderRadius: glintSize / 2,
               height: glintSize,
-              left: (PIVOT.badge.x - 9) * k - glintSize / 2,
+              left: (PIVOT.badge.x - 9 - box.x) * k - glintSize / 2,
               position: 'absolute',
-              top: (PIVOT.badge.y - 9) * k - glintSize / 2,
+              top: (PIVOT.badge.y - 9 - box.y) * k - glintSize / 2,
               width: glintSize,
             },
             glint,
           ]}
         />
         <Animated.View style={[fill, origin(PIVOT.armL), left]}>
-          <Shapes shapes={armShapes('L', spec.armL.art)} size={size} />
+          <Shapes box={box} shapes={armShapes('L', spec.armL.art)} size={size} />
         </Animated.View>
         <Animated.View style={[fill, origin(PIVOT.armR), right]}>
-          <Shapes shapes={armShapes('R', spec.armR.art)} size={size} />
+          <Shapes box={box} shapes={armShapes('R', spec.armR.art)} size={size} />
         </Animated.View>
-        {mood === 'cheer' ? CONFETTI.map((_, i) => <Dot at={i} key={i} rise={confetti} size={size} />) : null}
+        {mood === 'cheer' ? CONFETTI.map((_, i) => <Dot at={i} box={box} key={i} rise={confetti} size={size} />) : null}
       </Animated.View>
     </View>
   )

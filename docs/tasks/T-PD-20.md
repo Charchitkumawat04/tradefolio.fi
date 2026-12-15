@@ -56,3 +56,32 @@ Copy stays exactly as in T-PD-19. Accessibility: the SVG is decorative (`accessi
 ## Done means
 
 tsc 0, lint 0, vitest 0 with counts; a test that every screen maps to a mood from the table; screenshots of all eight moods at 240 dp in `docs/design/evidence/app-onboarding/moods/`; one line back to A0 with the head commit.
+
+## Addendum (founder, 2026-12-15 16:00 IST): wrong answers and two visual fixes
+
+The founder overrides the "never red" rule of T-PD-19: "on the wrong, highlight it with red outline and cross icon and do a different callout."
+
+After Check, when the chosen answer is the wrong one:
+- The chosen card gets a red outline (the app's error token), a cross icon on the right, and one short horizontal shake (3 dp, 240 ms; none with reduced motion).
+- The right card gets the green outline and tick, as today, so the user sees which one it was.
+- Folio shows a new mood `oops`: soft worried brows, small sideways mouth, a tiny sweat drop, head tilted the other way. Kind, never mocking.
+- The bubble shows the wrong-answer callout below, not the right-answer one.
+- Accessibility: announce "Not quite" and the callout; the cross and tick have text alternatives; colour is never the only signal.
+- The button is "Continue" in both cases. Nothing is scored or stored.
+
+Wrong-answer callouts (exact):
+
+2. "Not quite. Hoping is not a plan. Take the loss you planned. One result is noise."
+3. "Not quite. More screen time is not more skill. Set the plan, then let it work."
+4. "Not quite. Three wins can be luck. Testing the same setup again and again is the signal."
+5. "Careful! A lucky win teaches a bad habit. I grade one thing: did you follow your plan?"
+6. "Not a failure. It is a data point. Your diary keeps every one, so you learn from the record."
+7. "Not quite. More is not safer. Information helps only when it improves your next decision."
+8. "Not quite. History is a record, not a promise. Markets change, so keep checking."
+9. "Not quite. In the middle of a trade, emotions decide. Set your limits before, while calm."
+
+Two visual fixes:
+- On screens 2 to 9 Folio is drawn full-body at 96 dp and the face is tiny. Crop to head and shoulders (viewBox on the head, badge just visible) so the expression reads.
+- The stage on screens 1 and 10 is pale. Use a deep green gradient close to the founder's image (dark at the top, lighter at the bottom) with Folio's colours still readable on it.
+
+Tests: the copy test pins the eight wrong callouts; a test that a wrong choice selects `oops` and the wrong callout. Screenshots: screen 2 wrong, screen 5 wrong, screen 1 with the new stage.

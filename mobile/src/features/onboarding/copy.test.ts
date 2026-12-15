@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
-import { MASCOT_NAME, PARADOX_ROW, primaryButton, SMALL_PRINT, STEPS, stepBubble, TOTAL_STEPS } from './copy'
+import {
+  choiceLabel,
+  MASCOT_NAME,
+  NOT_QUITE,
+  PARADOX_ROW,
+  pickedWrong,
+  primaryButton,
+  type QuestionStep,
+  SMALL_PRINT,
+  STEPS,
+  stepBubble,
+  THE_ANSWER,
+  TOTAL_STEPS,
+  wrongAnnouncement,
+} from './copy'
 
 // T-PD-19: the mascot onboarding's words are fixed in docs/tasks/T-PD-19.md. This pins every bubble and the small print.
 
@@ -78,5 +92,69 @@ describe('T-PD-19 the one big button', () => {
     expect(primaryButton(q, { checked: false, chosen: 1 })).toEqual({ enabled: true, label: 'Check' })
     expect(primaryButton(q, { checked: true, chosen: 1 })).toEqual({ enabled: true, label: 'Continue' })
     expect(primaryButton(q, { checked: true, chosen: 0 })).toEqual({ enabled: true, label: 'Continue' })
+  })
+})
+
+// T-PD-20 addendum: what Folio says when the other choice was picked. Exact, from docs/tasks/T-PD-20.md.
+describe('T-PD-20 addendum: the eight wrong-answer callouts, exact', () => {
+  const questions = STEPS.filter((s): s is QuestionStep => s.kind === 'q')
+
+  it('screens 2 to 9, in order', () => {
+    expect(questions.map((s) => s.wrong)).toEqual([
+      'Not quite. Hoping is not a plan. Take the loss you planned. One result is noise.',
+      'Not quite. More screen time is not more skill. Set the plan, then let it work.',
+      'Not quite. Three wins can be luck. Testing the same setup again and again is the signal.',
+      'Careful! A lucky win teaches a bad habit. I grade one thing: did you follow your plan?',
+      'Not a failure. It is a data point. Your diary keeps every one, so you learn from the record.',
+      'Not quite. More is not safer. Information helps only when it improves your next decision.',
+      'Not quite. History is a record, not a promise. Markets change, so keep checking.',
+      'Not quite. In the middle of a trade, emotions decide. Set your limits before, while calm.',
+    ])
+  })
+
+  it('the bubble shows the wrong callout only after Check and only for the other choice', () => {
+    for (const s of questions) {
+      const other = s.right === 0 ? 1 : 0
+      expect(stepBubble(s, true, other), s.id).toBe(s.wrong)
+      expect(stepBubble(s, true, s.right), s.id).toBe(s.answer)
+      expect(stepBubble(s, true), s.id).toBe(s.answer)
+      expect(stepBubble(s, false, other), s.id).toBe(s.bubble)
+      expect(pickedWrong(s, other, true), s.id).toBe(true)
+      expect(pickedWrong(s, null, true), s.id).toBe(false)
+    }
+    expect(pickedWrong(STEPS[0], 1, true)).toBe(false)
+  })
+
+  it('the button is Continue after a wrong pick too', () => {
+    for (const s of questions) {
+      expect(primaryButton(s, { checked: true, chosen: s.right === 0 ? 1 : 0 })).toEqual({ enabled: true, label: 'Continue' })
+    }
+  })
+
+  it('a screen reader hears "Not quite" and the callout, once', () => {
+    expect(NOT_QUITE).toBe('Not quite')
+    for (const s of questions) {
+      const said = wrongAnnouncement(s)
+      expect(said.startsWith('Not quite'), s.id).toBe(true)
+      expect(said.endsWith(s.wrong), s.id).toBe(true)
+      expect(said.match(/Not quite/g), s.id).toHaveLength(1)
+    }
+    expect(wrongAnnouncement(questions[3])).toBe(
+      'Not quite. Careful! A lucky win teaches a bad habit. I grade one thing: did you follow your plan?',
+    )
+  })
+
+  it('the tick and the cross have words, so colour is never the only signal', () => {
+    expect(THE_ANSWER).toBe('The answer')
+    expect(choiceLabel('Take the planned loss', { checked: false, right: true, selected: true })).toBe('Take the planned loss')
+    expect(choiceLabel('Take the planned loss', { checked: true, right: true, selected: false })).toBe(
+      'Take the planned loss. The answer',
+    )
+    expect(choiceLabel('Move the stop and hope', { checked: true, right: false, selected: true })).toBe(
+      'Move the stop and hope. Not quite',
+    )
+    expect(choiceLabel('Move the stop and hope', { checked: true, right: false, selected: false })).toBe(
+      'Move the stop and hope',
+    )
   })
 })

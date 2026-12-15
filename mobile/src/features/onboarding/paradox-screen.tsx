@@ -1,8 +1,15 @@
 import { router } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { BackHandler, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
-import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated'
+import { AccessibilityInfo, BackHandler, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import Animated, {
+  FadeInUp,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { setLocal } from '@/features/local/local-store'
@@ -11,8 +18,22 @@ import { Button, Icon } from '@/ui/primitives'
 import { MIN_TOUCH } from '@/ui/shared-sizes'
 import { T } from '@/ui/text'
 
-import { primaryButton, progressText, SKIP, SMALL_PRINT, type Step, STEPS, stepBubble, TOTAL_STEPS } from './copy'
-import { Folio, FOLIO_STAGE } from './folio'
+import {
+  choiceLabel,
+  NOT_QUITE,
+  pickedWrong,
+  primaryButton,
+  progressText,
+  SKIP,
+  SMALL_PRINT,
+  type Step,
+  STEPS,
+  stepBubble,
+  THE_ANSWER,
+  TOTAL_STEPS,
+  wrongAnnouncement,
+} from './copy'
+import { Folio, FolioStage } from './folio'
 import { looksAtChoices, stepMood } from './folio-moods'
 import { FINISHED } from './gate'
 
@@ -22,8 +43,14 @@ import { FINISHED } from './gate'
 //
 // T-PD-20: Folio is drawn in code (folio.tsx) and changes face with the screen (folio-moods.ts). The two PNGs in
 // assets/mascot stay in the repo but are no longer bundled.
+//
+// T-PD-20 addendum (the founder overrides "never red"): after Check, a wrong pick gets a red outline, a cross and one
+// short shake; the right card still gets its green outline and tick; Folio shows `oops` and says the wrong-answer
+// callout. The button is "Continue" either way, and nothing is scored or stored.
 
 const AVATAR_SIZE = 96
+/** Head and shoulders, drawn a little larger than the stage so the cut edge of the body never shows as he bobs. */
+const AVATAR_BLEED = 8
 const HERO_MAX = 240
 
 export function ParadoxScreen({ replay = false }: { replay?: boolean }) {
@@ -48,7 +75,11 @@ export function ParadoxScreen({ replay = false }: { replay?: boolean }) {
     else if (replay && router.canGoBack()) router.back()
   }
   function onPrimary() {
-    if (step.kind === 'q' && !checked) return setChecked(true)
+    if (step.kind === 'q' && !checked) {
+      // A screen reader hears "Not quite" and the callout; the bubble shows the same words.
+      if (pickedWrong(step, chosen, true)) AccessibilityInfo.announceForAccessibility(wrongAnnouncement(step))
+      return setChecked(true)
+    }
     if (i === TOTAL_STEPS - 1) return finish()
     go(i + 1)
   }
@@ -132,23 +163,6 @@ function Progress({ at }: { at: number }) {
   )
 }
 
-/** The soft green rounded stage Folio stands on. It has the size the mascot image had, so the layout does not move. */
-function Stage({ size, children }: { size: number; children: React.ReactNode }) {
-  return (
-    <View
-      style={{
-        backgroundColor: FOLIO_STAGE,
-        borderCurve: 'continuous',
-        borderRadius: size >= 200 ? 32 : 28,
-        height: size,
-        width: size,
-      }}
-    >
-      {children}
-    </View>
-  )
-}
-
 /** The speech bubble; its text is the screen's heading. It fades and rises in 180 ms when its words change. */
 function Bubble({ text, tail, big }: { text: string; tail: 'down' | 'left'; big?: boolean }) {
   const reduced = useReducedMotion()
@@ -187,9 +201,9 @@ function HeroScreen({ step }: { step: Extract<Step, { kind: 'hero' }> }) {
           </T>
         ) : null}
       </View>
-      <Stage size={size}>
+      <FolioStage size={size} tone="deep">
         <Folio mood={stepMood(step.id, false)} size={size} />
-      </Stage>
+      </FolioStage>
     </View>
   )
 }
@@ -208,10 +222,17 @@ function QuestionScreen({
   return (
     <>
       <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: space[4] }}>
-        <Stage size={AVATAR_SIZE}>
-          <Folio lookDown={looksAtChoices(chosen, checked)} mood={stepMood(step.id, checked)} size={AVATAR_SIZE} />
-        </Stage>
-        <Bubble tail="left" text={stepBubble(step, checked)} />
+        <FolioStage size={AVATAR_SIZE} tone="soft">
+          <View style={{ left: -AVATAR_BLEED / 2, position: 'absolute', top: 0 }}>
+            <Folio
+              crop="head"
+              lookDown={looksAtChoices(chosen, checked)}
+              mood={stepMood(step.id, checked, pickedWrong(step, chosen, checked))}
+              size={AVATAR_SIZE + AVATAR_BLEED}
+            />
+          </View>
+        </FolioStage>
+        <Bubble tail="left" text={stepBubble(step, checked, chosen)} />
       </View>
       <View accessibilityRole="radiogroup" style={{ gap: space[3] }}>
         {step.choices.map((label, k) => (
@@ -231,7 +252,9 @@ function QuestionScreen({
 
 /**
  * A radio choice. Before Check: the selected one in brand. After Check: the choice the answer agrees with gets a green
- * tick, the other a neutral outline; never red, never "wrong".
+ * outline and tick; a wrong pick gets a red outline, a cross and one short shake (3 dp, 240 ms; none with reduced
+ * motion); a card that was neither stays neutral. The tick and the cross have words for a screen reader, so colour is
+ * never the only signal.
  */
 function Choice({
   label,
@@ -248,30 +271,57 @@ function Choice({
 }) {
   const reduced = useReducedMotion()
   const marked = checked ? right : selected
+  const wrongPick = checked && selected && !right
+  const x = useSharedValue(0)
+  useEffect(() => {
+    if (!wrongPick || reduced) {
+      x.value = 0
+      return
+    }
+    x.value = withSequence(
+      withTiming(-3, { duration: 40 }),
+      withTiming(3, { duration: 80 }),
+      withTiming(-3, { duration: 80 }),
+      withTiming(0, { duration: 40 }),
+    )
+  }, [reduced, wrongPick, x])
+  const shake = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }))
   return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected, disabled: checked }}
-      disabled={checked}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        alignItems: 'center',
-        backgroundColor: marked ? color.brandTint : color.paper,
-        borderColor: marked ? color.brand : color.lineStrong,
-        borderRadius: radius.md,
-        borderWidth: marked ? 2 : 1.5,
-        flexDirection: 'row',
-        gap: space[3],
-        minHeight: 56,
-        paddingHorizontal: space[4],
-        paddingVertical: space[3],
-        transform: [{ scale: pressed && !reduced ? 0.98 : 1 }],
-      })}
-    >
-      <T style={{ flex: 1 }} variant="bodyStrong">
-        {label}
-      </T>
-      {checked && right ? <Icon name="circle-check" size={22} tone={color.brand} /> : null}
-    </Pressable>
+    <Animated.View style={shake}>
+      <Pressable
+        accessibilityLabel={choiceLabel(label, { checked, right, selected })}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: selected, disabled: checked }}
+        disabled={checked}
+        onPress={onPress}
+        style={({ pressed }) => ({
+          alignItems: 'center',
+          backgroundColor: wrongPick ? color.dangerTint : marked ? color.brandTint : color.paper,
+          borderColor: wrongPick ? color.down : marked ? color.brand : color.lineStrong,
+          borderRadius: radius.md,
+          borderWidth: wrongPick || marked ? 2 : 1.5,
+          flexDirection: 'row',
+          gap: space[3],
+          minHeight: 56,
+          paddingHorizontal: space[4],
+          paddingVertical: space[3],
+          transform: [{ scale: pressed && !reduced ? 0.98 : 1 }],
+        })}
+      >
+        <T style={{ flex: 1 }} variant="bodyStrong">
+          {label}
+        </T>
+        {checked && right ? (
+          <View accessibilityLabel={THE_ANSWER} accessibilityRole="image" accessible>
+            <Icon name="circle-check" size={22} tone={color.brand} />
+          </View>
+        ) : null}
+        {wrongPick ? (
+          <View accessibilityLabel={NOT_QUITE} accessibilityRole="image" accessible>
+            <Icon name="circle-x" size={22} tone={color.down} />
+          </View>
+        ) : null}
+      </Pressable>
+    </Animated.View>
   )
 }
