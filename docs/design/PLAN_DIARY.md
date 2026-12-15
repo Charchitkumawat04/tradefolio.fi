@@ -10,8 +10,11 @@ Style: the green simple app, exactly as `docs/design/SIMPLE_CHANGES.md` section 
 | (b) | My plan | Ready |
 | (c) | Pre-trade check | Ready |
 | (d) | Diary | Ready |
-| (e) | Paywall | Next |
-| (f) | Capital commitment | Next |
+| (e) | Paywall and payment | Ready |
+| (f) | Capital commitment | Ready |
+| (g) | The eight paradoxes | Ready |
+| (h) | Later, one line each | Ready |
+| (i) | Open questions | For A0 |
 
 **Marks used below.** **[M]** means it must be in today's build. **[L]** means leave it out if time is short, and say so in the handoff.
 
@@ -656,3 +659,310 @@ Made when the 20th, 40th, 60th closed trade with a plan closes. Counted on the p
 - **"Limits that held"** **[L]**: "Daily limit reached", the number of days in this span on which the trades placed equalled the day's limit. "Orders stopped by a hard limit" needs a counter that rises once per signal on which the card showed a hard-limit Banner; if that is not stored, leave that row out and keep the first.
 - **"Result of the 20"** comes last and small on purpose. `ink` in both directions.
 - Earlier summaries **[L]**: at the foot, Rows "Trades 1 to 20", "Trades 21 to 40", newest first.
+
+---
+
+## (e) The paywall and the payment
+
+Founder's facts (2026-12-15): 12 US dollars a month, paid as 12 USDC on Solana to tradefolio.fi; 30 days per payment; no automatic renewal. Payments are live in today's build. Facts each screen must show: `docs/tasks/T-PD-04.md`, criteria 4 and 5.
+
+**The price, the token and the recipient are never typed into the app.** Below, `{price}` is the amount from the backend's payment instructions written as "12 USDC", `{to}` is the recipient shortened to four and four characters ("9aBc…4xYz"), `{until}` is the entitlement's end date from the backend ("14 Jan 2027"), and `{sig}` is the transaction signature shortened to six and six.
+
+Refunds are not mentioned anywhere: there is no founder decision on them (open question 1 in section (i)).
+
+### (e).1 What a non-subscriber sees
+
+With `EXPO_PUBLIC_DIARY_PAYWALL` on and no active entitlement, the Diary tab and My plan show this in place of their content. The tab itself always shows. The order card shows no check and works as it does without a plan; the one-time offer of (c).7 opens the Diary tab.
+
+```
+┌──────────────────────────────────────────┐
+│ Diary                                    │  AppBar
+├──────────────────────────────────────────┤
+│ A plan you are held to                   │  lead
+│ 12 USDC buys 30 days of your trading     │  body
+│ plan, a check before every paper trade,  │
+│ and a diary that judges each trade by    │
+│ whether you followed the plan.           │
+│                                          │
+│ ✎ My plan                                │  noteStrong + note
+│   Your size, stop, daily limit, hours    │
+│   and rules, written once.               │
+│ ✓ The check                              │
+│   Every paper order is checked against   │
+│   it. Two limits cannot be overridden.   │
+│ ▤ The diary                              │
+│   Each trade labelled twice: did you     │
+│   follow the plan, and what was the      │
+│   result.                                │
+│                                          │
+│ 12 USDC for 30 days                      │  figureSmall
+│ Paid on Solana from your wallet. No      │  note, ink2
+│ automatic renewal: nothing is taken      │
+│ again unless you pay again.              │
+│                                          │
+│ [          Pay 12 USDC            ]      │  Primary
+│ It does not make a trade profitable. It  │  meta, muted, centred
+│ shows whether you kept your own plan.    │
+│                                          │
+│ Free, with or without this: signals and  │  meta, muted
+│ their evidence, history challenges and   │
+│ paper trading.                           │
+└──────────────────────────────────────────┘
+```
+
+| Element | Copy |
+|---|---|
+| Heading (`lead`) | "A plan you are held to" |
+| **The one sentence** (`body`) | "{price} buys 30 days of your trading plan, a check before every paper trade, and a diary that judges each trade by whether you followed the plan." |
+| Line 1, icon `notebook-pen` | "My plan" / "Your size, stop, daily limit, hours and rules, written once." |
+| Line 2, icon `circle-check` | "The check" / "Every paper order is checked against it. Two limits cannot be overridden." |
+| Line 3, icon `receipt` | "The diary" / "Each trade labelled twice: did you follow the plan, and what was the result." |
+| Price (`figureSmall`) | "{price} for 30 days" |
+| Under it (`note`, `ink2`) | "Paid on Solana from your wallet. No automatic renewal: nothing is taken again unless you pay again." |
+| Button (Primary) | "Pay {price}" opens the pay screen |
+| Under the button (`meta`, `muted`, centred) | "It does not make a trade profitable. It shows whether you kept your own plan." |
+| Last line (`meta`, `muted`) | "Free, with or without this: signals and their evidence, history challenges and paper trading." |
+
+The three icons are `ink`. No "premium", "pro", crown, lock icon, countdown, discount, "most popular" or testimonial. One price, one button.
+
+**Variants of the same screen**
+
+| When | What changes |
+|---|---|
+| Not signed in | The button is Primary **"Sign in with wallet"**, and under it the usual sentence, whole: "Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase." Above the button, in `note`, `ink2`: **"Access goes with the wallet that pays, so sign in first."** If the price cannot be read before sign-in, the one sentence starts **"A payment in USDC buys 30 days of …"** and the price block is left out (open question 3). |
+| The price is loading | A `Skeleton` in place of the price block; the button is disabled |
+| The price cannot be read | Error Banner, title **"Could not load the price"**, body **"Check your connection. Nothing was charged."**, Text button **"Try again"**. No pay button |
+| The backend says payments are not open | In place of the button, neutral text on the page (a neutral `Notice`, `info` icon): title **"Payment is not open yet"**, body **"You cannot pay in this build, and nothing here takes money."** The rest of the screen stays |
+| The 30 days have ended | Above the heading, in `note`, `ink`: **"Your 30 days ended on {until}. Your plan and diary are still on this phone and open again when you pay."** |
+| Access cannot be checked (no connection) and none is remembered | Error Banner, title **"Could not check your access"**, body **"Check your connection."**, Text button **"Try again"**. The last answer from the backend is remembered with its end date, so a paid user who is offline keeps access until that date **[M]** |
+| A payment was sent and is not confirmed | The screen of (e).4 state 5 shows instead of the paywall, every time, until it is settled. It has no pay button |
+
+### (e).2 The pay screen
+
+Stack header "Pay for 30 days". Route `diary/pay`. Everything on it comes from the backend's payment instructions and the wallet.
+
+```
+┌──────────────────────────────────────────┐
+│ ‹  Pay for 30 days                       │
+├──────────────────────────────────────────┤
+│ 12 USDC                                  │  figure
+│ One payment. 30 days. No automatic       │  note, ink2
+│ renewal.                                 │
+│                                          │
+│ You get      My plan, the check and the  │  key and value rows
+│              diary for 30 days           │
+│ To           tradefolio.fi · 9aBc…4xYz   │
+│ From         Your wallet · 7xKX…9fGh     │
+│ Network      Solana                      │
+│ Network fee  Set by Solana, paid in SOL  │
+│ Renewal      None                        │
+│ Your USDC    25.40 USDC                  │
+│                                          │
+│ You approve this one payment in your     │  note
+│ wallet. The app cannot take anything     │
+│ else, and tradefolio.fi never asks for   │
+│ a seed phrase.                           │
+│ Access starts when Solana has made the   │  meta, muted
+│ payment final and lasts 30 days. It      │
+│ goes with this wallet. Your plan and     │
+│ diary stay on this phone.                │
+│                                          │
+│ [          Pay 12 USDC            ]      │  Primary
+└──────────────────────────────────────────┘
+```
+
+| Row | Value |
+|---|---|
+| Figure | "{price}" |
+| Under it | "One payment. 30 days. No automatic renewal." |
+| You get | "My plan, the check and the diary for 30 days" |
+| To | "tradefolio.fi · {to}" (tap copies the full address; a Banner says "Address copied") |
+| From | "Your wallet · 7xKX…9fGh" |
+| Network | "Solana" (if the app is not on mainnet, the cluster's name as the app already shows it) |
+| Network fee | "Set by Solana, paid in SOL" |
+| Renewal | "None" |
+| Your USDC | "25.40 USDC", or a `Skeleton` while it loads |
+
+Sentences: **"You approve this one payment in your wallet. The app cannot take anything else, and tradefolio.fi never asks for a seed phrase."** and, in `meta`, `muted`: **"Access starts when Solana has made the payment final and lasts 30 days. It goes with this wallet. Your plan and diary stay on this phone."**
+
+Button: Primary **"Pay {price}"**.
+
+### (e).3 When the button is disabled
+
+The reason shows directly above the button as a warning Banner; the text is its title.
+
+| When | Text |
+|---|---|
+| Too little USDC | "You have 4.20 USDC. This needs {price}." |
+| Too little SOL for the fee | "Your wallet has too little SOL for Solana's network fee." |
+| Both | Both Banners, USDC first |
+| The balance cannot be read | "Could not read your balance. Check your connection." with the Text button "Try again" |
+| The instructions from the server do not match what the app accepts (wrong token, a price above the app's ceiling, no reference) | Error Banner, title "Payment stopped", body "The payment details from our server did not match what this app accepts, so nothing was built or sent. Try again later." No pay button |
+
+### (e).4 After the tap: every state
+
+One screen; its middle changes. The app never shows the pay button again once a payment may have been sent.
+
+| # | State | Title (`claim`) | Body | Buttons |
+|---|---|---|---|---|
+| 1 | Waiting for the wallet | "Approve in your wallet" | "Check that it shows {price} to {to}, then approve." | none; a spinner |
+| 2 | The user cancelled or rejected in the wallet | "Payment cancelled" | "Nothing was sent and nothing was charged." | Primary "Try again"; Text "Not now" |
+| 3 | The wallet did not answer, or the network failed before anything was sent | "Payment not sent" | "Your wallet did not answer." or "Could not reach Solana. Check your connection." then: "Nothing was sent and nothing was charged." | Primary "Try again" |
+| 4 | Sent; waiting for Solana to make it final | "Payment sent" | "Waiting for Solana to make it final. This usually takes under a minute. Nothing more to do." Then a Row: "Transaction" · "{sig}" (tap copies it) | none; a spinner |
+| 5 | Sent; the backend has not confirmed it (not final yet, the backend or the network unreachable, or a time-out) | "Sent, not confirmed yet" | "Your payment was sent, but we could not confirm it, so nothing is unlocked yet. **Do not pay again.** Check again in a minute." Then the Row "Transaction" · "{sig}" | Primary "Check again". No pay button |
+| 6 | The backend refuses the payment for good | "Payment not accepted" | "We could not accept this payment: {the backend's reason, in its words}. Nothing is unlocked. **Do not pay again.** Keep the transaction signature below." Then the Row "Transaction" · "{sig}" | Secondary "Copy signature"; Text "Check again" |
+| 7 | It could not be told whether anything was sent | "Check your wallet first" | "We could not tell whether your wallet sent the payment. Look at its recent activity before you try again. If it shows {price} to {to}, do not pay again." | Secondary "I have checked: nothing was sent" (returns to the pay screen) |
+| 8 | Confirmed | "Paid" | "You have My plan, the check and the diary until {until}. Nothing renews by itself." | Primary "Write my plan" (or "Open my diary" if a plan is saved) |
+
+- States 4, 5 and 6 survive closing the app: the signature is kept on the phone, and the Diary tab opens on that state until the backend says active or the user is told it was refused.
+- "Check again" only asks the backend about the same signature. It never builds or sends anything.
+- State 6 has no one to write to: the app has no support address (open question 2). Until the founder gives one, the screen says only what is true.
+- No state uses the words "success", "failed" or "error" as its title, and none shows confetti, a tick animation or a sound.
+
+### (e).5 A subscriber
+
+- **Profile** gains one Row under "About": **"Plan and diary"**, end text **"Until {until}"**. It opens a small screen, stack header "Plan and diary": **"Paid until {until}."** in `bodyStrong`; **"No automatic renewal. Nothing is taken from your wallet when it ends."** in `body`, `muted`; and the last payment's Row "Transaction" · "{sig}". For a non-subscriber the Row's end text is "Not active" and it opens the Diary tab.
+- **Three days before the end**, one line at the top of the Diary tab, in `note`, `ink2`: **"Access ends on {until}. Nothing renews by itself."** No button, no badge on the tab, no notification.
+- **After the end**: the paywall with the line of (e).1. The plan and the diary are not deleted. Paper trades placed while access is closed are written as "No plan at the time".
+- Paying before the end is not offered until the backend says whether an early payment adds 30 days to the end date or starts 30 days from the payment (open question 4).
+
+---
+
+## (f) The capital commitment
+
+Founder's facts: the user picks the amount once and commits it in an on-chain memo transaction. No money is sent to anyone. Solana charges its network fee. The amount can never be changed or reset.
+
+### (f).1 Where
+
+Play, "Paper portfolio", signed in, for a wallet whose paper account has no committed capital. It replaces the portfolio until it is done: a paper order cannot be placed before it. On the order card, the same wallet sees, in place of the button, the Secondary button **"Set my paper capital"**, which opens Play, Paper portfolio.
+
+Accounts that existed before today keep their 10,000 and never see this screen.
+
+### (f).2 The one screen
+
+```
+┌──────────────────────────────────────────┐
+│ Play                                     │
+│ [ Challenges | Paper portfolio ]         │
+├──────────────────────────────────────────┤
+│ Choose your paper capital, once          │  lead
+│ The virtual money your paper trades      │  body, muted
+│ start from. After you commit it, it can  │
+│ never be changed or reset. A loss stays  │
+│ lost, as it would with real money.       │
+│                                          │
+│ Paper capital                            │
+│ ┌──────────────────────────────────────┐ │
+│ │ $ 1,000.00                           │ │
+│ └──────────────────────────────────────┘ │
+│ From $100.00 to $100,000.00.             │  helper
+│                                          │
+│ What you will approve                    │  SectionHead
+│ Money sent    None, to anyone            │  key and value rows
+│ Network fee   Solana's own small fee,    │
+│               paid in SOL from your      │
+│               wallet. None of it goes to │
+│               tradefolio.fi              │
+│ What it is    A public note on Solana    │
+│ Can change    Never                      │
+│                                          │
+│ The note, word for word                  │  meta, muted
+│ ┌──────────────────────────────────────┐ │  paperSunk box, meta
+│ │ <the message the backend issued>     │ │
+│ └──────────────────────────────────────┘ │
+│ Anyone can read it on Solana. It shows   │  meta, muted
+│ this wallet's address and the amount.    │
+│                                          │
+│ [       Commit $1,000.00           ]     │  Primary
+│ This cannot be undone.                   │  meta, centred
+└──────────────────────────────────────────┘
+```
+
+| Element | Copy |
+|---|---|
+| Heading (`lead`) | "Choose your paper capital, once" |
+| Body (`body`, `muted`) | "The virtual money your paper trades start from. After you commit it, it can never be changed or reset. A loss stays lost, as it would with real money." |
+| Field label | "Paper capital", unit "$", placeholder "0.00" |
+| Helper | "From $100.00 to $100,000.00." (the range the backend gives) |
+| Text button under the field, only if a plan is saved **[L]** | "Use my plan's capital: $1,000.00" |
+| Section heading | "What you will approve" |
+| Money sent | "None, to anyone" |
+| Network fee | "Solana's own small fee, paid in SOL from your wallet. None of it goes to tradefolio.fi" |
+| What it is | "A public note on Solana" |
+| Can change | "Never" |
+| Above the box (`meta`, `muted`) | "The note, word for word" |
+| The box | The commitment message exactly as the backend issued it, selectable. It appears once the amount is valid and the backend has answered; before that the box reads "Enter an amount to see the note." |
+| Under the box (`meta`, `muted`) | "Anyone can read it on Solana. It shows this wallet's address and the amount." |
+| Button (Primary) | "Commit $1,000.00" (the amount typed) |
+| Under the button (`meta`, centred) | "This cannot be undone." |
+
+Field errors: "Enter an amount." / "The least is $100.00." / "The most is $100,000.00." The button is disabled until the amount is valid and the note has loaded.
+
+No second confirmation inside the app: the wallet's own approval is the confirmation, and this screen has already said what it means.
+
+### (f).3 States
+
+| # | State | What shows |
+|---|---|---|
+| 1 | Too little SOL for the fee | Button disabled. Warning Banner above it: "Your wallet has too little SOL for Solana's network fee." |
+| 2 | The note cannot be fetched | Error Banner: title "Could not prepare the note", body "Check your connection. Nothing was written." Text button "Try again" |
+| 3 | Waiting for the wallet | The button shows its spinner. Under it: "Approve the note in your wallet. It sends no money." |
+| 4 | Cancelled or rejected in the wallet | Warning Banner: title "Not committed", body "You cancelled in your wallet. Nothing was written and your paper capital is not set." The button reads "Commit $1,000.00" again |
+| 5 | The wallet did not answer | Warning Banner: title "Not committed", body "Your wallet did not answer. Nothing was written and your paper capital is not set." |
+| 6 | The network failed before sending | Warning Banner: title "Not committed", body "Could not reach Solana. Nothing was written and your paper capital is not set." |
+| 7 | Sent; waiting for Solana | In place of the button: a spinner and "Written. Waiting for Solana to confirm it." The field is locked |
+| 8 | On Solana, but the backend has not recorded it | In place of the button: title "Written, not recorded yet" in `bodyStrong`; "The note is on Solana, but we could not record it yet. Do not commit again."; Row "Transaction" · "{sig}"; Primary "Check again". The field stays locked, including after the app is closed and opened |
+| 9 | Solana did not confirm it in time | Warning Banner: title "Not committed", body "Solana did not confirm the note in time, so your paper capital is not set. You paid no fee for it." The button returns. (Use the last sentence only if the code knows the transaction expired; otherwise leave it out) |
+| 10 | Recorded | The portfolio opens. At its top, once, a `Note` panel: title "Paper capital committed", body "$1,000.00, on 15 Dec 2026. It cannot be changed or reset." Button "Browse signals" |
+
+### (f).4 The portfolio afterwards
+
+- Under the line "Virtual money. No deposits, payouts or prizes.", in `meta`, `muted`: **"Started from $1,000.00, committed on Solana on 15 Dec 2026."** For an account from before today: **"Started from $10,000.00."**
+- The Row **"Reset portfolio"** is gone for every account whose capital is committed. Nothing replaces it.
+- Under "About paper trades", a Row **"My capital commitment"** **[L]**: the amount, the date, the note word for word, and the Row "Transaction" · "{sig}" (tap copies it).
+
+### (f).5 Signed out
+
+The signed-out paper screen of `SIMPLE_CHANGES.md` 3.3 stays as it is, with one sentence added after "Paper trades are virtual. No deposits, payouts or prizes.": **"You choose your starting capital once, in a note your wallet writes on Solana; it costs Solana's small network fee and sends no money."**
+
+---
+
+## (g) The eight paradoxes: what serves each, and where today's build falls short
+
+| # | Paradox | What serves it today | Where today's build does not serve it |
+|---|---|---|---|
+| 1 | Being wrong: cut losses by default; one result is noise | Every paper order carries the signal's stop, and it cannot be moved or removed. "Loss at the stop" is a hard limit ((c).3 row 2). The entry panel says "The loss is one result" ((d).2). Committed capital cannot be reset, so a loss stays ((f)) | The stop is the signal's, not the plan's: a plan that says 1.0% is traded with the signal's 1.5%. Closing a trade by hand is recorded ("closed by you") but not judged |
+| 2 | Effort: trade less; a daily limit that holds | "Most trades in a day" is a hard limit with no override ((c).5). A looser limit starts tomorrow ((b).6). At the limit the diary says "Done for today" without amber or red ((d).1) | One paper position at a time already caps activity, so the limit is rarely reached in paper. Nothing limits real trades made elsewhere |
+| 3 | Success: profit and loss are noise; consistent testing is the signal | The process score is the screen's main figure; the result sits small and last ((d).1, (d).3). Profit and loss look the same in the grid and the list. "Twenty trades are too few to show whether a setup works." | The diary does not test the user's setup: paper trades can start only from the app's signals, and no figure says whether the plan's own rules have an edge |
+| 4 | Process over outcome | Process and Result are two separate labels on every entry; the process label is fixed at entry and shows before the result exists; four titles ("A good trade that lost", "A broken plan that paid") ((d).2) | "Followed the plan" means the checks passed and the user ticked their rules. The app cannot verify a ticked rule. The model coach that would judge the reasoning is later |
+| 5 | Learning by experience: every trade a data point; objective feedback | Every paper trade gets an entry with its checks, reason and plan version; the four cells; the 20-trade count of broken checks ((d).3) | Feedback is counts only. The reason line is stored and never analysed. Nothing after the close asks what the trader learned. Exchange trades are not imported |
+| 6 | Knowledge and complexity | The check is four rows and the user's own rules, up to 10, with the line "Fewer is easier to keep." The paywall sells no extra indicators | The app does not show whether a rule improves anything on unseen data. Discover still lists every rule and coin pair |
+| 7 | Historical probability: an edge is a hypothesis to verify live | Signals keep their grade and the notice, including on each diary entry ((d).2). The diary collects the user's own live paper results beside them | No screen compares a signal's historical share with what the user's paper trades did on that signal. Data is hourly, not the 15 minutes a scalper uses |
+| 8 | Discipline: decide before the emotional moment | The plan is written before any trade; the check runs at the order; breaking it needs the words "This breaks my plan" and an alert whose default is "Go back"; hard limits have no override and cannot be loosened for today ((b).6, (c).5) | If (b).6 is not built, a hard limit can be raised and used at once. Limits bind paper orders only |
+
+---
+
+## (h) Later, one line each
+
+- **15-minute timeframe.** Data, rules, research and paper fills are hourly today; trading hours in the plan are whole hours for the same reason.
+- **The model coach.** A written judgement of each trade's decision from what was known at entry; today's feedback is counted, never written.
+- **Exchange import.** Real trades are not read from any exchange; the diary holds paper trades only.
+
+Also not in this design: more than one trading window per coin; a stop and target on the paper order taken from the plan; notes added after a trade closes; moving the plan and diary to another phone.
+
+---
+
+## (i) Open questions
+
+For A0 and the founder. None blocks the build; each names what the copy does meanwhile.
+
+| # | Question | Meanwhile |
+|---|---|---|
+| 1 | **Refunds.** Is there a refund policy, or are payments final? | Refunds are not mentioned on any screen |
+| 2 | **Who does a payer write to** when a payment is sent and not accepted ((e).4 state 6)? The app has no support address | The screen says to keep the signature and names no contact |
+| 3 | **Can the price be read before sign-in?** The one sentence needs the number | Signed out, the sentence starts "A payment in USDC buys 30 days of …" |
+| 4 | **Does paying early add 30 days to the end date**, or start 30 days from the payment? | Paying before the end is not offered |
+| 5 | **A new user needs SOL to paper trade at all**: the commitment costs Solana's fee, and paper trading is the free part of the app. Is that intended? | The signed-out screen says so before sign-in ((f).5) |
+| 6 | **The three word changes on the order card** ((c).1: "this plan" becomes "this signal") touch existing risk copy | Marked [M]; QAS should see them |
+| 7 | **The plan's "Trading capital" and the committed paper capital are two numbers.** The plan's is the user's own money; the paper one is virtual. Should they be forced equal? | They are separate; (f).2 offers the plan's figure as a shortcut |
+| 8 | **The fourth tab** changes the three-tab structure of `MOBILE_IA.md` | Decided in (a); `MOBILE_IA.md` is not yet updated |
