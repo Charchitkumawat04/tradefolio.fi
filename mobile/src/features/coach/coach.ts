@@ -1,0 +1,73 @@
+// T-PD-28 B: the diary coach chat. Copy, the request body and the answer states. Pure; the conversation is kept in
+// memory only (the screen's state), never stored. Contract: docs/tasks/T-PD-27.md §B.
+
+import { ApiError } from '@/features/data/api'
+import { plainApiError } from '@/features/data/error-text'
+
+export const COACH_TITLE = 'Coach'
+export const COACH_INTRO =
+  'I read your plan, diary and paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?'
+export const CONSENT_TEXT =
+  'Your plan, diary entries and paper trades are sent to OpenAI to write the reply. Nothing else is sent. Continue?'
+export const CONSENT_YES = 'Continue'
+export const CONSENT_NO = 'Not now'
+export const NOT_CONFIGURED = 'The coach is not switched on yet.'
+export const LIMIT_TEXT = 'Daily limit reached. Try again tomorrow (UTC).'
+export const NO_REPLY = 'No reply. Try again.'
+export const UNDER_INPUT = 'Feedback on your own records. Not financial advice.'
+export const CLEAR_CHAT = 'Clear chat'
+export const SEND = 'Send'
+export const RETRY = 'Try again'
+
+/** The contract's limits: at most 20 messages, 2,000 characters each. */
+export const MAX_MESSAGES = 20
+export const MAX_CHARS = 2000
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  /** The first message, written by the app; never sent. */
+  local?: boolean
+}
+
+export const initialChat = (): ChatMessage[] => [{ content: COACH_INTRO, local: true, role: 'assistant' }]
+export const addUser = (chat: ChatMessage[], text: string): ChatMessage[] => [...chat, { content: text.trim(), role: 'user' }]
+export const addReply = (chat: ChatMessage[], text: string): ChatMessage[] => [...chat, { content: text, role: 'assistant' }]
+
+export function canSend(text: string, busy: boolean): boolean {
+  const t = text.trim()
+  return !busy && t.length > 0 && t.length <= MAX_CHARS
+}
+
+export interface CoachRequest {
+  messages: { role: 'user' | 'assistant'; content: string }[]
+  consent: true
+}
+
+/** The last 20 messages that are not local, each cut to 2,000 characters, starting with a user message. */
+export function requestBody(chat: ChatMessage[]): CoachRequest {
+  let msgs = chat.filter((m) => !m.local).map((m) => ({ content: m.content.slice(0, MAX_CHARS), role: m.role }))
+  msgs = msgs.slice(-MAX_MESSAGES)
+  while (msgs.length && msgs[0]!.role !== 'user') msgs = msgs.slice(1)
+  return { consent: true, messages: msgs }
+}
+
+export type CoachFailure =
+  | { kind: 'not_configured' | 'limit' | 'no_reply' | 'other'; text: string; retry: boolean }
+  | { kind: 'locked' | 'consent'; text: string; retry: false }
+
+/** What the screen shows for a failed send (T-PD-28 B.3). The server's own message is never shown. */
+export function coachFailure(e: unknown): CoachFailure {
+  if (e instanceof ApiError) {
+    if (e.code === 'COACH_NOT_CONFIGURED') return { kind: 'not_configured', retry: false, text: NOT_CONFIGURED }
+    if (e.status === 429) return { kind: 'limit', retry: false, text: LIMIT_TEXT }
+    if (e.status === 504 || e.code === 'COACH_TIMEOUT' || e.code === 'NETWORK' || e.status === 0)
+      return { kind: 'no_reply', retry: true, text: NO_REPLY }
+    if (e.code === 'COACH_CONSENT_REQUIRED') return { kind: 'consent', retry: false, text: CONSENT_TEXT }
+    // Plan access is the diary's gate: the existing paywall state.
+    if ((e.status === 402 || e.status === 403) && e.code !== 'PAYMENTS_NOT_OPEN')
+      return { kind: 'locked', retry: false, text: '' }
+    return { kind: 'other', retry: e.status >= 500, text: plainApiError(e) }
+  }
+  return { kind: 'other', retry: true, text: plainApiError(e) }
+}

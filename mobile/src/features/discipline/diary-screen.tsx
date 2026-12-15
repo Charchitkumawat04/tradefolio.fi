@@ -136,6 +136,8 @@ function DiaryOpen() {
     <>
       <EndingSoonLine />
       <Row end={`Version ${s.plan.version}`} label="My plan" onPress={() => router.push('/diary/plan')} />
+      {/* T-PD-28 B: the coach. */}
+      <Row label="Coach" onPress={() => router.push('/diary/coach')} />
       {atLimit ? (
         <Notice
           body={`You have placed ${s.tradesToday} of ${limit} trades. Paper orders open again at midnight.`}
