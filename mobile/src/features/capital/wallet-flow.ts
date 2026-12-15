@@ -132,6 +132,11 @@ export interface WalletTxFlowDeps<P, R> {
    * signed again, even after a refusal was dismissed: the screen must show a new note first.
    */
   submissionId?(detail: Prepared['detail']): string | null
+  /**
+   * T-PD-22: the journey in force that a refusal names (`current_journey` of the T-PD-21 answers), or null. Saved with
+   * the refusal, so the screen never says an earlier journey continues when another receipt won.
+   */
+  refusedJourney?(error: unknown): number | null
   now(): number
   sleep(ms: number): Promise<void>
   /** How long to wait for finality before showing "sent, not confirmed yet". */
@@ -305,7 +310,8 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         set({ status: 'held' })
       } else if (deps.isPermanent?.(error)) {
         const code = error instanceof ApiError ? error.code : 'REFUSED'
-        const refused: PendingTx = { ...p, refusedCode: code, stage: 'refused' }
+        const cj = deps.refusedJourney?.(error) ?? null
+        const refused: PendingTx = { ...p, refusedCode: code, stage: 'refused', ...(cj !== null ? { refusedJourney: cj } : {}) }
         deps.store.save(refused)
         set({ pending: refused, refusedCode: code, status: 'refused' })
       } else {
@@ -329,7 +335,19 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       if (done !== null) {
         deps.store.clear(p.kind, p.wallet)
         set({ pending: null, refusedCode: null, result: done, status: 'done' })
-      } else set({ status: 'refused' })
+      } else {
+        // T-PD-22: a newer answer may name a newer journey in force; the receipt itself is unchanged.
+        const cj = deps.refusedJourney?.(error) ?? null
+        if (cj !== null && cj !== p.refusedJourney) {
+          const next: PendingTx = { ...p, refusedJourney: cj }
+          try {
+            deps.store.save(next)
+          } catch {
+            // the saved refusal stays as it was; this session shows the newer journey
+          }
+          set({ pending: next, status: 'refused' })
+        } else set({ status: 'refused' })
+      }
     }
   }
 

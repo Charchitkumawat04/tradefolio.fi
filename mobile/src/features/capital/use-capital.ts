@@ -18,6 +18,7 @@ import {
   capitalApi,
   capitalIsPermanent,
   checkChallenge,
+  currentJourneyOf,
   isReplayCode,
   type CapitalState,
   type Challenge,
@@ -222,6 +223,8 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
   // T-PD-17 (c): a submitted nonce is never signed again.
   submissionId: (d) => d.capital?.nonce ?? null,
   isPermanent: capitalIsPermanent,
+  // T-PD-22: the journey in force named by RESTART_FEE_UNMATCHED or a lost race, saved with the refusal.
+  refusedJourney: currentJourneyOf,
   kind: 'capital',
   now: () => Date.now(),
   post: (p) =>
@@ -279,6 +282,8 @@ export function useCapitalFlow(): FlowState<CapitalState> & {
       void qc.invalidateQueries({ queryKey: CAPITAL_KEY })
       void qc.invalidateQueries({ queryKey: ['paper'] })
     }
+    // T-PD-22: a refusal may follow another receipt's win; the journey shown elsewhere is read again.
+    if (state.status === 'refused') void qc.invalidateQueries({ queryKey: CAPITAL_KEY })
   }, [state.status, qc])
   return {
     ...state,

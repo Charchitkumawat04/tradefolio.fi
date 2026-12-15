@@ -191,7 +191,8 @@ describe('T-PD-17 (a): a paid restart never says it sends no money', () => {
 describe('T-PD-17 (c): a possibly paid restart that was refused', () => {
   const refused = { notSent: null, refusedCode: 'CAPITAL_ALREADY_COMMITTED', status: 'refused' as const }
   it('paid: "Restart not recorded. Do not pay again.", Check again only', () => {
-    const v = commitView(refused, { endsJourney: 1, fee: 'paid' })
+    // T-PD-22: CAPITAL_ALREADY_COMMITTED may follow another receipt's win, so the journey comes from current_journey.
+    const v = commitView(refused, { currentJourney: 1, endsJourney: 1, fee: 'paid' })
     expect(v.refused?.title).toBe('Restart not recorded. Do not pay again.')
     expect(v.refused?.body).toBe(
       'tradefolio.fi has not recorded this restart. Keep the transaction below: it is your receipt. Check again later, or contact support with it. Journey 1 continues.',

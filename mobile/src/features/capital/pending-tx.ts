@@ -42,6 +42,8 @@ export interface PendingTx {
    */
   stage: 'sent' | 'landed' | 'final' | 'refused'
   refusedCode: string | null
+  /** T-PD-22: the journey in force named by the refusal (`current_journey`); absent when the answer named none. */
+  refusedJourney?: number
   capital?: CapitalDetail
   payment?: PaymentDetail
 }
@@ -133,6 +135,7 @@ export function parsePendingTx(raw: string): PendingTx | null {
       isInt(v.createdAtMs) &&
       (v.stage === 'sent' || v.stage === 'landed' || v.stage === 'final' || v.stage === 'refused') &&
       (v.refusedCode === null || (typeof v.refusedCode === 'string' && CODE.test(v.refusedCode))) &&
+      (v.refusedJourney === undefined || (isInt(v.refusedJourney) && v.refusedJourney >= 1)) &&
       capital !== null &&
       payment !== null &&
       (v.kind === 'capital' ? capital !== undefined : payment !== undefined)
@@ -142,6 +145,7 @@ export function parsePendingTx(raw: string): PendingTx | null {
         createdAtMs: v.createdAtMs,
         kind: v.kind,
         refusedCode: v.refusedCode,
+        ...(v.refusedJourney !== undefined ? { refusedJourney: v.refusedJourney as number } : {}),
         signature: v.signature,
         stage: v.stage,
         wallet: v.wallet,
