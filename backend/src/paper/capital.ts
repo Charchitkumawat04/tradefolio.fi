@@ -75,13 +75,16 @@ export function usd(micro: number): string {
 }
 
 /** The committed text. It is carried verbatim in the memo, so it stays short (well under one transaction). */
-export function commitmentMessage(env: CapitalEnv, address: string, journey: number, amount: number, nonce: string, issued: number, expires: number): string {
+export function commitmentMessage(env: CapitalEnv, address: string, journey: number, amount: number, nonce: string, issued: number, expires: number,
+  fee: RestartFee | null = null): string {
   return [
     "tradefolio.fi paper capital commitment",
     `Wallet: ${address}`,
     `Journey: ${journey}`,
     `Capital: ${usd(amount)} USD (virtual)`,
-    "This commits virtual capital. It moves no funds. It cannot be changed.",
+    // T-PD-13: with a restart fee, USDC moves, so the line says so (EL3 matches this byte for byte). Without one it is unchanged.
+    fee ? `This commits virtual capital. Restart fee: ${usdcText(fee.baseUnits)} USDC to tradefolio.fi. It cannot be changed.`
+      : "This commits virtual capital. It moves no funds. It cannot be changed.",
     ...(journey > 1 ? [`Kill switch: this ends journey ${journey - 1} and starts journey ${journey}.`] : []),
     `Chain ID: ${env.SIWS_CHAIN_ID}`,
     `Nonce: ${nonce}`,
@@ -120,9 +123,9 @@ export async function issueCapitalChallenge(db: D1Database, env: CapitalEnv, add
   const journey = (current?.journey ?? 0) + 1;
   const nonce = toHex(randomBytes(16));
   const expires = now + CAPITAL_NONCE_TTL_S;
-  const message = commitmentMessage(env, address, journey, amount, nonce, now, expires);
   // T-PD-13: journey 2 and later pay the restart fee. Its terms are fixed on the nonce now, so a later config change cannot alter them.
   const fee = journey > 1 ? await restartFeeConfig(env) : null;
+  const message = commitmentMessage(env, address, journey, amount, nonce, now, expires, fee);
   await db.prepare(`INSERT INTO capital_nonces (nonce, address, journey, amount_micro_usd, message, issued_ts, expires_ts, restart_fee_base_units, restart_fee_recipient, restart_fee_token_account)
                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`)
     .bind(nonce, address, journey, amount, message, now, expires, fee?.baseUnits.toString() ?? null, fee?.recipient ?? null, fee?.tokenAccount ?? null).run();

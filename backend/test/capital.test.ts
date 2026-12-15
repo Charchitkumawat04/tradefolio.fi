@@ -944,6 +944,47 @@ describe("kill switch: numbered journeys", () => {
       expect(h.journeys.map((j: any) => [j.journey, j.restart_fee])).toEqual([[2, "5.00"], [1, null]]);
     });
 
+    // T-PD-13 truth fix: with a fee, 5 USDC moves, so the note must not say "It moves no funds".
+    const OLD_LINE = "This commits virtual capital. It moves no funds. It cannot be changed.";
+    const FEE_LINE = "This commits virtual capital. Restart fee: 5.00 USDC to tradefolio.fi. It cannot be changed.";
+    const lines = (m: string) => m.split("\n");
+
+    it("the note names the restart fee when one is charged; journey 1 and fee-off keep the old line", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      const first = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+      expect(lines(first.json.message)[4]).toBe(OLD_LINE);
+      await journeyOne(r, u);
+      const { ch, res } = await restart(r, u);
+      expect(lines(ch.message)[4]).toBe(FEE_LINE);
+      expect(ch.message).not.toMatch(/moves no funds/i);
+      expect(ch.memo).toBe(ch.message);
+      expect(new TextEncoder().encode(ch.message).length).toBeLessThanOrEqual(440); // 420 at the 1,000,000.00 USD maximum and journey 99
+      expect(res.status).toBe(201);
+      const off = appWith({ ...FEE, RESTART_FEE_USDC_BASE_UNITS: "0" });
+      const v = await session(off);
+      await journeyOne(off, v);
+      const free = await off.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, v.auth);
+      expect(free.json.restart_fee).toBeNull();
+      expect(lines(free.json.message)[4]).toBe(OLD_LINE);
+    });
+
+    it("a fee nonce issued with the old line before this fix still verifies with that line", async () => {
+      const r = appWith(FEE);
+      const u = await session(r);
+      await journeyOne(r, u);
+      const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth)).json;
+      const old = ch.message.replace(FEE_LINE, OLD_LINE);
+      expect(old).not.toBe(ch.message);
+      await env.DB.prepare("UPDATE capital_nonces SET message = ?1 WHERE nonce = ?2").bind(old, ch.nonce).run();
+      const sig = txSig();
+      entries.set(sig, { status: "finalized", tx: restartFeeTx({ sig, signer: u.address, memo: old, blockTime: T.now, feeAta: REC.ata, feeOwner: REC.owner }) });
+      T.now += 15;
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: sig }, u.auth);
+      expect(res.status).toBe(201);
+      expect(await env.DB.prepare("SELECT message FROM capital_commitments WHERE address = ?1 AND journey = 2").bind(u.address).first()).toEqual({ message: old });
+    });
+
     it("creating the recipient's account in the same transaction: its rent is allowed, and only for that account", async () => {
       const r = appWith(FEE);
       const u = await session(r);
