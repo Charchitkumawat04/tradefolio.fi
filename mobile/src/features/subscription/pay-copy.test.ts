@@ -2,7 +2,33 @@ import { describe, expect, it } from 'vitest'
 
 import type { FlowStatus } from '@/features/capital/wallet-flow'
 
-import { payBlockers, payView } from './pay-copy'
+import { keptRefusal, payBlockers, payView } from './pay-copy'
+
+describe('T-PD-10 F2: a refused payment stays on "Plan and diary" until removed on purpose', () => {
+  const rec = (over: Record<string, unknown> = {}) =>
+    ({
+      blockhash: 'b',
+      createdAtMs: 1,
+      kind: 'payment',
+      refusedCode: 'REFERENCE_EXPIRED',
+      signature: 'S1g',
+      stage: 'refused',
+      wallet: 'w',
+      ...over,
+    }) as Parameters<typeof keptRefusal>[0]
+  it('shows the signature and the reason in plain words, never the code', () => {
+    const v = keptRefusal(rec())!
+    expect(v.signature).toBe('S1g')
+    expect(v.title).toBe('Payment not accepted')
+    expect(v.body).not.toContain('REFERENCE_EXPIRED')
+    expect(v.body).toContain('Keep the transaction signature below.')
+  })
+  it('nothing for no record, an unreadable one, or one still being sent', () => {
+    expect(keptRefusal(null)).toBeNull()
+    expect(keptRefusal('unreadable')).toBeNull()
+    expect(keptRefusal(rec({ stage: 'sent' }))).toBeNull()
+  })
+})
 
 const ctx = { hasPlan: false, price: '12 USDC', to: '9aBc…4xYz', until: '14 Jan 2027' }
 const st = (status: FlowStatus, extra: Partial<Parameters<typeof payView>[0]> = {}) => ({

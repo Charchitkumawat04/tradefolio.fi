@@ -20,6 +20,7 @@ import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
 
 import { amountText, PINNED_MINT, type PaymentInstructions } from './instructions'
 import { resolveInstructions, verifyBody } from './intent'
+import { keptRefusal } from './pay-copy'
 import { buildPaymentTransaction } from './payment-tx'
 import {
   effectiveEntitlement,
@@ -270,6 +271,17 @@ export function usePayFlow(): FlowState<SubscriptionState> & {
     forget: () => payFlow.forget(),
     dismissRefused: () => payFlow.dismissRefused(),
     pay: (i) => void payFlow.start({ instructions: i }),
+  }
+}
+
+/** T-PD-10 F2: this wallet's refused payment kept on the phone ("Plan and diary"), and the explicit removal. */
+export function useKeptRefusal(): { view: ReturnType<typeof keptRefusal>; remove: () => void } {
+  const session = useActiveSession()
+  useSyncExternalStore(payFlow.subscribe, payFlow.getState, payFlow.getState)
+  const w = session?.address
+  return {
+    remove: () => payFlow.dismissRefused(),
+    view: w ? keptRefusal(pendingTxStore.load('payment', w)) : null,
   }
 }
 

@@ -8,7 +8,7 @@
 // The price, the token and the recipient are never typed into the app.
 
 import { router } from 'expo-router'
-import { View } from 'react-native'
+import { Alert, View } from 'react-native'
 
 import { useSignedIn } from '@/features/auth/sign-in-panel'
 import { TransactionRow } from '@/features/capital/ui'
@@ -19,7 +19,14 @@ import { Banner, Button, Divider, Notice, Row, Screen, Skeleton } from '@/ui/pri
 import { T } from '@/ui/text'
 
 import { PaymentStopped } from './instructions'
-import { lastPaymentSignature, useEntitlement, useNowSec, usePayInstructions, useSubscription } from './use-subscription'
+import {
+  lastPaymentSignature,
+  useEntitlement,
+  useKeptRefusal,
+  useNowSec,
+  usePayInstructions,
+  useSubscription,
+} from './use-subscription'
 
 /** The pay screen's route, for the paywall's button (features/discipline/paywall.tsx, the EL's) to open. */
 export const PAY_ROUTE = '/play/pay'
@@ -105,9 +112,10 @@ export function EndingSoonLine() {
 export function PlanAccessRow({ onNotActive }: { onNotActive?: () => void }) {
   const { signedIn } = useSignedIn()
   const e = useEntitlement()
+  const kept = useKeptRefusal().view
   if (!signedIn) return null
   const active = e && e !== 'error' && e.active
-  const end = active ? (e.until !== null ? `Until ${utcDate(e.until)}` : 'Active') : 'Not active'
+  const end = active ? (e.until !== null ? `Until ${utcDate(e.until)}` : 'Active') : kept ? 'Payment not accepted' : 'Not active'
   return (
     <>
       <Divider />
@@ -115,13 +123,37 @@ export function PlanAccessRow({ onNotActive }: { onNotActive?: () => void }) {
         end={end}
         icon="receipt"
         label="Plan and diary"
-        onPress={() => (active ? router.push('/profile/plan-access') : onNotActive ? onNotActive() : router.push(PAY_ROUTE))}
+        onPress={() => (active || kept ? router.push('/profile/plan-access') : onNotActive ? onNotActive() : router.push(PAY_ROUTE))}
       />
     </>
   )
 }
 
-/** (e).5: "Plan and diary", for a subscriber. */
+/** T-PD-10 F2: a refused payment kept on this phone, with its signature, until the user removes it on purpose. */
+function KeptRefusal() {
+  const kept = useKeptRefusal()
+  if (!kept.view) return null
+  const v = kept.view
+  return (
+    <View style={{ gap: space[2] }}>
+      <T variant="bodyStrong">{v.title}</T>
+      <T variant="body">{v.body}</T>
+      <TransactionRow signature={v.signature} />
+      <Button
+        label="Remove from this phone"
+        onPress={() =>
+          Alert.alert('Remove this payment from this phone?', 'Copy the transaction signature first if you need it.', [
+            { style: 'cancel', text: 'Keep it' },
+            { onPress: kept.remove, style: 'destructive', text: 'Remove' },
+          ])
+        }
+        variant="text"
+      />
+    </View>
+  )
+}
+
+/** (e).5: "Plan and diary", for a subscriber; and (T-PD-10 F2) a refused payment kept on this phone. */
 export function PlanAccessScreen() {
   const { session } = useSignedIn()
   const s = useSubscription().data
@@ -129,12 +161,14 @@ export function PlanAccessScreen() {
   if (!s?.active) {
     return (
       <Screen>
+        <KeptRefusal />
         <T variant="body">Not active.</T>
       </Screen>
     )
   }
   return (
     <Screen>
+      <KeptRefusal />
       <T variant="bodyStrong">{s.until !== null ? `Paid until ${utcDate(s.until)}.` : 'Active, with no end date.'}</T>
       <T tone={color.muted} variant="body">
         No automatic renewal. Nothing is taken from your wallet when it ends.

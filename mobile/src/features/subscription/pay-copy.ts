@@ -1,6 +1,7 @@
 // What the pay screen shows (PLAN_DIARY.md (e).3 and (e).4). Pure, so every state's words are tested. Copy marked NEW
 // is not in the design document and is listed in the T-PD-04 handoff for DL.
 
+import type { PendingTx } from '@/features/capital/pending-tx'
 import type { FlowStatus, NotSentReason } from '@/features/capital/wallet-flow'
 
 export type PayAction = 'try-again' | 'not-now' | 'check-again' | 'checked-nothing-sent' | 'continue' | 'dismiss-refused'
@@ -19,6 +20,21 @@ export interface PayView {
 }
 
 const NOTHING = 'Nothing was sent and nothing was charged.'
+
+/**
+ * T-PD-10 F2: a refused payment kept on this phone, for "Plan and diary". Shown until the user removes it on purpose;
+ * null when there is none (or the record cannot be read, which the pay screen itself handles).
+ */
+export function keptRefusal(
+  p: PendingTx | 'unreadable' | null,
+): { title: string; body: string; signature: string } | null {
+  if (p === null || p === 'unreadable' || p.stage !== 'refused') return null
+  return {
+    body: `We could not accept this payment: ${refusalReason(p.refusedCode)}. Nothing is unlocked. Do not pay again. Keep the transaction signature below.`,
+    signature: p.signature,
+    title: 'Payment not accepted',
+  }
+}
 
 /** The backend's reason in plain words. Its own text is never shown (review A09); these are ours, per code. */
 export function refusalReason(code: string | null): string {
