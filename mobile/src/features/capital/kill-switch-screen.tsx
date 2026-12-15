@@ -17,6 +17,7 @@ import { T } from '@/ui/text'
 
 import { formatUsd } from './amount'
 import { CommittedPanel } from './capital-gate'
+import { killSwitchConsent } from './commit-copy'
 import { CommitForm } from './commit-screen'
 import { CheckRow, KeyValue } from './ui'
 import { useCapital, useCapitalFlow } from './use-capital'
@@ -108,7 +109,8 @@ export function KillSwitchScreen() {
       <View style={{ gap: space[2] }}>
         <SectionHead title="What happens" />
         {[
-          'You choose a new paper capital and approve a real Solana transaction. It records your wallet address, journey number and virtual capital publicly. It sends no money to anyone and costs a network fee in SOL.',
+          // T-PD-13: a restart costs 5 USDC, paid in the same transaction; the first journey was free.
+          'You choose a new paper capital and approve a real Solana transaction. It pays the 5 USDC restart fee to tradefolio.fi and records your wallet address, journey number and virtual capital publicly. It costs a network fee in SOL.',
           `Once it is verified, pending and open paper orders are cancelled and journey ${n} ends.`,
           `Journey ${n}'s results are kept. You can read them, not change them.`,
           `Journey ${n + 1} starts, with its capital fixed. Its number shows on your portfolio and your diary.`,
@@ -132,6 +134,13 @@ export function KillSwitchScreen() {
         </T>
       </View>
 
+      {/* T-PD-13: the fee, before the button. Its recipient is shown in full detail on the next screen, with the note. */}
+      <View style={{ gap: space[1] }}>
+        <KeyValue k="Restart fee" v="5 USDC, to tradefolio.fi" />
+        <KeyValue k="Network fee" v="Solana's own small fee, paid in SOL from your wallet" />
+        <T variant="meta">One payment per restart. Your first journey was free.</T>
+      </View>
+
       <T variant="meta">{`Journey ${n} keeps running until the new note is confirmed on Solana. If you cancel in your wallet, nothing changes.`}</T>
 
       {orderWaiting ? (
@@ -140,7 +149,7 @@ export function KillSwitchScreen() {
       <CheckRow
         checked={understood}
         disabled={orderWaiting}
-        label={`I understand that journey ${n} ends and cannot be reopened.`}
+        label={killSwitchConsent(n)}
         onChange={setUnderstood}
       />
       <View style={{ gap: space[2] }}>

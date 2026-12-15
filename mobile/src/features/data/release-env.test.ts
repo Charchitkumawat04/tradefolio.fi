@@ -33,9 +33,12 @@ describe('check:release-env: the diary paywall flag is set on purpose (T-PD-10, 
   })
 
   it('passes when it is set explicitly, from the shell or an .env file', () => {
-    for (const v of ['0', '1', 'true', 'false']) expect(run({ ...GOOD, EXPO_PUBLIC_DIARY_PAYWALL: v }).code, v).toBe(0)
+    // With the paywall on, T-PD-14 P1.3 also requires the payee digest (a placeholder here, not a real address's hash).
+    const digest = { EXPO_PUBLIC_PAYEE_SHA256: 'a'.repeat(64) }
+    for (const v of ['0', '1', 'true', 'false'])
+      expect(run({ ...GOOD, ...digest, EXPO_PUBLIC_DIARY_PAYWALL: v }).code, v).toBe(0)
     expect(
-      run({ EXPO_PUBLIC_API_URL: GOOD.EXPO_PUBLIC_API_URL }, { '.env': 'EXPO_PUBLIC_DIARY_PAYWALL=1\n' }).code,
+      run({ EXPO_PUBLIC_API_URL: GOOD.EXPO_PUBLIC_API_URL, ...digest }, { '.env': 'EXPO_PUBLIC_DIARY_PAYWALL=1\n' }).code,
     ).toBe(0)
   })
 })
@@ -101,5 +104,26 @@ describe('check:release-env (A08)', () => {
   it('never prints the value of anything but the API URL, the pin and the flag name', () => {
     const r = run({ ...GOOD, EXPO_PUBLIC_DEVICE_LOOPBACK: 'true', SECRET_THING: 'hunter2' })
     expect(r.out).not.toContain('hunter2')
+  })
+})
+
+describe('T-PD-14 P1.3: the payee digest is required when the paywall is on', () => {
+  const DIGEST = 'a'.repeat(64)
+  it('paywall on and no digest, or a malformed one: fails, naming the variable', () => {
+    for (const v of [undefined, '', 'abc', 'g'.repeat(64)]) {
+      const r = run({ ...GOOD, EXPO_PUBLIC_DIARY_PAYWALL: 'true', ...(v === undefined ? {} : { EXPO_PUBLIC_PAYEE_SHA256: v }) })
+      expect(r.code, String(v)).toBe(1)
+      expect(r.out).toMatch(/EXPO_PUBLIC_PAYEE_SHA256/)
+    }
+  })
+  it('paywall on with a 64-hex digest: passes, and the digest is never printed', () => {
+    const r = run({ ...GOOD, EXPO_PUBLIC_DIARY_PAYWALL: 'true', EXPO_PUBLIC_PAYEE_SHA256: DIGEST })
+    expect(r.code).toBe(0)
+    expect(r.out).not.toContain(DIGEST)
+  })
+  it('paywall off and no digest: passes with a note that restart fees and payments will be refused', () => {
+    const r = run(GOOD)
+    expect(r.code).toBe(0)
+    expect(r.out).toMatch(/EXPO_PUBLIC_PAYEE_SHA256 is not set/)
   })
 })

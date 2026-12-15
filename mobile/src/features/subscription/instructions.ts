@@ -5,14 +5,19 @@
 
 import { getAddressEncoder, type Address } from '@solana/kit'
 
+import { JUPITER_V6_PROGRAM } from '@/features/swap/jupiter-idl'
 import { USDC_MINT } from '@/features/swap/tokens'
 import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
+
+import { isPinnedPayee } from './payee'
 
 /** The only mint the app pays in: native USDC on Solana (classic token program). */
 export const PINNED_MINT = USDC_MINT
 export const PINNED_DECIMALS = 6
-/** The most the app will ever pay for 30 days: 12 USDC, the founder's price (DISCIPLINE_BRIEF.md). */
-export const MAX_PRICE_BASE_UNITS = 12_000_000n
+/** T-PD-14 P1.3: the price, exactly: 12 USDC for 30 days, the founder's price (DISCIPLINE_BRIEF.md). */
+export const SUBSCRIPTION_PRICE_BASE_UNITS = 12_000_000n
+/** Kept for callers: the price is now exact, so the ceiling is the price. */
+export const MAX_PRICE_BASE_UNITS = SUBSCRIPTION_PRICE_BASE_UNITS
 export const PERIOD_DAYS = 30
 export const MEMO_PREFIX = 'tradefolio.fi subscription '
 
@@ -62,6 +67,7 @@ const NOT_A_RECIPIENT = new Set<string>([
   'Vote111111111111111111111111111111111111111', // Vote
   'SysvarRent111111111111111111111111111111111', // Rent sysvar
   'SysvarC1ock11111111111111111111111111111111', // Clock sysvar
+  JUPITER_V6_PROGRAM, // T-PD-14 P1.3: the app's own known swap program
 ])
 
 function is32ByteAddress(v: unknown): v is string {
@@ -71,6 +77,11 @@ function is32ByteAddress(v: unknown): v is string {
   } catch {
     return false
   }
+}
+
+/** A payee the app may pay (the subscription, and the T-PD-13 restart fee): an address, not the payer, no program id or mint. */
+export function isAcceptableRecipient(v: unknown, wallet: string): v is string {
+  return is32ByteAddress(v) && v !== wallet && !NOT_A_RECIPIENT.has(v)
 }
 
 /** Base units → "12.00" (two decimals at least, more only when needed). */
@@ -88,7 +99,10 @@ export function priceText(amount: bigint, decimals: number): string {
   return `${t.endsWith('.00') ? t.slice(0, -3) : t} USDC`
 }
 
-export async function checkInstructions(raw: unknown, ctx: { wallet: string; nowSec: number }): Promise<PaymentInstructions> {
+export async function checkInstructions(
+  raw: unknown,
+  ctx: { wallet: string; nowSec: number; /** T-PD-14 P1.3: default, the build's pin (payee.ts). */ payeeSha256?: string | null },
+): Promise<PaymentInstructions> {
   const o = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
   const stop = (detail: string): never => {
     throw new PaymentStopped(detail)
@@ -98,7 +112,8 @@ export async function checkInstructions(raw: unknown, ctx: { wallet: string; now
   if (o.decimals !== PINNED_DECIMALS) stop('decimals')
   if (typeof o.amount !== 'string' || !UINT.test(o.amount)) stop('amount')
   const amount = BigInt(o.amount as string)
-  if (amount <= 0n || amount > MAX_PRICE_BASE_UNITS) stop('amount')
+  // T-PD-14 P1.3: exactly the price, not a ceiling.
+  if (amount !== SUBSCRIPTION_PRICE_BASE_UNITS) stop('amount')
   const display = amountText(amount, PINNED_DECIMALS)
   if (o.amount_display !== undefined && o.amount_display !== display) stop('amount display')
   if (o.auto_renew !== false) stop('renewal')
@@ -108,14 +123,10 @@ export async function checkInstructions(raw: unknown, ctx: { wallet: string; now
   if (o.memo !== `${MEMO_PREFIX}${reference}`) stop('memo')
   if (typeof o.reference_expires_ts !== 'number' || !Number.isSafeInteger(o.reference_expires_ts)) stop('expired')
   if ((o.reference_expires_ts as number) <= ctx.nowSec) stop('expired')
-  if (
-    !is32ByteAddress(o.recipient) ||
-    o.recipient === ctx.wallet ||
-    o.recipient === reference ||
-    NOT_A_RECIPIENT.has(o.recipient)
-  )
-    stop('recipient')
+  if (!isAcceptableRecipient(o.recipient, ctx.wallet) || o.recipient === reference) stop('recipient')
   const recipient = o.recipient as string
+  // T-PD-14 P1.3: only the payee pinned in the build.
+  if (!(await isPinnedPayee(recipient, ctx.payeeSha256))) stop('payee')
   // The token account must be the recipient's canonical USDC account (the one the backend verifies against).
   const ata = await deriveAssociatedTokenAddress(recipient, PINNED_MINT)
   if (o.recipient_token_account !== ata) stop('recipient token account')

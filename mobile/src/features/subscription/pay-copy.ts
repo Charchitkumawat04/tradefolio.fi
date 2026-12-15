@@ -13,6 +13,28 @@ export type PayAction =
   | 'dismiss-refused'
   | 'show-renewed'
 
+/**
+ * What each action does. T-PD-14 P1.2: "Try again" and "Show it" go back to the review form (fresh instructions,
+ * mainnet, balance and deposit checks); no action signs directly.
+ */
+export function payStep(a: PayAction): 'review' | 'check-again' | 'forget' | 'dismiss-refused' | 'leave' | 'continue' {
+  switch (a) {
+    case 'try-again':
+    case 'show-renewed':
+      return 'review'
+    case 'check-again':
+      return 'check-again'
+    case 'checked-nothing-sent':
+      return 'forget'
+    case 'dismiss-refused':
+      return 'dismiss-refused'
+    case 'not-now':
+      return 'leave'
+    case 'continue':
+      return 'continue'
+  }
+}
+
 export interface PayView {
   /** The pay screen itself (no attempt yet). */
   form: boolean
@@ -125,6 +147,8 @@ export function payView(
     case 'no-answer':
       return notSent('Your wallet did not answer.')
     case 'not-sent':
+      if (s.notSent === 'simulation')
+        return notSent("Solana's check of this payment failed before your wallet was opened, so it was not sent.") // NEW, T-PD-15
       if (s.notSent === 'discarded')
         return notSent(
           s.walletChange // T-PD-12
@@ -162,6 +186,16 @@ export function payView(
         primary: { action: 'check-again', label: 'Check again' },
         signature: true,
       }
+    case 'held':
+      // T-PD-14 P1.1: Solana said final; tradefolio.fi has not confirmed it. Never "nothing was charged", never "pay".
+      return {
+        ...base(
+          'Status not confirmed',
+          'Solana shows this payment as complete, but tradefolio.fi has not confirmed it yet. Do not pay again. Keep the transaction signature below and check again later.',
+        ),
+        primary: { action: 'check-again', label: 'Check again' },
+        signature: true,
+      }
     case 'refused':
       return {
         ...base(
@@ -177,7 +211,10 @@ export function payView(
       return {
         ...base(
           'Check your wallet first',
-          `We could not tell whether your wallet sent the payment. Look at its recent activity before you try again. If it shows ${ctx.price} to ${ctx.to}, do not pay again.`,
+          // T-PD-14 P2.3: the details only when both are known; never a sentence with blanks.
+          ctx.price && ctx.to
+            ? `We could not tell whether your wallet sent the payment. Look at its recent activity before you try again. If it shows ${ctx.price} to ${ctx.to}, do not pay again.`
+            : 'We could not tell whether your wallet sent the payment. Look at its recent activity before you try again. If it shows a payment to tradefolio.fi, do not pay again.',
         ),
         secondary: { action: 'checked-nothing-sent', label: 'I have checked: nothing was sent' },
       }

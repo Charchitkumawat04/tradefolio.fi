@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { FlowStatus } from '@/features/capital/wallet-flow'
 
-import { depositLine, keptRefusal, payBlockers, payView } from './pay-copy'
+import { depositLine, keptRefusal, payBlockers, payStep, payView } from './pay-copy'
 
 describe('T-PD-10 F2: a refused payment stays on "Plan and diary" until removed on purpose', () => {
   const rec = (over: Record<string, unknown> = {}) =>
@@ -205,6 +205,42 @@ describe('T-PD-12: a wallet that changed the payment is named in plain words', (
     const v = payView(st('not-sent', { notSent: 'discarded', walletChange: 'it added an instruction for the Token Program' }), ctx)
     expect(JSON.stringify(v)).toContain(
       'Your wallet changed this payment before signing: it added an instruction for the Token Program. It was not sent. Nothing was sent and nothing was charged.',
+    )
+  })
+})
+
+describe('T-PD-14 P1.1: held after conflicting answers', () => {
+  it('Status not confirmed, Check again only, never nothing-charged and never a pay button', () => {
+    const v = payView(st('held'), ctx)
+    expect(v.title).toBe('Status not confirmed')
+    expect(v.primary).toEqual({ action: 'check-again', label: 'Check again' })
+    expect(JSON.stringify(v)).not.toMatch(/nothing was charged|Try again/i)
+    expect(JSON.stringify(v)).not.toMatch(/"action":"(pay|try-again|review)"/)
+  })
+})
+
+describe('T-PD-14 P1.2: every retry goes back through review', () => {
+  it('Try again and Show it return to the review form; nothing signs straight from a retry', () => {
+    expect(payStep('try-again')).toBe('review')
+    expect(payStep('show-renewed')).toBe('review')
+    expect(payStep('check-again')).toBe('check-again')
+    expect(payStep('dismiss-refused')).toBe('dismiss-refused')
+  })
+})
+
+describe('T-PD-14 P2.3: unknown status never renders blank details', () => {
+  it('neutral words when price or recipient is not known', () => {
+    const v = payView(st('unknown'), { ...ctx, price: '', to: '' })
+    expect(JSON.stringify(v)).not.toMatch(/shows\s+to|to\s*,/)
+    expect(v.body).toMatch(/If it shows a payment to tradefolio\.fi, do not pay again\./)
+    expect(payView(st('unknown'), ctx).body).toMatch(/If it shows 12 USDC to 9aBc…4xYz, do not pay again\./)
+  })
+})
+
+describe('T-PD-15: a failed pre-sign simulation, in words', () => {
+  it('the payment: Solana\'s check failed before the wallet opened', () => {
+    expect(JSON.stringify(payView(st('not-sent', { notSent: 'simulation' }), ctx))).toContain(
+      'Solana\'s check of this payment failed before your wallet was opened, so it was not sent. Nothing was sent and nothing was charged.',
     )
   })
 })

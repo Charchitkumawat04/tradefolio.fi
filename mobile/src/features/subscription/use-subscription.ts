@@ -10,17 +10,17 @@ import { createMMKV } from 'react-native-mmkv'
 
 import { useActiveSession } from '@/features/auth/active-session'
 import { sessionStore } from '@/features/auth/session-store'
-import { feeLamports, PAY_UNIT_LIMIT } from '@/features/capital/compute-budget'
-import { pendingTxStore, sessionWallet, txRpc } from '@/features/capital/use-capital'
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { PAY_UNIT_LIMIT } from '@/features/capital/compute-budget'
+import { pendingTxStore, sessionWallet, txRpc, useUsdcBalances, type UsdcBalances } from '@/features/capital/use-capital'
 import { assertShownIsUsable, createWalletTxFlow, type FlowState } from '@/features/capital/wallet-flow'
 import { ApiError } from '@/features/data/api'
 import type { Entitlement } from '@/features/discipline/access'
 import { captureSession, paperCall } from '@/features/paper/paper-ops'
 import { cooldown } from '@/features/paper/use-paper'
-import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
 
-import { amountText, PINNED_MINT, type PaymentInstructions } from './instructions'
-import { resolveInstructions, verifyBody } from './intent'
+import { amountText, checkInstructions, type PaymentInstructions } from './instructions'
+import { assertSnapshotLive, type PaySnapshot, resolveInstructions, verifyBody } from './intent'
 import { keptRefusal } from './pay-copy'
 import { buildPaymentTransaction } from './payment-tx'
 import {
@@ -163,34 +163,11 @@ export function usePayInstructions(enabled: boolean) {
   })
 }
 
-export interface PayBalances {
-  usdc: bigint | null
-  lamports: bigint | null
-  needLamports: bigint
-  /** T-PD-10 F4: the one-time deposit to open the recipient's USDC account; 0 when it exists. */
-  depositLamports: bigint
-}
+export type PayBalances = UsdcBalances
 
 /** The wallet's own USDC (its canonical account; none = 0), its SOL, and the SOL the payment needs. */
 export function usePayBalances(wallet: string | null, i: PaymentInstructions | undefined) {
-  return useQuery({
-    enabled: wallet !== null && i !== undefined,
-    queryFn: async (): Promise<PayBalances> => {
-      const w = wallet as string
-      const ata = await deriveAssociatedTokenAddress(w, PINNED_MINT)
-      const [acct, lamports, recipientExists] = await Promise.all([
-        txRpc.tokenAccount(ata),
-        txRpc.lamports(w),
-        txRpc.accountExists((i as PaymentInstructions).recipientTokenAccount),
-      ])
-      const usdc = acct === null ? 0n : acct.mint === PINNED_MINT && acct.owner === w ? acct.amount : null
-      const depositLamports = recipientExists ? 0n : TOKEN_ACCOUNT_RENT_LAMPORTS
-      return { depositLamports, lamports, needLamports: feeLamports(PAY_UNIT_LIMIT) + depositLamports, usdc }
-    },
-    queryKey: ['pay-balances', wallet ?? 'none', i?.recipientTokenAccount ?? 'none'],
-    retry: 1,
-    staleTime: 15_000,
-  })
+  return useUsdcBalances(wallet, i?.recipientTokenAccount ?? null, PAY_UNIT_LIMIT)
 }
 
 export const usdcText = (base: bigint) => `${amountText(base, 6)} USDC`
@@ -208,7 +185,10 @@ async function grantedFor(p: { wallet: string; signature: string; payment?: { re
   return call((t, g) => subscriptionApi.entitlement(t, g), p.wallet)
 }
 
-export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions }, SubscriptionState>({
+/** T-PD-14 P1.2: the cluster the app is on now, compared with the one the purchase was reviewed on. */
+let liveCluster: string | null = null
+
+export const payFlow = createWalletTxFlow<{ snapshot: PaySnapshot }, SubscriptionState>({
   alreadyDone: async (p, error) => (isPayReplay(error) ? grantedFor(p) : null),
   // T-PD-10 F1: "expired" and "failed on chain" only when the backend agrees.
   backendVerdict: payBackendVerdict,
@@ -226,11 +206,19 @@ export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions },
     intentStore.clear(p.wallet)
     return s
   },
-  prepare: async ({ instructions }, wallet) => {
+  prepare: async ({ snapshot }, wallet) => {
     // T-PD-10 F5: only the instructions on screen are ever built. Too close to expiry: stop, and the screen shows the
     // renewed ones before anything is signed.
-    assertShownIsUsable(instructions.referenceExpiresTs, Date.now())
-    const fresh = instructions
+    assertShownIsUsable(snapshot.referenceExpiresTs, Date.now())
+    // T-PD-14 P1.2: the intent must still be pending, and its live terms equal to what was reviewed, on the same wallet
+    // and cluster; otherwise back to review (ShowAgain). Read again here, after the tap, never from a cache.
+    const [live, liveRaw] = await Promise.all([
+      call((t, g) => subscriptionApi.intent(t, snapshot.reference, g), wallet),
+      call((t, g) => subscriptionApi.instructions(t, snapshot.reference, g), wallet),
+    ])
+    const liveTerms = await checkInstructions(liveRaw, { nowSec: Math.floor(Date.now() / 1000), wallet })
+    assertSnapshotLive(snapshot, live, liveTerms, { cluster: liveCluster ?? '', wallet })
+    const fresh: PaymentInstructions = snapshot
     const lifetime = await txRpc.latestBlockhash()
     return {
       built: await buildPaymentTransaction({ instructions: fresh, lifetime, wallet }),
@@ -253,6 +241,7 @@ export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions },
 })
 
 export function usePayFlow(): FlowState<SubscriptionState> & {
+  /** T-PD-14 P1.2: only from the review form, with what it shows. */
   pay: (i: PaymentInstructions) => void
   checkAgain: () => void
   forget: () => void
@@ -261,22 +250,31 @@ export function usePayFlow(): FlowState<SubscriptionState> & {
   const { signTransactions } = useMobileWallet()
   const qc = useQueryClient()
   const session = useActiveSession()
+  const cluster = useAppCluster().cluster.id
   useEffect(() => {
     liveSign = (tx) => signTransactions(tx)
   }, [signTransactions])
+  useEffect(() => {
+    liveCluster = cluster
+  }, [cluster])
   useEffect(() => {
     payFlow.resume()
   }, [session?.address])
   const state = useSyncExternalStore(payFlow.subscribe, payFlow.getState, payFlow.getState)
   useEffect(() => {
-    if (state.status === 'done') void qc.invalidateQueries({ queryKey: SUBSCRIPTION_KEY })
+    if (state.status === 'done') {
+      void qc.invalidateQueries({ queryKey: SUBSCRIPTION_KEY })
+      // T-PD-14 P1.2: a paid quote is consumed; the next purchase starts from fresh instructions.
+      void qc.invalidateQueries({ queryKey: ['pay-instructions'] })
+    }
   }, [state.status, qc])
   return {
     ...state,
     checkAgain: () => void payFlow.checkAgain(),
     forget: () => payFlow.forget(),
     dismissRefused: () => payFlow.dismissRefused(),
-    pay: (i) => void payFlow.start({ instructions: i }),
+    pay: (i) =>
+      session ? void payFlow.start({ snapshot: { ...i, cluster, wallet: session.address } }) : undefined,
   }
 }
 

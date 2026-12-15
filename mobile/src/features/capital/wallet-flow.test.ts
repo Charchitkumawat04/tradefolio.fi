@@ -104,7 +104,7 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
       }),
     )
     await flow.start({ amount: 1 })
-    expect(order).toEqual(['save:sent', 'send'])
+    expect(order).toEqual(['save:sent', 'send', 'save:final']) // T-PD-14 P1.1: finality saved before the verify
     expect(flow.getState().status).toBe('done')
     expect(flow.getState().result).toBe('recorded')
     expect(posted).toHaveLength(1)
@@ -540,5 +540,125 @@ describe("T-PD-10 F1: a payment's record is never cleared on the RPC endpoint's 
     await flow.start({ amount: 1 })
     expect(flow.getState().status).toBe('unconfirmed')
     expect(store.load('payment', wallet.address)).not.toBeNull()
+  })
+})
+
+describe('T-PD-13: a restart moves 5 USDC, so its record too waits for the backend', () => {
+  const verdict = (e: unknown) =>
+    e instanceof ApiError ? (e.code === 'TX_NOT_FOUND' ? 'not-found' : e.code === 'TX_FAILED' ? 'failed' : null) : null
+  it('one wrong RPC answer and an unreachable backend: the record is kept and a second tap sends nothing', async () => {
+    postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'answer lost'))
+    const flow = createWalletTxFlow(deps({ backendVerdict: verdict }))
+    await flow.start({ amount: 1 })
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    postResult = () => Promise.reject(new ApiError(503, 'RPC_UNAVAILABLE', 'x'))
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('unconfirmed')
+    expect(store.load('capital', wallet.address)).not.toBeNull()
+    await flow.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1)
+  })
+  it('cleared once the backend also says TX_NOT_FOUND after the expiry', async () => {
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const flow = createWalletTxFlow(deps({ backendVerdict: verdict }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('expired')
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+})
+
+describe('T-PD-14 P1.1: later lookups never erase earlier positive evidence', () => {
+  const verdict = (e: unknown) =>
+    e instanceof ApiError ? (e.code === 'TX_NOT_FOUND' ? 'not-found' : e.code === 'TX_FAILED' ? 'failed' : null) : null
+  const payDeps = (over: Partial<WalletTxFlowDeps<{ amount: number }, string>> = {}) =>
+    deps({
+      backendVerdict: verdict,
+      kind: 'payment',
+      prepare: async () => ({
+        built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+        detail: { payment: { amountDisplay: '12.00', recipient: labelAddress('recipient'), reference: labelAddress('reference'), tokenSymbol: 'USDC' } },
+      }),
+      ...over,
+    })
+
+  it('trace 1: finalized, verify 503; after a restart, missing history + invalid blockhash + 404: held, one send', async () => {
+    postResult = () => Promise.reject(new ApiError(503, 'RPC_UNAVAILABLE', 'x'))
+    const first = createWalletTxFlow(payDeps())
+    await first.start({ amount: 1 })
+    expect(first.getState().status).toBe('unconfirmed')
+    const saved = store.load('payment', wallet.address)
+    expect(saved !== null && saved !== 'unreadable' && saved.stage).toBe('final')
+
+    // a restart over the same store; every later read now misses it
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    const bodies: string[] = []
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const second = createWalletTxFlow(payDeps({ post: async (p) => (bodies.push(p.signature), postResult()) }))
+    second.resume()
+    await second.checkAgain()
+    expect(second.getState().status).toBe('held')
+    expect(store.load('payment', wallet.address)).not.toBeNull()
+    await second.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1)
+    expect(new Set(bodies)).toEqual(new Set([saved !== null && saved !== 'unreadable' ? saved.signature : '']))
+
+    postResult = async () => 'granted'
+    await second.checkAgain()
+    expect(second.getState().status).toBe('done')
+  })
+
+  it('trace 2: a saved refusal survives Check again with missing history and 404; one send; removed only on purpose', async () => {
+    postResult = () => Promise.reject(new ApiError(410, 'REFERENCE_EXPIRED', 'x'))
+    const first = createWalletTxFlow(payDeps({ isPermanent: () => true }))
+    await first.start({ amount: 1 })
+    expect(first.getState().status).toBe('refused')
+
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const second = createWalletTxFlow(payDeps({ isPermanent: () => true }))
+    second.resume()
+    await second.checkAgain()
+    expect(second.getState().status).toBe('refused')
+    const kept = store.load('payment', wallet.address)
+    expect(kept !== null && kept !== 'unreadable' && kept.stage).toBe('refused')
+    await second.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1)
+    second.dismissRefused()
+    expect(store.load('payment', wallet.address)).toBeNull()
+  })
+})
+
+describe('T-PD-15: our own simulation runs before the wallet opens', () => {
+  it('a failed simulation: the wallet is not opened, nothing saved or sent, and the reason is kept', async () => {
+    let opened = false
+    const flow = createWalletTxFlow(
+      deps({
+        rpc: { ...fakeRpc(chain), simulate: async () => ({ err: 'InstructionError', unitsConsumed: 100_000 }) },
+        sign: async (tx) => ((opened = true), wallet.sign(tx)),
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState()).toMatchObject({ notSent: 'simulation', status: 'not-sent' })
+    expect(opened).toBe(false)
+    expect(chain.sent).toHaveLength(0)
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+  it('a simulation that cannot be read (network) does not block: the wallet still checks it', async () => {
+    const flow = createWalletTxFlow(
+      deps({ rpc: { ...fakeRpc(chain), simulate: async () => Promise.reject(new Error('rpc timeout')) } }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('done')
+    expect(chain.sent).toHaveLength(1)
+  })
+  it('a clean simulation goes on to the wallet', async () => {
+    const flow = createWalletTxFlow(deps({ rpc: { ...fakeRpc(chain), simulate: async () => ({ err: null, unitsConsumed: 137_167 }) } }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('done')
   })
 })

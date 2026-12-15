@@ -14,9 +14,15 @@ export const LIGHTHOUSE_PROGRAM = 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95'
 
 /** Our unit price, in micro-lamports per compute unit: modest. */
 export const UNIT_PRICE_MICROLAMPORTS = 50_000n
-/** Unit limits, with room for a wallet's Lighthouse assertions. */
-export const COMMIT_UNIT_LIMIT = 100_000
+/**
+ * Unit limits, with room for a wallet's Lighthouse assertions. T-PD-15: the SPL Memo program costs about 357 units per
+ * byte (mainnet simulation, 2026-12-15: a 384-byte note used 137,167). At 100,000 the commitment ran out of units in
+ * simulation, so Phantom could not simulate it and blocked the request ("This dApp could be malicious").
+ */
+export const COMMIT_UNIT_LIMIT = 300_000
 export const PAY_UNIT_LIMIT = 200_000
+/** T-PD-13: a restart commitment carries the 5 USDC fee transfer and the account create as well as its note. */
+export const RESTART_UNIT_LIMIT = 400_000
 /** The most priority fee the app accepts in what a wallet returns: 100,000 lamports = 0.0001 SOL. */
 export const MAX_PRIORITY_FEE_LAMPORTS = 100_000n
 /** Solana's base fee for one signature. */

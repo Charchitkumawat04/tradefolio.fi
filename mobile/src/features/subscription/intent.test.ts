@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { getAddressDecoder } from '@solana/kit'
 import { beforeEach, describe, expect, it } from 'vitest'
 
@@ -6,11 +8,18 @@ import { ApiError } from '@/features/data/api'
 import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
 
 import { PINNED_MINT } from './instructions'
-import { AlreadyPaid, resolveInstructions, verifyBody, type IntentDeps } from './intent'
+import { ShowAgain } from '@/features/capital/wallet-flow'
+
+import { checkInstructions, type PaymentInstructions } from './instructions'
+import { AlreadyPaid, assertSnapshotLive, type PaySnapshot, resolveInstructions, verifyBody, type IntentDeps } from './intent'
 import type { PaymentIntent } from './subscription-api'
 
 const WALLET = labelAddress('intent payer')
 const RECIPIENT = labelAddress('intent recipient')
+// T-PD-14 P1.3: the build pins the payee; these tests pay this recipient.
+beforeEach(() => {
+  process.env.EXPO_PUBLIC_PAYEE_SHA256 = createHash('sha256').update(RECIPIENT, 'utf8').digest('hex')
+})
 const REF_A = getAddressDecoder().decode(new Uint8Array(32).fill(3))
 const REF_B = getAddressDecoder().decode(new Uint8Array(32).fill(4))
 const NOW = 1_800_000_000
@@ -128,5 +137,33 @@ describe('T-PD-05 rule (a): one payment intent per purchase', () => {
   it('the verify body carries the reference of the intent the payment paid', () => {
     expect(verifyBody({ payment: { reference: REF_A }, signature: 'sig' })).toEqual({ reference: REF_A, signature: 'sig' })
     expect(() => verifyBody({ signature: 'sig' })).toThrow()
+  })
+})
+
+describe('T-PD-14 P1.2: the purchase reviewed is the purchase signed', () => {
+  async function snap(over: Partial<PaySnapshot> = {}): Promise<PaySnapshot> {
+    const i = await checkInstructions(await body(REF_A), { nowSec: NOW, wallet: WALLET })
+    return { ...i, cluster: 'solana:mainnet', wallet: WALLET, ...over }
+  }
+  const pending: PaymentIntent = { expiresTs: NOW + 1800, paidTs: null, reference: REF_A, signature: null, status: 'pending' }
+  const now = { cluster: 'solana:mainnet', wallet: WALLET }
+  it('passes when the live intent is still pending and equal to what was reviewed', async () => {
+    const s = await snap()
+    expect(() => assertSnapshotLive(s, pending, s, now)).not.toThrow()
+  })
+  it.each<[string, (s: PaySnapshot) => [PaySnapshot, PaymentIntent, PaymentInstructions, { cluster: string; wallet: string }]]>([
+    ['the intent is paid', (s) => [s, { ...pending, status: 'paid' }, s, now]],
+    ['the intent expired', (s) => [s, { ...pending, status: 'expired' }, s, now]],
+    ['another reference', (s) => [s, { ...pending, reference: REF_B }, s, now]],
+    ['another expiry', (s) => [s, { ...pending, expiresTs: NOW + 60 }, s, now]],
+    ['another amount', (s) => [s, pending, { ...s, amount: 11_000_000n }, now]],
+    ['another recipient', (s) => [s, pending, { ...s, recipient: labelAddress('other') }, now]],
+    ['another token account', (s) => [s, pending, { ...s, recipientTokenAccount: labelAddress('other ata') }, now]],
+    ['another mint', (s) => [s, pending, { ...s, mint: labelAddress('other mint') }, now]],
+    ['another wallet now', (s) => [s, pending, s, { ...now, wallet: labelAddress('switched') }]],
+    ['another cluster now', (s) => [s, pending, s, { ...now, cluster: 'solana:devnet' }]],
+  ])('refuses, back to review: %s', async (_n, make) => {
+    const [s, live, liveI, n] = make(await snap())
+    expect(() => assertSnapshotLive(s, live, liveI, n)).toThrow(ShowAgain)
   })
 })

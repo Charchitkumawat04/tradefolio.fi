@@ -17,7 +17,7 @@ import { Banner, Button, Notice, Screen, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { PaymentStopped, type PaymentInstructions } from './instructions'
-import { depositLine, payBlockers, payView, type PayAction } from './pay-copy'
+import { depositLine, payBlockers, payStep, payView, type PayAction } from './pay-copy'
 import { AlreadyPaid } from './intent'
 import { usdcText, usePayBalances, usePayFlow, usePayInstructions, useSubscription } from './use-subscription'
 
@@ -50,21 +50,18 @@ export function PayScreen({ hasPlan = false, onContinue }: { hasPlan?: boolean; 
   const v = payView({ ...flow, prepareFailed: flow.prepareError !== null, prepareRenewed }, { hasPlan, price, to, until })
 
   const act = (a: PayAction) => {
-    if (a === 'try-again' && i) flow.pay(i)
-    else if (a === 'try-again') {
-      flow.forget()
-      void instructions.refetch()
-    } else if (a === 'check-again') flow.checkAgain()
-    else if (a === 'checked-nothing-sent') flow.forget()
-    else if (a === 'dismiss-refused') flow.dismissRefused()
-    else if (a === 'show-renewed') {
-      // T-PD-10 F5: the renewed instructions are fetched and shown on the form; the user pays from what is shown.
+    const step = payStep(a)
+    if (step === 'review') {
+      // T-PD-14 P1.2 (and T-PD-10 F5): fresh instructions, shown on the review form; the user pays from what is shown,
+      // through its mainnet, balance and deposit checks. Never a direct pay from here.
       void instructions.refetch().then(() => flow.forget())
-    }
-    else if (a === 'not-now') {
+    } else if (step === 'check-again') flow.checkAgain()
+    else if (step === 'forget') flow.forget()
+    else if (step === 'dismiss-refused') flow.dismissRefused()
+    else if (step === 'leave') {
       flow.forget()
       router.back()
-    } else if (a === 'continue') {
+    } else if (step === 'continue') {
       flow.forget()
       if (onContinue) onContinue()
       else router.back()

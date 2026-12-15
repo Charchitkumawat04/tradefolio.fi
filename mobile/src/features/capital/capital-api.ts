@@ -6,6 +6,7 @@ import { ApiError, request } from '@/features/data/api'
 
 import type { CapitalPolicy } from './amount'
 import { checkCommitmentMessage } from './memo-tx'
+import type { RestartFee } from './restart-fee'
 
 export interface CapitalState {
   address: string
@@ -26,6 +27,8 @@ export interface Challenge {
   amountMicroUsd: number
   memo: string
   expiresTs: number
+  /** T-PD-13: the checked 5 USDC restart fee this note's transaction carries; null or absent when there is none. */
+  restartFee?: RestartFee | null
 }
 
 export interface JourneySummary {
@@ -73,7 +76,7 @@ export function parseCapital(x: unknown): CapitalState {
   }
 }
 
-export function parseChallenge(x: unknown): Challenge & { message: unknown; form: unknown } {
+export function parseChallenge(x: unknown): Challenge & { message: unknown; form: unknown; restartFeeRaw?: unknown } {
   const o = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>
   if (
     typeof o.nonce !== 'string' ||
@@ -93,6 +96,8 @@ export function parseChallenge(x: unknown): Challenge & { message: unknown; form
     memo: o.memo,
     message: o.message,
     nonce: o.nonce,
+    // T-PD-13: checked by checkRestartFee (restart-fee.ts) before anything is built.
+    restartFeeRaw: o.restart_fee,
   }
 }
 

@@ -35,6 +35,26 @@ const BASE: CommitView = {
   waiting: null,
 }
 
+/** T-PD-13: the restart fee's words on the commitment screen (journey 2 and later, when the note carries the fee). */
+export function restartCopy(ctx: { journey: number; to: string }) {
+  return {
+    button: `Pay 5 USDC and start journey ${ctx.journey}`,
+    feeLine: { k: 'Restart fee', v: `5 USDC, to tradefolio.fi · ${ctx.to}` },
+    moneySent: '5 USDC, the restart fee, to tradefolio.fi. Nothing else.',
+    under: 'One payment per restart. Your first journey was free.',
+  }
+}
+
+/** T-PD-13: the kill switch's checkbox names the fee. `n` is the journey that ends. */
+export function killSwitchConsent(n: number): string {
+  return `I end journey ${n}. It stays in my history. I pay 5 USDC to start journey ${n + 1}.`
+}
+
+/** T-PD-13: the server asked for any other fee: refused before the wallet opens. */
+export function restartFeeRefusedText(endsJourney: number): string {
+  return `tradefolio.fi asked for a restart fee other than 5 USDC, so your wallet was not opened. Nothing was paid. Journey ${endsJourney} continues.`
+}
+
 export function commitView(
   s: { status: FlowStatus; notSent: NotSentReason | null; refusedCode: string | null; walletChange?: string | null },
   ctx: { endsJourney: number | null },
@@ -66,6 +86,8 @@ export function commitView(
         ) // NEW
       if (s.notSent === 'wallet-changed') return notCommitted('Your wallet changed while it was open, so the note was not sent.') // NEW
       if (s.notSent === 'expiring') return notCommitted('The note was about to expire, so it was not sent.') // NEW, T-PD-10 F3
+      if (s.notSent === 'simulation')
+        return notCommitted("Solana's check of this note failed before your wallet was opened, so it was not sent.") // NEW, T-PD-15
       return notCommitted('The note could not be saved safely on this phone, so it was not sent.') // NEW
     case 'sending':
     case 'confirming':
@@ -81,6 +103,17 @@ export function commitView(
               ? 'The note is on Solana, but we could not record it yet. Do not commit again.'
               : `The note is on Solana, but we could not record it yet. Do not commit again. Journey ${n} stays open until it is recorded.`,
           title: 'Written, not recorded yet',
+        },
+      }
+    case 'held':
+      // T-PD-14 P1.1: Solana said final; tradefolio.fi has not confirmed it. Check again only.
+      return {
+        ...BASE,
+        button: false,
+        locked: true,
+        notRecorded: {
+          body: 'Solana shows the note as written, but tradefolio.fi has not confirmed it yet. Do not commit again. Check again later.',
+          title: 'Status not confirmed',
         },
       }
     case 'refused':

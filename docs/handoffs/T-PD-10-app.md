@@ -115,3 +115,38 @@ The signature must now verify over the returned bytes, which are what is sent.
 **Deploy order matters.** Every commitment now carries our Compute Budget instructions, so EL2's backend change (`agent/pay` `1a6e681`: the memo commit accepts Compute Budget and Lighthouse) must be live before this app build. Otherwise each commitment gets `TX_EXTRA_INSTRUCTION`. Payment verify already ignored both programs.
 
 **Not done:** no device run with Phantom. Whether Phantom's Lighthouse instructions only read accounts is unconfirmed; if they write, the on-screen refusal will say so.
+
+## T-PD-15: Phantom "Request blocked" on the T-PD-12 build, commit `366c972`
+
+**Cause (measured, not guessed).** T-PD-12's commitment unit limit of 100,000 was below what the note costs.
+- In a read-only mainnet simulation (`simulateTransaction`, `sigVerify: false`; nothing sent), a 384-byte commitment note used **137,167 units**, about 357 per byte for the SPL Memo program.
+- At limit 100,000 the result was `InstructionError [2, ProgramFailedToComplete]`, with the log "Memo… failed: exceeded CUs meter".
+- Without our compute budget (before T-PD-12) Solana's default limit was enough, which is why Phantom signed then.
+- Phantom's page `docs.phantom.com/developer-powertools/domain-and-transaction-warnings` says: "If Phantom can't accurately simulate a transaction before it's sent, users may see the following message: 'This dApp could be malicious…'". The help-center article says Phantom "may prevent you from completing the interaction".
+- That page's remedies are to sign with `signTransaction` and submit with preflight, limit the transaction to one signer, and simulate with `sigVerify: false` before signing. That is the path we already use.
+- So A0's hypothesis (sign-only requests are blocked; move to `signAndSendTransactions`) is not what the docs or the measurement show, and the signing path is unchanged.
+- The transaction version (v0) is not involved: the v0 transaction signed before T-PD-12.
+
+**Fix:**
+1. Unit limits: commitment 300,000 (covers a 512-byte note at 1.5×), restart 400,000 (adds the fee transfer and account create), payment 200,000 (short memo, unchanged).
+   - Priority fees at 50,000 micro-lamports per unit: 15,000, 20,000 and 10,000 lamports, all under the 0.0001 SOL cap.
+   - Re-simulated at 300,000: err null, 137,167 units.
+2. Our own simulation before the wallet opens (`TxRpc.simulate`, `sigVerify: false`).
+   - A transaction that would fail is never shown to the wallet. The screen says "Solana's check of this note/payment failed before your wallet was opened, so it was not sent."
+   - If the simulation can't be read (network), the wallet is still opened, and the wallet checks it.
+
+**Kept unchanged:** one signing per nonce, the signature saved before any further I/O, and every recovery state.
+
+**Tests:**
+- `solana-rpc.test.ts`: 2 (the simulate request and parse).
+- `wallet-flow.test.ts`: 3 (a failed simulation opens no wallet and sends nothing; an unreadable simulation proceeds; a clean one proceeds).
+- `wallet-return.test.ts`: 3 (the limits cover the measured cost; the fee cap).
+- `commit-copy.test.ts` and `pay-copy.test.ts`: 1 each.
+- Changed, not deleted: the `wallet-return.test.ts` fixture now uses `COMMIT_UNIT_LIMIT` instead of a literal 100,000.
+
+**Checks:** tsc 0, lint 0, vitest 0 (74 files, 1218 tests).
+
+**Not done:**
+- No device run.
+- The payment's 200,000 was not simulated, because that needs a funded USDC account. Its memo is about 70 bytes, roughly 25,000 units, plus the token instructions.
+- If Phantom still warns after this build, the same page lists the domain review form as the next step.
