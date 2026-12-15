@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { PAPER_ORDER_RETENTION_S, runPaperCleanup } from "../src/lib/limits.ts";
-import { assertContract, b64, call, clock, H, HOUR, newWallet, post, resetDb } from "./helpers.ts";
+import { assertContract, b64, call, clock, H, HOUR, grandfather, newWallet, post, resetDb } from "./helpers.ts";
 
 const enc = new TextEncoder();
 const MKT = "SOL-USD-1H";
@@ -14,6 +14,7 @@ async function session() {
   const ch = (await post("/v1/auth/challenge", { address: w.address })).json;
   const bytes = enc.encode(ch.message);
   const r = await post("/v1/auth/verify", { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) });
+  await grandfather(w.address); // T-PD-05: stands for a wallet migration 0007 grandfathered
   return { address: w.address, auth: { authorization: `Bearer ${r.json.token}` } };
 }
 async function bar(closeTs: number, o = P, h = P + 1_000_000, l = P - 1_000_000, c = P) {

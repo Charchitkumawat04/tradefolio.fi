@@ -1,0 +1,862 @@
+// T-PD-03 part A: the paper account's starting capital is committed once by the wallet and then fixed.
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import migration from "../migrations/0007_capital.sql?raw";
+import { createApp } from "../src/app.ts";
+import { runPaperCleanup } from "../src/lib/limits.ts";
+import { base64Decode, sha256Hex } from "../src/lib/encoding.ts";
+import { assertContract, b64, grandfather, H, HOUR, newWallet, resetDb } from "./helpers.ts";
+import { COMPUTE_BUDGET_PROGRAM, type Entry, FAKE_RPC_URL, fakeRpc, MEMO_PROGRAM, memoTx, type RpcControl, SYSTEM_PROGRAM, txSig } from "./solana-fixtures.ts";
+
+const enc = new TextEncoder();
+const MKT = "SOL-USD-1H";
+const P = 100_000_000;
+const USD = 1_000_000;
+const T = { now: H + 600 };
+const BASE = { CAPITAL_COMMITMENT_FORM: "message", CAPITAL_MIN_MICRO_USD: String(100 * USD), CAPITAL_MAX_MICRO_USD: String(1_000_000 * USD), CAPITAL_REQUIRED: "false", SOLANA_RPC_URL: FAKE_RPC_URL };
+
+let entries: Map<string, Entry>;
+let control: RpcControl;
+let rpc: ReturnType<typeof fakeRpc>;
+
+function appWith(vars: Record<string, string> = {}) {
+  const a = createApp({ now: () => T.now, fetch: rpc.fn });
+  const e = { ...env, ...BASE, ...vars } as any;
+  const send = async (path: string, init?: RequestInit) => {
+    const res = await a.request(path, init, e);
+    const text = await res.text();
+    return { status: res.status, json: text ? JSON.parse(text) : null, headers: res.headers };
+  };
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    send(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+  return { send, post };
+}
+
+async function session(r = appWith(), existing?: Awaited<ReturnType<typeof newWallet>>) {
+  const w = existing ?? (await newWallet());
+  const ch = (await r.post("/v1/auth/challenge", { address: w.address })).json;
+  const bytes = enc.encode(ch.message);
+  const v = await r.post("/v1/auth/verify", { address: w.address, nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await w.sign(bytes)) });
+  expect(v.status).toBe(200);
+  return { ...w, auth: { authorization: `Bearer ${v.json.token}` } };
+}
+type Session = Awaited<ReturnType<typeof session>>;
+
+async function bar(closeTs: number, o = P, h = P + USD, l = P - USD, c = P) {
+  await env.DB.prepare("INSERT OR REPLACE INTO candles (market_id, open_ts, close_ts, o, h, l, c, v, is_flat, first_seen_ts) VALUES (?1,?2,?3,?4,?5,?6,?7,NULL,0,?8)")
+    .bind(MKT, closeTs - HOUR, closeTs, o, h, l, c, closeTs).run();
+}
+let n = 0;
+const order = (over: Record<string, unknown> = {}) => ({ market_id: MKT, direction: "LONG", notional_micro_usd: 1_000 * USD, sl_price: 99 * USD, tp_price: 102 * USD, horizon_bars: 24, ...over });
+const place = (r: ReturnType<typeof appWith>, u: Session, body = order()) => r.post("/v1/paper/orders", body, { ...u.auth, "idempotency-key": `cap-${++n}-abcdefgh` });
+const count = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).first<{ n: number }>())!.n;
+
+/** challenge + sign + commit in message form */
+async function commit(r: ReturnType<typeof appWith>, u: Session, amount: number, extra: Record<string, unknown> = {}) {
+  const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: amount }, u.auth);
+  expect(ch.status).toBe(200);
+  const bytes = enc.encode(ch.json.message);
+  return r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, signed_message: b64(bytes), signature: b64(await u.sign(bytes)), ...extra }, u.auth);
+}
+
+beforeEach(async () => {
+  await resetDb();
+  await env.DB.prepare("DELETE FROM idempotency_receipts").run();
+  T.now = H + 600;
+  entries = new Map();
+  control = { fail: null };
+  rpc = fakeRpc(entries, control);
+});
+
+describe("capital commitment: signed message", () => {
+  it("issues a human-readable message bound to the wallet, the amount and a server nonce", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+    expect(ch.status).toBe(200);
+    expect(ch.headers.get("cache-control")).toBe("private, no-store");
+    const m: string = ch.json.message;
+    expect(m).toContain(u.address);
+    expect(m).toContain("2,500.00 USD");
+    expect(m).toContain("Journey: 1");
+    expect(m).not.toMatch(/kill switch/i);
+    expect(ch.json.journey).toBe(1);
+    expect(ch.json.ends_journey).toBeNull();
+    expect(m).toContain(`Nonce: ${ch.json.nonce}`);
+    expect(m).toMatch(/commits virtual/i);
+    expect(m).toMatch(/moves no funds/i);
+    expect(m).toMatch(/cannot be changed/i);
+    expect(m).toMatch(/Issued At: \d{4}-\d\d-\d\dT/);
+    expect(ch.json.nonce).toMatch(/^[0-9a-f]{32}$/);
+    // founder 2026-12-15: the memo carries the issued message itself; it must fit a memo instruction in one transaction
+    expect(ch.json.memo).toBe(m);
+    expect(enc.encode(m).length).toBeLessThanOrEqual(400);
+    expect(ch.json.message_sha256).toBe(await sha256Hex(m));
+    expect(ch.json.amount_micro_usd).toBe(2_500 * USD);
+    expect(ch.json.form).toBe("message");
+    expect(ch.json.expires_ts).toBeGreaterThan(T.now);
+  });
+
+  it("refuses amounts outside the configured range, not in whole cents, or not integers", async () => {
+    const r = appWith();
+    const u = await session(r);
+    for (const amount of [99 * USD, 1_000_001 * USD, 0, -5, 2_500 * USD + 1, 1.5, "2500000000", null]) {
+      const res = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: amount }, u.auth);
+      expect(res.status, String(amount)).toBe(422);
+      expect(res.json.code).toBe("CAPITAL_OUT_OF_RANGE");
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM capital_nonces")).toBe(0);
+  });
+
+  it("commits once with a valid signature, and the portfolio starts from it", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const c = await commit(r, u, 2_500 * USD);
+    expect(c.status).toBe(201);
+    expect(c.json).toMatchObject({ address: u.address, journey: 1, committed: true, amount_micro_usd: 2_500 * USD, legacy: false, signature_verified: true, tx_signature: null });
+    expect(c.json.committed_ts).toBe(T.now);
+    const g = await r.send("/v1/paper/capital", { headers: u.auth });
+    expect(g.status).toBe(200);
+    expect(g.json).toEqual(c.json);
+    const row = await env.DB.prepare("SELECT * FROM capital_commitments WHERE address = ?1").bind(u.address).first<any>();
+    expect(row.nonce).toMatch(/^[0-9a-f]{32}$/);
+    expect(row.signature).toBeTruthy();
+    expect(base64Decode(row.signature)!.length).toBe(64);
+    expect(row.legacy).toBe(0);
+    const p = await r.send("/v1/paper/portfolio", { headers: u.auth });
+    expect(p.json.starting_cash_micro_usd).toBe(2_500 * USD);
+    expect(p.json.cash_micro_usd).toBe(2_500 * USD);
+    expect(p.json.equity_micro_usd).toBe(2_500 * USD);
+    assertContract("/v1/paper/portfolio", "get", 200, p.json);
+  });
+
+  it("the committed capital never changes: a new challenge or a second commit is refused", async () => {
+    const r = appWith();
+    const u = await session(r);
+    // two challenges issued before the first commit
+    const a = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+    const b = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 50_000 * USD }, u.auth);
+    const sign = async (ch: any) => { const bytes = enc.encode(ch.message); return { nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await u.sign(bytes)) }; };
+    expect((await r.post("/v1/paper/capital/commit", await sign(a.json), u.auth)).status).toBe(201);
+    const second = await r.post("/v1/paper/capital/commit", await sign(b.json), u.auth);
+    expect(second.status).toBe(409);
+    expect(second.json.code).toBe("CAPITAL_ALREADY_COMMITTED");
+    const again = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 50_000 * USD }, u.auth);
+    expect(again.status).toBe(409);
+    expect(again.json.code).toBe("CAPITAL_ALREADY_COMMITTED");
+    expect((await r.send("/v1/paper/capital", { headers: u.auth })).json.amount_micro_usd).toBe(2_500 * USD);
+    expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json.starting_cash_micro_usd).toBe(2_500 * USD);
+  });
+
+  it("refuses a bad signature, a changed message, another wallet's nonce, an expired nonce and a used nonce", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const other = await session(r);
+    const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth)).json;
+    const bytes = enc.encode(ch.message);
+    const good = { nonce: ch.nonce, signed_message: b64(bytes), signature: b64(await u.sign(bytes)) };
+
+    const forged = await r.post("/v1/paper/capital/commit", { ...good, signature: b64(await other.sign(bytes)) }, u.auth);
+    expect([forged.status, forged.json.code]).toEqual([422, "SIGNATURE_INVALID"]);
+    const changed = enc.encode(ch.message.replace("2,500.00", "9,500.00"));
+    const mism = await r.post("/v1/paper/capital/commit", { ...good, signed_message: b64(changed), signature: b64(await u.sign(changed)) }, u.auth);
+    expect([mism.status, mism.json.code]).toEqual([422, "MESSAGE_MISMATCH"]);
+    const theirs = await r.post("/v1/paper/capital/commit", good, other.auth); // u's nonce on another wallet's session
+    expect([theirs.status, theirs.json.code]).toEqual([422, "CAPITAL_NONCE_UNKNOWN"]);
+    const missing = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce }, u.auth);
+    expect([missing.status, missing.json.code]).toEqual([422, "SIGNATURE_REQUIRED"]);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
+
+    expect((await r.post("/v1/paper/capital/commit", good, u.auth)).status).toBe(201);
+    // the nonce is spent even for the same wallet (and the wallet is committed anyway)
+    const used = await r.post("/v1/paper/capital/commit", good, u.auth);
+    expect(used.status).toBe(409);
+    expect(["CAPITAL_NONCE_USED", "CAPITAL_ALREADY_COMMITTED"]).toContain(used.json.code);
+
+    const v = await session(r);
+    const late = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, v.auth)).json;
+    T.now = late.expires_ts;
+    const lb = enc.encode(late.message);
+    const exp = await r.post("/v1/paper/capital/commit", { nonce: late.nonce, signed_message: b64(lb), signature: b64(await v.sign(lb)) }, v.auth);
+    expect([exp.status, exp.json.code]).toEqual([409, "CAPITAL_NONCE_EXPIRED"]);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", v.address)).toBe(0);
+  });
+
+  it("reset is refused for a committed account with a clear error, and changes nothing", async () => {
+    const r = appWith();
+    const u = await session(r);
+    expect((await commit(r, u, 2_500 * USD)).status).toBe(201);
+    await bar(H);
+    expect((await place(r, u)).status).toBe(201);
+    const before = await env.DB.prepare("SELECT epoch, ledger_json, version FROM paper_accounts WHERE address = ?1").bind(u.address).first<any>();
+    const res = await r.post("/v1/paper/reset", {}, u.auth);
+    expect(res.status).toBe(409);
+    expect(res.json.code).toBe("CAPITAL_FIXED");
+    expect(res.json.message).toMatch(/cannot be reset/i);
+    expect(await env.DB.prepare("SELECT epoch, ledger_json, version FROM paper_accounts WHERE address = ?1").bind(u.address).first<any>()).toEqual(before);
+    expect(await count("SELECT COUNT(*) AS n FROM ledger_events WHERE kind = 'RESET'")).toBe(0);
+    // also refused for a committed account that never traded
+    const v = await session(r);
+    expect((await commit(r, v, 500 * USD)).status).toBe(201);
+    expect((await r.post("/v1/paper/reset", {}, v.auth)).json.code).toBe("CAPITAL_FIXED");
+  });
+
+  it("min = max lets the founder set one amount for everyone", async () => {
+    const r = appWith({ CAPITAL_MIN_MICRO_USD: String(10_000 * USD), CAPITAL_MAX_MICRO_USD: String(10_000 * USD) });
+    const u = await session(r);
+    expect((await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD }, u.auth)).json.code).toBe("CAPITAL_OUT_OF_RANGE");
+    expect((await commit(r, u, 10_000 * USD)).status).toBe(201);
+    const g = await r.send("/v1/paper/capital", { headers: u.auth });
+    expect(g.json.policy).toEqual({ form: "message", required: true, min_micro_usd: 10_000 * USD, max_micro_usd: 10_000 * USD });
+  });
+
+  it("makes no RPC call in message form, even when a transaction signature is sent", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const c = await commit(r, u, 2_500 * USD, { tx_signature: txSig() });
+    expect(c.status).toBe(422);
+    expect(c.json.code).toBe("TX_NOT_ACCEPTED");
+    expect((await commit(r, u, 2_500 * USD)).status).toBe(201);
+    expect(rpc.calls).toHaveLength(0);
+  });
+
+  it("requires a session", async () => {
+    const r = appWith();
+    expect((await r.send("/v1/paper/capital")).status).toBe(401);
+    expect((await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD })).status).toBe(401);
+    expect((await r.post("/v1/paper/capital/commit", { nonce: "x" })).status).toBe(401);
+  });
+
+  it("an uncommitted wallet reads as not committed, with the policy", async () => {
+    const r = appWith({ CAPITAL_REQUIRED: "true", CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const g = await r.send("/v1/paper/capital", { headers: u.auth });
+    expect(g.json).toEqual({
+      address: u.address, journey: null, committed: false, amount_micro_usd: null, committed_ts: null, legacy: false, signature_verified: false, tx_signature: null,
+      policy: { form: "memo_tx", required: true, min_micro_usd: 100 * USD, max_micro_usd: 1_000_000 * USD },
+    });
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
+  });
+});
+
+describe("legacy accounts and the order path", () => {
+  it("the migration backfill flags existing accounts as committed at 10,000 with no signature", async () => {
+    const backfill = migration.split(";").map((s) => s.replace(/--.*$/gm, "").trim()).filter((s) => /^INSERT/i.test(s));
+    expect(backfill).toHaveLength(1);
+    await env.DB.prepare("INSERT INTO paper_accounts (address, epoch, starting_cash_micro_usd, ledger_json, version, updated_ts) VALUES ('legacyWalletFixture', 3, 10000000000, '{}', 7, 1)").run();
+    await env.DB.prepare(backfill[0]!).run();
+    await env.DB.prepare(backfill[0]!).run(); // idempotent
+    const row = await env.DB.prepare("SELECT * FROM capital_commitments WHERE address = 'legacyWalletFixture'").first<any>();
+    expect(row).toMatchObject({ journey: 1, amount_micro_usd: 10_000 * USD, legacy: 1, signature: null, nonce: null, tx_signature: null });
+  });
+
+  it("T-PD-05 finding 4: no capital is ever created at run time, whatever CAPITAL_REQUIRED says; a refused order fixes nothing", async () => {
+    await bar(H);
+    for (const required of ["false", "", "TRUE", "yes", undefined]) {
+      const vars: Record<string, string> = {};
+      if (required !== undefined) vars.CAPITAL_REQUIRED = required;
+      const r = appWith(vars);
+      const u = await session(r);
+      const res = await place(r, u);
+      expect([res.status, res.json.code], String(required)).toEqual([409, "CAPITAL_NOT_COMMITTED"]);
+      const g = (await r.send("/v1/paper/capital", { headers: u.auth })).json;
+      expect(g.committed, String(required)).toBe(false);
+      expect(g.policy.required, String(required)).toBe(true);
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM paper_accounts")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM orders")).toBe(0);
+  });
+
+  it("a grandfathered (migration 0007) legacy wallet trades on its 10,000; reset and a new challenge are refused", async () => {
+    const r = appWith();
+    const u = await session(r);
+    await grandfather(u.address);
+    await bar(H);
+    expect((await place(r, u)).status).toBe(201);
+    const g = (await r.send("/v1/paper/capital", { headers: u.auth })).json;
+    expect(g).toMatchObject({ committed: true, amount_micro_usd: 10_000 * USD, legacy: true, signature_verified: false, tx_signature: null });
+    expect((await r.post("/v1/paper/reset", {}, u.auth)).json.code).toBe("CAPITAL_FIXED");
+    expect((await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth)).json.code).toBe("CAPITAL_ALREADY_COMMITTED");
+  });
+
+  it("production configuration requires the memo transaction and commitment", () => {
+    const e = env as any;
+    expect([e.CAPITAL_COMMITMENT_FORM, e.CAPITAL_REQUIRED]).toEqual(["memo_tx", "true"]);
+  });
+
+  it("with commitment required, an uncommitted wallet cannot place an order and nothing is written", async () => {
+    const r = appWith({ CAPITAL_REQUIRED: "true" });
+    const u = await session(r);
+    await bar(H);
+    const res = await place(r, u);
+    expect(res.status).toBe(409);
+    expect(res.json.code).toBe("CAPITAL_NOT_COMMITTED");
+    expect(await count("SELECT COUNT(*) AS n FROM paper_accounts")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM orders")).toBe(0);
+    expect((await commit(r, u, 2_500 * USD)).status).toBe(201);
+    expect((await place(r, u)).status).toBe(201);
+  });
+
+  it("orders run on the committed capital: cash and the insufficient-cash bound follow it", async () => {
+    const r = appWith();
+    const u = await session(r);
+    expect((await commit(r, u, 500 * USD)).status).toBe(201);
+    await bar(H);
+    const big = await place(r, u, order({ notional_micro_usd: 600 * USD }));
+    expect([big.status, big.json.code]).toEqual([422, "INSUFFICIENT_CASH"]);
+    const ok = await place(r, u, order({ notional_micro_usd: 400 * USD }));
+    expect(ok.status).toBe(201);
+    const p = (await r.send("/v1/paper/portfolio", { headers: u.auth })).json;
+    expect(p.starting_cash_micro_usd).toBe(500 * USD);
+    expect(p.cash_micro_usd).toBe(100 * USD);
+  });
+
+  it("an account pruned for idleness comes back from its commitment, not the default", async () => {
+    const r = appWith();
+    const u = await session(r);
+    expect((await commit(r, u, 2_500 * USD)).status).toBe(201);
+    await env.DB.prepare("DELETE FROM paper_accounts").run();
+    expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json.starting_cash_micro_usd).toBe(2_500 * USD);
+    await bar(H);
+    expect((await place(r, u)).status).toBe(201);
+    const p = (await r.send("/v1/paper/portfolio", { headers: u.auth })).json;
+    expect(p.starting_cash_micro_usd).toBe(2_500 * USD);
+    expect(p.cash_micro_usd).toBe(1_500 * USD);
+  });
+
+  it("an uncommitted new wallet's reset stays a no-op that writes nothing", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const res = await r.post("/v1/paper/reset", {}, u.auth);
+    expect(res.status).toBe(200);
+    assertContract("/v1/paper/reset", "post", 200, res.json);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM paper_accounts")).toBe(0);
+  });
+});
+
+describe("capital commitment: memo transaction", () => {
+  type MemoOpts = { signer?: string; memo?: (m: string) => string; status?: Entry["status"]; err?: unknown; sign?: boolean; extra?: unknown[]; before?: unknown[]; inner?: unknown[] };
+  async function memoFlow(r: ReturnType<typeof appWith>, u: Session, opts: MemoOpts = {}) {
+    const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth)).json;
+    const sig = txSig();
+    entries.set(sig, {
+      status: opts.status === undefined ? "finalized" : opts.status,
+      tx: memoTx({ sig, signer: opts.signer ?? u.address, memo: (opts.memo ?? ((m) => m))(ch.memo), blockTime: T.now + 5, err: opts.err, extra: opts.extra, before: opts.before, inner: opts.inner }),
+    });
+    T.now += 10; // reported after it landed (QAS recheck P1.2: a block time ahead of the backend clock is not accepted)
+    const body: Record<string, unknown> = { nonce: ch.nonce, tx_signature: sig };
+    if (opts.sign) { const bytes = enc.encode(ch.message); Object.assign(body, { signed_message: b64(bytes), signature: b64(await u.sign(bytes)) }); }
+    return { ch, sig, body };
+  }
+
+  it("commits with a finalized memo transaction signed by the session wallet", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const f = await memoFlow(r, u);
+    T.now += 30;
+    const c = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+    expect(c.status).toBe(201);
+    expect(c.json).toMatchObject({ committed: true, amount_micro_usd: 2_500 * USD, tx_signature: f.sig, signature_verified: false, legacy: false });
+    expect(rpc.calls.every((x) => x.url === FAKE_RPC_URL)).toBe(true);
+    const gt = rpc.calls.find((x) => x.method === "getTransaction")!;
+    expect(gt.params[1]).toMatchObject({ commitment: "finalized", encoding: "jsonParsed", maxSupportedTransactionVersion: 0 });
+  });
+
+  it("the memo transaction is the required form: a signed message alone is refused; an added signature is still verified", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const c = await commit(r, u, 2_500 * USD);
+    expect([c.status, c.json.code]).toEqual([422, "TX_REQUIRED"]);
+    const other = await session(r);
+    const bad = await memoFlow(r, u);
+    const bytes = enc.encode(bad.ch.message);
+    const forged = await r.post("/v1/paper/capital/commit", { ...bad.body, signed_message: b64(bytes), signature: b64(await other.sign(bytes)) }, u.auth);
+    expect([forged.status, forged.json.code]).toEqual([422, "SIGNATURE_INVALID"]);
+    const both = await memoFlow(r, u, { sign: true });
+    const ok = await r.post("/v1/paper/capital/commit", both.body, u.auth);
+    expect(ok.status).toBe(201);
+    expect(ok.json).toMatchObject({ signature_verified: true, tx_signature: both.sig });
+  });
+
+  it("an unknown or missing form setting falls back to the memo transaction (fail closed)", async () => {
+    for (const form of ["", "MESSAGE", "anything"]) {
+      const r = appWith({ CAPITAL_COMMITMENT_FORM: form });
+      const u = await session(r);
+      const c = await commit(r, u, 2_500 * USD);
+      expect([c.status, c.json.code], form).toEqual([422, "TX_REQUIRED"]);
+    }
+  });
+
+  it("allows compute-budget instructions next to the memo", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const cb = { programId: COMPUTE_BUDGET_PROGRAM, program: "compute-budget", stackHeight: null, data: "3DdGGhkhJbjm" };
+    const f = await memoFlow(r, u, { before: [cb, { ...cb, data: "Fj2Eoy" }] });
+    expect((await r.post("/v1/paper/capital/commit", f.body, u.auth)).status).toBe(201);
+  });
+
+  it("a memo that landed before the message expired is still recorded when the app reports it late (within a day)", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const f = await memoFlow(r, u); // lands at issue + 5 s
+    T.now = f.ch.expires_ts + 2 * 3600; // backend unreachable for two hours after the nonce expired
+    const c = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+    expect(c.status).toBe(201);
+    expect(c.json).toMatchObject({ committed: true, tx_signature: f.sig });
+  });
+
+  it("a memo that landed after the message expired, or a report after the grace day, is refused as expired", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth)).json;
+    const sig = txSig();
+    entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.memo, blockTime: ch.expires_ts + 1 }) });
+    T.now = ch.expires_ts + 60;
+    const landedLate = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: sig }, u.auth);
+    expect([landedLate.status, landedLate.json.code]).toEqual([409, "CAPITAL_NONCE_EXPIRED"]);
+
+    const f = await memoFlow(r, u);
+    T.now = f.ch.expires_ts + 86_400;
+    const v = await session(r, u); // the 24 h session ran out too
+    const tooLate = await r.post("/v1/paper/capital/commit", f.body, v.auth);
+    expect([tooLate.status, tooLate.json.code]).toEqual([409, "CAPITAL_NONCE_EXPIRED"]);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
+  });
+
+  it("refuses a wrong memo, a second memo, any other instruction, another signer, a failed, an unfinalized and an unknown transaction", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const other = await session(r);
+    const transfer = { program: "system", programId: SYSTEM_PROGRAM, stackHeight: null, parsed: { type: "transfer", info: { source: "a", destination: "b", lamports: 1 } } };
+    const cases: [MemoOpts, number, string][] = [
+      [{ memo: (m) => m.replace(/.$/, (c) => (c === "0" ? "1" : "0")) }, 422, "MEMO_MISMATCH"],
+      [{ memo: (m) => `sha256:${m.length}` }, 422, "MEMO_MISMATCH"],
+      [{ extra: [{ program: "spl-memo", programId: MEMO_PROGRAM, parsed: "second memo", stackHeight: null }] }, 422, "TX_EXTRA_INSTRUCTION"],
+      [{ extra: [transfer] }, 422, "TX_EXTRA_INSTRUCTION"],
+      [{ before: [{ programId: "So1endDq2YkqhipRh3WViPa8hdiSpxWy6z3Z6tMCpAo", accounts: [], data: "1" }] }, 422, "TX_EXTRA_INSTRUCTION"],
+      [{ inner: [{ index: 0, instructions: [transfer] }] }, 422, "TX_EXTRA_INSTRUCTION"],
+      [{ signer: other.address }, 422, "TX_WRONG_SIGNER"],
+      [{ err: { InstructionError: [0, "Custom"] } }, 422, "TX_FAILED"],
+      [{ status: "confirmed" }, 409, "TX_NOT_FINALIZED"],
+      [{ status: null }, 404, "TX_NOT_FOUND"],
+    ];
+    for (const [opts, status, code] of cases) {
+      const f = await memoFlow(r, u, opts);
+      const res = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+      expect([res.status, res.json.code], code).toEqual([status, code]);
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE used_ts IS NOT NULL")).toBe(0);
+  });
+
+  it("an RPC failure grants nothing and leaves the nonce usable", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const f = await memoFlow(r, u);
+    for (const mode of ["throw", "http", "rpc-error", "garbage"] as const) {
+      control.fail = mode;
+      const res = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+      expect([res.status, res.json.code], mode).toEqual([503, "RPC_UNAVAILABLE"]);
+      expect(JSON.stringify(res.json)).not.toContain("fixture.invalid");
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments")).toBe(0);
+    control.fail = null;
+    expect((await r.post("/v1/paper/capital/commit", f.body, u.auth)).status).toBe(201);
+  });
+
+  it("an unset RPC endpoint is a clear configuration error", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx", SOLANA_RPC_URL: "" });
+    const u = await session(r);
+    const f = await memoFlow(r, u);
+    const res = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+    expect([res.status, res.json.code]).toEqual([503, "RPC_NOT_CONFIGURED"]);
+  });
+
+  it("one transaction signature commits at most one wallet", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const v = await session(r);
+    const f = await memoFlow(r, u);
+    expect((await r.post("/v1/paper/capital/commit", f.body, u.auth)).status).toBe(201);
+    const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, v.auth)).json;
+    const res = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: f.sig }, v.auth);
+    expect([res.status, res.json.code]).toEqual([409, "TX_ALREADY_USED"]);
+  });
+
+  it("refuses a malformed transaction signature without calling the RPC", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const u = await session(r);
+    const ch = (await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth)).json;
+    for (const bad of ["abc", "0OIl".repeat(22), 42]) {
+      const res = await r.post("/v1/paper/capital/commit", { nonce: ch.nonce, tx_signature: bad }, u.auth);
+      expect([res.status, res.json.code]).toEqual([400, "INVALID_TX_SIGNATURE"]);
+    }
+    expect(rpc.calls).toHaveLength(0);
+  });
+
+  it("T-PD-05 finding 1: incomplete or contradictory evidence is refused before any write, and the nonce stays usable", async () => {
+    const r = appWith({ CAPITAL_COMMITMENT_FORM: "memo_tx" });
+    const del = (k: string) => (t: any) => { delete t.meta[k]; };
+    const cases: [string, { status?: Record<string, unknown>; tx?: (t: any) => void }][] = [
+      ["status without err", { status: { err: undefined } }],
+      ["status slot differs", { status: { slot: 9 } }],
+      ["status failed, meta success", { status: { err: { InstructionError: [0, "Custom"] } } }],
+      ["no meta.err", { tx: del("err") }],
+      ["no inner instructions", { tx: del("innerInstructions") }],
+      ["no block time", { tx: (t) => { t.blockTime = null; } }],
+      ["block time in the future", { tx: (t) => { t.blockTime = T.now + 3600; } }],
+    ];
+    for (const [name, m] of cases) {
+      const u = await session(r);
+      const f = await memoFlow(r, u);
+      const e = entries.get(f.sig)!;
+      if (m.tx) m.tx(e.tx);
+      if (m.status) e.statusOver = m.status;
+      const res = await r.post("/v1/paper/capital/commit", f.body, u.auth);
+      expect([res.status, res.json.code], name).toEqual([503, "RPC_UNAVAILABLE"]);
+      expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address), name).toBe(0);
+      const good = txSig();
+      entries.set(good, { status: "finalized", tx: memoTx({ sig: good, signer: u.address, memo: f.ch.memo, blockTime: T.now }) });
+      expect((await r.post("/v1/paper/capital/commit", { nonce: f.ch.nonce, tx_signature: good }, u.auth)).status, name).toBe(201);
+    }
+  });
+});
+
+describe("kill switch: numbered journeys", () => {
+  const PROD = { CAPITAL_COMMITMENT_FORM: "memo_tx" };
+  /** challenge (optionally the kill switch) + a matching finalized memo transaction + commit */
+  async function memoCommit(r: ReturnType<typeof appWith>, u: Session, amount: number, restart?: boolean) {
+    const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: amount, ...(restart === undefined ? {} : { restart }) }, u.auth);
+    expect(ch.status).toBe(200);
+    const sig = txSig();
+    entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
+    T.now += 15;
+    return { ch: ch.json, res: await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth) };
+  }
+  const summaries = async (r: ReturnType<typeof appWith>, u: Session) => (await r.send("/v1/paper/journeys", { headers: u.auth })).json;
+
+  it("ends journey 1 and starts journey 2 with new capital; orders are closed by the reset rules; a read-only summary is kept", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+    await bar(H);
+    const o = await place(r, u);
+    expect(o.status).toBe(201);
+    expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json.journey).toBe(1);
+
+    const { ch, res } = await memoCommit(r, u, 5_000 * USD, true);
+    expect(ch.journey).toBe(2);
+    expect(ch.ends_journey).toBe(1);
+    expect(ch.message).toContain("Journey: 2");
+    expect(ch.message).toContain("Kill switch: this ends journey 1 and starts journey 2.");
+    expect(res.status).toBe(201);
+    expect(res.json).toMatchObject({ journey: 2, committed: true, amount_micro_usd: 5_000 * USD, legacy: false });
+
+    const p = (await r.send("/v1/paper/portfolio", { headers: u.auth })).json;
+    expect(p).toMatchObject({ journey: 2, starting_cash_micro_usd: 5_000 * USD, cash_micro_usd: 5_000 * USD, equity_micro_usd: 5_000 * USD, realized_pnl_micro_usd: 0, orders: [] });
+    assertContract("/v1/paper/portfolio", "get", 200, p);
+    const old = await env.DB.prepare("SELECT status, cancel_reason FROM orders WHERE id = ?1").bind(o.json.id).first<any>();
+    expect(old).toEqual({ status: "CANCELLED", cancel_reason: "USER_CANCELLED" });
+    expect(await count("SELECT COUNT(*) AS n FROM ledger_events WHERE kind = 'JOURNEY_END' AND address = ?1", u.address)).toBe(1);
+
+    const h = await summaries(r, u);
+    expect(h.current_journey).toBe(2);
+    expect(h.journeys).toEqual([{
+      journey: 1, capital_micro_usd: 2_500 * USD, started_ts: H + 615, ended_ts: res.json.committed_ts, final_cash_micro_usd: 1_500 * USD,
+      final_equity_micro_usd: 2_500 * USD, realized_pnl_micro_usd: 0, fees_paid_micro_usd: 0, orders_total: 1, orders_open_at_end: 1,
+    }]);
+    // read-only, never deleted
+    await expect(env.DB.prepare("UPDATE journey_summaries SET final_cash_micro_usd = 1 WHERE address = ?1").bind(u.address).run()).rejects.toThrow(/read-only/);
+    await expect(env.DB.prepare("DELETE FROM journey_summaries WHERE address = ?1").bind(u.address).run()).rejects.toThrow(/never deleted/);
+    await expect(env.DB.prepare("UPDATE capital_commitments SET amount_micro_usd = 1 WHERE address = ?1").bind(u.address).run()).rejects.toThrow(/cannot be changed/);
+    // the new journey trades on its own capital, and reset stays refused
+    expect((await place(r, u, order({ notional_micro_usd: 4_000 * USD }))).status).toBe(201);
+    expect((await r.post("/v1/paper/reset", {}, u.auth)).json.code).toBe("CAPITAL_FIXED");
+  });
+
+  it("a commitment for an already-started journey is refused (a stale kill switch cannot run twice)", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+    const a = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 3_000 * USD, restart: true }, u.auth);
+    const b = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 9_000 * USD, restart: true }, u.auth);
+    expect(a.json.journey).toBe(2);
+    expect(b.json.journey).toBe(2);
+    const sa = txSig();
+    const sb = txSig();
+    entries.set(sa, { status: "finalized", tx: memoTx({ sig: sa, signer: u.address, memo: a.json.memo, blockTime: T.now }) });
+    entries.set(sb, { status: "finalized", tx: memoTx({ sig: sb, signer: u.address, memo: b.json.memo, blockTime: T.now }) });
+    expect((await r.post("/v1/paper/capital/commit", { nonce: a.json.nonce, tx_signature: sa }, u.auth)).status).toBe(201);
+    const late = await r.post("/v1/paper/capital/commit", { nonce: b.json.nonce, tx_signature: sb }, u.auth);
+    expect([late.status, late.json.code]).toEqual([409, "CAPITAL_ALREADY_COMMITTED"]);
+    expect((await r.send("/v1/paper/capital", { headers: u.auth })).json).toMatchObject({ journey: 2, amount_micro_usd: 3_000 * USD });
+  });
+
+  it("a journey that never traded is summarized from its commitment", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    const first = await memoCommit(r, u, 2_500 * USD);
+    const second = await memoCommit(r, u, 700 * USD, true);
+    expect(second.res.status).toBe(201);
+    expect((await summaries(r, u)).journeys).toEqual([{
+      journey: 1, capital_micro_usd: 2_500 * USD, started_ts: first.res.json.committed_ts, ended_ts: second.res.json.committed_ts, final_cash_micro_usd: 2_500 * USD,
+      final_equity_micro_usd: 2_500 * USD, realized_pnl_micro_usd: 0, fees_paid_micro_usd: 0, orders_total: 0, orders_open_at_end: 0,
+    }]);
+    expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json).toMatchObject({ journey: 2, starting_cash_micro_usd: 700 * USD });
+  });
+
+  it("a legacy account can use the kill switch, and restart without a commitment is just journey 1", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    const first = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD, restart: true }, u.auth);
+    expect([first.json.journey, first.json.ends_journey]).toEqual([1, null]);
+    await bar(H);
+    await grandfather(u.address); // T-PD-05: legacy capital exists only from migration 0007
+    expect((await place(r, u)).status).toBe(201); // legacy journey 1 at 10,000
+    const { res } = await memoCommit(r, u, 20_000 * USD, true);
+    expect(res.json).toMatchObject({ journey: 2, amount_micro_usd: 20_000 * USD, legacy: false });
+    const h = await summaries(r, u);
+    expect(h.journeys[0]).toMatchObject({ journey: 1, capital_micro_usd: 10_000 * USD, final_cash_micro_usd: 9_000 * USD, orders_total: 1, orders_open_at_end: 1 });
+    expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json).toMatchObject({ journey: 2, cash_micro_usd: 20_000 * USD });
+  });
+
+  it("the rollover is applied by the next account read when it could not run at commit time, including a skipped journey", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+    await bar(H);
+    expect((await place(r, u)).status).toBe(201);
+    // two later commitments land without the account being synced (as if the follow-up write lost every race)
+    for (const [j, amt, ts] of [[2, 3_000, H + 1000], [3, 4_000, H + 2000]] as const) {
+      await env.DB.prepare("INSERT INTO capital_commitments (address, journey, amount_micro_usd, committed_ts, legacy) VALUES (?1, ?2, ?3, ?4, 0)").bind(u.address, j, amt * USD, ts).run();
+    }
+    const p = (await r.send("/v1/paper/portfolio", { headers: u.auth })).json;
+    expect(p).toMatchObject({ journey: 3, starting_cash_micro_usd: 4_000 * USD, cash_micro_usd: 4_000 * USD, orders: [] });
+    const h = await summaries(r, u);
+    expect(h.journeys.map((j: any) => [j.journey, j.capital_micro_usd, j.final_cash_micro_usd, j.orders_total, j.ended_ts])).toEqual([
+      [2, 3_000 * USD, 3_000 * USD, 0, H + 2000],
+      [1, 2_500 * USD, 1_500 * USD, 1, H + 1000],
+    ]);
+    // idempotent: a second read writes nothing more
+    const v = await count("SELECT version AS n FROM paper_accounts WHERE address = ?1", u.address);
+    await r.send("/v1/paper/portfolio", { headers: u.auth });
+    expect(await count("SELECT version AS n FROM paper_accounts WHERE address = ?1", u.address)).toBe(v);
+  });
+
+  describe("T-PD-05 finding 6: a restart is one transition", () => {
+    const commitDirect = (u: Session, journey: number, amount: number, ts: number) =>
+      env.DB.prepare("INSERT INTO capital_commitments (address, journey, amount_micro_usd, committed_ts, legacy) VALUES (?1, ?2, ?3, ?4, 0)").bind(u.address, journey, amount, ts).run();
+
+    it("an order racing a restart never lands in the ended journey", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+      await bar(H);
+      expect((await place(r, u)).status).toBe(201); // journey 1 has an account
+      await r.send(`/v1/paper/positions/${(await env.DB.prepare("SELECT id FROM orders WHERE address = ?1").bind(u.address).first<{ id: string }>())!.id}/close`, { method: "POST", headers: u.auth });
+      // the restart's commitment lands between the order's read and its write
+      let armed = true;
+      const db = new Proxy(env.DB, {
+        get(t, k) {
+          if (k === "batch") return async (stmts: D1PreparedStatement[]) => {
+            if (armed && stmts.length >= 3) { armed = false; await commitDirect(u, 2, 4_000 * USD, T.now); } // the account write (the limiter batch has 2)
+            return t.batch(stmts);
+          };
+          const v = (t as any)[k];
+          return typeof v === "function" ? v.bind(t) : v;
+        },
+      });
+      const a = createApp({ now: () => T.now, fetch: rpc.fn });
+      const res = await a.request("/v1/paper/orders", { method: "POST", headers: { "content-type": "application/json", ...u.auth, "idempotency-key": "race-order-abcdefgh" }, body: JSON.stringify(order()) }, { ...env, ...BASE, ...PROD, DB: db } as any);
+      expect(armed).toBe(false);
+      expect(res.status).toBe(201);
+      const placed = (await res.json()) as { id: string };
+      const acc = await env.DB.prepare("SELECT epoch, journey FROM paper_accounts WHERE address = ?1").bind(u.address).first<{ epoch: number; journey: number }>();
+      expect(acc!.journey).toBe(2);
+      const o = await env.DB.prepare("SELECT epoch, status FROM orders WHERE id = ?1").bind(placed.id).first<{ epoch: number; status: string }>();
+      expect(o).toEqual({ epoch: acc!.epoch, status: "PENDING" }); // in journey 2's ledger, not cancelled with journey 1
+      const h = await summaries(r, u);
+      expect(h.journeys.find((j: any) => j.journey === 1)).toMatchObject({ orders_total: 1, orders_open_at_end: 0 });
+    });
+
+    it("an interrupted rollover is completed before a history read answers", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+      await bar(H);
+      expect((await place(r, u)).status).toBe(201);
+      await commitDirect(u, 2, 4_000 * USD, T.now); // the commit's follow-up write never ran
+      const h = await summaries(r, u);
+      expect(h.current_journey).toBe(2);
+      expect(h.journeys.map((j: any) => j.journey)).toEqual([1]);
+    });
+
+    it("a bar arriving after the cutoff does not move the ended journey; marks stop at the cutoff", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+      await bar(H);
+      const o = await place(r, u);
+      T.now = H + 2 * HOUR + 100;
+      await bar(H + 2 * HOUR, P, P + USD, P - USD / 2, P); // the first bar opening after the order (opens at H + 1 h): fills at its open
+      expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json.orders[0].status).toBe("OPEN");
+      const cutoff = T.now + 10;
+      await commitDirect(u, 2, 4_000 * USD, cutoff);
+      await bar(H + 3 * HOUR, P, 103 * USD, P, 103 * USD); // after the cutoff: would hit the target and move the mark
+      T.now = H + 3 * HOUR + 600;
+      expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json.journey).toBe(2);
+      const old = await env.DB.prepare("SELECT status, cancel_reason, exit_reason FROM orders WHERE id = ?1").bind(o.json.id).first<any>();
+      expect(old).toEqual({ status: "CANCELLED", cancel_reason: "USER_CANCELLED", exit_reason: null });
+      const s = (await summaries(r, u)).journeys.find((j: any) => j.journey === 1);
+      expect(s).toMatchObject({ ended_ts: cutoff, realized_pnl_micro_usd: 0, orders_open_at_end: 1 });
+      expect(s.final_equity_micro_usd).toBeLessThan(2_500 * USD); // marked at the last close before the cutoff (fees paid), not at 103
+    });
+
+    it("counts at the end come from the state after advancement up to the cutoff", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+      await bar(H);
+      expect((await place(r, u)).status).toBe(201);
+      await bar(H + 2 * HOUR, P, P + USD, P - USD / 2, P); // fills
+      await bar(H + 3 * HOUR, P, 103 * USD, P, 103 * USD); // hits the target before the cutoff
+      await commitDirect(u, 2, 4_000 * USD, H + 3 * HOUR + 60);
+      T.now = H + 3 * HOUR + 600;
+      const s = (await summaries(r, u)).journeys.find((j: any) => j.journey === 1);
+      expect(s).toMatchObject({ orders_total: 1, orders_open_at_end: 0 });
+      expect(s.realized_pnl_micro_usd).toBeGreaterThan(0);
+    });
+  });
+
+  it("T-PD-05 finding 5: cleanup never resets a journey; losses, fees and lifetime counts survive 200 idle days", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+    await bar(H);
+    const o = await place(r, u);
+    await bar(H + 2 * HOUR, P, P + USD, P - USD / 2, P); // fills
+    await bar(H + 3 * HOUR, P, P, 98 * USD, 98 * USD); // stop at 99: a realized loss, fees on both sides
+    T.now = H + 3 * HOUR + 600;
+    const before = (await r.send("/v1/paper/portfolio", { headers: u.auth })).json;
+    expect(before.orders[0]).toMatchObject({ id: o.json.id, status: "CLOSED", exit_reason: "SL" });
+    expect(before.realized_pnl_micro_usd).toBeLessThan(0);
+    expect(before.fees_paid_micro_usd).toBeGreaterThan(0);
+
+    T.now += 200 * 86_400;
+    const swept = await runPaperCleanup(env.DB, T.now);
+    expect(swept).toMatchObject({ accounts: 0, orders: 1 }); // the finished order row is pruned; the account (the journey) is kept
+    const s = await session(r, u);
+    const after = (await r.send("/v1/paper/portfolio", { headers: s.auth })).json;
+    for (const k of ["journey", "starting_cash_micro_usd", "cash_micro_usd", "equity_micro_usd", "realized_pnl_micro_usd", "fees_paid_micro_usd"]) expect(after[k], k).toBe(before[k]);
+    expect(after.orders).toEqual([]);
+
+    const { res } = await memoCommit(r, s, 4_000 * USD, true);
+    expect(res.status).toBe(201);
+    const h = (await summaries(r, s)).journeys.find((j: any) => j.journey === 1);
+    expect(h).toMatchObject({ orders_total: 1, final_cash_micro_usd: before.cash_micro_usd, realized_pnl_micro_usd: before.realized_pnl_micro_usd, fees_paid_micro_usd: before.fees_paid_micro_usd });
+    // the order count of journey 1 came from the account, not from the pruned rows; the new journey starts at zero
+    expect(await count("SELECT epoch_orders AS n FROM paper_accounts WHERE address = ?1", u.address)).toBe(0);
+  });
+
+  it("T-PD-05 finding 3: a commitment needs both endpoints to agree; a disagreement commits nothing, is recorded, and the nonce stays usable", async () => {
+    const second = "https://second-capital.rpc.invalid";
+    const entries2 = new Map<string, Entry>();
+    const rpc2 = fakeRpc(entries2, { fail: null });
+    const first = rpc;
+    rpc = { calls: first.calls, fn: ((input: RequestInfo | URL, init?: RequestInit) => (String(input) === second ? rpc2.fn(input, init) : first.fn(input, init))) as typeof fetch };
+    const r = appWith({ ...PROD, SOLANA_RPC_URL_2: second });
+    const u = await session(r);
+    const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+    const sig = txSig();
+    entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: T.now }) }); // the second endpoint has not seen it
+    T.now += 15;
+    const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth);
+    expect([res.status, res.json.code]).toEqual([503, "RPC_DISAGREEMENT"]);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
+    expect(await env.DB.prepare("SELECT purpose, address, seen FROM rpc_disagreements WHERE signature = ?1").bind(sig).first()).toEqual({ purpose: "capital", address: u.address, seen: 1 });
+    entries2.set(sig, entries.get(sig)!);
+    expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth)).status).toBe(201);
+  });
+
+  it("T-PD-05 addendum: a version 1 memo transaction is a final 422 TX_VERSION_UNSUPPORTED; nothing written, the nonce stays usable", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+    const v1 = txSig();
+    entries.set(v1, { status: "finalized", version1: true, tx: memoTx({ sig: v1, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
+    T.now += 15;
+    const res = await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: v1 }, u.auth);
+    expect([res.status, res.json.code]).toEqual([422, "TX_VERSION_UNSUPPORTED"]);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE nonce = ?1 AND used_ts IS NULL", ch.json.nonce)).toBe(1);
+    const v0 = txSig(); // the same message sent again as a version 0 transaction
+    entries.set(v0, { status: "finalized", tx: memoTx({ sig: v0, signer: u.address, memo: ch.json.memo, blockTime: T.now }) });
+    expect((await r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: v0 }, u.auth)).status).toBe(201);
+  });
+
+  describe("QAS recheck P1.2: the commitment window, both boundaries", () => {
+    async function memoAt(r: ReturnType<typeof appWith>, u: Session, blockTimeOf: (issued: number, expires: number) => number) {
+      const issued = T.now;
+      const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, u.auth);
+      const sig = txSig();
+      entries.set(sig, { status: "finalized", tx: memoTx({ sig, signer: u.address, memo: ch.json.memo, blockTime: blockTimeOf(issued, ch.json.expires_ts) }) });
+      return { ch: ch.json, sig, commit: () => r.post("/v1/paper/capital/commit", { nonce: ch.json.nonce, tx_signature: sig }, u.auth) };
+    }
+
+    it("a block time ahead of the backend clock is retryable, the nonce stays unused, and it commits once backend time catches up", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      const m = await memoAt(r, u, (issued) => issued + 30);
+      T.now += 29;
+      const res = await m.commit();
+      expect([res.status, res.json.code]).toEqual([409, "TX_NOT_FINALIZED"]);
+      expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE nonce = ?1 AND used_ts IS NULL", m.ch.nonce)).toBe(1);
+      expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1", u.address)).toBe(0);
+      T.now += 1;
+      expect((await m.commit()).status).toBe(201);
+    });
+
+    it("lower bound: issue time minus 120 s is accepted, one second earlier is TX_TOO_OLD", async () => {
+      for (const [skew, status] of [[121, 422], [120, 201]] as const) {
+        const r = appWith(PROD);
+        const u = await session(r);
+        const m = await memoAt(r, u, (issued) => issued - skew);
+        const res = await m.commit();
+        expect(res.status, `-${skew}`).toBe(status);
+        if (status === 422) expect(res.json.code).toBe("TX_TOO_OLD");
+      }
+    });
+
+    it("upper bound: exactly the message's expiry is accepted, one second later is CAPITAL_NONCE_EXPIRED", async () => {
+      for (const [late, status] of [[1, 409], [0, 201]] as const) {
+        T.now = H + 600;
+        const r = appWith(PROD);
+        let u = await session(r);
+        const m = await memoAt(r, u, (_issued, expires) => expires + late);
+        T.now = m.ch.expires_ts + 30; // reported late, within the 24 h grace for a memo
+        u = await session(r, u);
+        const res = await r.post("/v1/paper/capital/commit", { nonce: m.ch.nonce, tx_signature: m.sig }, u.auth);
+        expect(res.status, `+${late}`).toBe(status);
+        if (status === 409) expect(res.json.code).toBe("CAPITAL_NONCE_EXPIRED");
+      }
+    });
+  });
+
+  it("every account read carries the journey number", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json.journey).toBeNull();
+    expect((await r.send("/v1/paper/capital", { headers: u.auth })).json.journey).toBeNull();
+    expect((await summaries(r, u)).current_journey).toBeNull();
+    await memoCommit(r, u, 2_500 * USD);
+    expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json.journey).toBe(1);
+    expect((await r.send("/v1/paper/capital", { headers: u.auth })).json.journey).toBe(1);
+    expect((await summaries(r, u)).current_journey).toBe(1);
+    const j = await r.send("/v1/paper/journeys", { headers: u.auth });
+    expect(j.headers.get("cache-control")).toBe("private, no-store");
+    expect((await r.send("/v1/paper/journeys")).status).toBe(401);
+  });
+});
