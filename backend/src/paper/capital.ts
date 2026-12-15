@@ -4,7 +4,7 @@
 import { ApiError } from "../lib/errors.ts";
 import { base58Decode, base64Decode, bytesEqual, randomBytes, sha256Hex, toHex } from "../lib/encoding.ts";
 import { COMPUTE_BUDGET_PROGRAM, finalizedTransaction, MEMO_PROGRAMS, type Rpc, type Tx, validTxSignature } from "../lib/solana.ts";
-import { type Clock, latestCommitment, syncAccount } from "./paper.ts";
+import { type Clock, completeTransition, latestCommitment } from "./paper.ts";
 
 export const CAPITAL_NONCE_TTL_S = 900; // time to approve and land the memo transaction
 /** A memo transaction that landed before its message expired may still be reported this long after (app or server unreachable). */
@@ -133,6 +133,15 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
   const now = clock();
   const row = nonce ? await db.prepare("SELECT address, journey, amount_micro_usd, message, issued_ts, expires_ts, used_ts FROM capital_nonces WHERE nonce = ?1").bind(nonce).first<NonceRow>() : null;
   if (!row || row.address !== address) throw new ApiError(422, "CAPITAL_NONCE_UNKNOWN", "Unknown commitment request. Ask for a new one.");
+  // T-PD-05 finding 6: a retry of the same commit (same nonce, same transaction) is idempotent: it completes the journey transition
+  // if that is still pending and answers as the first time did.
+  if (row.used_ts !== null && txSig !== undefined) {
+    const done = await db.prepare("SELECT tx_signature FROM capital_commitments WHERE address = ?1 AND nonce = ?2").bind(address, nonce).first<{ tx_signature: string | null }>();
+    if (done?.tx_signature === txSig) {
+      await completeTransition(db, address, clock);
+      return capitalView(db, env, address);
+    }
+  }
   const current = await latestCommitment(db, address);
   if ((current?.journey ?? 0) >= row.journey) throw new ApiError(409, "CAPITAL_ALREADY_COMMITTED", "This journey's capital is already committed and cannot be changed.");
   if (row.used_ts !== null) throw new ApiError(409, "CAPITAL_NONCE_USED", "This commitment request was already used.");
@@ -197,14 +206,16 @@ export async function commitCapital(db: D1Database, env: CapitalEnv, rpc: Rpc | 
     if (cur?.used_ts != null) throw new ApiError(409, "CAPITAL_NONCE_USED", "This commitment request was already used.");
     throw new ApiError(409, "CAPITAL_NONCE_EXPIRED", "This commitment request has expired. Ask for a new one.");
   }
-  // Close the previous journey now if the wallet has an account in it. The commitment is already recorded, so a failure here must
-  // not report the commit as failed: the next account read or write applies the same rollover.
-  if (row.journey > 1) await syncAccount(db, address, clock).catch(() => undefined);
+  // Close the previous journey before answering (T-PD-05 finding 6). The commitment is recorded and blocks orders in the old journey
+  // (the account write is fenced on it); if the closing write keeps losing races this answers a retryable conflict, and a retry of
+  // this same commit completes it and answers 201.
+  if (row.journey > 1) await completeTransition(db, address, clock);
   return capitalView(db, env, address);
 }
 
 /** The read-only history: every ended journey's summary, newest first, and the current journey number. */
-export async function journeyHistory(db: D1Database, address: string) {
+export async function journeyHistory(db: D1Database, address: string, clock: Clock) {
+  await completeTransition(db, address, clock); // T-PD-05 finding 6: history never skips a pending transition
   const current = await latestCommitment(db, address);
   const rows = await db.prepare(
     `SELECT journey, capital_micro_usd, started_ts, ended_ts, final_cash_micro_usd, final_equity_micro_usd, realized_pnl_micro_usd, fees_paid_micro_usd,

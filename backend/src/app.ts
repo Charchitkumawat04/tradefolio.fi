@@ -332,7 +332,7 @@ export function createApp(deps: AppDeps = {}) {
     const now = c.get("now");
     const { address } = await authenticate(c.env, c.req.header("authorization"), now);
     await readThrottle(c.env.DB, address, now);
-    return c.json(await journeyHistory(c.env.DB, address));
+    return c.json(await journeyHistory(c.env.DB, address, clock));
   });
 
   app.post("/v1/paper/capital/challenge", async (c) => {

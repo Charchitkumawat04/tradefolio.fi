@@ -644,6 +644,91 @@ describe("kill switch: numbered journeys", () => {
     expect(await count("SELECT version AS n FROM paper_accounts WHERE address = ?1", u.address)).toBe(v);
   });
 
+  describe("T-PD-05 finding 6: a restart is one transition", () => {
+    const commitDirect = (u: Session, journey: number, amount: number, ts: number) =>
+      env.DB.prepare("INSERT INTO capital_commitments (address, journey, amount_micro_usd, committed_ts, legacy) VALUES (?1, ?2, ?3, ?4, 0)").bind(u.address, journey, amount, ts).run();
+
+    it("an order racing a restart never lands in the ended journey", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+      await bar(H);
+      expect((await place(r, u)).status).toBe(201); // journey 1 has an account
+      await r.send(`/v1/paper/positions/${(await env.DB.prepare("SELECT id FROM orders WHERE address = ?1").bind(u.address).first<{ id: string }>())!.id}/close`, { method: "POST", headers: u.auth });
+      // the restart's commitment lands between the order's read and its write
+      let armed = true;
+      const db = new Proxy(env.DB, {
+        get(t, k) {
+          if (k === "batch") return async (stmts: D1PreparedStatement[]) => {
+            if (armed && stmts.length >= 3) { armed = false; await commitDirect(u, 2, 4_000 * USD, T.now); } // the account write (the limiter batch has 2)
+            return t.batch(stmts);
+          };
+          const v = (t as any)[k];
+          return typeof v === "function" ? v.bind(t) : v;
+        },
+      });
+      const a = createApp({ now: () => T.now, fetch: rpc.fn });
+      const res = await a.request("/v1/paper/orders", { method: "POST", headers: { "content-type": "application/json", ...u.auth, "idempotency-key": "race-order-abcdefgh" }, body: JSON.stringify(order()) }, { ...env, ...BASE, ...PROD, DB: db } as any);
+      expect(armed).toBe(false);
+      expect(res.status).toBe(201);
+      const placed = (await res.json()) as { id: string };
+      const acc = await env.DB.prepare("SELECT epoch, journey FROM paper_accounts WHERE address = ?1").bind(u.address).first<{ epoch: number; journey: number }>();
+      expect(acc!.journey).toBe(2);
+      const o = await env.DB.prepare("SELECT epoch, status FROM orders WHERE id = ?1").bind(placed.id).first<{ epoch: number; status: string }>();
+      expect(o).toEqual({ epoch: acc!.epoch, status: "PENDING" }); // in journey 2's ledger, not cancelled with journey 1
+      const h = await summaries(r, u);
+      expect(h.journeys.find((j: any) => j.journey === 1)).toMatchObject({ orders_total: 1, orders_open_at_end: 0 });
+    });
+
+    it("an interrupted rollover is completed before a history read answers", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+      await bar(H);
+      expect((await place(r, u)).status).toBe(201);
+      await commitDirect(u, 2, 4_000 * USD, T.now); // the commit's follow-up write never ran
+      const h = await summaries(r, u);
+      expect(h.current_journey).toBe(2);
+      expect(h.journeys.map((j: any) => j.journey)).toEqual([1]);
+    });
+
+    it("a bar arriving after the cutoff does not move the ended journey; marks stop at the cutoff", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+      await bar(H);
+      const o = await place(r, u);
+      T.now = H + 2 * HOUR + 100;
+      await bar(H + 2 * HOUR, P, P + USD, P - USD / 2, P); // the first bar opening after the order (opens at H + 1 h): fills at its open
+      expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json.orders[0].status).toBe("OPEN");
+      const cutoff = T.now + 10;
+      await commitDirect(u, 2, 4_000 * USD, cutoff);
+      await bar(H + 3 * HOUR, P, 103 * USD, P, 103 * USD); // after the cutoff: would hit the target and move the mark
+      T.now = H + 3 * HOUR + 600;
+      expect((await r.send("/v1/paper/portfolio", { headers: u.auth })).json.journey).toBe(2);
+      const old = await env.DB.prepare("SELECT status, cancel_reason, exit_reason FROM orders WHERE id = ?1").bind(o.json.id).first<any>();
+      expect(old).toEqual({ status: "CANCELLED", cancel_reason: "USER_CANCELLED", exit_reason: null });
+      const s = (await summaries(r, u)).journeys.find((j: any) => j.journey === 1);
+      expect(s).toMatchObject({ ended_ts: cutoff, realized_pnl_micro_usd: 0, orders_open_at_end: 1 });
+      expect(s.final_equity_micro_usd).toBeLessThan(2_500 * USD); // marked at the last close before the cutoff (fees paid), not at 103
+    });
+
+    it("counts at the end come from the state after advancement up to the cutoff", async () => {
+      const r = appWith(PROD);
+      const u = await session(r);
+      expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+      await bar(H);
+      expect((await place(r, u)).status).toBe(201);
+      await bar(H + 2 * HOUR, P, P + USD, P - USD / 2, P); // fills
+      await bar(H + 3 * HOUR, P, 103 * USD, P, 103 * USD); // hits the target before the cutoff
+      await commitDirect(u, 2, 4_000 * USD, H + 3 * HOUR + 60);
+      T.now = H + 3 * HOUR + 600;
+      const s = (await summaries(r, u)).journeys.find((j: any) => j.journey === 1);
+      expect(s).toMatchObject({ orders_total: 1, orders_open_at_end: 0 });
+      expect(s.realized_pnl_micro_usd).toBeGreaterThan(0);
+    });
+  });
+
   it("every account read carries the journey number", async () => {
     const r = appWith(PROD);
     const u = await session(r);

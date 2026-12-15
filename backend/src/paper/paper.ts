@@ -128,7 +128,8 @@ async function save(db: D1Database, acc: Account, now: number, token: string, ex
   const results = await db.batch([
     db.prepare(`UPDATE paper_accounts SET epoch = ?2, ledger_json = ?3, active_json = ?4, version = version + 1, last_write = ?5, updated_ts = ?6,
                 starting_cash_micro_usd = ?9, journey = ?10
-                WHERE address = ?1 AND version = ?7 AND (?8 IS NULL OR ${sqlNow(clock)} < ?8)`)
+                WHERE address = ?1 AND version = ?7 AND (?8 IS NULL OR ${sqlNow(clock)} < ?8)
+                  AND ?10 IS COALESCE((SELECT MAX(journey) FROM capital_commitments WHERE address = ?1), ?10)`)
       .bind(acc.address, acc.epoch, JSON.stringify(acc.ledger), acc.active ? JSON.stringify(acc.active) : null, token, now, acc.version, deadline, acc.starting, acc.journey),
     ...extra,
   ]);
@@ -179,13 +180,20 @@ async function advance(db: D1Database, acc: Account, now: number, token: string)
  * a new epoch, a fresh ledger at the new capital) and its final figures go to a read-only summary. A journey that never had an
  * account row (committed and ended without trading) is summarized from its commitment. Every statement needs the write token.
  */
-async function rollJourney(db: D1Database, acc: Account, now: number, token: string): Promise<D1PreparedStatement[]> {
-  if (acc.version < 0 || acc.journey === null) return [];
+async function journeyCommitments(db: D1Database, acc: Account): Promise<{ own: Commitment | undefined; later: Commitment[] }> {
+  if (acc.version < 0 || acc.journey === null) return { own: undefined, later: [] };
   const rows = (await db.prepare("SELECT journey, amount_micro_usd AS amount, committed_ts AS committedTs FROM capital_commitments WHERE address = ?1 AND journey >= ?2 ORDER BY journey")
     .bind(acc.address, acc.journey).all<Commitment>()).results;
-  const later = rows.filter((r) => r.journey > acc.journey!);
-  if (later.length === 0) return [];
-  const own = rows.find((r) => r.journey === acc.journey);
+  return { own: rows.find((r) => r.journey === acc.journey), later: rows.filter((r) => r.journey > acc.journey!) };
+}
+
+/**
+ * T-PD-05 finding 6: the old journey is closed as of its cutoff (the next commitment's time). The caller has advanced it only up to
+ * that cutoff; the mark is the last usable close at or before it; the open count comes from this same post-advance state.
+ */
+async function rollJourney(db: D1Database, acc: Account, cutoff: number, token: string, own: Commitment | undefined, later: Commitment[]): Promise<D1PreparedStatement[]> {
+  if (later.length === 0 || acc.journey === null) return [];
+  const now = cutoff;
   const guard = "WHERE EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?13)";
   const summary = (journey: number, epoch: number | null, capital: number, started: number, ended: number, cash: number, equity: number, pnl: number, fees: number, total: number, open: number) =>
     db.prepare(`INSERT OR IGNORE INTO journey_summaries (address, journey, epoch, capital_micro_usd, started_ts, ended_ts, final_cash_micro_usd, final_equity_micro_usd,
@@ -196,10 +204,11 @@ async function rollJourney(db: D1Database, acc: Account, now: number, token: str
     const m = await db.prepare("SELECT c FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1").bind(acc.active.meta.market_id, now).first<{ c: number }>();
     mark = m?.c ?? acc.ledger.reservation.position.entryPrice;
   }
-  const counts = await db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(status IN ('PENDING','OPEN')), 0) AS open FROM orders WHERE address = ?1 AND epoch = ?2")
-    .bind(acc.address, acc.epoch).first<{ total: number; open: number }>();
+  // Orders are never created by advancement, so the stored count is complete; whether one is still open comes from the advanced state.
+  const counts = await db.prepare("SELECT COUNT(*) AS total FROM orders WHERE address = ?1 AND epoch = ?2").bind(acc.address, acc.epoch).first<{ total: number }>();
+  const openAtEnd = acc.active && (acc.active.order.status === "PENDING" || acc.active.order.status === "OPEN") ? 1 : 0;
   const stmts = [summary(acc.journey, acc.epoch, acc.starting, own?.committedTs ?? 0, later[0]!.committedTs, acc.ledger.cashMicroUsd, equityMicroUsd(acc.ledger, mark),
-    acc.ledger.realizedPnlMicroUsd, acc.ledger.feesPaidMicroUsd, counts?.total ?? 0, counts?.open ?? 0)];
+    acc.ledger.realizedPnlMicroUsd, acc.ledger.feesPaidMicroUsd, counts?.total ?? 0, openAtEnd)];
   for (let i = 0; i < later.length - 1; i++) {
     const j = later[i]!;
     stmts.push(summary(j.journey, null, j.amount, j.committedTs, later[i + 1]!.committedTs, j.amount, j.amount, 0, 0, 0, 0));
@@ -218,11 +227,27 @@ async function rollJourney(db: D1Database, acc: Account, now: number, token: str
   return stmts;
 }
 
-/** Everything that is due without a command: bar advancement, then any journey rollover. */
+/**
+ * Everything that is due without a command: bar advancement, then any journey rollover. When a later commitment exists, the old
+ * journey is advanced only up to that commitment's time (its cutoff), never through `now` (T-PD-05 finding 6).
+ */
 async function catchUp(db: D1Database, acc: Account, now: number, token: string) {
-  const adv = await advance(db, acc, now, token);
-  const roll = await rollJourney(db, acc, now, token);
+  const { own, later } = await journeyCommitments(db, acc);
+  const cutoff = later.length > 0 ? Math.min(now, later[0]!.committedTs) : now;
+  const adv = await advance(db, acc, cutoff, token);
+  const roll = await rollJourney(db, acc, cutoff, token, own, later);
   return { stmts: [...adv.stmts, ...roll], dirty: adv.dirty || roll.length > 0 };
+}
+
+/**
+ * T-PD-05 finding 6: complete any pending journey transition, then confirm it is complete. A wallet whose stored account is behind
+ * its latest commitment is answered with a retryable conflict, never with a success or a history that skips the transition.
+ */
+export async function completeTransition(db: D1Database, address: string, clock: Clock): Promise<void> {
+  await syncAccount(db, address, clock);
+  const s = await db.prepare("SELECT a.journey AS stored, (SELECT MAX(journey) FROM capital_commitments WHERE address = ?1) AS latest FROM paper_accounts a WHERE a.address = ?1")
+    .bind(address).first<{ stored: number | null; latest: number | null }>();
+  if (s && s.latest !== null && s.stored !== s.latest) throw new ApiError(409, "CONFLICT", "The portfolio changed at the same time. Try again.");
 }
 
 /**
@@ -321,7 +346,7 @@ async function snapshotPortfolio(db: D1Database, address: string, clock: Clock) 
  * render from a snapshot. A lost advancement race is not an error for a read: whoever won persisted it.
  */
 export async function getPortfolio(db: D1Database, address: string, clock: Clock) {
-  await syncAccount(db, address, clock);
+  await completeTransition(db, address, clock);
   return snapshotPortfolio(db, address, clock);
 }
 
