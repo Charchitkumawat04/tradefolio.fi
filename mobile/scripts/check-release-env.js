@@ -3,7 +3,8 @@
 // Fails (exit 1) when the environment a release build would see could send the session bearer somewhere it should not go:
 //   - EXPO_PUBLIC_DEVICE_LOOPBACK is set to anything (it is for device-test builds only);
 //   - EXPO_PUBLIC_API_URL is missing, or is not a bare https origin (no http, no path, no credentials);
-//   - EXPO_PUBLIC_API_ORIGIN_PIN is set and the API URL is not exactly that origin.
+//   - EXPO_PUBLIC_API_ORIGIN_PIN is set and the API URL is not exactly that origin;
+//   - EXPO_PUBLIC_DIARY_PAYWALL is not set explicitly to 0, 1, true or false (T-PD-10).
 // A missing pin is reported but does not fail: set it to the deployed Worker's origin for the final build.
 // Values are read the way Expo reads them: the shell first, then .env.production.local, .env.local, .env.production, .env.
 // Only the API URL, the pin and the names of offending variables are ever printed.
@@ -15,7 +16,12 @@ const path = require('node:path')
 
 const dir = path.resolve(process.argv[2] || path.join(__dirname, '..'))
 const FILES = ['.env.production.local', '.env.local', '.env.production', '.env']
-const NAMES = ['EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_API_ORIGIN_PIN', 'EXPO_PUBLIC_DEVICE_LOOPBACK', 'EXPO_PUBLIC_DIARY_PAYWALL']
+const NAMES = [
+  'EXPO_PUBLIC_API_URL',
+  'EXPO_PUBLIC_API_ORIGIN_PIN',
+  'EXPO_PUBLIC_DEVICE_LOOPBACK',
+  'EXPO_PUBLIC_DIARY_PAYWALL',
+]
 
 function parseEnvFile(text) {
   const out = {}

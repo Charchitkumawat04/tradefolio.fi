@@ -10,6 +10,7 @@ import { useSession } from '@/features/auth/session-store'
 import { useSignOut } from '@/features/auth/use-auth'
 import { clearDiscipline } from '@/features/discipline/store'
 import { clearSeenBlocks } from '@/features/discipline/summary-seen'
+import { PAYWALL } from '@/features/discipline/use-access'
 import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
@@ -235,7 +236,8 @@ export function ProfileScreen() {
           label="Licences"
           onPress={() => router.push('/profile/licences')}
         />
-        <PlanAccessRow onNotActive={() => router.push('/diary')} />
+        {/* T-PD-10: with the diary paywall off, no route to payment. */}
+        {PAYWALL ? <PlanAccessRow onNotActive={() => router.push('/diary')} /> : null}
         <Divider />
         <Row
           detail="Plan, diary, preferences, challenges, onboarding"

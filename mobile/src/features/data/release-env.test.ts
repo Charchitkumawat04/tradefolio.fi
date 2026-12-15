@@ -34,7 +34,9 @@ describe('check:release-env: the diary paywall flag is set on purpose (T-PD-10, 
 
   it('passes when it is set explicitly, from the shell or an .env file', () => {
     for (const v of ['0', '1', 'true', 'false']) expect(run({ ...GOOD, EXPO_PUBLIC_DIARY_PAYWALL: v }).code, v).toBe(0)
-    expect(run({ EXPO_PUBLIC_API_URL: GOOD.EXPO_PUBLIC_API_URL }, { '.env': 'EXPO_PUBLIC_DIARY_PAYWALL=1\n' }).code).toBe(0)
+    expect(
+      run({ EXPO_PUBLIC_API_URL: GOOD.EXPO_PUBLIC_API_URL }, { '.env': 'EXPO_PUBLIC_DIARY_PAYWALL=1\n' }).code,
+    ).toBe(0)
   })
 })
 
@@ -79,8 +81,15 @@ describe('check:release-env (A08)', () => {
 
   it('reads the .env files Expo would read: a loopback flag there fails the check too', () => {
     expect(run(GOOD, { '.env.production': 'EXPO_PUBLIC_DEVICE_LOOPBACK=true\n' }).code).toBe(1)
+    // T-PD-10: the paywall flag must be set too; here it comes from the same file.
     expect(
-      run({}, { '.env': 'EXPO_PUBLIC_API_URL="https://tradefolio-api.example.workers.dev"\n# comment\n' }).code,
+      run(
+        {},
+        {
+          '.env':
+            'EXPO_PUBLIC_API_URL="https://tradefolio-api.example.workers.dev"\n# comment\nEXPO_PUBLIC_DIARY_PAYWALL=0\n',
+        },
+      ).code,
     ).toBe(0)
     expect(run({}, { '.env.local': 'EXPO_PUBLIC_API_URL=http://localhost:8787\n' }).code).toBe(1)
   })
