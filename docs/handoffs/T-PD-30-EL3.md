@@ -47,3 +47,17 @@ Commands in `mobile/`:
 - **First message.** The fixed first message (`local`) is never sent, as before; this is now tested here too.
 - **Refused history.** `400 COACH_BAD_HISTORY` maps to `kind: 'reset'`. The screen clears the chat, drops any late reply and shows exactly "Chat reset. Start again."
 - **Checks after the addition:** tsc 0, lint 0, vitest 99 files / 1571 tests.
+
+## T-PD-37 finding 1 (app): signing reservation
+
+- **Attempt id.** `capital/restart-attempt.ts` makes one `attempt_id` per reviewed note (wallet + nonce): 32 characters, matching the contract's 16 to 64 of `[A-Za-z0-9_-]`.
+  - It is kept in MMKV before it is used, so a wallet decline, a retry or a cold restart reuses it. If it cannot be saved, nothing is reserved or signed.
+  - It is stored with the pending record as `capital.attemptId`; a malformed one makes the record unreadable.
+- **Requests.**
+  - The pre-sign refresh of a paid restart sends `reserve: { attempt_id }`. The note shown on screen sends none.
+  - The commit sends `attempt_id`.
+- **409 `RESTART_SIGNING_IN_PROGRESS`.**
+  - On the refresh, the wallet is not opened. The screen shows exactly "A restart is already being signed for this wallet. Wait {m} min and try again. Do not approve it twice." Minutes come from `retry_after_s`, rounded up, at least 1.
+  - On the commit, the answer is retried (Check again), never a refusal.
+- **Coach.** After `git merge main` the consent text names OpenAI, at disclosure version 2, and the branch has no Anthropic code.
+- **Checks:** tsc 0, lint 0, vitest 102 files / 1608 tests.
