@@ -3,7 +3,7 @@
 import { ApiError } from "../lib/errors.ts";
 import { admit } from "../lib/limits.ts";
 import { entitlement, type PayEnv } from "../pay/subscription.ts";
-import { COACH_FALLBACK, isAdvice, signReply, verifyReply } from "./guard.ts";
+import { CLASSIFIER_PROMPT, classifierSaysNo, COACH_FALLBACK, isAdvice, signReply, verifyReply } from "./guard.ts";
 import { COACH_SYSTEM_PROMPT } from "./prompt.ts";
 
 export interface CoachEnv extends PayEnv {
@@ -19,6 +19,7 @@ export const COACH_TIMEOUT_MS = 25_000;
 /** 30 replies per wallet per UTC day (the limiter's day windows start at 00:00 UTC); a global ceiling bounds the provider bill. */
 export const COACH_DAILY = { wallet: { max: 30, windowS: 86_400 }, global: { max: 3_000, windowS: 86_400 } } as const;
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
+const CLASSIFIER_TOKENS = 3; // T-PD-37
 const MAX_REPLY_TOKENS = 600; // T-PD-32; temperature stays at the model default
 
 type Message = { role: "user" | "assistant"; content: string; reply_sig?: unknown };
@@ -93,6 +94,38 @@ export async function coachReply(db: D1Database, env: CoachEnv, fetchFn: typeof 
     messages: [{ role: "system", content: COACH_SYSTEM_PROMPT }, { role: "user", content: data }, ...messages],
   };
 
+  const answer = await askOpenAI(fetchFn, key, payload, timeoutMs, true);
+  if (typeof answer !== "string" || answer.trim() === "") throw new ApiError(502, "COACH_UPSTREAM_ERROR", "No reply. Try again.");
+  let reply: string = answer;
+  // T-PD-32/37: an instruction to trade, a prediction or a promise never reaches the user. Only the fact is logged, never the text.
+  if (isAdvice(reply)) {
+    console.warn("coach: reply replaced by the fallback (pattern)");
+    reply = COACH_FALLBACK;
+  } else {
+    // T-PD-37: a second, independent check that fails closed. One more call, on the reply text alone, inside this request's limits.
+    let verdict: unknown;
+    try {
+      verdict = await askOpenAI(fetchFn, key, {
+        model, max_completion_tokens: CLASSIFIER_TOKENS,
+        messages: [{ role: "system", content: CLASSIFIER_PROMPT }, { role: "user", content: reply }],
+      }, timeoutMs, false);
+    } catch {
+      verdict = undefined;
+    }
+    if (!classifierSaysNo(verdict)) {
+      console.warn("coach: reply replaced by the fallback (classifier)");
+      reply = COACH_FALLBACK;
+    }
+  }
+  const text = reply.slice(0, COACH_MAX_REPLY_CHARS); // a reply the app can always send back
+  return { reply: text, reply_sig: await signReply(key, address, text) };
+}
+
+/**
+ * One chat-completions call. Returns the first choice's text (or undefined). On a network error or timeout it throws COACH_TIMEOUT /
+ * COACH_UPSTREAM_ERROR; on an error status it logs only the status and the provider's code and type (`log`), then throws.
+ */
+async function askOpenAI(fetchFn: typeof fetch, key: string, payload: unknown, timeoutMs: number, log: boolean): Promise<unknown> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   let res: Response;
@@ -115,21 +148,13 @@ export async function coachReply(db: D1Database, env: CoachEnv, fetchFn: typeof 
       code = String(err?.code ?? "").slice(0, 60);
       type = String(err?.type ?? "").slice(0, 60);
     } catch { /* no body */ }
-    console.log(`coach upstream status=${res.status} code=${code} type=${type}`);
+    if (log) console.log(`coach upstream status=${res.status} code=${code} type=${type}`);
+    else console.log(`coach classifier status=${res.status} code=${code} type=${type}`);
     throw new ApiError(502, "COACH_UPSTREAM_ERROR", "No reply. Try again.");
   }
-  let reply: unknown;
   try {
-    reply = ((await res.json()) as any)?.choices?.[0]?.message?.content;
+    return ((await res.json()) as any)?.choices?.[0]?.message?.content;
   } catch {
-    reply = undefined;
+    return undefined;
   }
-  if (typeof reply !== "string" || reply.trim() === "") throw new ApiError(502, "COACH_UPSTREAM_ERROR", "No reply. Try again.");
-  // T-PD-32: an instruction to trade, a prediction or a promise never reaches the user. Only the fact is logged, never the text.
-  if (isAdvice(reply)) {
-    console.warn("coach: reply replaced by the fallback");
-    reply = COACH_FALLBACK;
-  }
-  const text = (reply as string).slice(0, COACH_MAX_REPLY_CHARS); // a reply the app can always send back
-  return { reply: text, reply_sig: await signReply(key, address, text) };
 }
