@@ -465,6 +465,8 @@ export function Segmented<K extends string>({
         borderRadius: radius.full,
         flexDirection: 'row',
         minHeight: MIN_TOUCH,
+        // T-PD-29: nothing is ever drawn outside the rounded track.
+        overflow: 'hidden',
       }}
     >
       {options.map((o) => {
@@ -479,13 +481,21 @@ export function Segmented<K extends string>({
             style={{ flex: 1, minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, padding: space[1] }}
           >
             {({ pressed }) => (
+              // T-PD-29: on the phone a segment that became active after a tap was drawn as a sharp white rectangle,
+              // while the one active from the start was the correct pill. The same view was going from no background
+              // to a white one. So the pill is now its own native view (`collapsable={false}`) and is mounted afresh
+              // when the segment becomes active or stops being active (`key`): every active segment is drawn the way
+              // the first one is.
               <View
+                collapsable={false}
+                key={active ? 'on' : 'off'}
                 style={{
                   alignItems: 'center',
                   backgroundColor: active ? color.paper : pressed ? color.line : 'transparent',
                   borderRadius: radius.full,
                   flex: 1,
                   justifyContent: 'center',
+                  overflow: 'hidden',
                   paddingHorizontal: 10,
                 }}
               >

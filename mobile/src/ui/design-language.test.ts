@@ -172,6 +172,49 @@ describe('T-PD-25 one design language', () => {
     })
   })
 
+  describe('T-PD-29: one segmented pill, and an empty ring that can be seen', () => {
+    it('every segmented control is the one in ui/primitives; its active pill is rounded, inset and drawn afresh', () => {
+      const seg = prim.slice(prim.indexOf('export function Segmented'), prim.indexOf('// ---------- status'))
+      // The track clips, so nothing shows outside its rounded ends.
+      expect(seg).toMatch(/borderRadius: radius\.full,\s+flexDirection: 'row',\s+minHeight: MIN_TOUCH,[^}]*overflow: 'hidden',/)
+      // Inset: the cell pads the pill by 4 dp on every side.
+      expect(seg).toContain('padding: space[1] }}')
+      // The pill: its own native view, mounted afresh when it becomes active, always fully rounded.
+      expect(seg).toContain('collapsable={false}')
+      expect(seg).toContain("key={active ? 'on' : 'off'}")
+      expect(seg).toMatch(/backgroundColor: active \? color\.paper : pressed \? color\.line : 'transparent',\s+borderRadius: radius\.full,/)
+      // No screen draws its own: the three the founder saw and every other use import this one.
+      for (const file of [
+        'features/play/play-screen.tsx',
+        'features/paper/new-trade-screen.tsx',
+        'features/paper/ticket-form.tsx',
+        'features/learn/lesson-screen.tsx',
+        'features/discover/market-screen.tsx',
+        'features/signals/signal-screen.tsx',
+        'features/profile/futures-screen.tsx',
+        'features/discipline/plan-screen.tsx',
+      ]) {
+        expect(read(file), file).toMatch(/import \{[^}]*\bSegmented\b[^}]*\} from '@\/ui\/primitives'/)
+      }
+    })
+
+    it('the empty profit and loss ring keeps 3 : 1 against the page and against a white card', () => {
+      const ring = read('features/paper/pnl-ring.tsx')
+      expect(ring).toContain('export const RING_TRACK = color.lineStrong')
+      expect(ring).toContain('stroke={RING_TRACK}')
+      expect(ring).not.toContain('stroke={color.paperSunk}')
+      for (const stop of gradient.page.stops) {
+        expect(contrast(color.lineStrong, stop.color), stop.color).toBeGreaterThanOrEqual(3)
+      }
+      expect(contrast(color.lineStrong, color.paper)).toBeGreaterThanOrEqual(3)
+      // What it was: about 1 : 1 on the page.
+      expect(contrast(color.paperSunk, gradient.page.stops[0].color)).toBeLessThan(1.1)
+      // The empty track is still not mistaken for a result: both segments stand apart from it.
+      expect(color.lineStrong).not.toBe(color.up)
+      expect(color.lineStrong).not.toBe(color.down)
+    })
+  })
+
   describe('hero and quick actions', () => {
     it('Hero: a small label above one large centred figure, read as one thing', () => {
       const hero = card.slice(card.indexOf('export function Hero'), card.indexOf('export function Hero') + 1200)
