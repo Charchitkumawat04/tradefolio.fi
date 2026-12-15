@@ -228,9 +228,10 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     chain.blockhashValid = [true, false]
     const flow = createWalletTxFlow(deps())
     await flow.start({ amount: 1 })
-    expect(flow.getState().status).toBe('expired') // the commitment: the endpoint's expiry at confirmed decides
+    // T-PD-17 (b), changed: an expiry plus a lookup miss no longer clears the record; it stays unresolved.
+    expect(flow.getState().status).toBe('unconfirmed')
     expect(flow.getState().notSent).toBeNull()
-    expect(store.load('capital', wallet.address)).toBeNull()
+    expect(store.load('capital', wallet.address)).not.toBeNull()
   })
 
   it('a network failure while sending keeps the record and waits; an expired blockhash with no status means not landed', async () => {
@@ -239,9 +240,10 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     chain.blockhashValid = [false]
     const flow = createWalletTxFlow(deps())
     await flow.start({ amount: 1 })
-    expect(flow.getState().status).toBe('expired')
+    // T-PD-17 (b), changed: "not landed" is not proven by an expired blockhash and no status; the record stays.
+    expect(flow.getState().status).toBe('unconfirmed')
     expect(posted).toHaveLength(0)
-    expect(store.load('capital', wallet.address)).toBeNull()
+    expect(store.load('capital', wallet.address)).not.toBeNull()
   })
 
   it('a transaction that failed on chain is reported, not posted', async () => {
@@ -331,6 +333,10 @@ describe('the wallet transaction flow (shared by the commitment and the payment)
     expect(chain.sent).toHaveLength(0)
     flow.forget()
     expect(flow.getState().status).toBe('idle')
+    // T-PD-17 (b): leaving the screen never deletes it: the next start still finds it and signs nothing.
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('unknown')
+    expect(chain.sent).toHaveLength(0)
   })
 
   it('a second tap while one is in flight does nothing', async () => {
@@ -509,15 +515,19 @@ describe("T-PD-10 F1: a payment's record is never cleared on the RPC endpoint's 
     expect(chain.sent).toHaveLength(1)
   })
 
-  it('"expired" only when the backend also answers TX_NOT_FOUND; then the record is cleared', async () => {
+  // T-PD-17 (b), changed from T-PD-10: a lookup miss does not prove it never landed, so expiry plus TX_NOT_FOUND no
+  // longer clears the record. It stays, unresolved, and blocks a new signature.
+  it('expiry plus TX_NOT_FOUND keeps the record unresolved; a second tap sends nothing', async () => {
     chain.sendError = new Error('network')
     wrongAnswer()
     postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
     const flow = createWalletTxFlow(payDeps())
     await flow.start({ amount: 1 })
     expect(posted).toHaveLength(1)
-    expect(flow.getState().status).toBe('expired')
-    expect(store.load('payment', wallet.address)).toBeNull()
+    expect(flow.getState().status).toBe('unconfirmed')
+    expect(store.load('payment', wallet.address)).not.toBeNull()
+    await flow.start({ amount: 1 })
+    expect(posted).toHaveLength(1)
   })
 
   it('"failed on chain" only when the backend also answers TX_FAILED', async () => {
@@ -559,14 +569,15 @@ describe('T-PD-13: a restart moves 5 USDC, so its record too waits for the backe
     await flow.start({ amount: 1 })
     expect(chain.sent).toHaveLength(1)
   })
-  it('cleared once the backend also says TX_NOT_FOUND after the expiry', async () => {
+  // T-PD-17 (b), changed from T-PD-13: not cleared on expiry plus TX_NOT_FOUND; it stays unresolved.
+  it('kept when the backend also says TX_NOT_FOUND after the expiry', async () => {
     chain.statuses = [null]
     chain.blockhashValid = [false]
     postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
     const flow = createWalletTxFlow(deps({ backendVerdict: verdict }))
     await flow.start({ amount: 1 })
-    expect(flow.getState().status).toBe('expired')
-    expect(store.load('capital', wallet.address)).toBeNull()
+    expect(flow.getState().status).toBe('unconfirmed')
+    expect(store.load('capital', wallet.address)).not.toBeNull()
   })
 })
 
@@ -679,5 +690,81 @@ describe('T-PD-17 (a): the reviewed terms are on the flow from the moment the wa
     await flow.start({ amount: 1 })
     expect(seen).toEqual({ capital: { amountMicroUsd: 1, endsJourney: 1, journey: 2, nonce: 'n'.repeat(32), restartFee: fee } })
     expect(posted[0]!.capital!.restartFee).toEqual(fee)
+  })
+})
+
+describe('T-PD-17 (b): evidence is never erased (QA T-PD-14 recheck P1.2 traces)', () => {
+  const verdict = (e: unknown) =>
+    e instanceof ApiError ? (e.code === 'TX_NOT_FOUND' ? 'not-found' : e.code === 'TX_FAILED' ? 'failed' : null) : null
+  const restartAfterMisses = async () => {
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const again = createWalletTxFlow(deps({ backendVerdict: verdict }))
+    again.resume()
+    await again.checkAgain()
+    const afterCheck = again.getState().status
+    await again.start({ amount: 1 })
+    return Object.assign(again, { afterCheck })
+  }
+
+  it("trace 1: finalized but the 'final' save threw; 503; restart; missing history, invalid blockhash, 404: kept, one send", async () => {
+    const s = store
+    const throwing = { ...s, save: (p: PendingTx) => { if (p.stage === 'final') throw new Error('disk full'); s.save(p) } }
+    postResult = () => Promise.reject(new ApiError(503, 'RPC_UNAVAILABLE', 'x'))
+    const first = createWalletTxFlow(deps({ backendVerdict: verdict, store: throwing }))
+    await first.start({ amount: 1 })
+    expect(first.getState().status).toBe('unconfirmed')
+    expect(store.load('capital', wallet.address)).not.toBeNull()
+
+    const again = await restartAfterMisses()
+    expect(store.load('capital', wallet.address)).not.toBeNull()
+    expect(again.getState().status).toBe('unconfirmed')
+    expect(chain.sent).toHaveLength(1)
+  })
+
+  it('a failed final save still counts as final in this session: a later 404 is held, never cleared', async () => {
+    const s = store
+    const throwing = { ...s, save: (p: PendingTx) => { if (p.stage === 'final') throw new Error('disk full'); s.save(p) } }
+    postResult = () => Promise.reject(new ApiError(404, 'TX_NOT_FOUND', 'x'))
+    const flow = createWalletTxFlow(deps({ backendVerdict: verdict, store: throwing }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('held')
+    expect(store.load('capital', wallet.address)).not.toBeNull()
+  })
+
+  it('trace 2: confirmed (not finalized) before a restart is saved, and later misses never clear it: one send', async () => {
+    chain.statuses = [{ confirmationStatus: 'confirmed', err: null }]
+    postResult = () => Promise.reject(new ApiError(503, 'RPC_UNAVAILABLE', 'x'))
+    const first = createWalletTxFlow(deps({ backendVerdict: verdict }))
+    await first.start({ amount: 1 })
+    expect(first.getState().status).toBe('unconfirmed')
+    const saved = store.load('capital', wallet.address)
+    expect(saved !== null && saved !== 'unreadable' && saved.stage).toBe('landed')
+
+    const again = await restartAfterMisses()
+    expect(again.afterCheck).toBe('held')
+    const kept = store.load('capital', wallet.address)
+    expect(kept !== null && kept !== 'unreadable' && kept.stage).toBe('landed')
+    expect(chain.sent).toHaveLength(1)
+  })
+
+  it('without a backend verdict too, expiry never clears a send', async () => {
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    const flow = createWalletTxFlow(deps())
+    await flow.start({ amount: 1 })
+    expect(store.load('capital', wallet.address)).not.toBeNull()
+    expect(flow.getState().status).not.toBe('expired')
+  })
+
+  it('positive reconciliation still clears: the backend records it', async () => {
+    const again = await restartAfterMisses()
+    postResult = async () => 'recorded'
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    await again.checkAgain()
+    expect(again.getState().status).toBe('done')
+    expect(store.load('capital', wallet.address)).toBeNull()
   })
 })
