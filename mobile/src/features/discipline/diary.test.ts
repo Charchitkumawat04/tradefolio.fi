@@ -23,7 +23,7 @@ import {
 
 const PASS: CheckRow[] = [
   { id: 'size', name: 'Size', state: 'pass', text: '' },
-  { id: 'loss', name: 'Loss at the stop', state: 'pass', text: '' },
+  { id: 'loss', name: 'Loss limit at the stop, before fees', state: 'pass', text: '' },
   { id: 'trades', name: 'Trades today', state: 'pass', text: '' },
   { id: 'hours', name: 'My hours', state: 'pass', text: '' },
 ]

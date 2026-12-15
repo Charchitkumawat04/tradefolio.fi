@@ -267,7 +267,7 @@ export function planFacts(p: TradingPlan): PlanFact[] {
   }
   // Above 5% of capital, compared exactly: limit × 20 > capital.
   if (limit !== null && cap !== null && cap > 0 && limit * 20 > cap && f.maxLossPctTenths !== null) {
-    out.push({ group: 'limits', text: `One trade at your limit loses ${tenths(f.maxLossPctTenths)}% of your capital.` })
+    out.push({ group: 'limits', text: `Your loss limit is ${tenths(f.maxLossPctTenths)}% of your capital.` })
   }
   const trades = p.maxTradesPerDay
   if (has(trades) && Number.isInteger(trades) && margin !== null && avail !== null && trades * margin > avail) {

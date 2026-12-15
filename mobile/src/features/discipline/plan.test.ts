@@ -93,7 +93,7 @@ describe('planFacts: (b).5, arithmetic only, never advice', () => {
   it('a loss limit above 5% of capital', () => {
     expect(planFacts({ ...PLAN, maxLossPerTradeUsd: 80 })).toContainEqual({
       group: 'limits',
-      text: 'One trade at your limit loses 8.0% of your capital.',
+      text: 'Your loss limit is 8.0% of your capital.',
     })
   })
 

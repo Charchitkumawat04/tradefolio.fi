@@ -12,9 +12,17 @@ import { Field } from '@/ui/field'
 import { Banner, Button, Icon, type IconName, Note } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import { canPlace, type CheckOutcome, defaultChip, preTradeCheck, type RowState, tradesToday } from './check'
+import {
+  canPlace,
+  type CheckOutcome,
+  defaultChip,
+  exitDifferences,
+  preTradeCheck,
+  type RowState,
+  tradesToday,
+} from './check'
 import { applyOrder, buildEntry } from './diary'
-import { pct1, planFigures } from './plan'
+import { planFigures } from './plan'
 import { useJourney } from './seams'
 import { addEntry, currentPlan, getDiscipline, markPlanOffered, newEntryId, removeEntry, updateEntry } from './store'
 import { useDiaryAccess } from './use-access'
@@ -220,15 +228,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   }
 
   const p = planV.plan
-  const sl = signal.sl_pct ?? 0
-  const tp = signal.tp_pct ?? 0
-  const stopDiffers =
-    signal.sl_pct !== undefined &&
-    signal.tp_pct !== undefined &&
-    p.stopLossPct !== null &&
-    p.takeProfitPct !== null &&
-    (Math.round(p.stopLossPct * 100) !== Math.round(sl * 10_000) ||
-      Math.round(p.takeProfitPct * 100) !== Math.round(tp * 10_000))
+  const exitDiffs = exitDifferences(p, signal.sl_pct, signal.tp_pct)
 
   const block = (
     <View style={{ gap: space[3] }}>
@@ -255,9 +255,9 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
               </T>
             </View>
           </View>
-          {r.id === 'loss' && stopDiffers ? (
+          {r.id === 'loss' && exitDiffs.length > 0 ? (
             <T style={{ marginLeft: 26, marginTop: 4 }} variant="meta">
-              {`This signal's stop is ${pct1(sl * 100)} and its target ${pct1(tp * 100)}. Your plan says ${pct1(p.stopLossPct!)} and ${pct1(p.takeProfitPct!)}. The paper order uses the signal's.`}
+              {`${exitDiffs.join(' ')} The paper order uses the signal's.`}
             </T>
           ) : null}
         </View>

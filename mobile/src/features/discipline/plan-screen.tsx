@@ -274,14 +274,14 @@ function PlanEditor() {
       <T tone={color.muted} variant="note">
         The app will not place a paper order past these two.
       </T>
-      {num('maxLossPerTradeUsd', 'Most I will lose on one trade', '$', '0.00', {
+      {num('maxLossPerTradeUsd', 'Loss limit at the stop, before fees', '$', '0.00', {
         computed: fig.maxLossPctTenths !== null ? `That is ${tenths(fig.maxLossPctTenths)}% of your capital.` : null,
         extra: pendingLossNote,
       })}
       {num('maxTradesPerDay', 'Most trades in a day', '', '0', {
         computed:
           fig.dayLossMicro !== null && fig.dayLossPctTenths !== null && plan.maxTradesPerDay !== null
-            ? `If all ${plan.maxTradesPerDay} hit the limit, the day loses ${microUsd(fig.dayLossMicro)}, ${tenths(fig.dayLossPctTenths)}% of your capital.`
+            ? `${plan.maxTradesPerDay} × ${usd(plan.maxLossPerTradeUsd!)} = ${microUsd(fig.dayLossMicro)} (${tenths(fig.dayLossPctTenths)}% of capital) at the stop, before fees.`
             : null,
         extra: pendingTradesNote,
         helper: 'A day runs midnight to midnight, your time.',

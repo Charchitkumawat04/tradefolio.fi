@@ -16,8 +16,10 @@ import {
   inCoinWindow,
   localDayStart,
   MICRO,
+  pct1,
   planFigures,
   timeLabel,
+  toBp,
   toMicro,
   type TodayLimits,
   type TradingPlan,
@@ -70,7 +72,8 @@ export interface CheckInput {
 
 export const ROW_NAME: Record<RowId, string> = {
   hours: 'My hours',
-  loss: 'Loss at the stop',
+  // A check at the signal's stop before fees, never "the most I can lose" (T-PD-08 B3).
+  loss: 'Loss limit at the stop, before fees',
   size: 'Size',
   trades: 'Trades today',
 }
@@ -127,7 +130,7 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
       id: 'loss',
       name: ROW_NAME.loss,
       state: lossOk ? 'pass' : 'hard',
-      text: `${microUsd(loss)} before fees, ${lossOk ? 'within' : 'above'} your ${microUsd(limit)} limit.`,
+      text: `${microUsd(loss)} at this signal's stop, ${lossOk ? 'within' : 'above'} your ${microUsd(limit)} limit.`,
     },
     {
       id: 'trades',
@@ -186,6 +189,21 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
     rows,
     rules,
   }
+}
+
+/**
+ * Each of the signal's exits that differs from the plan's, as its own sentence (T-PD-08 B3, UXR P2.7). Either plan exit
+ * may be empty; an empty one is not compared. Signal exits are fractions (0.015), plan exits per cents (1.5).
+ */
+export function exitDifferences(p: TradingPlan, slFrac: number | undefined, tpFrac: number | undefined): string[] {
+  const out: string[] = []
+  if (slFrac !== undefined && p.stopLossPct !== null && toBp(p.stopLossPct) !== Math.round(slFrac * 10_000)) {
+    out.push(`This signal's stop is ${pct1(slFrac * 100)}; your plan says ${pct1(p.stopLossPct)}.`)
+  }
+  if (tpFrac !== undefined && p.takeProfitPct !== null && toBp(p.takeProfitPct) !== Math.round(tpFrac * 10_000)) {
+    out.push(`This signal's target is ${pct1(tpFrac * 100)}; your plan says ${pct1(p.takeProfitPct)}.`)
+  }
+  return out
 }
 
 /** The order may be sent: one line of reasoning, no hard limit passed, and a break confirmed. */
