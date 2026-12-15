@@ -1,17 +1,8 @@
 import { router } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { BackHandler, Image, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
-import Animated, {
-  Easing,
-  FadeInUp,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated'
+import { BackHandler, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { setLocal } from '@/features/local/local-store'
@@ -20,15 +11,18 @@ import { Button, Icon } from '@/ui/primitives'
 import { MIN_TOUCH } from '@/ui/shared-sizes'
 import { T } from '@/ui/text'
 
-import { MASCOT_NAME, primaryButton, progressText, SKIP, SMALL_PRINT, type Step, STEPS, stepBubble, TOTAL_STEPS } from './copy'
+import { primaryButton, progressText, SKIP, SMALL_PRINT, type Step, STEPS, stepBubble, TOTAL_STEPS } from './copy'
+import { Folio, FOLIO_STAGE } from './folio'
+import { looksAtChoices, stepMood } from './folio-moods'
 import { FINISHED } from './gate'
 
 // T-PD-19: the first-run mascot onboarding, the eight paradoxes (docs/tasks/T-PD-19.md). One idea per screen: Folio
 // with a speech bubble, a progress bar, one big pinned button. Works signed out and offline; nothing is scored or stored
 // except "finished". Replayed from Profile ("The 8 paradoxes"), where finishing goes back instead of to Discover.
+//
+// T-PD-20: Folio is drawn in code (folio.tsx) and changes face with the screen (folio-moods.ts). The two PNGs in
+// assets/mascot stay in the repo but are no longer bundled.
 
-const HERO = require('../../../assets/mascot/mascot-hero.png') as number
-const AVATAR = require('../../../assets/mascot/mascot-avatar.png') as number
 const AVATAR_SIZE = 96
 const HERO_MAX = 240
 
@@ -138,20 +132,21 @@ function Progress({ at }: { at: number }) {
   )
 }
 
-/** Folio bobs gently, 4 dp over 1.6 s; still with reduced motion. */
-function Bob({ children }: { children: React.ReactNode }) {
-  const reduced = useReducedMotion()
-  const y = useSharedValue(0)
-  useEffect(() => {
-    if (reduced) {
-      y.value = 0
-      return
-    }
-    const half = { duration: 800, easing: Easing.inOut(Easing.sin) }
-    y.value = withRepeat(withSequence(withTiming(-4, half), withTiming(0, half)), -1)
-  }, [reduced, y])
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }))
-  return <Animated.View style={style}>{children}</Animated.View>
+/** The soft green rounded stage Folio stands on. It has the size the mascot image had, so the layout does not move. */
+function Stage({ size, children }: { size: number; children: React.ReactNode }) {
+  return (
+    <View
+      style={{
+        backgroundColor: FOLIO_STAGE,
+        borderCurve: 'continuous',
+        borderRadius: size >= 200 ? 32 : 28,
+        height: size,
+        width: size,
+      }}
+    >
+      {children}
+    </View>
+  )
 }
 
 /** The speech bubble; its text is the screen's heading. It fades and rises in 180 ms when its words change. */
@@ -192,14 +187,9 @@ function HeroScreen({ step }: { step: Extract<Step, { kind: 'hero' }> }) {
           </T>
         ) : null}
       </View>
-      <Bob>
-        <Image
-          accessibilityIgnoresInvertColors
-          accessibilityLabel={`${MASCOT_NAME}, the tradefolio.fi mascot`}
-          source={HERO}
-          style={{ borderRadius: 32, height: size, width: size }}
-        />
-      </Bob>
+      <Stage size={size}>
+        <Folio mood={stepMood(step.id, false)} size={size} />
+      </Stage>
     </View>
   )
 }
@@ -218,14 +208,9 @@ function QuestionScreen({
   return (
     <>
       <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: space[4] }}>
-        <Bob>
-          <Image
-            accessibilityIgnoresInvertColors
-            accessibilityLabel={MASCOT_NAME}
-            source={AVATAR}
-            style={{ borderRadius: AVATAR_SIZE / 2, height: AVATAR_SIZE, width: AVATAR_SIZE }}
-          />
-        </Bob>
+        <Stage size={AVATAR_SIZE}>
+          <Folio lookDown={looksAtChoices(chosen, checked)} mood={stepMood(step.id, checked)} size={AVATAR_SIZE} />
+        </Stage>
         <Bubble tail="left" text={stepBubble(step, checked)} />
       </View>
       <View accessibilityRole="radiogroup" style={{ gap: space[3] }}>

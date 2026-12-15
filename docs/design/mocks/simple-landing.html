@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>tradefolio.fi · simple landing (T-DT-12 mock)</title>
+<link rel="stylesheet" href="simple.css" />
+</head>
+<!-- Mock for the founder's approval. Every figure is one the published page or the app already shows:
+     the ETH example (docs/design/evidence/app-before/23-signal-noedge-p1.png), 0 of 24, version 0.1.3, 48.6 MB,
+     and the two SHA-256 values checked by QAS in docs/reviews/qa/T-DT-06.md. -->
+<body class="lp">
+  <header class="wrap lp-top">
+    <a class="wm" href="#top"><i data-i="check"></i>tradefolio.fi</a>
+    <nav><a href="#how">How it works</a><a href="#found">Research</a><a href="#faq">Questions</a></nav>
+    <a class="link" href="#get">Download</a>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <h1 class="t-display">Question every trading edge.</h1>
+          <p class="lede">Live signals for SOL, BTC and ETH, each checked against five years of hourly prices, after costs.</p>
+          <a class="btn" href="#get"><i data-i="dl"></i>Download for Android</a>
+          <p class="under">Free. No trading happens in the app. Paper trades are virtual.</p>
+        </div>
+        <figure class="example">
+          <figcaption>An example the app published on 12 Dec 2026</figcaption>
+          <div class="sig">
+            <p class="sig-over"><img class="coin" src="../../../mobile/src/assets/icons/coins/eth.svg" alt="" /><b>ETH</b> 15:00 UTC</p>
+            <p class="sig-claim">Price broke above its 24h high</p>
+            <p class="grade"><i data-i="minus"></i>Rule triggered · No edge after costs</p>
+            <p class="sub muted">Checked on 2,781 past cases, 2020–2025. This time the stop was hit first.</p>
+            <p class="notice">Historical research, not financial advice. Past results don’t guarantee future results. You decide and trade at your own risk in other apps.</p>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="wrap">
+        <h2>How it works</h2>
+        <ol class="steps">
+          <li><span class="n">1</span><h3>A rule triggers</h3><p>A fixed condition on the hourly price of SOL, BTC or ETH.</p></li>
+          <li><span class="n">2</span><h3>We check it against history</h3><p>Its past cases from 2020–2025, replayed with fees, spread and slippage.</p></li>
+          <li><span class="n">3</span><h3>You practise without money</h3><p>History challenges and paper trades. Virtual only: no deposits, payouts or prizes.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="found" class="found">
+      <div class="wrap">
+        <h2>What the research found</h2>
+        <div>
+          <p class="big num">0 of 24</p>
+          <p class="big-l">rule–coin pairs passed the test.</p>
+        </div>
+        <p class="body">Eight rules, each tested on SOL, BTC and ETH hourly prices from 2020–2025, after costs. Each trigger in the app shows its own verdict.</p>
+      </div>
+    </section>
+
+    <section id="get" class="get">
+      <div class="wrap">
+        <div>
+          <h2>Get the app</h2>
+          <p class="body">Free APK for Android phones and the Solana Seeker. Version 0.1.3, 48.6 MB.</p>
+          <a class="btn" href="#"><i data-i="dl"></i>Download for Android</a>
+        </div>
+        <details>
+          <summary>Check the file before you install<i data-i="down"></i></summary>
+          <div class="ans">
+            <ol>
+              <li>On a computer, run <code>shasum -a 256 tradefolio-fi.apk</code> on macOS or Linux, or <code>certutil -hashfile tradefolio-fi.apk SHA256</code> on Windows.</li>
+              <li>Compare the result with the APK hash below, character by character. If it differs, delete the file and don’t install it.</li>
+              <li>Optional: <code>apksigner verify --print-certs tradefolio-fi.apk</code> prints the signing certificate hash to compare with the second value.</li>
+            </ol>
+            <div class="hash"><b>APK SHA-256, version 0.1.3</b>ad80a110c9291e27fcfb325f1dd021a65b0773e0bf7fe728885d226356320dc8</div>
+            <div class="hash"><b>Signing certificate SHA-256</b>fbad4bb13ed6b3bf3366b9f527d5474b771fb8650dad306050e91f3555ad60ca</div>
+            <p>The first time, Android asks you to allow installs from your browser.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section id="faq" class="faq">
+      <div class="wrap">
+        <h2>Questions</h2>
+        <div class="faq-list">
+          <details><summary>Is it free?<i data-i="down"></i></summary><div class="ans"><p>Yes. Nothing is for sale, and risk and cost information is never behind a paywall.</p></div></details>
+          <details><summary>Is this financial advice?<i data-i="down"></i></summary><div class="ans"><p>No. tradefolio.fi is historical research and paper trading, not financial advice. It never places, routes or signs a trade for you. Past results don’t guarantee future results. You decide and trade at your own risk in other apps.</p></div></details>
+          <details><summary>Does it hold my money?<i data-i="down"></i></summary><div class="ans"><p>No. It never holds funds and never signs for you. An in-app swap is planned but switched off in this version until its security review is complete.</p></div></details>
+          <details><summary>Do I need to sign in?<i data-i="down"></i></summary><div class="ans"><p>Only for the paper portfolio. Browsing signals and playing history challenges work without signing in. The paper portfolio needs a sign-in with a Solana wallet, which saves your paper trades to your wallet address. Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase.</p></div></details>
+          <details><summary>How does a paper trade fill?<i data-i="down"></i></summary><div class="ans"><p>An order is a virtual fill at the next hourly open plus modelled slippage, with fees charged on both sides. Paper trades are virtual: no deposits, payouts or prizes.</p></div></details>
+          <details><summary>How was each rule tested?<i data-i="down"></i></summary><div class="ans">
+            <p>Each rule was written down before testing, with its entry, two stop-and-target plans and a 24-hour time limit. Levels that were not tested are not offered.</p>
+            <p>Eligible past triggers in the study window, 2020–2025, were replayed on hourly candles with fees, spread and slippage modelled. Each ended at the target, at the stop, or at the 24-hour limit. When one hourly candle crosses both the stop and the target, and the order inside that hour is unknown, the stop counts first.</p>
+            <p>The rules were ranked on 2020–2023 prices, and the best one for each coin was then checked on 2024–2025. All three failed that check after costs, so the sealed final test was never opened.</p>
+            <p>Each live trigger is stored with a hash when it is published and scored later from real candles, losses included.</p></div></details>
+          <details><summary>What are the limits?<i data-i="down"></i></summary><div class="ans"><ul>
+            <li>Prices are CoinGecko hourly data, an aggregated index, not one exchange’s order book.</li>
+            <li>Results start from a reference entry at the next hourly open. Your own fill would differ.</li>
+            <li>Outcome percentages are shares of past cases, not a probability.</li></ul></div></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a class="wm" href="#top"><i data-i="check"></i>tradefolio.fi</a>
+      <p class="notice">Past results don’t guarantee future results.</p>
+      <div class="links">
+        <a href="#">Source on GitHub</a>
+        <a href="#">Release notes</a>
+        <a href="#">Data provided by CoinGecko</a>
+      </div>
+      <p>© 2026 tradefolio.fi · Updated 13 Dec 2026</p>
+    </div>
+  </footer>
+  <script src="simple.js"></script>
+</body>
+</html>

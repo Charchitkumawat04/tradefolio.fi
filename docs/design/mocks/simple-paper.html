@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=390" />
+<title>Play, paper portfolio · simple (T-DT-12 mock)</title>
+<link rel="stylesheet" href="simple.css" />
+</head>
+<!-- Two states in one file. Default: signed out (what docs/design/evidence/app-before/43-play-paper-signed-out-p1.png
+     shows today). ?in=1: signed in with a new, untouched portfolio. $10,000.00 is the starting virtual cash the server
+     gives every account (backend/src/paper/paper.ts, STARTING_CASH_MICRO_USD). No trade or result is invented. -->
+<body class="app">
+  <div class="screen">
+    <div class="status"></div>
+    <div class="head"><h1 class="t-title">Play</h1></div>
+    <div class="seg"><span>Challenges</span><span class="on">Paper portfolio</span></div>
+
+    <div id="out">
+      <h2 class="t-title2" style="margin-top:32px">Practise with virtual money</h2>
+      <p style="margin-top:8px" class="muted">Paper trades are virtual. No deposits, payouts or prizes.</p>
+      <span class="btn" style="margin-top:24px"><i data-i="wallet"></i>Sign in with wallet</span>
+      <p class="t-cap" style="margin-top:12px;text-align:center">Saves your paper trades to your wallet address. Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase.</p>
+      <p class="group-h">Before you start</p>
+      <a class="row"><span class="grow t-head">How a paper trade fills</span><i data-i="chev"></i></a>
+      <a class="row"><span class="grow t-head">Fees and slippage</span><i data-i="chev"></i></a>
+    </div>
+
+    <div id="in" hidden>
+      <p class="t-cap" style="margin-top:28px">Virtual equity</p>
+      <p class="num" style="font-size:34px;line-height:40px;font-weight:600;letter-spacing:-0.02em">$10,000.00</p>
+      <p class="t-cap" style="margin-top:4px">Virtual money. No deposits, payouts or prizes.</p>
+      <div style="margin-top:16px">
+        <div class="kv"><span>Cash</span><span>$10,000.00</span></div>
+        <div class="kv"><span>Open paper trades</span><span>0</span></div>
+      </div>
+      <p style="margin-top:28px" class="t-head">No paper trades yet.</p>
+      <p class="muted" style="margin-top:4px">Open any signal and choose a plan to place one.</p>
+      <span class="btn" style="margin-top:20px">Browse signals</span>
+      <p class="group-h">About paper trades</p>
+      <a class="row"><span class="grow t-head">How a paper trade fills</span><i data-i="chev"></i></a>
+      <a class="row"><span class="grow t-head">Reset portfolio</span><i data-i="chev"></i></a>
+    </div>
+  </div>
+  <nav class="tabs" data-on="play"></nav>
+  <script src="simple.js"></script>
+  <script>
+    if (new URLSearchParams(location.search).has('in')) { document.getElementById('out').hidden = true; document.getElementById('in').hidden = false; }
+  </script>
+</body>
+</html>

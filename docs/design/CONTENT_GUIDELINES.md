@@ -1,8 +1,10 @@
 # CONTENT_GUIDELINES.md: how tradefolio.fi writes
 
-Direction: **Checked**. Owner: DL. Task T-DT-03, Part B, 2026-12-13.
+Direction: **the simple screens, in the green look. App only.** Owner: DL. Tasks T-DT-03 Part B and T-DT-12 Part B, 2026-12-13.
 
-These rules cover every word a user reads, in the app and on the website. Looks are in `DESIGN.md`. Brand character is in `BRAND.md`. Product facts, and the notices that must appear, are in `PRODUCT.md`, `AGENTS.md` rule 11 and ADR 0003.
+**What changed in this revision:** section 2 (one voice and the word budgets, in place of "Two voices"), the icons in 3.2, section 11 (the website) and section 12. The founder asked for the green look "while keeping the wording and UX intact", so nothing here changes a word of the simple mocks.
+
+These rules cover every word a user reads in the app. The website's words are handled in task T-DT-13 (section 11). Looks are in `DESIGN.md`. Brand character is in `BRAND.md`. Product facts, and the notices that must appear, are in `PRODUCT.md`, `AGENTS.md` rule 11 and ADR 0003.
 
 Where this file quotes a string that already exists in the code, the file and line are given. Where it proposes a new string, it says "proposed".
 
@@ -22,21 +24,37 @@ Every sentence has to pass three tests:
 
 When plain and exact pull against each other, keep the exact fact and explain the word.
 
-## 2. Two voices
+## 2. One voice, few words
 
-The product has two speakers (`DESIGN.md` section 1). They are written differently as well as drawn differently.
+The Checked version of this file had two voices, a printed claim and a note in blue. The simple revision has one. A signal is four short lines (`DESIGN.md` 7.2), and each has one job.
 
-| | The rule (serif) | The check (pencil blue) |
+| Line | Says | Form | Example |
+|---|---|---|---|
+| What the rule saw | What happened in the price | Past tense, the app's own words, no full stop on a row | "Price broke above its 24h high" |
+| The grade | What the test found | One of the four fixed phrases of 3.2 | "Rule triggered · No edge after costs" |
+| The notice | What this is not | The fixed card notice of 3.3 | "Historical research, not financial advice." |
+
+- **What a rule saw is a report, never an instruction.** The row does not say "Long" or "go long". The evidence screen shows the plan (entry, target, stop, time limit), and "Long only · 1×" is in "How this plan did before". Every rule in the app is long only.
+- **The grade never predicts.** It reports what the test found. It does not say what will happen or what to do.
+- Everything else (buttons, labels, settings, errors) is short and literal, with no opinion.
+
+**Every screen has a word budget.** It is counted on the first view of the screen, without scrolling. A word is a run of characters between spaces that holds a letter or a digit; text inside a chart is not counted; a closed disclosure counts as its title.
+
+| Screen | Budget | In the mock |
 |---|---|---|
-| Who | A trading rule, a market event, or the user's answer | tradefolio.fi |
-| Says | What happened, or what is claimed | What the history shows about it |
-| Tense | Past for the event, present for the claim | Past |
-| Form | A full sentence, with a full stop | A verdict, then one or two full sentences |
-| Example | "Price broke above its 24h high." "The rule says go long." "You said: up." | "No edge after costs" "Checked on 2,781 past cases, 2020–2025. This time the stop was hit first." |
+| Discover | 90 | 87 |
+| Signal evidence | 60 | 60 |
+| Play, a challenge | 40 | 36 |
+| Play, after the answer | 50 | 46 |
+| Paper portfolio, signed out | 60 | 59 |
+| Paper portfolio, signed in and new | 50 | 49 |
+| Profile | 55 | 51 |
+| Paper order sheet | 70 | not mocked |
+| First run | 45 | not mocked |
 
-- **The rule never sounds certain on our behalf.** It is always reported: "The rule says…", never "Go long".
-- **The check never predicts.** It reports the record and what happened this time. It does not say what will happen or what to do.
-- Everything else (buttons, labels, settings, errors) is the neutral system voice: short, literal, no opinion.
+- The founder's first target for Discover was 60. It is 87 because each of three signals carries its grade and its notice (AGENTS.md rule 11); the founder has seen the mock and called it "decent enough".
+- **A new line of text has to take the place of one that is there.**
+- **Words are moved, not dropped, when they are material.** `docs/design/MOBILE_IA.md` 7.7 lists what must stay in view. Detail that is not on that list goes one tap away, behind a disclosure whose title says what is inside ("How it is scored", "Fees and slippage").
 
 ## 3. Wording that is fixed
 
@@ -50,16 +68,16 @@ These strings are set by `PRODUCT.md`, `AGENTS.md` or an ADR. Do not reword, sho
 
 From ADR 0003 §2 and `mobile/src/features/signals/signal-types.ts:22-58`.
 
-| Grade | First line (kind) | Verdict | Read out as | Mark |
+| Grade | First part (kind) | Verdict | Shown and read out as | Icon |
 |---|---|---|---|---|
-| `EVIDENCE_QUALIFIED` | Signal | Evidence-qualified | "Signal · Evidence-qualified" | Tick |
-| `PENDING` | Rule triggered | Evaluation pending | "Rule triggered · Evaluation pending" | Clock |
-| `INSUFFICIENT_EVIDENCE` | Rule triggered | Not enough history to judge | "Rule triggered · Not enough history to judge" | Dash |
-| `NO_EDGE` | Rule triggered | No edge after costs | "Rule triggered · No edge after costs" | Cross |
+| `EVIDENCE_QUALIFIED` | Signal | Evidence-qualified | "Signal · Evidence-qualified" | `circle-check` |
+| `PENDING` | Rule triggered | Evaluation pending | "Rule triggered · Evaluation pending" | `clock` |
+| `INSUFFICIENT_EVIDENCE` | Rule triggered | Not enough history to judge | "Rule triggered · Not enough history to judge" | The icon the app uses for this grade today |
+| `NO_EDGE` | Rule triggered | No edge after costs | "Rule triggered · No edge after costs" | `circle-minus` |
 
 - **Only an evidence-qualified rule carries the label "Signal".** The other three are labelled "Rule triggered". This is the product's central honesty rule: a rule that failed the test is never presented as a plain signal.
 - In running text the feed as a whole may be called "signals", as ADR 0003 and the landing page do, but only when the same sentence says they are checked: "Live signals for SOL, BTC and ETH, each checked against five years of hourly prices, after costs." Never "signals" alone as a promise.
-- The first line and the verdict are one phrase with the " · " separator for a screen reader, even where they are set on two lines.
+- The kind and the verdict are one phrase on one line, with the " · " separator, in bold ink after the icon (`DESIGN.md` 7.1). The icon and the words are ink: a grade is never green or red.
 - "Not enough history" and "No edge" are different findings. One means we could not judge; the other means we judged and it failed. Never merge them, and never write that "every" card says one of them (reviewer note M1, `docs/reviews/ux/T-DT-01.md`).
 
 ### 3.3 The notices
@@ -96,7 +114,7 @@ From ADR 0003 §2 and `mobile/src/features/signals/signal-types.ts:22-58`.
 | win rate, accuracy, success rate | Rule 11: never without the sample and the interval, and "win" frames it as a game | "Target hit first in 34% of 2,781 past cases" |
 | "Signal" as the label of a rule that did not qualify | ADR 0003 | "Rule triggered" |
 | probability, chance, odds, likely | The figures are observed shares of the past | "share of past cases" |
-| buy, sell, enter now, as an instruction from us | We never advise | "The rule says go long." |
+| buy, sell, enter now, as an instruction from us | We never advise | What the rule saw; the plan's direction as a label on the evidence screen ("Long") |
 | alpha, edge (as a promise), smart money, beat the market, profit | Hype | Say what was tested |
 | opportunity, don't miss, now, hurry, hot, trending | Urgency | Nothing. Leave it out. |
 | winning, losing, streak, score, level up | The product does not reward trading | "matched what happened", "went the other way" |
@@ -145,7 +163,6 @@ A number is only as honest as the words around it.
 - **Say it once.** If the heading says it, the first line under it must not repeat it (audit A-18: "Up or down? You decide." above a card that asks the same question).
 - **Address the user as "you"**, and tradefolio.fi as "we" only where a person would ("We only show one when a tested condition appears."). Never "I". The app is not a character.
 - **Lists** are for things that are parallel. Three things in a sentence do not need bullets.
-- Line length on the website: about 70 characters at most.
 
 ## 7. Buttons, links and labels
 
@@ -232,31 +249,32 @@ Not used with users at all: basis points, "R" without its explanation, "n", "tra
 
 ## 11. The website
 
-- **One message:** "Question every trading edge." One action: "Download for Android".
-- **Lead with what the user gets**, not how it is built. "Each signal is checked against five years of hourly prices" comes before any mention of the API, the Worker or the engine.
-- **State the main finding as plainly as the app does:** "0 of 24 rule–coin pairs passed the test." It is the most credible thing on the page.
-- **The page must not claim more than the app shows.** Check every sentence about verdicts, samples and percentages against the current build (reviewer notes M1 and M2).
-- **Nothing is for sale**, so there is no pricing section. One FAQ answer: "Is it free?" "Yes. Nothing is for sale."
-- **An FAQ answer's first sentence is the answer.** Detail follows.
-- **Screenshot alt text** says what the screen shows and its key sentence: "Discover screen: ETH / USD, rule triggered, no edge after costs, checked on 2,781 past cases." Never "screenshot".
-- Keep, once each: the landing notice, the research limits, both SHA-256 values with how to check them, the paper-only statement.
+**The website keeps its existing design, as on `main`, and takes the short messaging of the simple landing mock.** The founder decided this on 2026-12-13: "bring back the old design, but keep the product messaging of the new design." The work is task T-DT-13, owned by the Engineering Lead. Its source for the words is `docs/design/mocks/simple-landing.html`, with `docs/design/SIMPLIFY.md` sections 8 and 10; the packet maps them to the old page's sections.
+
+Sections 3, 4, 5 and 13 of this file apply to every word of the website: the fixed strings, the words we do not use, the rules for numbers, and the checklist. The page must not claim more than the app shows.
 
 ## 12. Proposed wording changes that need A0's approval
 
-None of these changes a number or a claim. Items 1 to 6 are in the approved Checked mock; items 7 to 10 are new here.
+None of these changes a number or a claim. All are for the app.
 
-| # | Today | Proposed | Why |
-|---|---|---|---|
-| 1 | "0 of 24 listed rule–coin pairs are evidence-qualified" | "0 of 24 rule–coin pairs passed the test." | Plain words; the website already says "passed the locked test" |
-| 2 | "1h" | "hourly" | Plain |
-| 3 | "Long" with an arrow | "The rule says go long." | A reported claim, not an instruction |
-| 4 | "Stop hit first · −1.35R after costs" on the card | "This time the stop was hit first." The R figure moves to the evidence screen. | Progressive disclosure |
-| 5 | Filters "SOL / USD", "BTC / USD", "ETH / USD" | "SOL", "BTC", "ETH" | Every pair is against USD |
-| 6 | "Rule triggered · No edge after costs" on one line | The same words on two lines, one phrase for a screen reader | **Still open from Part A: A0 to confirm this satisfies ADR 0003** |
-| 7 | "Evidence-qualified" | Keep for now. Later, consider "Passed the test". | "Evidence-qualified" is the ADR's term but not a plain one. Changing a grade name is A0's decision. |
-| 8 | "Timeout" | "Neither within 24 hours" | Plain |
-| 9 | "627 (331 non-overlapping) … train and validation, descriptive only" | "627 past cases, 2020–2025", with the method one tap away | Audit A-10 |
-| 10 | "Sign in with Solana" (title and button) | "Sign in with wallet"; Solana named in secondary text | The brief; already in T-DT-05 |
+| # | Today | Proposed | Why | State |
+|---|---|---|---|---|
+| 1 | "0 of 24 listed rule–coin pairs are evidence-qualified" | "0 of 24 rule–coin pairs passed the test." | Plain words | Open |
+| 2 | "1h" | "hourly" | Plain | Open |
+| 3 | "Long" with an arrow, on the signal card | Not on the row. "Long only · 1×" is on the evidence screen, in "How this plan did before". | A row reports what the rule saw; it does not instruct | In the mock the founder saw |
+| 4 | "Stop hit first · −1.35R after costs" on the card | Not on the row. On the evidence screen: "This time the stop was hit first.", with the R figure in "More about this case". | Progressive disclosure | In the mock the founder saw |
+| 5 | Filters "SOL / USD", "BTC / USD", "ETH / USD" | "SOL", "BTC", "ETH" | Every pair is against USD | In the mock the founder saw |
+| 6 | "Rule triggered · No edge after costs" in a pill | The same words on one line, with an icon, in bold ink | The words do not change, so ADR 0003 is met as before | In the mock the founder saw |
+| 7 | "Evidence-qualified" | Keep for now. Later, consider "Passed the test". | The ADR's term is not a plain one. Changing a grade name is A0's decision. | Open |
+| 8 | "Timeout" | "Neither within 24 hours" | Plain | Open |
+| 9 | "627 (331 non-overlapping) … train and validation, descriptive only" | "627 past cases, 2020–2025", with the method one tap away | Audit A-10 | Open |
+| 10 | "Sign in with Solana" (title and button) | "Sign in with wallet"; Solana named in secondary text | The brief; already in T-DT-05 | Open |
+
+**New strings in the simple screens.** These are not in the app today. QAS should check them before they ship.
+
+"Real history, date hidden"; "How it is scored"; "More about this case"; "Before you start"; "How a paper trade fills"; "Fees and slippage"; "Virtual equity"; "Open paper trades"; "Open any signal and choose a plan to place one."; "Only saves your paper trades."; "Saves your paper trades to your wallet address."; "What happened"; "More"; "Markets"; "This device"; "Clear data"; "Browse signals"; "Virtual money. No deposits, payouts or prizes."; "Paper trades are virtual. No deposits, payouts or prizes."; "Checked on 2,781 past cases, 2020–2025." (the count and the years come from the data); and "Prices are a CoinGecko index, not a price you can trade at.", which is a shorter form of the existing sentence "Prices are CoinGecko aggregated indices across venues, not prices you could trade at."
+
+The exact place of each is in the mocks (`docs/design/mocks/simple-*.html`) and in `docs/design/SIMPLIFY.md` section 8.
 
 ## 13. Before any text ships
 
