@@ -77,5 +77,9 @@ Leverage is a typed whole number from 1× to 125× (default 1×) with quick butt
 
 - **Stop at 1×:** the stop stays required at 1× as well. The contract needs `sl_price`, and the plan check needs a stop. The packet only requires it above 1×.
 - **Emulator check:** not done. Both new screens need a signed-in wallet, and connecting one is off-limits.
-- **Wording outside my screens:** the diary list and the 20-trade summary still show only the asset. They belong to DL (T-PD-25); `entryPosition()` is ready for them. The Paper portfolio's open-position line belongs to EL3 (T-PD-26).
+- **Wording outside my screens:** done after the T-PD-25 and T-PD-26 merges (`4c0835d`).
+  - The diary list row reads "SOL · Long 3× · date".
+  - The 20-trade summary reads "Positions: Long 1× 12 · Short 3× 5".
+  - The Paper portfolio's open-position line belongs to EL3 (T-PD-26) and is unchanged.
+- **Coach entry:** T-PD-25 replaced the "My plan" row with quick actions, so "Coach" is a card row under them. The icon set has no chat icon.
 - **Funding cost:** none is modelled, and the notice says so.
