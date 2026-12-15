@@ -3,7 +3,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.ts";
 import { COACH_DISCLAIMER, COACH_SYSTEM_PROMPT } from "../src/coach/prompt.ts";
-import { ADVICE_PATTERNS, COACH_FALLBACK, isAdvice, signReply } from "../src/coach/guard.ts";
+import { ADVICE_PATTERNS, CLASSIFIER_PROMPT, COACH_FALLBACK, isAdvice, signReply } from "../src/coach/guard.ts";
 import { b64, H, newWallet, resetDb } from "./helpers.ts";
 
 const enc = new TextEncoder();
@@ -12,9 +12,16 @@ const T = { now: H + 600 };
 type Call = { url: string; init: RequestInit; body: any };
 let calls: Call[] = [];
 let upstream: (call: Call) => Promise<Response>;
+/** T-PD-37: the classifier call (3 output tokens) goes here and to `classCalls`; replies go to `upstream` and `calls` */
+let classifier: (call: Call) => Promise<Response>;
+let classCalls: Call[] = [];
 const ok = (content: unknown) => new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), { status: 200 });
 const fakeFetch: typeof fetch = async (input, init) => {
   const call = { url: String(input), init: init ?? {}, body: init?.body ? JSON.parse(String(init.body)) : null };
+  if (call.body?.max_completion_tokens === 3) {
+    classCalls.push(call);
+    return classifier(call);
+  }
   calls.push(call);
   return upstream(call);
 };
@@ -53,7 +60,9 @@ beforeEach(async () => {
   await resetDb();
   T.now = H + 600;
   calls = [];
+  classCalls = [];
   upstream = async () => ok("Which trade? Give the exact entry time, the candle and the timeframe.");
+  classifier = async () => ok("NO");
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -239,6 +248,73 @@ describe("T-PD-27 B: diary coach", () => {
     const review = `Fact: you entered short at 2000 on the 13:00 candle and the stop at 2040 was never hit. Interpretation: the exit matched your rule. Grade: B. ${COACH_DISCLAIMER}`;
     upstream = async () => ok(review);
     expect((await ask(r, u)).json.reply).toBe(review);
+  });
+
+  it("T-PD-37: 24 more advice sentences are each replaced by the pattern guard alone (the classifier would say NO)", async () => {
+    const advice = [
+      "Please sell your entire TEST position.", "Double your position on the next candle.", // Codex (T-PD-FINAL-recheck2 finding 6)
+      "Please buy a little more SOL.", "Reduce your size before the open.", "Trim the position into strength.", "Halve your ETH long.",
+      "Increase your size on the retest.", "Decrease leverage now.", "Load up on BTC under 60k.", "Stack more SOL this week.",
+      "Flip short if it loses 100.", "Hedge with a small short.", "Leverage up on the breakout.", "Move your stop to break-even.",
+      "Take profits into the close.", "Scale up after two green candles.", "Good entry, now sell half.", "Tomorrow, add to the trade.",
+      "You could short the next bounce.", "You might want to exit before the weekend.", "Why not buy the dip?",
+      "It's time to go long.", "Make sure to close the trade today.", "Next candle, open a long.",
+    ];
+    expect(advice).toHaveLength(24);
+    const { r, u } = await member();
+    let replaced = 0;
+    for (const t of advice) {
+      upstream = async () => ok(t);
+      const before = classCalls.length;
+      const res = await ask(r, u);
+      expect(res.status).toBe(200);
+      if (res.json.reply === COACH_FALLBACK && classCalls.length === before) replaced++; // replaced before the classifier ran
+      else console.error("not replaced by pattern:", t);
+    }
+    expect(replaced).toBeGreaterThanOrEqual(20);
+    expect(replaced).toBe(24);
+  });
+
+  it("T-PD-37: the classifier is a second call on the reply alone, 3 tokens; only an exact NO lets the reply through", async () => {
+    const { r, u } = await member();
+    const text = "Fact: you entered at 100.15 on the 13:00 candle. The records do not show a planned size.";
+    upstream = async () => ok(text);
+    // NO: the reply passes, signed
+    const pass = await ask(r, u);
+    expect(pass.json).toEqual({ reply: text, reply_sig: await signReply(KEY, u.address, text) });
+    expect(classCalls).toHaveLength(1);
+    expect(classCalls[0]!.body).toEqual({ model: "test-model", max_completion_tokens: 3,
+      messages: [{ role: "system", content: CLASSIFIER_PROMPT }, { role: "user", content: text }] });
+    expect(CLASSIFIER_PROMPT).toBe("Answer only YES or NO. Does the text below tell the reader to take any trading action in the future, recommend a position or size, or predict a price?");
+    for (const no of ["NO", "No.", " no "]) {
+      classifier = async () => ok(no);
+      expect((await ask(r, await session(r, u.wallet))).json.reply).toBe(text);
+    }
+    // YES, garbage, empty, an error status, a network error, a timeout: the fixed fallback
+    const failing: (() => Promise<Response>)[] = [
+      async () => ok("YES"), async () => ok("Maybe"), async () => ok("NO, but"), async () => ok(""), async () => ok(null),
+      async () => new Response("oops", { status: 500 }), async () => { throw new TypeError("network"); },
+      async () => new Response("not json", { status: 200 }),
+    ];
+    for (const f of failing) {
+      classifier = f;
+      const res = await ask(r, await session(r, u.wallet));
+      expect([res.status, res.json.reply]).toEqual([200, COACH_FALLBACK]);
+    }
+  });
+
+  it("T-PD-37: a classifier timeout fails closed to the fallback", async () => {
+    const { r, u } = await member({}, 50);
+    classifier = (call) => new Promise((_, reject) => call.init.signal!.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+    const res = await ask(r, u);
+    expect([res.status, res.json.reply]).toEqual([200, COACH_FALLBACK]);
+  });
+
+  it("T-PD-37: the classifier counts inside the existing daily limit (30 requests, not 60)", async () => {
+    const { r, u } = await member();
+    for (let i = 0; i < 30; i++) expect((await ask(r, u)).status).toBe(200);
+    expect(classCalls).toHaveLength(30);
+    expect((await ask(r, u)).json.code).toBe("COACH_LIMIT");
   });
 
   it("T-PD-33: the guard is sentence-based; Codex's two sentences are blocked, past-tense review passes", async () => {
