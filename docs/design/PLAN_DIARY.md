@@ -730,7 +730,7 @@ The three icons are `ink`. No "premium", "pro", crown, lock icon, countdown, dis
 
 | When | What changes |
 |---|---|
-| Not signed in | The button is Primary **"Sign in with wallet"**, and under it the usual sentence, whole: "Signing moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase." Above the button, in `note`, `ink2`: **"Access goes with the wallet that pays, so sign in first."** If the price cannot be read before sign-in, the one sentence starts **"A payment in USDC buys 30 days of …"** and the price block is left out (open question 3). |
+| Not signed in | The button is Primary **"Sign in with wallet"**, and under it the usual sentence, whole, as `V020_COPY_CHANGES.md` row A1 now words it: "Signing in moves no funds and approves no transaction, and tradefolio.fi never asks for a seed phrase." Above the button, in `note`, `ink2`: **"Access goes with the wallet that pays, so sign in first."** If the price cannot be read before sign-in, the one sentence starts **"A payment in USDC buys 30 days of …"** and the price block is left out (open question 3). |
 | The price is loading | A `Skeleton` in place of the price block; the button is disabled |
 | The price cannot be read | Error Banner, title **"Could not load the price"**, body **"Check your connection. Nothing was charged."**, Text button **"Try again"**. No pay button |
 | The backend says payments are not open | In place of the button, neutral text on the page (a neutral `Notice`, `info` icon): title **"Payment is not open yet"**, body **"You cannot pay in this build, and nothing here takes money."** The rest of the screen stays |
