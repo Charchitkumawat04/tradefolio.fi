@@ -11,6 +11,11 @@ import {
   COACH_INTRO,
   CONSENT_NO,
   CONSENT_TEXT,
+  CONSENT_VERSION,
+  consentId,
+  dropConsent,
+  giveConsent,
+  hasConsent,
   CONSENT_YES,
   initialChat,
   LIMIT_TEXT,
@@ -27,11 +32,12 @@ import { postCoach } from './coach-api'
 
 describe('copy, exactly', () => {
   it('the first message, the consent sheet, the states and the line under the input', () => {
+    // T-PD-30 (finding 7): the exact wording; it names what is sent and claims no plan or diary context.
     expect(COACH_INTRO).toBe(
-      'I read your plan, diary and paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?',
+      'I read your paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?',
     )
     expect(CONSENT_TEXT).toBe(
-      'Your plan, diary entries and paper trades are sent to OpenAI to write the reply. Nothing else is sent. Continue?',
+      'Your messages in this chat and your last 30 paper trades are sent to OpenAI to write the reply. Continue?',
     )
     expect([CONSENT_YES, CONSENT_NO]).toEqual(['Continue', 'Not now'])
     expect(NOT_CONFIGURED).toBe('The coach is not switched on yet.')
@@ -117,5 +123,31 @@ describe('the API call', () => {
     await expect(postCoach('tok', requestBody(addUser(initialChat(), 'hi')), vi.fn(async () => ({ nope: 1 })))).rejects.toMatchObject({
       code: 'BAD_RESPONSE',
     })
+  })
+})
+
+describe('T-PD-30 (finding 7): consent per signed-in wallet and disclosure version', () => {
+  it("wallet A's consent does not cover wallet B", () => {
+    const given = giveConsent([], 'WalletA')
+    expect(hasConsent(given, 'WalletA')).toBe(true)
+    expect(hasConsent(given, 'WalletB')).toBe(false)
+  })
+  it('a consent to an older wording (or the old device-wide flag) does not count', () => {
+    expect(hasConsent(['WalletA:v1'], 'WalletA')).toBe(false)
+    expect(consentId('WalletA')).toBe(`WalletA:v${CONSENT_VERSION}`)
+    expect(CONSENT_VERSION).toBeGreaterThanOrEqual(2)
+  })
+  it('a consent refusal from the server drops only that wallet', () => {
+    const given = giveConsent(giveConsent([], 'WalletA'), 'WalletB')
+    const after = dropConsent(given, 'WalletA')
+    expect(hasConsent(after, 'WalletA')).toBe(false)
+    expect(hasConsent(after, 'WalletB')).toBe(true)
+  })
+  it('giving it twice keeps one id', () => {
+    expect(giveConsent(giveConsent([], 'W'), 'W')).toEqual([consentId('W')])
+  })
+  it('the disclosure claims no plan or diary context', () => {
+    expect(CONSENT_TEXT).not.toMatch(/plan|diary|Nothing else/i)
+    expect(COACH_INTRO).not.toMatch(/plan|diary/i)
   })
 })

@@ -5,10 +5,23 @@ import { ApiError } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
 
 export const COACH_TITLE = 'Coach'
+// T-PD-30 (finding 7): say exactly what is sent (this chat's messages and the last 30 paper trades), nothing absent.
 export const COACH_INTRO =
-  'I read your plan, diary and paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?'
+  'I read your paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?'
 export const CONSENT_TEXT =
-  'Your plan, diary entries and paper trades are sent to OpenAI to write the reply. Nothing else is sent. Continue?'
+  'Your messages in this chat and your last 30 paper trades are sent to OpenAI to write the reply. Continue?'
+
+/**
+ * T-PD-30 (finding 7): consent belongs to one signed-in wallet and one wording of the sheet. A new wording, or another
+ * wallet, asks again. Raise the version whenever CONSENT_TEXT changes what it discloses.
+ */
+export const CONSENT_VERSION = 2
+export const consentId = (wallet: string) => `${wallet}:v${CONSENT_VERSION}`
+export const hasConsent = (given: readonly string[], wallet: string) => given.includes(consentId(wallet))
+export const giveConsent = (given: readonly string[], wallet: string): string[] =>
+  hasConsent(given, wallet) ? [...given] : [...given, consentId(wallet)].slice(-20)
+export const dropConsent = (given: readonly string[], wallet: string): string[] =>
+  given.filter((c) => c !== consentId(wallet))
 export const CONSENT_YES = 'Continue'
 export const CONSENT_NO = 'Not now'
 export const NOT_CONFIGURED = 'The coach is not switched on yet.'
