@@ -103,8 +103,8 @@ export function createApp(deps: AppDeps = {}) {
 
   const tooLarge = (c: Context) => c.json({ code: "PAYLOAD_TOO_LARGE", message: "Request body is too large." }, 413);
   const defaultLimit = bodyLimit({ maxSize: 16 * 1024, onError: tooLarge });
-  // T-PD-27 B: the coach's largest valid body is 20 × 2,000 characters of messages plus a 4,000-character plan and 30 × 2,000
-  // characters of diary (104,000 characters; up to 3 bytes each in UTF-8, more when JSON-escaped). Its own route checks every field.
+  // T-PD-27 B / T-PD-32: the coach's largest valid body is 20 messages of up to 4,000 characters (signed assistant replies) with their
+  // signatures (about 80,000 characters; up to 3 bytes each in UTF-8, more when JSON-escaped). Its own route checks every field.
   const coachLimit = bodyLimit({ maxSize: 512 * 1024, onError: tooLarge });
   app.use("/v1/*", (c, next) => (c.req.path === "/v1/diary/coach" ? coachLimit(c, next) : defaultLimit(c, next)));
 
