@@ -44,8 +44,9 @@ export function ProfileScreen() {
 
   function confirmClear() {
     Alert.alert(
-      'Clear local data?',
-      'This removes your preferences, challenge history and onboarding progress from this device and signs you out of tradefolio.fi. Your paper portfolio stays saved to your wallet address. A connected wallet stays connected until you disconnect it. Clearing this phone deletes your local plan and diary. It does not cancel remaining paid access or erase journey numbers and final figures linked to your wallet.',
+      // T-PD-08 B9: the loss first; the T-PD-07 A11 facts kept.
+      'Delete local data?',
+      "Deletes this phone's plan and diary permanently. Also clears preferences, challenges and onboarding and signs you out of tradefolio.fi. Your paper portfolio stays saved to your address. Your wallet stays connected. It does not cancel remaining paid access or erase journey numbers and final figures linked to your wallet.",
       [
         { style: 'cancel', text: 'Cancel' },
         {
@@ -58,7 +59,7 @@ export function ProfileScreen() {
             router.replace('/onboarding')
           },
           style: 'destructive',
-          text: 'Clear',
+          text: 'Delete local data',
         },
       ],
     )
@@ -237,9 +238,9 @@ export function ProfileScreen() {
         <PlanAccessRow onNotActive={() => router.push('/diary')} />
         <Divider />
         <Row
-          detail="Preferences, challenge history, onboarding"
+          detail="Plan, diary, preferences, challenges, onboarding"
           icon="trash-2"
-          label="Clear local data"
+          label="Delete local data"
           onPress={confirmClear}
         />
       </Section>
