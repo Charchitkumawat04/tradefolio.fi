@@ -144,7 +144,7 @@ describe("T3-02: reads create nothing; cleanup is indexed, sized and visible", (
       "SELECT id FROM ledger_events WHERE ts < 1 ORDER BY ts LIMIT 500",
       "SELECT id FROM orders WHERE created_ts < 1 AND status IN ('CLOSED', 'CANCELLED') ORDER BY created_ts LIMIT 500",
       "SELECT address, key FROM idempotency_receipts WHERE created_ts < 1 ORDER BY created_ts LIMIT 500",
-      "SELECT address FROM paper_accounts WHERE updated_ts < 1 AND active_json IS NULL ORDER BY updated_ts LIMIT 500",
+      "SELECT address FROM paper_accounts p WHERE updated_ts < 1 AND active_json IS NULL AND NOT EXISTS (SELECT 1 FROM capital_commitments c WHERE c.address = p.address) ORDER BY updated_ts LIMIT 500",
     ];
     for (const sql of selectors) {
       const plan = (await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>()).results.map((r) => r.detail).join(" | ");

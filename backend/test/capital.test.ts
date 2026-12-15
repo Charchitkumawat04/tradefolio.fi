@@ -3,6 +3,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import migration from "../migrations/0007_capital.sql?raw";
 import { createApp } from "../src/app.ts";
+import { runPaperCleanup } from "../src/lib/limits.ts";
 import { base64Decode, sha256Hex } from "../src/lib/encoding.ts";
 import { assertContract, b64, grandfather, H, HOUR, newWallet, resetDb } from "./helpers.ts";
 import { COMPUTE_BUDGET_PROGRAM, type Entry, FAKE_RPC_URL, fakeRpc, MEMO_PROGRAM, memoTx, type RpcControl, SYSTEM_PROGRAM, txSig } from "./solana-fixtures.ts";
@@ -727,6 +728,36 @@ describe("kill switch: numbered journeys", () => {
       expect(s).toMatchObject({ orders_total: 1, orders_open_at_end: 0 });
       expect(s.realized_pnl_micro_usd).toBeGreaterThan(0);
     });
+  });
+
+  it("T-PD-05 finding 5: cleanup never resets a journey; losses, fees and lifetime counts survive 200 idle days", async () => {
+    const r = appWith(PROD);
+    const u = await session(r);
+    expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
+    await bar(H);
+    const o = await place(r, u);
+    await bar(H + 2 * HOUR, P, P + USD, P - USD / 2, P); // fills
+    await bar(H + 3 * HOUR, P, P, 98 * USD, 98 * USD); // stop at 99: a realized loss, fees on both sides
+    T.now = H + 3 * HOUR + 600;
+    const before = (await r.send("/v1/paper/portfolio", { headers: u.auth })).json;
+    expect(before.orders[0]).toMatchObject({ id: o.json.id, status: "CLOSED", exit_reason: "SL" });
+    expect(before.realized_pnl_micro_usd).toBeLessThan(0);
+    expect(before.fees_paid_micro_usd).toBeGreaterThan(0);
+
+    T.now += 200 * 86_400;
+    const swept = await runPaperCleanup(env.DB, T.now);
+    expect(swept).toMatchObject({ accounts: 0, orders: 1 }); // the finished order row is pruned; the account (the journey) is kept
+    const s = await session(r, u);
+    const after = (await r.send("/v1/paper/portfolio", { headers: s.auth })).json;
+    for (const k of ["journey", "starting_cash_micro_usd", "cash_micro_usd", "equity_micro_usd", "realized_pnl_micro_usd", "fees_paid_micro_usd"]) expect(after[k], k).toBe(before[k]);
+    expect(after.orders).toEqual([]);
+
+    const { res } = await memoCommit(r, s, 4_000 * USD, true);
+    expect(res.status).toBe(201);
+    const h = (await summaries(r, s)).journeys.find((j: any) => j.journey === 1);
+    expect(h).toMatchObject({ orders_total: 1, final_cash_micro_usd: before.cash_micro_usd, realized_pnl_micro_usd: before.realized_pnl_micro_usd, fees_paid_micro_usd: before.fees_paid_micro_usd });
+    // the order count of journey 1 came from the account, not from the pruned rows; the new journey starts at zero
+    expect(await count("SELECT epoch_orders AS n FROM paper_accounts WHERE address = ?1", u.address)).toBe(0);
   });
 
   it("every account read carries the journey number", async () => {

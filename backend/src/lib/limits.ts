@@ -144,7 +144,10 @@ export async function runPaperCleanup(db: D1Database, now: number): Promise<Clea
            ORDER BY r.created_ts LIMIT ?2)`,
       ).bind(rCut, CLEANUP_BATCH)],
     },
-    { key: "accounts", build: () => [db.prepare("DELETE FROM paper_accounts WHERE address IN (SELECT address FROM paper_accounts WHERE updated_ts < ?1 AND active_json IS NULL ORDER BY updated_ts LIMIT ?2)").bind(rCut, CLEANUP_BATCH)] },
+    // T-PD-05 finding 5: an account holding a capital commitment is never deleted (its ledger is the journey: cash, realized result,
+    // fees, epoch, and the epoch's order count in epoch_orders). Pruning order rows changes no total: the ledger and the count are
+    // kept on the account, never recomputed from order rows.
+    { key: "accounts", build: () => [db.prepare("DELETE FROM paper_accounts WHERE address IN (SELECT address FROM paper_accounts p WHERE updated_ts < ?1 AND active_json IS NULL AND NOT EXISTS (SELECT 1 FROM capital_commitments c WHERE c.address = p.address) ORDER BY updated_ts LIMIT ?2)").bind(rCut, CLEANUP_BATCH)] },
   ];
   const out: CleanupResult = { ledger_events: 0, orders: 0, receipts: 0, accounts: 0, backlog: false };
   for (const t of tables) {

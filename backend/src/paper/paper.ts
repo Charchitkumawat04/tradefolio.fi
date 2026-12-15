@@ -126,7 +126,7 @@ const sqlNow = (clock: Clock): string => clock.sql ?? "unixepoch()";
 type Saved = "ok" | "lost" | "late";
 async function save(db: D1Database, acc: Account, now: number, token: string, extra: D1PreparedStatement[], clock: Clock, deadline: number | null = null): Promise<Saved> {
   const results = await db.batch([
-    db.prepare(`UPDATE paper_accounts SET epoch = ?2, ledger_json = ?3, active_json = ?4, version = version + 1, last_write = ?5, updated_ts = ?6,
+    db.prepare(`UPDATE paper_accounts SET epoch_orders = CASE WHEN epoch = ?2 THEN epoch_orders ELSE 0 END, epoch = ?2, ledger_json = ?3, active_json = ?4, version = version + 1, last_write = ?5, updated_ts = ?6,
                 starting_cash_micro_usd = ?9, journey = ?10
                 WHERE address = ?1 AND version = ?7 AND (?8 IS NULL OR ${sqlNow(clock)} < ?8)
                   AND ?10 IS COALESCE((SELECT MAX(journey) FROM capital_commitments WHERE address = ?1), ?10)`)
@@ -204,8 +204,9 @@ async function rollJourney(db: D1Database, acc: Account, cutoff: number, token: 
     const m = await db.prepare("SELECT c FROM candles WHERE market_id = ?1 AND is_flat = 0 AND close_ts <= ?2 ORDER BY close_ts DESC LIMIT 1").bind(acc.active.meta.market_id, now).first<{ c: number }>();
     mark = m?.c ?? acc.ledger.reservation.position.entryPrice;
   }
-  // Orders are never created by advancement, so the stored count is complete; whether one is still open comes from the advanced state.
-  const counts = await db.prepare("SELECT COUNT(*) AS total FROM orders WHERE address = ?1 AND epoch = ?2").bind(acc.address, acc.epoch).first<{ total: number }>();
+  // The epoch's order count is kept on the account (finding 5: pruning order rows cannot change it); advancement never creates an
+  // order, and the save is fenced on this version. Whether one is still open comes from the advanced state.
+  const counts = await db.prepare("SELECT epoch_orders AS total FROM paper_accounts WHERE address = ?1 AND version = ?2").bind(acc.address, acc.version).first<{ total: number }>();
   const openAtEnd = acc.active && (acc.active.order.status === "PENDING" || acc.active.order.status === "OPEN") ? 1 : 0;
   const stmts = [summary(acc.journey, acc.epoch, acc.starting, own?.committedTs ?? 0, later[0]!.committedTs, acc.ledger.cashMicroUsd, equityMicroUsd(acc.ledger, mark),
     acc.ledger.realizedPnlMicroUsd, acc.ledger.feesPaidMicroUsd, counts?.total ?? 0, openAtEnd)];
@@ -417,6 +418,7 @@ export async function createOrder(
         result: { status: 201 as const, order: view },
         stmts: [
           upsertOrder(db, acc, view, key, token), eventStmt(db, address, "RESERVE", id, accepted, placed.events[0], token),
+          db.prepare("UPDATE paper_accounts SET epoch_orders = epoch_orders + 1 WHERE address = ?1 AND last_write = ?2").bind(address, token),
           db.prepare("INSERT INTO idempotency_receipts (address, key, order_id, created_ts) SELECT ?1,?2,?3,?4 WHERE EXISTS (SELECT 1 FROM paper_accounts WHERE address = ?1 AND last_write = ?5)")
             .bind(address, key, id, accepted, token),
         ],
