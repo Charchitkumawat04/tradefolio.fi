@@ -5,6 +5,7 @@
 
 import { getAddressEncoder, type Address } from '@solana/kit'
 
+import { LIGHTHOUSE_PROGRAM } from '@/features/capital/compute-budget'
 import { JUPITER_V6_PROGRAM } from '@/features/swap/jupiter-idl'
 import { USDC_MINT } from '@/features/swap/tokens'
 import { deriveAssociatedTokenAddress } from '@/features/swap/verify'
@@ -68,6 +69,7 @@ const NOT_A_RECIPIENT = new Set<string>([
   'SysvarRent111111111111111111111111111111111', // Rent sysvar
   'SysvarC1ock11111111111111111111111111111111', // Clock sysvar
   JUPITER_V6_PROGRAM, // T-PD-14 P1.3: the app's own known swap program
+  LIGHTHOUSE_PROGRAM, // T-PD-17: a wallet's assertion program (T-PD-12), never a payee
 ])
 
 function is32ByteAddress(v: unknown): v is string {

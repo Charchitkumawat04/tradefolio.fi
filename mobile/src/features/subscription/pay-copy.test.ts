@@ -92,14 +92,13 @@ describe('the pay screen after the tap, (e).4', () => {
     expect(v.body).toContain('The payment request was about to expire, so the payment was not sent.')
     expect(v.primary?.action).toBe('try-again')
   })
-  it('T-PD-10 F2: a refusal is removed only on purpose, by its own button; nothing on it pays or leaves silently', () => {
+  // T-PD-17 (c), changed from T-PD-10 F2: a refused payment may have moved 12 USDC, so its receipt is never removed from
+  // the screen: Check again only. Nothing on it pays, removes or leaves silently.
+  it('T-PD-17 (c): a refused payment keeps its receipt: Check again only', () => {
     const v = payView(st('refused', { refusedCode: 'REFERENCE_EXPIRED' }), ctx)
     const actions = [v.primary, v.secondary, v.text].filter(Boolean).map((a) => a!.action)
-    expect(actions).toContain('dismiss-refused')
-    expect(actions).not.toContain('try-again')
-    expect(actions).not.toContain('not-now')
-    expect(actions).not.toContain('continue')
-    expect(v.text).toEqual({ action: 'dismiss-refused', label: 'Remove from this phone' })
+    expect(actions).toEqual(['check-again'])
+    expect(v.body).toContain('Do not pay again.')
   })
   it('T-PD-05: every 422 and 409 refusal of verify has its own plain reason, never the server text or a code', () => {
     const codes = [
@@ -242,5 +241,11 @@ describe('T-PD-15: a failed pre-sign simulation, in words', () => {
     expect(JSON.stringify(payView(st('not-sent', { notSent: 'simulation' }), ctx))).toContain(
       'Solana\'s check of this payment failed before your wallet was opened, so it was not sent. Nothing was sent and nothing was charged.',
     )
+  })
+})
+
+describe('T-PD-17 (b): an unreadable record is cleared only by the explicit check', () => {
+  it('"I have checked: nothing was sent" clears the unreadable record (and only that)', () => {
+    expect(payStep('checked-nothing-sent')).toBe('clear-unreadable')
   })
 })

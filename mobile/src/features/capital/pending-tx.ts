@@ -12,6 +12,11 @@ export interface CapitalDetail {
   amountMicroUsd: number
   /** The journey a kill switch ends, or null for a first commitment. */
   endsJourney: number | null
+  /**
+   * T-PD-17 (a): the fee and payee the user reviewed, kept through approval and a cold resume. null: the note was a
+   * verified free one. Absent: a record from before T-PD-17 (the fee is not known on this phone).
+   */
+  restartFee?: { units: string; recipient: string } | null
 }
 
 export interface PaymentDetail {
@@ -32,8 +37,10 @@ export interface PendingTx {
   /**
    * 'sent': not yet recorded by the backend. 'final' (T-PD-14 P1.1): Solana reported it finalized; only the identical
    * verify is retried and no later lookup downgrades it. 'refused': the backend refused it for good (kept so it is shown).
+   * 'landed' (T-PD-17 b): Solana reported it confirmed without error, not yet finalized; kept as evidence of inclusion,
+   * so no later miss can clear it.
    */
-  stage: 'sent' | 'final' | 'refused'
+  stage: 'sent' | 'landed' | 'final' | 'refused'
   refusedCode: string | null
   capital?: CapitalDetail
   payment?: PaymentDetail
@@ -43,6 +50,10 @@ export interface PendingTxStore {
   load(kind: TxKind, wallet: string): PendingTx | null | 'unreadable'
   save(p: PendingTx): void
   clear(kind: TxKind, wallet: string): void
+  /** T-PD-17 (c): remembers a one-time id (the commitment's nonce) as submitted. Throws when it cannot be saved. */
+  markSubmitted?(kind: TxKind, wallet: string, id: string): void
+  /** T-PD-17 (c): true when the id was submitted before. An unreadable list is reset (see the store). */
+  wasSubmitted?(kind: TxKind, wallet: string, id: string): boolean
 }
 
 export interface StringKv {
@@ -69,8 +80,21 @@ function parseCapital(v: unknown): CapitalDetail | undefined | null {
     isInt(c.amountMicroUsd) &&
     c.amountMicroUsd > 0 &&
     (c.endsJourney === null || (isInt(c.endsJourney) && c.endsJourney >= 1))
-  )
-    return { amountMicroUsd: c.amountMicroUsd, endsJourney: c.endsJourney, journey: c.journey, nonce: c.nonce }
+  ) {
+    const out: CapitalDetail = { amountMicroUsd: c.amountMicroUsd, endsJourney: c.endsJourney, journey: c.journey, nonce: c.nonce }
+    if (!('restartFee' in c)) return out
+    if (c.restartFee === null) return { ...out, restartFee: null }
+    const f = c.restartFee as Record<string, unknown>
+    if (
+      typeof f === 'object' &&
+      f !== null &&
+      typeof f.units === 'string' &&
+      /^[1-9]\d{0,17}$/.test(f.units) &&
+      typeof f.recipient === 'string' &&
+      B58.test(f.recipient)
+    )
+      return { ...out, restartFee: { recipient: f.recipient, units: f.units } }
+  }
   return null
 }
 
@@ -107,7 +131,7 @@ export function parsePendingTx(raw: string): PendingTx | null {
       typeof v.blockhash === 'string' &&
       B58.test(v.blockhash) &&
       isInt(v.createdAtMs) &&
-      (v.stage === 'sent' || v.stage === 'final' || v.stage === 'refused') &&
+      (v.stage === 'sent' || v.stage === 'landed' || v.stage === 'final' || v.stage === 'refused') &&
       (v.refusedCode === null || (typeof v.refusedCode === 'string' && CODE.test(v.refusedCode))) &&
       capital !== null &&
       payment !== null &&
@@ -132,6 +156,20 @@ export function parsePendingTx(raw: string): PendingTx | null {
 }
 
 const keyOf = (kind: TxKind, wallet: string) => `wallet-tx-v1:${kind}:${wallet}`
+const submittedKey = (kind: TxKind, wallet: string) => `wallet-tx-v1:submitted:${kind}:${wallet}`
+/** The most recent submitted ids kept per kind and wallet (a nonce lives 15 minutes; this is far more than enough). */
+const SUBMITTED_KEEP = 50
+
+function readSubmitted(kv: StringKv, kind: TxKind, wallet: string): string[] | 'unreadable' {
+  const raw = kv.getString(submittedKey(kind, wallet))
+  if (raw === undefined) return []
+  try {
+    const v = JSON.parse(raw) as unknown
+    return Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : 'unreadable'
+  } catch {
+    return 'unreadable'
+  }
+}
 
 export function createKvPendingTxStore(kv: StringKv): PendingTxStore {
   return {
@@ -143,6 +181,21 @@ export function createKvPendingTxStore(kv: StringKv): PendingTxStore {
       return p && p.kind === kind && p.wallet === wallet ? p : 'unreadable'
     },
     save: (p) => kv.set(keyOf(p.kind, p.wallet), JSON.stringify(p)),
+    markSubmitted(kind, wallet, id) {
+      const list = readSubmitted(kv, kind, wallet)
+      const kept = list === 'unreadable' ? [] : list.filter((x) => x !== id)
+      kv.set(submittedKey(kind, wallet), JSON.stringify([...kept, id].slice(-SUBMITTED_KEEP)))
+    },
+    wasSubmitted(kind, wallet, id) {
+      const list = readSubmitted(kv, kind, wallet)
+      // An unreadable list would block every future note for good; it is reset. The pending record, which is the
+      // evidence of a send, is separate and still blocks a new signature while it exists.
+      if (list === 'unreadable') {
+        kv.remove(submittedKey(kind, wallet))
+        return false
+      }
+      return list.includes(id)
+    },
   }
 }
 

@@ -8,7 +8,7 @@
 // The price, the token and the recipient are never typed into the app.
 
 import { router } from 'expo-router'
-import { Alert, View } from 'react-native'
+import { View } from 'react-native'
 
 import { useSignedIn } from '@/features/auth/sign-in-panel'
 import { TransactionRow } from '@/features/capital/ui'
@@ -139,16 +139,8 @@ function KeptRefusal() {
       <T variant="bodyStrong">{v.title}</T>
       <T variant="body">{v.body}</T>
       <TransactionRow signature={v.signature} />
-      <Button
-        label="Remove from this phone"
-        onPress={() =>
-          Alert.alert('Remove this payment from this phone?', 'Copy the transaction signature first if you need it.', [
-            { style: 'cancel', text: 'Keep it' },
-            { onPress: kept.remove, style: 'destructive', text: 'Remove' },
-          ])
-        }
-        variant="text"
-      />
+      {/* T-PD-17 (c): the 12 USDC may have moved, so the receipt stays: Check again only, never "Remove". */}
+      <Button label="Check again" onPress={kept.check} variant="text" />
     </View>
   )
 }

@@ -67,6 +67,8 @@ export interface FlowState<R> {
   /** T-PD-15: with 'simulation', the kind of error Solana's simulation gave (e.g. InstructionError). */
   simulationError: string | null
   prepareError: unknown
+  /** T-PD-17 (a): what the user reviewed (fee and payee included), from the moment the wallet opens. */
+  reviewed: Prepared['detail'] | null
   result: R | null
 }
 
@@ -120,6 +122,16 @@ export interface WalletTxFlowDeps<P, R> {
    * a second note costs only a fee) the endpoint's answer at confirmed or finalized decides.
    */
   backendVerdict?(error: unknown): 'not-found' | 'failed' | null
+  /**
+   * T-PD-17 (c): true when this record may have moved money (a paid restart, or one whose fee is not known; every
+   * payment). Its refusal is never dismissed: the receipt stays, and only "Check again" is offered.
+   */
+  mayHaveMovedFunds?(p: PendingTx): boolean
+  /**
+   * T-PD-17 (c): the one-time id signed into this transaction (the commitment's nonce). Once submitted it is never
+   * signed again, even after a refusal was dismissed: the screen must show a new note first.
+   */
+  submissionId?(detail: Prepared['detail']): string | null
   now(): number
   sleep(ms: number): Promise<void>
   /** How long to wait for finality before showing "sent, not confirmed yet". */
@@ -133,6 +145,7 @@ const INITIAL = {
   prepareError: null,
   refusedCode: null,
   result: null,
+  reviewed: null,
   signature: null,
   status: 'idle' as FlowStatus,
   simulationError: null,
@@ -145,7 +158,14 @@ export type Finality = 'final' | 'failed' | 'expired' | 'pending'
 export async function waitForFinality(
   rpc: TxRpc,
   tx: { signature: string; blockhash: string },
-  opts: { budgetMs: number; pollMs: number; now: () => number; sleep: (ms: number) => Promise<void> },
+  opts: {
+    budgetMs: number
+    pollMs: number
+    now: () => number
+    sleep: (ms: number) => Promise<void>
+    /** T-PD-17 (b): called when Solana first reports it confirmed without error (evidence of inclusion). */
+    onLanded?: () => void
+  },
 ): Promise<Finality> {
   const end = opts.now() + opts.budgetMs
   for (;;) {
@@ -154,6 +174,7 @@ export async function waitForFinality(
       if (s && s.err !== null && (s.confirmationStatus === 'confirmed' || s.confirmationStatus === 'finalized'))
         return 'failed'
       if (s?.confirmationStatus === 'finalized') return 'final'
+      if (s?.confirmationStatus === 'confirmed' && s.err === null) opts.onLanded?.()
       if (!s && !(await rpc.isBlockhashValid(tx.blockhash))) {
         // No new block can include it now. Re-read once: it may have landed just before the blockhash expired.
         const again = await rpc.signatureStatus(tx.signature)
@@ -212,23 +233,42 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         : await waitForFinality(deps.rpc, p, {
             budgetMs: deps.finalityBudgetMs,
             now: deps.now,
+            // T-PD-17 (b): inclusion seen at confirmed is saved before any further I/O and never given up.
+            onLanded: () => {
+              if (p.stage !== 'sent') return
+              p = { ...p, stage: 'landed' }
+              try {
+                deps.store.save(p)
+              } catch {
+                // the 'sent' record stays and still blocks a new signature; this session keeps the evidence
+              }
+              set({ pending: p })
+            },
             pollMs: deps.pollMs ?? 2_000,
             sleep: deps.sleep,
           })
     if (finality === 'final' && p.stage !== 'final') {
       // Saved before any further I/O, so a restart retries only the identical verify.
-      const final: PendingTx = { ...p, stage: 'final' }
+      p = { ...p, stage: 'final' }
       try {
-        deps.store.save(final)
-        p = final
+        deps.store.save(p)
       } catch {
-        // the 'sent' record stays; it still blocks a new payment
+        // T-PD-17 (b): the older record stays on the phone, unresolved: it still blocks a new signature, and no later
+        // miss can clear it. This session keeps what it saw.
       }
       set({ pending: p })
     }
-    if ((finality === 'expired' || finality === 'failed') && !deps.backendVerdict) {
+    // T-PD-17 (b): inclusion was seen (now or before a restart): no later miss or failure report clears it.
+    const included = p.stage === 'landed' || p.stage === 'final'
+    if (finality === 'failed' && !deps.backendVerdict && !included) {
+      // Landed with an error at confirmed or finalized: positive evidence it ran and moved nothing but the fee.
       deps.store.clear(p.kind, p.wallet)
-      set({ pending: null, status: finality === 'expired' ? 'expired' : 'failed-on-chain' })
+      set({ pending: null, status: 'failed-on-chain' })
+      return
+    }
+    if (finality === 'expired' && !deps.backendVerdict) {
+      // T-PD-17 (b): an expired blockhash plus a lookup miss does not prove it never landed. Kept, unresolved.
+      set({ status: included ? 'held' : 'unconfirmed' })
       return
     }
     if (finality === 'pending') {
@@ -248,12 +288,16 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       if (done !== null) {
         deps.store.clear(p.kind, p.wallet)
         set({ pending: null, refusedCode: null, result: done, status: 'done' })
-      } else if (verdict === 'failed' || (verdict === 'not-found' && finality === 'expired')) {
-        // Both the endpoint and the backend, on its own endpoints, say so: nothing was paid.
+      } else if (verdict === 'failed' && finality === 'failed' && !included) {
+        // Both the endpoint and the backend, on its own endpoints, say it landed and failed: nothing was paid.
+        // T-PD-17 (b): expiry plus TX_NOT_FOUND is two misses, not proof, so it no longer clears anything.
         deps.store.clear(p.kind, p.wallet)
-        set({ pending: null, status: verdict === 'failed' ? 'failed-on-chain' : 'expired' })
+        set({ pending: null, status: 'failed-on-chain' })
+      } else if (included && deps.backendVerdict?.(error)) {
+        // T-PD-14 P1.1, T-PD-17 (b): Solana showed it included, the backend says not found or failed. Held.
+        set({ status: 'held' })
       } else if (gone) {
-        // The backend does not confirm the endpoint's word: the record stays, and "Check again" asks both again.
+        // Not proven either way: the record stays, and "Check again" asks both again.
         set({ status: 'unconfirmed' })
       } else if (p.stage === 'final' && deps.backendVerdict?.(error)) {
         // T-PD-14 P1.1: Solana said final, the backend says not found or failed. Conflicting answers: held, never
@@ -308,6 +352,12 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         return
       }
       const { built } = prepared
+      // T-PD-17 (c): never sign a nonce that was already submitted (a cached note after a dismissed refusal).
+      const sid = deps.submissionId?.(prepared.detail) ?? null
+      if (sid !== null && deps.store.wasSubmitted?.(deps.kind, wallet, sid)) {
+        set({ ...INITIAL, prepareError: new ShowAgain() })
+        return
+      }
       // T-PD-15: simulate it ourselves first (Phantom's advice). A transaction that would fail is never shown to the
       // wallet, which would block it as one it cannot simulate. An unreadable answer does not block: the wallet checks.
       if (deps.rpc.simulate) {
@@ -317,7 +367,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
           return
         }
       }
-      set({ status: 'awaiting-wallet' })
+      set({ reviewed: prepared.detail, status: 'awaiting-wallet' })
 
       let signed: Transaction
       try {
@@ -367,6 +417,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       }
       try {
         deps.store.save(pending)
+        if (sid !== null) deps.store.markSubmitted?.(deps.kind, wallet, sid)
       } catch {
         set({ notSent: 'storage', status: 'not-sent' })
         return
@@ -410,23 +461,36 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
   }
 
   /**
-   * Leaves the state shown. Clears an unreadable record (the user's explicit "checked, nothing sent"). Never a refused
-   * one (T-PD-10 F2/F6): its signature stays until dismissRefused(). Never while one is in flight.
+   * Leaves the state shown. Never clears a saved record: not a refused one (T-PD-10 F2/F6), and since T-PD-17 (b) not an
+   * unreadable one either (it may stand for a send; it still blocks a new signature). Never while one is in flight.
    */
   function forget(): void {
     if (busy) return
-    const w = deps.wallet()
-    if (w && state.status === 'unknown') deps.store.clear(deps.kind, w)
     set({ ...INITIAL })
   }
 
-  /** T-PD-10 F2: the user removes a refused record, and its signature, on purpose. Nothing else clears it. */
+  /**
+   * T-PD-10 F2: the user removes a refused record, and its signature, on purpose. Nothing else clears it. T-PD-17 (c):
+   * never one that may have moved money: that receipt stays until the backend records it.
+   */
   function dismissRefused(): void {
     if (busy) return
     const w = deps.wallet()
     const p = w ? deps.store.load(deps.kind, w) : null
-    if (w && p !== null && p !== 'unreadable' && p.stage === 'refused') deps.store.clear(deps.kind, w)
-    set({ ...INITIAL })
+    if (w && p !== null && p !== 'unreadable' && p.stage === 'refused' && !deps.mayHaveMovedFunds?.(p))
+      deps.store.clear(deps.kind, w)
+    if (!showSaved()) set({ ...INITIAL })
+  }
+
+  /**
+   * T-PD-17 (b): the user's explicit "I have checked my wallet: nothing was sent" on an unreadable record. Clears only a
+   * record that cannot be read; never a readable one.
+   */
+  function clearUnreadable(): void {
+    if (busy) return
+    const w = deps.wallet()
+    if (w && deps.store.load(deps.kind, w) === 'unreadable') deps.store.clear(deps.kind, w)
+    if (!showSaved()) set({ ...INITIAL })
   }
 
   /** Shows the saved record (after a restart or navigation); otherwise starts clean. Never while one is in flight. */
@@ -437,6 +501,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
 
   return {
     checkAgain,
+    clearUnreadable,
     dismissRefused,
     forget,
     getState: () => state,

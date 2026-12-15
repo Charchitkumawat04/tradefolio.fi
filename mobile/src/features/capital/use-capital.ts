@@ -216,6 +216,11 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
   // agrees (404 TX_NOT_FOUND after the expiry, or 422 TX_FAILED). The commit endpoint answers both.
   backendVerdict: payBackendVerdict,
   finalityBudgetMs: 75_000,
+  // T-PD-17 (c): a paid restart, or one whose fee is not known on this phone, may have moved 5 USDC.
+  mayHaveMovedFunds: (p) =>
+    p.capital?.restartFee === undefined ? p.capital?.endsJourney !== null : p.capital.restartFee !== null,
+  // T-PD-17 (c): a submitted nonce is never signed again.
+  submissionId: (d) => d.capital?.nonce ?? null,
   isPermanent: capitalIsPermanent,
   kind: 'capital',
   now: () => Date.now(),
@@ -235,6 +240,10 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
           endsJourney: fresh.endsJourney,
           journey: fresh.journey,
           nonce: fresh.nonce,
+          // T-PD-17 (a): the reviewed fee and payee, kept with the record through approval and a cold resume.
+          restartFee: fresh.restartFee
+            ? { recipient: fresh.restartFee.recipient, units: fresh.restartFee.amount.toString() }
+            : null,
         },
       },
       expiresTs: fresh.expiresTs,
@@ -251,7 +260,7 @@ export function useCapitalFlow(): FlowState<CapitalState> & {
   commit: (note: Challenge, target: CommitTarget) => void
   checkAgain: () => void
   forget: () => void
-  /** T-PD-10 F6: the user removes a refused record on purpose. */
+  /** T-PD-10 F6: the user removes a refused record on purpose (never a possibly paid one, T-PD-17 c). */
   dismissRefused: () => void
 } {
   const { signTransactions } = useMobileWallet()
