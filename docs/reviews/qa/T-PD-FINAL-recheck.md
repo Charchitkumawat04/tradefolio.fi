@@ -1,0 +1,15 @@
+FAIL
+
+QAS · `9168951` (includes app `6341d42`) · T-PD-30 / T-PD-32 · Original P1s only. **Hold paid restarts and coach.** Paths below start at `backend/src/`, `mobile/src/features/` or `packages/engine/src/`.
+
+1. **PARTIAL — Paid restart.** `paper/capital.ts:155-167`, `capital/use-capital.ts:237-244`, `capital/wallet-flow.ts:392`: hold and journey guards work, but two concurrent pre-sign refreshes returned the identical payable nonce; different blockhashes and two approvals can still debit 5 USDC twice. Atomically reserve one signing attempt per wallet/journey through reconciliation, including uncertain sends.
+2. **CLOSED — Plan loss cap.** `discipline/check.ts:150`, `paper/order-flow.ts:273,345`, `orders.ts:63-67,116-117`: both paths send the checked cap; $100 at 10× with a 1% stop failed the $10 limit long/short ($14.80/$14.90 including costs), and adverse fills against $15 cancelled and released both reservations.
+3. **CLOSED — Exposure.** `paper/ticket.ts:120-128`, `paper/paper.ts:53`, `paper/trade-summary.ts:30-39`: $100 at 125× showed and filled $11,111.11 to the cent on both sides; both card labels retained 125×.
+4. **CLOSED — Liquidation.** `ledger.ts:34-41`, `orders.ts:129`, `notifications/events.ts:69-77`: the 1× short gap liquidated at $199.70 (2 × $99.85); the 125× short exited exactly at $100.6488, with no loss beyond margin in 250 adverse settlements.
+5. **PARTIAL — Journey P&L.** `paper/paper.ts:363-377`, `lib/limits.ts:83,134`, `paper/trade-summary.ts:149-155,183-187`: 101 closes correctly showed −$100, but 90-day cleanup removed the $200 loss and the card said “No losing paper trade yet”; pruning all rows hid the net behind “No closed paper trades yet.” Persist per-epoch aggregates atomically on close, independent of row retention.
+6. **PARTIAL — Coach.** `coach/coach.ts:42-48,87-94,119-124`, `coach/guard.ts:11-21,37-48`: prompt-only system, untrusted user-role records and wallet-bound signatures verified; “Buy BTC now.” was replaced but “Sell your BTC today.” was returned unchanged and signed. Render only validated, approved feedback types and record references; otherwise use the fallback.
+7. **CLOSED — Consent.** `coach/coach-screen.tsx:48,88,166`, `coach/coach.ts:12-23,74-84` (app), `coach/coach.ts:52-57,75,87-94` (server): wallet changes remount chat, consent is wallet/version-specific, and the sheet matches chat plus up to 30 wallet-scoped paper trades, without plan/diary context.
+
+`git merge main --quiet` fast-forwarded (0). Clean `git archive 9168951` export: `npm ci` and `CI=1 npx tsc --noEmit` exited 0 in both projects. `CI=1 npx vitest run`: backend 0, 383/383 (21 files); mobile 0, 1,598/1,598 (101 files), no skips. First mobile run exited 1 because the export omitted `docs/design/brand-assets/make/build_icon.py`; restored that fixture from the same pin and reran the full suite.
+
+Independent offline probes used migrated in-memory SQLite, synthetic bars and mock coach responses. No live transaction, provider call or device test.
