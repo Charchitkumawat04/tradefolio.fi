@@ -177,6 +177,35 @@ export function isReplayCode(e: unknown): boolean {
   return e instanceof ApiError && REPLAY.has(e.code)
 }
 
+/**
+ * T-PD-22 (T-PD-21 contract): the journey in force that a 409 names (`current_journey`), or null. Carried by
+ * RESTART_FEE_UNMATCHED and by the codes of a commit that lost a race (CAPITAL_ALREADY_COMMITTED, CAPITAL_NONCE_USED).
+ */
+export function currentJourneyOf(e: unknown): number | null {
+  if (!(e instanceof ApiError) || e.status !== 409) return null
+  const cj = e.details?.current_journey
+  return isInt(cj) && cj >= 1 ? cj : null
+}
+
+/** T-PD-22: a restart fee from this wallet is held for support. Nothing is payable until support reconciles it. */
+export interface HeldRestart {
+  /** The held receipt, or null when the answer did not carry a readable one. */
+  signature: string | null
+  currentJourney: number | null
+}
+
+/**
+ * T-PD-22: 409 RESTART_FEE_UNMATCHED, from the challenge (no nonce: nothing to sign) or the commit. Any such answer is a
+ * hold, even with unreadable fields: it is never read as a connection error or a quote.
+ */
+export function heldRestart(e: unknown): HeldRestart | null {
+  if (!(e instanceof ApiError) || e.status !== 409 || e.code !== 'RESTART_FEE_UNMATCHED') return null
+  const d = e.details ?? {}
+  const fee = (typeof d.unmatched_fee === 'object' && d.unmatched_fee !== null ? d.unmatched_fee : {}) as Record<string, unknown>
+  const sig = [d.signature, fee.signature].find((s): s is string => typeof s === 'string' && B58.test(s)) ?? null
+  return { currentJourney: currentJourneyOf(e), signature: sig }
+}
+
 /** POST /v1/paper/orders answers 409 CAPITAL_NOT_COMMITTED when the backend requires a commitment first. */
 export function isCapitalNotCommitted(e: unknown): boolean {
   return e instanceof ApiError && e.status === 409 && e.code === 'CAPITAL_NOT_COMMITTED'

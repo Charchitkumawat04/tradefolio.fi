@@ -13,11 +13,12 @@ import { Banner, Button, PinnedFooter, SectionHead } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { checkAmount, formatUsd, rangeHelper } from './amount'
-import type { CapitalState } from './capital-api'
+import { heldRestart, type CapitalState } from './capital-api'
 import {
   commitLabel as commitLabel_,
   commitView,
   feeTerms,
+  heldRestartView,
   moneySentText,
   restartCopy,
   restartFeeRefusedText,
@@ -65,7 +66,15 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
     // T-PD-18: the receipt, or the terms of the approval in flight; otherwise the one current quote below.
     saved: savedTerms({ pending, reviewed: flow.reviewed?.capital, status: flow.status }),
   })
-  const view = commitView(flow, { endsJourney: shownEnds, fee: terms.kind })
+  const view = commitView(flow, {
+    // T-PD-22: the journey in force that the refusal named, never an assumed "earlier journey continues".
+    currentJourney: flow.pending?.refusedJourney ?? null,
+    endsJourney: shownEnds,
+    fee: terms.kind,
+  })
+  // T-PD-22: the challenge answered 409 RESTART_FEE_UNMATCHED: a fee from this wallet is held. No quote, no pay button.
+  const held = note.isError && endsJourney !== null ? heldRestart(note.error) : null
+  const heldView = held ? heldRestartView({ ...held, ended: endsJourney }) : null
   const restart = terms.kind === 'paid' ? restartCopy({ journey: pending?.journey ?? journey, to: shortAddress(terms.recipient) }) : null
   const balances = useRestartBalances(capital.address, fee)
   const blockers =
@@ -80,6 +89,7 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
   const feeBlocked = fee !== null && (blockers === null || blockers.unreadable || blockers.usdc !== null || blockers.sol !== null)
   const deposit = fee && balances.data ? depositLine(balances.data.depositLamports) : null
   const canCommit =
+    !held &&
     view.button && !view.busy && noteReady && terms.kind !== 'unknown' && onMainnet && !(fee ? feeBlocked : tooLittleSol)
 
   // T-PD-18: from the same terms as the lines above; "Checking restart fee…" while they change, never "$0.00".
@@ -108,7 +118,7 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
         error={text !== '' && !amount.ok ? amount.error : null}
         helper={rangeHelper(capital.policy)}
         label="Paper capital"
-        locked={view.locked || pending !== undefined}
+        locked={view.locked || pending !== undefined || held !== null}
         onChange={setText}
         value={pending ? formatUsd(pending.amountMicroUsd).slice(1) : text}
       />
@@ -132,7 +142,15 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
         <T variant="meta">Anyone can read it on Solana. It shows this wallet&apos;s address and the amount.</T>
       </View>
 
-      {note.isError && target && note.error instanceof RestartFeeRefused && endsJourney !== null ? (
+      {held ? (
+        // T-PD-22: the same receipt state as a held commit: Check again only, never a connection error or a pay button.
+        <View style={{ gap: space[3] }}>
+          <T variant="bodyStrong">{heldView?.title}</T>
+          <T variant="body">{heldView?.body}</T>
+          {held.signature ? <TransactionRow signature={held.signature} /> : null}
+          <Button label="Check again" onPress={() => void note.refetch()} />
+        </View>
+      ) : note.isError && target && note.error instanceof RestartFeeRefused && endsJourney !== null ? (
         // T-PD-13: the server asked for another fee; nothing is built and the wallet is not opened.
         <Banner body={restartFeeRefusedText(endsJourney)} kind="error" title="Restart fee not accepted" />
       ) : note.isError && target ? (
@@ -169,11 +187,11 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
       ) : null}
       {fee && view.button && blockers?.usdc ? <Banner body={blockers.usdc} kind="warning" title="Not enough USDC" /> : null}
       {fee && view.button && blockers?.sol ? <Banner kind="warning" title={blockers.sol} /> : null}
-      {!fee && tooLittleSol && view.button ? (
+      {!fee && !held && tooLittleSol && view.button ? (
         <Banner kind="warning" title="Your wallet has too little SOL for Solana's network fee." />
       ) : null}
 
-      {view.button ? (
+      {view.button && !held ? (
         // Pinned above the tab bar, as "Save plan" is (phone finding: it sat under the bar until scrolled).
         <PinnedFooter>
           <Button

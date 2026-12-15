@@ -121,9 +121,47 @@ const UNDER_WALLET: Record<FeeTerms['kind'], string> = {
   unknown: 'Approve in your wallet only what it shows. Check the amount there.',
 }
 
+/** T-PD-22: answers that may follow another receipt's win; without `current_journey` they prove nothing about it. */
+const RACE_CODES = new Set(['RESTART_FEE_UNMATCHED', 'CAPITAL_ALREADY_COMMITTED', 'CAPITAL_NONCE_USED', 'TX_ALREADY_USED'])
+
+/**
+ * T-PD-22: the journey sentence after a refusal or a hold. The journey the server names wins; "Journey n continues"
+ * only when it says so, or when nothing suggests another receipt won. Null: say nothing about the journey.
+ */
+export function journeyNowLine(current: number | null, ended: number | null, code: string | null): string | null {
+  if (current !== null) return current === ended ? `Journey ${current} continues.` : `Journey ${current} is your current journey.`
+  if (code !== null && RACE_CODES.has(code)) return null
+  return ended === null ? null : `Journey ${ended} continues.`
+}
+
+/** T-PD-22: the journey words of a refused free note; a first note that lost a race says nothing it cannot know. */
+function freeRefusalJourney(current: number | null, ended: number | null, code: string | null): string {
+  const line = journeyNowLine(current, ended, code)
+  if (line) return `${line} `
+  return ended === null && current === null && !(code !== null && RACE_CODES.has(code)) ? 'Your paper capital is not set. ' : ''
+}
+
+const withJourney = (body: string, line: string | null) => (line ? `${body} ${line}` : body)
+
+/**
+ * T-PD-22: the challenge answered 409 RESTART_FEE_UNMATCHED: a restart fee from this wallet was received and is held
+ * for support. The same receipt state as a held commit: no quote, no pay button, Check again only. No refund promise.
+ */
+export function heldRestartView(h: { signature: string | null; currentJourney: number | null; ended: number | null }) {
+  return {
+    body: withJourney(
+      h.signature
+        ? 'tradefolio.fi received a restart fee from this wallet and has not matched it to a journey yet. Keep the transaction below: it is your receipt. Check again later, or contact support with it.'
+        : 'tradefolio.fi received a restart fee from this wallet and has not matched it to a journey yet. Check again later, or contact support with this wallet address.',
+      journeyNowLine(h.currentJourney, h.ended, 'RESTART_FEE_UNMATCHED'),
+    ),
+    title: 'Restart not recorded. Do not pay again.',
+  }
+}
+
 export function commitView(
   s: { status: FlowStatus; notSent: NotSentReason | null; refusedCode: string | null; walletChange?: string | null },
-  ctx: { endsJourney: number | null; fee?: FeeTerms['kind'] },
+  ctx: { endsJourney: number | null; fee?: FeeTerms['kind']; currentJourney?: number | null },
 ): CommitView {
   const n = ctx.endsJourney
   // T-PD-17 (a): a first journey never carries a fee; a restart is not known until its terms are.
@@ -192,7 +230,10 @@ export function commitView(
           button: false,
           locked: true,
           refused: {
-            body: `tradefolio.fi has not recorded this restart. Keep the transaction below: it is your receipt. Check again later, or contact support with it. Journey ${n ?? 1} continues.`,
+            body: withJourney(
+              'tradefolio.fi has not recorded this restart. Keep the transaction below: it is your receipt. Check again later, or contact support with it.',
+              journeyNowLine(ctx.currentJourney ?? null, n, s.refusedCode),
+            ),
             title: 'Restart not recorded. Do not pay again.',
           },
           refusedAction: 'check-again',
@@ -209,7 +250,7 @@ export function commitView(
             s.refusedCode === 'TX_VERSION_UNSUPPORTED'
               ? ': your wallet built a kind of transaction our server cannot check yet'
               : ''
-          }. ${n === null ? 'Your paper capital is not set.' : `Journey ${n} continues.`} You can start again with a new note.`,
+          }. ${freeRefusalJourney(ctx.currentJourney ?? null, n, s.refusedCode)}You can start again with a new note.`,
           title: 'Not recorded',
         },
         refusedAction: 'start-again',
