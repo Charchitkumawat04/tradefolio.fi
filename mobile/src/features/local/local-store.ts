@@ -23,6 +23,8 @@ export interface LocalState {
    * consentId). The device-wide flag of T-PD-28 is no longer read.
    */
   coachConsents: string[]
+  /** T-PD-31: the first-run tour was finished or skipped on this device (the packet's flag `tour.v1.done`). */
+  tourV1Done: boolean
 }
 
 const KEY = 'local-state-v1'
@@ -35,6 +37,7 @@ const DEFAULTS: LocalState = {
   onboarded: false,
   onboardingV1Done: false,
   remindersOptIn: false,
+  tourV1Done: false,
 }
 
 function read(): LocalState {

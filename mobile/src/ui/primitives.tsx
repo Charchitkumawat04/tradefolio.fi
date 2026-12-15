@@ -38,6 +38,7 @@ import { usePressScale } from '@/ui/motion'
 import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { reportScroll, resetScroll } from '@/ui/scroll-state'
 import { MIN_TOUCH, STATUS_SCRIM } from '@/ui/shared-sizes'
+import { useTourTarget } from '@/ui/tour-target'
 import { TabIcon, useTabBarSpace } from '@/ui/tab-bar'
 import { NARROW_DP, T } from '@/ui/text'
 
@@ -822,16 +823,18 @@ export function AppBar({
   profile?: boolean
   back?: boolean
 }) {
+  // T-PD-31: the tour's last callout points at these two buttons together.
+  const buttons = useTourTarget('top-buttons')
   return (
     <PageHeader
       left={back ? <BackButton /> : null}
       meta={meta}
       right={
         profile ? (
-          <>
+          <View collapsable={false} ref={buttons} style={{ alignItems: 'center', flexDirection: 'row', gap: space[1] }}>
             <NotificationsButton />
             <ProfileButton />
-          </>
+          </View>
         ) : null
       }
       title={title}

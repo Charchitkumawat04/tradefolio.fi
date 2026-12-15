@@ -4,7 +4,8 @@
 import { ApiError } from '@/features/data/api'
 import { plainApiError } from '@/features/data/error-text'
 
-export const COACH_TITLE = 'Coach'
+/** T-PD-31: the name shown everywhere (diary row, screen title, accessibility labels). Route names keep `coach`. */
+export const COACH_TITLE = 'AI Coach'
 // T-PD-30 (finding 7): say exactly what is sent (this chat's messages and the last 30 paper trades), nothing absent.
 export const COACH_INTRO =
   'I read your paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?'
@@ -24,7 +25,7 @@ export const dropConsent = (given: readonly string[], wallet: string): string[] 
   given.filter((c) => c !== consentId(wallet))
 export const CONSENT_YES = 'Continue'
 export const CONSENT_NO = 'Not now'
-export const NOT_CONFIGURED = 'The coach is not switched on yet.'
+export const NOT_CONFIGURED = 'The AI Coach is not switched on yet.'
 export const LIMIT_TEXT = 'Daily limit reached. Try again tomorrow (UTC).'
 export const NO_REPLY = 'No reply. Try again.'
 export const UNDER_INPUT = 'Feedback on your own records. Not financial advice.'

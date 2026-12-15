@@ -161,7 +161,7 @@ function DiaryOpen() {
       <EndingSoonLine />
       {/* T-PD-28 B: the coach. ("My plan" is the figure and the first action since T-PD-25.) */}
       <CardGroup>
-        <Row label="Coach" onPress={() => router.push('/diary/coach')} />
+        <Row label="AI Coach" onPress={() => router.push('/diary/coach')} />
       </CardGroup>
       {atLimit ? (
         <Notice

@@ -1,5 +1,7 @@
 # tradefolio.fi app icon files
 
+**T-PD-31 (2026-12-15 UTC): the launcher icon is redrawn and the launcher name is "Trade Folio".** The icon is now our own drawing: a white rising zig-zag arrow, head at the top right, on the brand green `#0E5C48`. It is made by `make/build_icon.py`, which writes the SVG masters in `source/` and the PNG files here and in `mobile/assets/images/` with plain Python (no browser, no image library). `icon`, the three `android-icon-*` files and `favicon` are new; `splash-icon.png`, `source/splash.svg` and `proof.png` are the earlier mark and were not remade. The sizes in `mobile/assets/images/` are the ones that folder already had (1024, 512, 512, 432, 48). The rest of this file describes the earlier mark and how its files were checked.
+
 - Tasks: T-DT-10, then T-DT-12. Remade in green on 2026-12-13 UTC by DL (Design Lead). For T-DT-09, which puts them in the app.
 - The mark is **the live website's own: a white rising line on green.** Its two paths and its stroke are copied from `web/public/favicon.svg` on `main`. The green is `#0D4F3E`, the adaptive icon background `mobile/app.json` already has.
 - The earlier files here (a blue tick and a "t", for the Checked direction) are in git history at commit `f01358b`. They are withdrawn: the founder asked for the earlier green design back.

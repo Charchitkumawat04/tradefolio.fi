@@ -116,7 +116,7 @@ function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string;
     >
       <View style={{ alignItems: 'flex-end', flexDirection: 'row', gap: space[2] }}>
         <TextInput
-          accessibilityLabel="Message to the coach"
+          accessibilityLabel="Message to the AI Coach"
           maxLength={MAX_CHARS}
           multiline
           onChangeText={setDraft}
@@ -177,7 +177,7 @@ function Bubble({ m }: { m: ChatMessage }) {
   const mine = m.role === 'user'
   return (
     <View
-      accessibilityLabel={`${mine ? 'You' : 'Coach'}: ${m.content}`}
+      accessibilityLabel={`${mine ? 'You' : 'AI Coach'}: ${m.content}`}
       accessible
       style={{
         alignSelf: mine ? 'flex-end' : 'flex-start',

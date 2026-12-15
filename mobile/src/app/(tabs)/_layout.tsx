@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocal } from '@/features/local/local-store'
 import { NoticeSync } from '@/features/notifications/notice-sync'
 import { entryRoute } from '@/features/onboarding/gate'
+import { TourOverlay } from '@/features/tour/tour-overlay'
+import { useTourStep } from '@/features/tour/tour-store'
 import { color } from '@/theme/tokens'
 import { useTabTransition } from '@/ui/motion'
 import { PAGE_TOP } from '@/ui/stack-header'
@@ -53,12 +55,16 @@ export default function TabsLayout() {
   const keyboard = useKeyboardOpen()
   // T-PD-25: tabs cross-fade for 220 ms, ease out; not at all with reduce motion.
   const fade = useTabTransition()
+  // T-PD-31: while the tour shows, screen readers get the callout only, not the app under it.
+  const touring = useTourStep() !== null
   // T-PD-19: the mascot onboarding first, once (features/onboarding/gate.ts).
   if (entry !== '/discover') return <Redirect href={entry} />
 
   return (
     <TabBarSpace.Provider value={keyboard ? 0 : insets.bottom + BAR_LIFT + barH}>
       <View style={{ backgroundColor: color.paper, flex: 1 }}>
+        {/* T-PD-31: the app under the tour is hidden from screen readers while a callout shows. */}
+        <View accessibilityElementsHidden={touring} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'} style={{ flex: 1 }}>
         <BlurTargetView ref={target} style={{ flex: 1 }}>
           <Tabs
             backBehavior="history"
@@ -92,8 +98,11 @@ export default function TabsLayout() {
             state={state}
           />
         ) : null}
+        </View>
         {/* T-PD-26: notifications from state the app has already fetched; renders nothing. */}
         <NoticeSync />
+        {/* T-PD-31: the first-run tour, over everything, the tab bar included. */}
+        <TourOverlay />
       </View>
     </TabBarSpace.Provider>
   )
