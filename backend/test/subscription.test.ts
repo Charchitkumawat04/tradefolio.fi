@@ -91,7 +91,7 @@ describe("RPC trust (T-PD-05 finding 3)", () => {
     const p = await payment(r, u);
     control.genesis = DEVNET_GENESIS;
     const v = await verify(r, u, p.sig);
-    expect([v.status, v.json.code]).toEqual([503, "RPC_WRONG_CLUSTER"]);
+    expect([v.status, v.json.code]).toEqual([503, "RPC_UNAVAILABLE"]);
     expect(rpc.calls.map((c) => c.method)).toEqual(["getGenesisHash"]); // nothing else was asked
     expect(await paid()).toBe(0);
     control.genesis = undefined;

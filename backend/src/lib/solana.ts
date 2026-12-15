@@ -85,11 +85,17 @@ export function rpcFrom(url: string | undefined, fetchFn: typeof fetch, second?:
 export const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 const genesisChecked = new Set<string>(); // per isolate; only a confirmed match is cached
 
-/** T-PD-05 finding 3: the endpoint must serve mainnet. Checked once per isolate and endpoint; anything else is RPC_WRONG_CLUSTER. */
+/**
+ * T-PD-05 finding 3: the endpoint must serve mainnet. Checked once per isolate and endpoint. Anything else is the existing
+ * 503 RPC_UNAVAILABLE (no contract change); the operator sees the cause in the log, which never carries the URL.
+ */
 async function assertMainnet(rpc: Rpc, url: string): Promise<void> {
   if (genesisChecked.has(url)) return;
   const g = await call({ ...rpc, url }, "getGenesisHash", []);
-  if (g !== MAINNET_GENESIS_HASH) throw new ApiError(503, "RPC_WRONG_CLUSTER", "On-chain verification is not available right now. Nothing was recorded.");
+  if (g !== MAINNET_GENESIS_HASH) {
+    console.error("solana rpc: endpoint is not mainnet-beta (genesis hash mismatch); verification refused");
+    throw unavailable();
+  }
   genesisChecked.add(url);
 }
 
