@@ -62,8 +62,10 @@ export interface CheckInput {
   limits: TodayLimits
   asset: AssetId
   sizeUsd: number
-  /** The paper order's stop as a fraction (0.015 = 1.5%), from the signal. */
-  stopPct: number
+  /** The paper order's stop as a fraction (0.015 = 1.5%): the signal's, or the user's own. Null: none entered yet. */
+  stopPct: number | null
+  /** T-PD-16: the user's own idea; its stop is "your stop", not the signal's. */
+  own?: boolean
   nowSec: number
   /** The phone's zone, minutes east of UTC. */
   tz: number
@@ -78,6 +80,11 @@ export const ROW_NAME: Record<RowId, string> = {
   size: 'Size',
   trades: 'Trades today',
 }
+
+/** The hours row's name when the market itself is not in the plan. */
+export const MARKETS_ROW_NAME = 'My markets'
+
+const NO_STOP = 'Enter a stop to check the loss limit.'
 
 export const ORDER_CHIPS = [100, 500, 1000, 2500] as const
 
@@ -120,10 +127,13 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
   const limit = toMicro(i.limits.maxLossPerTradeUsd)
   const maxTrades = i.limits.maxTradesPerDay
   const size = toMicro(i.sizeUsd)
-  const loss = lossAtStopMicro(i.sizeUsd, i.stopPct)
+  // No stop entered (an own idea): the loss limit cannot be checked, so it never passes at $0.00.
+  const stopPct = i.stopPct
+  const loss = stopPct === null ? 0 : lossAtStopMicro(i.sizeUsd, stopPct)
+  const atStop = i.own ? 'at your stop' : "at this signal's stop"
 
   const sizeOk = size <= position
-  const lossOk = loss <= limit
+  const lossOk = stopPct !== null && loss <= limit
   const tradesOk = i.tradesToday < maxTrades
   const where = inCoinWindow(p, i.asset, i.nowSec, i.tz)
   const coin = p.coins[i.asset]
@@ -139,7 +149,10 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
       id: 'loss',
       name: ROW_NAME.loss,
       state: lossOk ? 'pass' : 'hard',
-      text: `${microUsd(loss)} at this signal's stop, ${lossOk ? 'within' : 'above'} your ${microUsd(limit)} limit.`,
+      text:
+        stopPct === null
+          ? NO_STOP
+          : `${microUsd(loss)} ${atStop}, ${lossOk ? 'within' : 'above'} your ${microUsd(limit)} limit.`,
     },
     {
       id: 'trades',
@@ -151,7 +164,8 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
     },
     {
       id: 'hours',
-      name: ROW_NAME.hours,
+      // The row says what fails: the market itself, or the hours for it.
+      name: where === 'not_in_plan' ? MARKETS_ROW_NAME : ROW_NAME.hours,
       state: where === 'inside' ? 'pass' : 'mismatch',
       text:
         where === 'not_in_plan'
@@ -176,8 +190,10 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
       body: `You have placed ${i.tradesToday} of ${maxTrades} trades today. Paper orders open again at midnight.`,
       title: 'Done for today',
     }
+  } else if (stopPct === null) {
+    hardBanner = { body: NO_STOP, title: 'No stop entered' }
   } else if (!lossOk) {
-    const maxSize = largestSizeWithin(limit, i.stopPct)
+    const maxSize = largestSizeWithin(limit, stopPct)
     // T-PD-08 B10 (UXR cuts 07–13): the row above already says the size and the stop; the banner keeps the comparison
     // and the size that recovers.
     hardBanner = {

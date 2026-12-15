@@ -40,6 +40,9 @@ import { useDisciplineNow } from './use-discipline'
 // The pre-trade check inside the paper order card (T-PD-01 P2, PLAN_DIARY.md part (c)), and the diary entry every
 // paper trade placed from the card gets (P3). The card itself (features/paper/paper-order-card.tsx) only calls this.
 
+/** The stop the check measures: the signal's (0 if it has none, as before), or the user's own, null until entered. */
+const stopOf = (s: TradeSubject): number | null => (s.own ? (s.sl_pct ?? null) : (s.sl_pct ?? 0))
+
 const ROW_ICON: Record<RowState, { icon: IconName; tone: string; words: string }> = {
   hard: { icon: 'octagon-x', tone: color.down, words: 'Past a hard limit.' },
   mismatch: { icon: 'triangle-alert', tone: color.warn, words: 'Does not match.' },
@@ -168,7 +171,8 @@ export function usePlanCheck(signal: TradeSubject, sizeUsd: number): PlanCheck {
           nowSec: s.now,
           plan: planV.plan,
           sizeUsd,
-          stopPct: signal.sl_pct ?? 0,
+          own: signal.own,
+          stopPct: stopOf(signal),
           tickedRuleIds: ticked,
           tradesToday: s.tradesToday,
           tz: s.tz,
@@ -219,7 +223,8 @@ export function usePlanCheck(signal: TradeSubject, sizeUsd: number): PlanCheck {
       nowSec: now,
       plan: plan.plan,
       sizeUsd,
-      stopPct: signal.sl_pct ?? 0,
+      own: signal.own,
+      stopPct: stopOf(signal),
       tickedRuleIds: ticked,
       tradesToday: counted.count,
       tz,

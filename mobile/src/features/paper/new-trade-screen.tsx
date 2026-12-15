@@ -67,11 +67,17 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
   const d = useDisciplineNow()
   // The plan's defaults only with access (as the size chip, T-PD-08 A7).
   const plan = access === 'open' ? (d.plan?.plan ?? null) : null
-  const [defaults] = useState(() => ownIdeaDefaults(plan))
-  const [asset, setAsset] = useState<OwnAsset>(defaults.asset)
-  const [stop, setStop] = useState(defaults.stop)
-  const [target, setTarget] = useState(defaults.target)
-  const [hours, setHours] = useState(defaults.hours)
+  // Phone finding: the plan can load after the first render, so each field follows the plan's default until the user
+  // changes it (it opened on SOL with an empty stop when the plan allowed only BTC).
+  const defaults = ownIdeaDefaults(plan)
+  const [assetPick, setAsset] = useState<OwnAsset | null>(null)
+  const [stopText, setStop] = useState<string | null>(null)
+  const [targetText, setTarget] = useState<string | null>(null)
+  const [hoursText, setHours] = useState<string | null>(null)
+  const asset = assetPick ?? defaults.asset
+  const stop = stopText ?? defaults.stop
+  const target = targetText ?? defaults.target
+  const hours = hoursText ?? defaults.hours
   const [touched, setTouched] = useState(false)
   const [sizeUsd, setSizeUsd] = useOrderSize()
 

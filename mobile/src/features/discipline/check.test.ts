@@ -194,3 +194,29 @@ describe('B3: each signal exit that differs from the plan is shown by itself (T-
     expect(exitDifferences(PLAN, 0.015, 0.03)).toHaveLength(2)
   })
 })
+
+// Phone findings on the New paper trade screen (T-PD-16, build 58b5485).
+describe('own idea: the loss row and the market row', () => {
+  it("an own idea's loss is at your stop, not this signal's", () => {
+    expect(rows(preTradeCheck({ ...base, own: true })).loss).toMatchObject({
+      state: 'pass',
+      text: '$7.50 at your stop, within your $10.00 limit.',
+    })
+    expect(rows(preTradeCheck(base)).loss.text).toBe("$7.50 at this signal's stop, within your $10.00 limit.")
+  })
+
+  it('no stop entered: the loss limit is not checked, never passed at $0.00, and nothing can be placed', () => {
+    const o = preTradeCheck({ ...base, own: true, stopPct: null })
+    expect(rows(o).loss).toMatchObject({ state: 'hard', text: 'Enter a stop to check the loss limit.' })
+    expect(o.outcome).toBe('hard')
+    expect(o.hardBanner).toEqual({ body: 'Enter a stop to check the loss limit.', title: 'No stop entered' })
+  })
+
+  it("the row is 'My markets' when the market is not in the plan, 'My hours' otherwise", () => {
+    expect(rows(preTradeCheck({ ...base, asset: 'ETH' })).hours).toMatchObject({
+      name: 'My markets',
+      text: 'ETH is not in your plan.',
+    })
+    expect(rows(preTradeCheck(base)).hours.name).toBe('My hours')
+  })
+})
