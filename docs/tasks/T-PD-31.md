@@ -16,7 +16,7 @@ If a target is not on screen, navigate to its tab first. Skipping or finishing l
 
 ## 3. Launcher name and icon
 1. The name under the launcher icon is exactly "Trade Folio" (`app.json` `name`, and note in the handoff that A0 must also set `app_name` in the git-ignored `android/app/src/main/res/values/strings.xml`). Package id, scheme and in-app wording "tradefolio.fi" do not change.
-2. Icon: a rounded-square in our brand green with a white rising zig-zag arrow (up and to the right, arrowhead at the top right), as in the founder's reference `<local-file>`. Draw it as our own SVG; export the adaptive foreground, background, monochrome and legacy icons at the sizes the project already uses (`brand-assets`, `mobile/assets`). List in the handoff which files under the git-ignored `android/` folder A0 must regenerate or copy.
+2. Icon: a rounded-square in our brand green with a white rising zig-zag arrow (up and to the right, arrowhead at the top right), as in the founder's reference (image supplied to DL by A0). Draw it as our own SVG; export the adaptive foreground, background, monochrome and legacy icons at the sizes the project already uses (`brand-assets`, `mobile/assets`). List in the handoff which files under the git-ignored `android/` folder A0 must regenerate or copy.
 
 ## Done when
 tsc, lint, vitest pass. Commit on `agent/design`. Handoff `docs/handoffs/T-PD-31.md`. Report one line starting with FIXED and the sha.
