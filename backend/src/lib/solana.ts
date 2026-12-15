@@ -8,6 +8,7 @@ export const MEMO_PROGRAMS: ReadonlySet<string> = new Set(["MemoSq4gqABAXKb96qnH
 export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+export const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"; // as in mobile/src/features/swap/route.ts; never accepted for payment
 const RPC_TIMEOUT_MS = 8000;
 
 /** A base58 transaction signature: 64 bytes. */
@@ -96,7 +97,7 @@ async function call(rpc: Rpc, method: string, params: unknown[]): Promise<unknow
   return body.result;
 }
 
-export interface TokenBalance { index: number; mint: string; owner: string | null; amount: bigint }
+export interface TokenBalance { index: number; mint: string; owner: string | null; amount: bigint; programId: string | null; decimals: number | null }
 export interface Instruction { programId: string; parsed: unknown }
 export interface Tx {
   blockTime: number | null;
@@ -127,7 +128,11 @@ function balances(list: unknown): TokenBalance[] | null {
   for (const b of list as any[]) {
     const amount = big(b?.uiTokenAmount?.amount);
     if (!b || !Number.isInteger(b.accountIndex) || !isStr(b.mint) || amount === null) return null;
-    out.push({ index: b.accountIndex, mint: b.mint, owner: isStr(b.owner) ? b.owner : null, amount });
+    const decimals = b.uiTokenAmount?.decimals;
+    out.push({
+      index: b.accountIndex, mint: b.mint, owner: isStr(b.owner) ? b.owner : null, amount,
+      programId: isStr(b.programId) ? b.programId : null, decimals: Number.isInteger(decimals) && decimals >= 0 && decimals <= 18 ? decimals : null,
+    });
   }
   return out;
 }

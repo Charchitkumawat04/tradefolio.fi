@@ -4,7 +4,7 @@
 import { validAddress } from "../lib/auth.ts";
 import { base58Encode, randomBytes } from "../lib/encoding.ts";
 import { ApiError } from "../lib/errors.ts";
-import { associatedTokenAddress, finalizedTransaction, MEMO_PROGRAMS, type Rpc, rpcFrom, tokenDelta, type Tx, validTxSignature } from "../lib/solana.ts";
+import { ASSOCIATED_TOKEN_PROGRAM, associatedTokenAddress, finalizedTransaction, type Instruction, MEMO_PROGRAMS, type Rpc, rpcFrom, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type TokenBalance, tokenDelta, type Tx, validTxSignature } from "../lib/solana.ts";
 
 export const PERIOD_DAYS = 30;
 const PERIOD_S = PERIOD_DAYS * 86_400;
@@ -96,6 +96,98 @@ export async function paymentInstructions(db: D1Database, env: PayEnv, fetchFn: 
 }
 
 const refuse = (status: number, code: string, message: string) => new ApiError(status, code, message);
+const incomplete = () => refuse(503, "RPC_UNAVAILABLE", "The Solana network gave incomplete or contradictory evidence. Nothing was recorded. Try again shortly.");
+
+type Info = Record<string, unknown>;
+const infoOf = (i: Instruction): Info | null => {
+  const p = i.parsed as { info?: unknown } | null;
+  return p && typeof p === "object" && p.info && typeof p.info === "object" ? (p.info as Info) : null;
+};
+const typeOf = (i: Instruction): string | null => {
+  const p = i.parsed as { type?: unknown } | null;
+  return p && typeof p === "object" && typeof p.type === "string" ? p.type : null;
+};
+const TOKEN_PROGRAMS = new Set([TOKEN_PROGRAM, TOKEN_2022_PROGRAM]);
+const isTransfer = (i: Instruction) => TOKEN_PROGRAMS.has(i.programId) && (typeOf(i) === "transfer" || typeOf(i) === "transferChecked");
+const destinationOf = (i: Instruction) => infoOf(i)?.destination;
+
+/**
+ * Finding 2 (T-PD-05): the payment is attributed from the one top-level classic SPL Token transfer into the recipient's derived
+ * associated token account, signed by the session wallet as authority, from a token account the session wallet owns, for the
+ * configured mint and decimals. The transaction's own balance records must agree with it: unique entries, right owner, right
+ * program, right decimals, and a credit equal to the transfer. An absent pre-balance of the payment account counts as zero only when
+ * the same transaction creates that account. Transfers made through a program (inner instructions) are declined explicitly.
+ * Returns the amount paid (at least the price).
+ */
+export function attributePayment(tx: Tx, cfg: { mint: string; decimals: number; amount: bigint; recipient: string; recipientAta: string; symbol: string }, address: string): bigint {
+  const wrongToken = () => refuse(422, "WRONG_TOKEN", `The payment must be in ${cfg.symbol}.`);
+  const wrongPayer = () => refuse(422, "WRONG_PAYER", "That payment was not made by this wallet.");
+  if (tx.inner.some((i) => isTransfer(i) && destinationOf(i) === cfg.recipientAta)) {
+    throw refuse(422, "TRANSFER_NOT_TOP_LEVEL", "The payment was made through a program call. Only a direct token transfer is accepted.");
+  }
+  const top = tx.instructions.filter((i) => isTransfer(i) && destinationOf(i) === cfg.recipientAta);
+  if (top.length > 1) throw refuse(422, "AMBIGUOUS_PAYMENT", "The transaction holds more than one transfer to the payment account.");
+  if (top.length === 0) {
+    const recipientIndex = tx.keys.findIndex((k) => k.pubkey === cfg.recipient);
+    const otherToken = tokenDelta(tx, (b) => b.owner === cfg.recipient && b.mint !== cfg.mint) > 0n
+      || (recipientIndex >= 0 && tx.postLamports[recipientIndex]! > tx.preLamports[recipientIndex]!);
+    if (otherToken) throw wrongToken();
+    throw refuse(422, "WRONG_RECIPIENT", "The payment did not reach the tradefolio.fi payment account.");
+  }
+  const t = top[0]!;
+  if (t.programId !== TOKEN_PROGRAM) throw wrongToken(); // Token-2022 and anything else
+  const info = infoOf(t)!;
+  if (info.multisigAuthority !== undefined || info.authority !== address || !tx.keys.some((k) => k.pubkey === address && k.signer)) throw wrongPayer();
+  const source = info.source;
+  if (typeof source !== "string" || source === cfg.recipientAta) throw wrongPayer();
+  let amount: bigint | null;
+  if (typeOf(t) === "transferChecked") {
+    const ta = info.tokenAmount as { amount?: unknown; decimals?: unknown } | undefined;
+    if (info.mint !== cfg.mint || ta?.decimals !== cfg.decimals) throw wrongToken();
+    amount = typeof ta?.amount === "string" && /^\d{1,20}$/.test(ta.amount) ? BigInt(ta.amount) : null;
+  } else {
+    amount = typeof info.amount === "string" && /^\d{1,20}$/.test(info.amount) ? BigInt(info.amount) : null;
+  }
+  if (amount === null) throw incomplete();
+
+  // The balance records, one entry per account and side at most.
+  const one = (list: TokenBalance[], index: number): TokenBalance | null => {
+    const found = list.filter((b) => b.index === index);
+    if (found.length > 1) throw incomplete();
+    return found[0] ?? null;
+  };
+  const check = (b: TokenBalance, owner: string, onOwner: () => ApiError) => {
+    if (b.mint !== cfg.mint || b.programId !== TOKEN_PROGRAM || b.decimals !== cfg.decimals) throw wrongToken();
+    if (b.owner !== owner) throw onOwner();
+  };
+  const ataIndex = tx.keys.findIndex((k) => k.pubkey === cfg.recipientAta);
+  const srcIndex = tx.keys.findIndex((k) => k.pubkey === source);
+  if (ataIndex < 0 || srcIndex < 0) throw incomplete();
+  const wrongRecipient = () => refuse(422, "WRONG_RECIPIENT", "The payment did not reach the tradefolio.fi payment account.");
+  const dstPost = one(tx.postTokens, ataIndex);
+  const srcPre = one(tx.preTokens, srcIndex);
+  const srcPost = one(tx.postTokens, srcIndex);
+  if (!dstPost || !srcPre || !srcPost) throw incomplete();
+  check(dstPost, cfg.recipient, wrongRecipient);
+  check(srcPre, address, wrongPayer);
+  check(srcPost, address, wrongPayer);
+  let dstPre = one(tx.preTokens, ataIndex);
+  if (dstPre) check(dstPre, cfg.recipient, wrongRecipient);
+  else {
+    const created = tx.instructions.some((i) => {
+      const x = infoOf(i);
+      return i.programId === ASSOCIATED_TOKEN_PROGRAM && (typeOf(i) === "create" || typeOf(i) === "createIdempotent")
+        && x?.account === cfg.recipientAta && x?.wallet === cfg.recipient && x?.mint === cfg.mint && x?.tokenProgram === TOKEN_PROGRAM;
+    });
+    if (!created) throw incomplete();
+    dstPre = { ...dstPost, amount: 0n };
+  }
+  const credit = dstPost.amount - dstPre.amount;
+  const debit = srcPre.amount - srcPost.amount;
+  if (credit !== amount || debit < amount) throw incomplete();
+  if (amount < cfg.amount) throw refuse(422, "AMOUNT_TOO_LOW", `The payment is below ${display(cfg.amount, cfg.decimals)} ${cfg.symbol}.`);
+  return amount;
+}
 
 /** Which of the wallet's unspent references this transaction carries, in a memo or as an account key. */
 function carriedReference(tx: Tx, refs: { reference: string; created_ts: number }[]) {
@@ -126,23 +218,11 @@ export async function verifyPayment(db: D1Database, env: PayEnv, fetchFn: typeof
   if (tx.failed) throw refuse(422, "TX_FAILED", "That transaction failed on chain. Nothing was paid.");
   if (tx.blockTime === null || tx.blockTime < now - cfg.maxAgeS) throw refuse(422, "TX_TOO_OLD", "That transaction is too old to redeem.");
 
-  const fromWallet = tokenDelta(tx, (b) => b.owner === address && b.mint === cfg.mint) < 0n;
-  if (tx.keys[0]?.pubkey !== address && !fromWallet) throw refuse(422, "WRONG_PAYER", "That payment was not made by this wallet.");
+  const received = attributePayment(tx, cfg, address);
 
   const ref = carriedReference(tx, refs);
   if (!ref) throw noRef();
   if (tx.blockTime < ref.created_ts - CLOCK_SKEW_S) throw refuse(422, "TX_TOO_OLD", "That transaction is older than its payment reference.");
-
-  const ataIndex = tx.keys.findIndex((k) => k.pubkey === cfg.recipientAta);
-  const received = ataIndex < 0 ? 0n : tokenDelta(tx, (b) => b.index === ataIndex && b.mint === cfg.mint && (b.owner === null || b.owner === cfg.recipient));
-  if (received < cfg.amount) {
-    if (received > 0n) throw refuse(422, "AMOUNT_TOO_LOW", `The payment is below ${display(cfg.amount, cfg.decimals)} ${cfg.symbol}.`);
-    const recipientIndex = tx.keys.findIndex((k) => k.pubkey === cfg.recipient);
-    const otherToken = tokenDelta(tx, (b) => b.owner === cfg.recipient && b.mint !== cfg.mint) > 0n
-      || (recipientIndex >= 0 && tx.postLamports[recipientIndex]! > tx.preLamports[recipientIndex]!);
-    if (otherToken) throw refuse(422, "WRONG_TOKEN", `The payment must be in ${cfg.symbol}.`);
-    throw refuse(422, "WRONG_RECIPIENT", "The payment did not reach the tradefolio.fi payment account.");
-  }
 
   // One transaction: spend the reference, then record the payment only if that changed a row. The signature is the primary key.
   const ts = clock();

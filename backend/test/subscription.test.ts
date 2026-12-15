@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { associatedTokenAddress } from "../src/lib/solana.ts";
 import { b64, H, newWallet, resetDb } from "./helpers.ts";
-import { ATA_VECTORS, type Entry, FAKE_RPC_URL, fakeRpc, fixtureAddress, type RpcControl, tokenPayTx, txSig, USDC_MINT } from "./solana-fixtures.ts";
+import { ATA_VECTORS, type Entry, FAKE_RPC_URL, fakeRpc, fixtureAddress, type RpcControl, TOKEN_2022, tokenPayTx, txSig, USDC_MINT } from "./solana-fixtures.ts";
 
 const enc = new TextEncoder();
 const DAY = 86_400;
@@ -371,5 +371,61 @@ describe("payment verification", () => {
     const v = await verify(r, u, txSig());
     expect([v.status, v.json.code]).toEqual([422, "REFERENCE_MISSING"]);
     expect(rpc.calls).toHaveLength(0);
+  });
+});
+
+describe("payment attribution (T-PD-05 finding 2)", () => {
+  async function verdict(over: Parameters<typeof payment>[2]) {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u, typeof over === "function" ? (over as any)(u) : over);
+    const v = await verify(r, u, p.sig);
+    return { v, u, r, refUsed: await count("SELECT COUNT(*) AS n FROM payment_references WHERE address = ?1 AND used_signature IS NOT NULL", u.address) };
+  }
+
+  it("accepts a sponsored fee payer when the wallet is the transfer's signing authority and owns the source", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const sponsor = await fixtureAddress("sponsor");
+    const p = await payment(r, u, { payer: sponsor, sourceOwner: u.address });
+    expect((await verify(r, u, p.sig)).status).toBe(200);
+  });
+
+  it("accepts a plain transfer (unchecked) and ignores unrelated balance changes in the same transaction", async () => {
+    expect((await verdict({ kind: "transfer" })).v.status).toBe(200);
+    expect((await verdict({ unrelated: true })).v.status).toBe(200);
+  });
+
+  it("accepts a destination that already existed without a create instruction", async () => {
+    expect((await verdict({ dstPre: 3_000_000n, create: false })).v.status).toBe(200);
+  });
+
+  it("declines each tampered or unprovable shape, grants nothing and leaves the reference usable", async () => {
+    const delegate = await fixtureAddress("delegate");
+    const cases: [Parameters<typeof payment>[2], number, string][] = [
+      [{ twice: true }, 422, "AMBIGUOUS_PAYMENT"],
+      [{ cpi: true }, 422, "TRANSFER_NOT_TOP_LEVEL"],
+      [{ tokenProgram: TOKEN_2022 }, 422, "WRONG_TOKEN"],
+      [{ decimals: 9 }, 422, "WRONG_TOKEN"],
+      [{ authority: delegate }, 422, "WRONG_PAYER"], // a delegate, not the wallet, signed the transfer
+      [{ create: false }, 503, "RPC_UNAVAILABLE"], // absent pre-balance and no creation: not evidence of zero
+      [{ dropBalances: "dstPost" }, 503, "RPC_UNAVAILABLE"],
+      [{ dropBalances: "srcPre" }, 503, "RPC_UNAVAILABLE"],
+      [{ dupBalance: true }, 503, "RPC_UNAVAILABLE"],
+    ];
+    for (const [over, status, code] of cases) {
+      const { v, refUsed } = await verdict(over);
+      expect([v.status, v.json.code], JSON.stringify(over)).toEqual([status, code]);
+      expect(refUsed).toBe(0);
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM subscription_payments")).toBe(0);
+  });
+
+  it("a source account owned by someone else is refused even when the wallet signs as authority", async () => {
+    const r = appWith();
+    const u = await session(r);
+    const p = await payment(r, u, { sourceOwner: await fixtureAddress("someone"), authority: u.address });
+    const v = await verify(r, u, p.sig);
+    expect([v.status, v.json.code]).toEqual([422, "WRONG_PAYER"]);
   });
 });

@@ -77,38 +77,61 @@ export function memoTx(o: { sig: string; signer: string; memo: string; blockTime
 /**
  * A finalized SPL token payment in the T-PD-04 shape: `sourceOwner` (default `payer`) sends `amount` of `mint` into the token account
  * `dstAta` owned by `dstOwner`; `payer` pays the fee; `memos` become memo instructions; `refKeys` are extra read-only account keys
- * (Solana Pay references). `dstPre` is the destination's balance before (it may already hold some).
+ * (Solana Pay references). `dstPre` is the destination's balance before (it may already hold some); with none, the transaction creates
+ * the destination with an idempotent ATA create (as T-PD-04 builds it) unless `create: false`.
+ * T-PD-05 variants: `kind` (transfer or transferChecked), `tokenProgram` (Token-2022), `decimals`, `twice` (a second top-level transfer
+ * into the destination), `cpi` (the transfer only as an inner instruction of some program), `unrelated` (another account's balance
+ * moves), `authority` (overrides the transfer's authority), `dropBalances` (omit balance records), `dupBalance` (a duplicate entry).
  */
+export const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+export const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 export function tokenPayTx(o: {
   sig: string; payer: string; sourceOwner?: string; dstAta: string; dstOwner: string; mint: string; amount: bigint; memos?: string[]; refKeys?: string[];
-  blockTime: number; err?: unknown; dstPre?: bigint;
+  blockTime: number; err?: unknown; dstPre?: bigint; create?: boolean; kind?: "transfer" | "transferChecked"; tokenProgram?: string; decimals?: number;
+  twice?: boolean; cpi?: boolean; unrelated?: boolean; authority?: string; dropBalances?: "dstPost" | "srcPre"; dupBalance?: boolean;
 }) {
   const owner = o.sourceOwner ?? o.payer;
+  const program = o.tokenProgram ?? TOKEN_PROGRAM;
+  const decimals = o.decimals ?? 6;
   const srcAta = `${o.sig.slice(0, 8)}SrcAtaFixture`;
-  const keys = [key(o.payer, true, true), key(srcAta, false, true), key(o.dstAta, false, true), ...(o.refKeys ?? []).map((r) => key(r)), key(TOKEN_PROGRAM), key(MEMO_PROGRAM)];
+  const keys = [key(o.payer, true, true), key(srcAta, false, true), key(o.dstAta, false, true), ...(o.refKeys ?? []).map((r) => key(r)), key(program), key(MEMO_PROGRAM), key(ATA_PROGRAM), key("UnrelatedTokenAccountFixture", false, true)];
   if (owner !== o.payer) keys.splice(1, 0, key(owner, true, false));
   const idx = (k: string) => keys.findIndex((x) => x.pubkey === k);
-  const bal = (accountIndex: number, ownerOf: string, amount: bigint) => ({ accountIndex, mint: o.mint, owner: ownerOf, programId: TOKEN_PROGRAM, uiTokenAmount: { amount: amount.toString(), decimals: 6, uiAmount: null, uiAmountString: "" } });
+  const bal = (accountIndex: number, ownerOf: string, amount: bigint) => ({ accountIndex, mint: o.mint, owner: ownerOf, programId: program, uiTokenAmount: { amount: amount.toString(), decimals, uiAmount: null, uiAmountString: "" } });
   const dstPre = o.dstPre ?? 0n;
+  const created = dstPre === 0n && o.create !== false;
+  const credit = o.amount * (o.twice ? 2n : 1n);
+  const kind = o.kind ?? "transferChecked";
+  const info = kind === "transferChecked"
+    ? { source: srcAta, destination: o.dstAta, mint: o.mint, authority: o.authority ?? owner, tokenAmount: { amount: o.amount.toString(), decimals } }
+    : { source: srcAta, destination: o.dstAta, authority: o.authority ?? owner, amount: o.amount.toString() };
+  const transfer = { program: "spl-token", programId: program, stackHeight: null, parsed: { type: kind, info } };
+  const unrelatedPre = o.unrelated ? [{ ...bal(idx("UnrelatedTokenAccountFixture"), "SomeoneElseFixture", 5_000_000n) }] : [];
+  const unrelatedPost = o.unrelated ? [{ ...bal(idx("UnrelatedTokenAccountFixture"), "SomeoneElseFixture", 1_000_000n) }] : [];
+  const pre = [...(o.dropBalances === "srcPre" ? [] : [bal(idx(srcAta), owner, 100_000_000n)]), ...(dstPre > 0n ? [bal(idx(o.dstAta), o.dstOwner, dstPre)] : []), ...unrelatedPre];
+  const post = [bal(idx(srcAta), owner, 100_000_000n - credit), ...(o.dropBalances === "dstPost" ? [] : [bal(idx(o.dstAta), o.dstOwner, dstPre + credit)]), ...unrelatedPost];
+  if (o.dupBalance) post.push(bal(idx(o.dstAta), o.dstOwner, dstPre + credit));
+  const createIx = {
+    program: "spl-associated-token-account", programId: ATA_PROGRAM, stackHeight: null,
+    parsed: { type: "createIdempotent", info: { source: o.payer, account: o.dstAta, wallet: o.dstOwner, mint: o.mint, systemProgram: SYSTEM_PROGRAM, tokenProgram: program } },
+  };
+  const proxy = { programId: "SomeProxyProgramFixture111111111111111111111", accounts: [], data: "", stackHeight: null };
   return {
     slot: 1, blockTime: o.blockTime, version: 0,
     meta: {
       err: o.err ?? null, fee: 5000,
       preBalances: keys.map(() => 2_000_000), postBalances: keys.map((_, i) => (i === 0 ? 1_995_000 : 2_000_000)),
-      // a destination created in this transaction has no pre balance entry
-      preTokenBalances: [bal(idx(srcAta), owner, 100_000_000n), ...(dstPre > 0n ? [bal(idx(o.dstAta), o.dstOwner, dstPre)] : [])],
-      postTokenBalances: [bal(idx(srcAta), owner, 100_000_000n - o.amount), bal(idx(o.dstAta), o.dstOwner, dstPre + o.amount)],
-      innerInstructions: [], logMessages: [],
+      preTokenBalances: pre,
+      postTokenBalances: post,
+      innerInstructions: o.cpi ? [{ index: created ? 1 : 0, instructions: [{ ...transfer, stackHeight: 2 }] }] : [], logMessages: [],
     },
     transaction: {
       signatures: [o.sig],
       message: {
         accountKeys: keys,
         instructions: [
-          {
-            program: "spl-token", programId: TOKEN_PROGRAM, stackHeight: null,
-            parsed: { type: "transferChecked", info: { source: srcAta, destination: o.dstAta, mint: o.mint, authority: owner, tokenAmount: { amount: o.amount.toString(), decimals: 6 } } },
-          },
+          ...(created ? [createIx] : []),
+          ...(o.cpi ? [proxy] : o.twice ? [transfer, transfer] : [transfer]),
           ...(o.memos ?? []).map((m) => ({ program: "spl-memo", programId: MEMO_PROGRAM, parsed: m, stackHeight: null })),
         ],
         recentBlockhash: "11111111111111111111111111111111",
