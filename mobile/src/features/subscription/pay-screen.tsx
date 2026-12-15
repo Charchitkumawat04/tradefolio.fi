@@ -13,7 +13,7 @@ import { utcDate } from '@/features/data/format'
 import { KeyValue, shortAddress, TransactionRow } from '@/features/capital/ui'
 import { useOnMainnet } from '@/features/capital/use-capital'
 import { color, space } from '@/theme/tokens'
-import { Banner, Button, Notice, Screen, Skeleton } from '@/ui/primitives'
+import { Banner, Button, Notice, PinnedFooter, Screen, Skeleton } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 import { PaymentStopped, type PaymentInstructions } from './instructions'
@@ -218,7 +218,10 @@ function PayForm({
       ) : null}
       {blockers?.usdc ? <Banner kind="warning" title={blockers.usdc} /> : null}
       {blockers?.sol ? <Banner kind="warning" title={blockers.sol} /> : null}
-      <Button disabled={!canPay} label={`Pay ${i.priceText}`} loading={flowBusy} onPress={() => onPay(i)} size="large" />
+      {/* Pinned above the tab bar, as "Save plan" is. */}
+      <PinnedFooter>
+        <Button disabled={!canPay} label={`Pay ${i.priceText}`} loading={flowBusy} onPress={() => onPay(i)} size="large" />
+      </PinnedFooter>
     </>
   )
 }

@@ -4,7 +4,9 @@ import {
   type ComponentRef,
   type ReactNode,
   type RefObject,
+  createContext,
   useContext,
+  useEffect,
   useRef,
   useState,
 } from 'react'
@@ -630,12 +632,42 @@ export function SectionHead({
   )
 }
 
+/** Lets a block deep inside a `Screen` hand it a footer; null outside a `Screen`. */
+const FooterSlot = createContext<((node: ReactNode) => void) | null>(null)
+
+/**
+ * Pins a screen's primary action above the floating tab bar, as `Screen`'s `footer` does ("Save plan"), from a form
+ * nested inside the screen (the capital commitment sits inside Play and inside the journey screen). On the paper
+ * background, with the gutter. Outside a `Screen` it renders in place.
+ */
+export function PinnedFooter({ children }: { children: ReactNode }) {
+  const set = useContext(FooterSlot)
+  const node = (
+    <View
+      style={{
+        backgroundColor: color.paper,
+        gap: space[2],
+        paddingBottom: space[3],
+        paddingHorizontal: space.gutter,
+        paddingTop: space[3],
+      }}
+    >
+      {children}
+    </View>
+  )
+  useEffect(() => {
+    set?.(node)
+  })
+  useEffect(() => () => set?.(null), [set])
+  return set ? null : node
+}
+
 export function Screen({
   children,
   header,
   refreshControl,
   scrollRef,
-  footer,
+  footer: footerProp,
   onMetrics,
   gap = space[5],
 }: {
@@ -661,6 +693,9 @@ export function Screen({
   // The floating tab bar (T-PD-11) overlays the bottom of every tab screen; 0 outside the tabs and while typing.
   const bar = useTabBarSpace()
   const [footerH, setFooterH] = useState(0)
+  // A footer handed up by a `PinnedFooter` inside the content; the `footer` prop wins when both are given.
+  const [pinned, setPinned] = useState<ReactNode>(null)
+  const footer = footerProp ?? pinned
   const m = useRef({ footerH: 0, scrollY: 0, viewportH: 0 })
   const report = (patch: Partial<typeof m.current>) => {
     m.current = { ...m.current, ...patch }
@@ -693,8 +728,10 @@ export function Screen({
         refreshControl={refreshControl}
         scrollEventThrottle={32}
       >
-        {header}
-        {children}
+        <FooterSlot.Provider value={setPinned}>
+          {header}
+          {children}
+        </FooterSlot.Provider>
       </ScrollView>
       {footer ? (
         <View
