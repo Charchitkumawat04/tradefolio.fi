@@ -94,6 +94,17 @@ export function payIsPermanent(e: unknown): boolean {
   return e.status >= 400 && e.status < 500
 }
 
+/**
+ * T-PD-10 F1: the backend, on its own endpoints, agrees that the payment never landed (404 TX_NOT_FOUND) or failed on
+ * chain (422 TX_FAILED). Only these let the app forget a payment the RPC endpoint called expired or failed.
+ */
+export function payBackendVerdict(e: unknown): 'not-found' | 'failed' | null {
+  if (!(e instanceof ApiError)) return null
+  if (e.status === 404 && e.code === 'TX_NOT_FOUND') return 'not-found'
+  if (e.status === 422 && e.code === 'TX_FAILED') return 'failed'
+  return null
+}
+
 export function isPayReplay(e: unknown): boolean {
   return e instanceof ApiError && REPLAY.has(e.code)
 }

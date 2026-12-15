@@ -24,6 +24,7 @@ import { buildPaymentTransaction } from './payment-tx'
 import {
   effectiveEntitlement,
   isPayReplay,
+  payBackendVerdict,
   payIsPermanent,
   subscriptionApi,
   type RememberedEntitlement,
@@ -204,6 +205,8 @@ async function grantedFor(p: { wallet: string; signature: string; payment?: { re
 
 export const payFlow = createWalletTxFlow<{ instructions: PaymentInstructions }, SubscriptionState>({
   alreadyDone: async (p, error) => (isPayReplay(error) ? grantedFor(p) : null),
+  // T-PD-10 F1: "expired" and "failed on chain" only when the backend agrees.
+  backendVerdict: payBackendVerdict,
   finalityBudgetMs: 75_000,
   isPermanent: payIsPermanent,
   kind: 'payment',

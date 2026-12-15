@@ -58,7 +58,6 @@ export function commitView(
     case 'no-answer':
       return notCommitted('Your wallet did not answer.')
     case 'not-sent':
-      if (s.notSent === 'rejected') return notCommitted('Solana refused the note before it was sent.') // NEW
       if (s.notSent === 'discarded') return notCommitted('Your wallet returned something other than this note, so it was not sent.') // NEW
       if (s.notSent === 'wallet-changed') return notCommitted('Your wallet changed while it was open, so the note was not sent.') // NEW
       return notCommitted('The note could not be saved safely on this phone, so it was not sent.') // NEW

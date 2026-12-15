@@ -88,11 +88,11 @@ export function payView(
     case 'no-answer':
       return notSent('Your wallet did not answer.')
     case 'not-sent':
-      if (s.notSent === 'rejected') return notSent('Solana refused the payment before it was sent.') // NEW
       if (s.notSent === 'discarded') return notSent('Your wallet returned something other than this payment, so it was not sent.') // NEW
       if (s.notSent === 'wallet-changed') return notSent('Your wallet changed while it was open, so the payment was not sent.') // NEW
       return notSent('The payment could not be saved safely on this phone, so it was not sent.') // NEW
     case 'expired':
+      // T-PD-10 F1: shown only after the backend, on its own endpoints, also found no such transaction.
       return notSent('Solana did not take the payment in time.') // NEW: its blockhash expired, so it can never land
     case 'failed-on-chain':
       // NEW: it landed and failed; no USDC moved, Solana kept its fee.

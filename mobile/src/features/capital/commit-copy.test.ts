@@ -4,7 +4,7 @@ import { commitView } from './commit-copy'
 
 const first = { endsJourney: null }
 const kill = { endsJourney: 2 }
-const st = (status: Parameters<typeof commitView>[0]['status'], notSent: 'rejected' | null = null) => ({
+const st = (status: Parameters<typeof commitView>[0]['status'], notSent: 'discarded' | null = null) => ({
   notSent,
   refusedCode: null,
   status,
@@ -53,7 +53,7 @@ describe('the commitment screen states, (f).3 and (j).3', () => {
   it('the button returns after every "not committed" state', () => {
     for (const s of ['declined', 'no-answer', 'expired', 'failed-on-chain'] as const)
       expect(commitView(st(s), first)).toMatchObject({ button: true, locked: false })
-    expect(commitView(st('not-sent', 'rejected'), first)).toMatchObject({ button: true, locked: false })
+    expect(commitView(st('not-sent', 'discarded'), first)).toMatchObject({ button: true, locked: false })
   })
   it('no state uses "success", "failed" or "error" in its words', () => {
     const all = ['idle', 'preparing', 'awaiting-wallet', 'declined', 'no-answer', 'not-sent', 'sending', 'confirming', 'unconfirmed', 'refused', 'expired', 'failed-on-chain', 'unknown', 'done'] as const

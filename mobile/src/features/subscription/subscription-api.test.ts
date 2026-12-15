@@ -7,6 +7,7 @@ import {
   isPayReplay,
   parseEntitlement,
   parseIntent,
+  payBackendVerdict,
   payIsPermanent,
   type RememberedEntitlement,
 } from './subscription-api'
@@ -77,6 +78,19 @@ describe('refusals of a sent payment', () => {
     expect(isPayReplay(new ApiError(409, 'SIGNATURE_ALREADY_REDEEMED', ''))).toBe(true)
     expect(isPayReplay(new ApiError(409, 'REFERENCE_ALREADY_PAID', ''))).toBe(true)
     expect(isPayReplay(new ApiError(422, 'WRONG_TOKEN', ''))).toBe(false)
+  })
+  it('T-PD-10 F1: only 404 TX_NOT_FOUND and 422 TX_FAILED are the backend agreeing that nothing was paid', () => {
+    expect(payBackendVerdict(new ApiError(404, 'TX_NOT_FOUND', ''))).toBe('not-found')
+    expect(payBackendVerdict(new ApiError(422, 'TX_FAILED', ''))).toBe('failed')
+    for (const e of [
+      new ApiError(409, 'TX_NOT_FINALIZED', ''),
+      new ApiError(503, 'RPC_DISAGREEMENT', ''),
+      new ApiError(0, 'NETWORK', ''),
+      new ApiError(422, 'REFERENCE_EXPIRED', ''),
+      new ApiError(500, 'TX_NOT_FOUND', ''),
+      new Error('TX_NOT_FOUND'),
+    ])
+      expect(payBackendVerdict(e)).toBeNull()
   })
 })
 

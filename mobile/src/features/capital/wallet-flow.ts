@@ -21,7 +21,7 @@ import { mapWalletError } from '@/features/swap/wallet-errors'
 
 import type { BuiltTransaction } from './memo-tx'
 import type { CapitalDetail, PaymentDetail, PendingTx, PendingTxStore, TxKind } from './pending-tx'
-import { RpcRejected, type TxRpc } from './solana-rpc'
+import type { TxRpc } from './solana-rpc'
 import { bytesEqual } from './tx-shape'
 
 export type FlowStatus =
@@ -50,7 +50,8 @@ export type FlowStatus =
   | 'unknown'
   | 'done'
 
-export type NotSentReason = 'discarded' | 'rejected' | 'storage' | 'wallet-changed'
+/** T-PD-10 F1: no 'rejected': a JSON-RPC error to send does not prove nothing was sent. */
+export type NotSentReason = 'discarded' | 'storage' | 'wallet-changed'
 
 export interface FlowState<R> {
   status: FlowStatus
@@ -81,6 +82,13 @@ export interface WalletTxFlowDeps<P, R> {
   alreadyDone?(p: PendingTx, error: unknown): Promise<R | null>
   /** True for a refusal that asking again will not change. Default: none (everything is retried by "Check again"). */
   isPermanent?(error: unknown): boolean
+  /**
+   * T-PD-10 F1, the payment: the backend's own verdict in a refusal of `post`: 'not-found' (TX_NOT_FOUND) or 'failed'
+   * (TX_FAILED), else null. When given, "expired" and "failed on chain" are never taken on the RPC endpoint's word: the
+   * signature is posted first, and the record is cleared only when the backend agrees. Without it (the commitment, where
+   * a second note costs only a fee) the endpoint's answer at confirmed or finalized decides.
+   */
+  backendVerdict?(error: unknown): 'not-found' | 'failed' | null
   now(): number
   sleep(ms: number): Promise<void>
   /** How long to wait for finality before showing "sent, not confirmed yet". */
@@ -117,7 +125,9 @@ export async function waitForFinality(
         // No new block can include it now. Re-read once: it may have landed just before the blockhash expired.
         const again = await rpc.signatureStatus(tx.signature)
         if (!again) return 'expired'
-        if (again.err !== null) return 'failed'
+        // T-PD-10 F1: an error status counts only at confirmed or finalized, here as above.
+        if (again.err !== null && (again.confirmationStatus === 'confirmed' || again.confirmationStatus === 'finalized'))
+          return 'failed'
         if (again.confirmationStatus === 'finalized') return 'final'
       }
     } catch {
@@ -167,7 +177,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       pollMs: deps.pollMs ?? 2_000,
       sleep: deps.sleep,
     })
-    if (finality === 'expired' || finality === 'failed') {
+    if ((finality === 'expired' || finality === 'failed') && !deps.backendVerdict) {
       deps.store.clear(p.kind, p.wallet)
       set({ pending: null, status: finality === 'expired' ? 'expired' : 'failed-on-chain' })
       return
@@ -176,6 +186,8 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       set({ status: 'unconfirmed' })
       return
     }
+    // Final on Solana; or (the payment) the endpoint says expired or failed, which the backend must confirm first.
+    const gone = finality === 'expired' || finality === 'failed'
     set({ status: 'confirming' })
     try {
       const result = await deps.post(p)
@@ -183,9 +195,17 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       set({ pending: null, refusedCode: null, result, status: 'done' })
     } catch (error) {
       const done = deps.alreadyDone ? await deps.alreadyDone(p, error).catch(() => null) : null
+      const verdict = gone ? (deps.backendVerdict?.(error) ?? null) : null
       if (done !== null) {
         deps.store.clear(p.kind, p.wallet)
         set({ pending: null, refusedCode: null, result: done, status: 'done' })
+      } else if (verdict === 'failed' || (verdict === 'not-found' && finality === 'expired')) {
+        // Both the endpoint and the backend, on its own endpoints, say so: nothing was paid.
+        deps.store.clear(p.kind, p.wallet)
+        set({ pending: null, status: verdict === 'failed' ? 'failed-on-chain' : 'expired' })
+      } else if (gone) {
+        // The backend does not confirm the endpoint's word: the record stays, and "Check again" asks both again.
+        set({ status: 'unconfirmed' })
       } else if (deps.isPermanent?.(error)) {
         const code = error instanceof ApiError ? error.code : 'REFUSED'
         const refused: PendingTx = { ...p, refusedCode: code, stage: 'refused' }
@@ -269,13 +289,9 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         if (echoed !== pending.signature) {
           // The node answered with another id: we cannot tell. Keep the record and reconcile our own signature.
         }
-      } catch (error) {
-        if (error instanceof RpcRejected) {
-          deps.store.clear(pending.kind, pending.wallet)
-          set({ notSent: 'rejected', pending: null, status: 'not-sent' })
-          return
-        }
-        // A network failure: it may or may not have gone out. The record stays and finality decides.
+      } catch {
+        // T-PD-10 F1: a network failure, or a JSON-RPC error (RpcRejected), means it may have gone out. The record stays
+        // and finality decides (for the payment, with the backend's agreement).
       }
       await settle(pending)
     } finally {
