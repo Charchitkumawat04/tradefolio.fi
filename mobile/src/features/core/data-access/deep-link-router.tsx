@@ -3,6 +3,7 @@ import { router, usePathname, useRootNavigationState } from 'expo-router'
 import { useEffect, useRef } from 'react'
 
 import { useLocal } from '@/features/local/local-store'
+import { entryRoute } from '@/features/onboarding/gate'
 
 import { parseSwapLink, swapHref } from './deep-link'
 
@@ -14,7 +15,8 @@ import { parseSwapLink, swapHref } from './deep-link'
 // Not verified on a device by A5 (no device actions); A0's checklist covers cold and warm links from every tab.
 export function DeepLinkRouter() {
   const navReady = !!useRootNavigationState()?.key
-  const { onboarded } = useLocal()
+  // T-PD-19: onboarding is done only when the mascot onboarding is too (features/onboarding/gate.ts).
+  const onboarded = entryRoute(useLocal()) === '/discover'
   const pathname = usePathname()
   const pathRef = useRef(pathname)
   const handled = useRef<string | null>(null)

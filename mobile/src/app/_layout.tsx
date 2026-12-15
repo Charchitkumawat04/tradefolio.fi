@@ -25,6 +25,8 @@ export default function Layout() {
       <Stack screenOptions={{ contentStyle: { backgroundColor: color.paper }, headerShown: false }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
+        {/* T-PD-19: the mascot onboarding, before the tabs on first launch, and replayed from Profile. */}
+        <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="index" />
       </Stack>
     </AppProviders>
