@@ -10,6 +10,7 @@ import {
   forJourney,
   fourCell,
   noPlanCount,
+  PROCESS_TEXT,
   processLabel,
   processScore,
   resultText,
@@ -180,31 +181,22 @@ describe('breakSummaries (d).3: every 20 closed trades with a plan', () => {
   })
 })
 
-describe('entryNote (d).2: same look in all four cases, the words differ', () => {
-  it('closed trades', () => {
-    expect(entryNote(closed(entry(), 1))).toEqual({
-      body: 'You followed your plan. The profit is one result. The plan is what you can repeat.',
-      title: 'A good trade',
-    })
-    expect(entryNote(closed(entry(), -1))).toMatchObject({ title: 'A good trade that lost' })
-    expect(entryNote(closed(broke(['size', 'hours']), 1))).toEqual({
-      body: 'You broke your plan: size, my hours. The profit does not change that. The same decision can lose next time.',
-      title: 'A broken plan that paid',
-    })
-    expect(entryNote(closed(broke(['size', 'hours']), -1))).toEqual({
-      body: 'You broke your plan: size, my hours. Look at the check, not at the size of the loss.',
-      title: 'A broken plan',
-    })
+describe('B4: following the plan is never called a good trade; process and result stay separate (T-PD-08)', () => {
+  it('a followed trade, profit or loss, open or closed, has no verdict line: the Process and Result rows say it', () => {
+    for (const e of [closed(entry(), 1), closed(entry(), -1), entry(), noPlan()]) expect(entryNote(e)).toBeNull()
+    expect(PROCESS_TEXT.followed).toBe('Followed the plan')
   })
 
-  it('open, and no plan: one line, no panel', () => {
-    expect(entryNote(entry())).toEqual({
-      line: 'Followed the plan. The result is not in yet, and it will not change this.',
-    })
-    expect(entryNote(broke(['size', 'hours']))).toEqual({
-      line: 'Broke the plan: size, my hours. The result is not in yet, and it will not change this.',
-    })
-    expect(entryNote(noPlan())).toEqual({ line: 'Placed without a plan, so there is nothing to check it against.' })
+  it('a broken plan names what broke, whatever the result', () => {
+    expect(entryNote(closed(broke(['size', 'hours']), 1))).toBe('Size, my hours.')
+    expect(entryNote(closed(broke(['size', 'hours']), -1))).toBe('Size, my hours.')
+    expect(entryNote(broke(['size', 'hours']))).toBe('Size, my hours.')
+  })
+
+  it('no text the diary produces calls a trade good', () => {
+    const all = [closed(entry(), 1), closed(entry(), -1), closed(broke(['size']), 1), entry(), noPlan()]
+    const texts = [...Object.values(PROCESS_TEXT), ...all.map((e) => `${entryNote(e)} ${resultText(e)}`)]
+    for (const t of texts) expect(t).not.toMatch(/good trade/i)
   })
 })
 
@@ -281,10 +273,11 @@ describe('an unconfirmed send is matched to its server order by coin, size and t
 })
 
 describe('buildEntry: what the diary stores at the tap', () => {
-  it('a trade with a plan keeps the rows, the rules, the plan version, the journey and the reason as typed', () => {
+  it('a trade with a plan keeps the rows, the rules, the plan version, the journey, the grade and the reason', () => {
     const e = buildEntry({
       claim: 'Price broke above its 24h high',
       confirmedBreak: true,
+      grade: 'NO_EDGE',
       id: 'd1',
       journey: 2,
       nowSec: 77,
@@ -301,6 +294,8 @@ describe('buildEntry: what the diary stores at the tap', () => {
       claim: 'Price broke above its 24h high',
       confirmedBreak: true,
       createdTs: 77,
+      // T-PD-08 B4: the signal's grade at the tap, so the entry never shows a later grade.
+      grade: 'NO_EDGE',
       id: 'd1',
       journey: 2,
       key: null,

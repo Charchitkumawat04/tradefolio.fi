@@ -1,7 +1,7 @@
 // The diary (T-PD-01 P3, PLAN_DIARY.md part (d)). Each paper trade is labelled twice and separately: process, computed
 // from the checks made at entry and never from the result; and result, profit or loss after costs once it closes. Pure.
 
-import type { Order, OrderStatus } from '@/features/data/api'
+import type { EvidenceGrade, Order, OrderStatus } from '@/features/data/api'
 import type { AssetId } from '@/features/local/local-store'
 
 import { signedMicroUsd } from '@/features/paper/paper-format'
@@ -38,6 +38,8 @@ export interface DiaryEntry {
   confirmedBreak: boolean
   /** "Why this trade?", as typed. Never edited after the order is placed. */
   reasoning: string
+  /** The signal's evidence grade when the trade was placed (T-PD-08 B4); absent on entries written before it. */
+  grade?: EvidenceGrade | null
   /**
    * sending: the send has started. placed: the server returned the order. unknown: sent, answer lost (the saved order
    * waits for "Check order"). not_placed: refused; nothing exists, and it is not shown.
@@ -203,36 +205,14 @@ export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
   return out
 }
 
-/** (d).2: the panel for a closed trade, or one line while it is open or when it had no plan. */
-export function entryNote(e: DiaryEntry): { title: string; body: string } | { line: string } {
-  const p = processLabel(e)
-  if (p === 'no_plan') return { line: 'Placed without a plan, so there is nothing to check it against.' }
+/**
+ * (d).2 after T-PD-08 B4: the entry leads with two separate rows, Process ("Followed the plan") and Result (after
+ * costs); a trade is never called good or bad. This is the one line under them: what broke, or null.
+ */
+export function entryNote(e: DiaryEntry): string | null {
+  if (processLabel(e) !== 'broke') return null
   const list = entryBreakList(e)
-  if (!isClosed(e)) {
-    return {
-      line:
-        p === 'followed'
-          ? 'Followed the plan. The result is not in yet, and it will not change this.'
-          : `Broke the plan: ${list}. The result is not in yet, and it will not change this.`,
-    }
-  }
-  if (p === 'followed') {
-    return profit(e)
-      ? {
-          body: 'You followed your plan. The profit is one result. The plan is what you can repeat.',
-          title: 'A good trade',
-        }
-      : {
-          body: 'You followed your plan. The loss is one result. The plan is what you can repeat.',
-          title: 'A good trade that lost',
-        }
-  }
-  return profit(e)
-    ? {
-        body: `You broke your plan: ${list}. The profit does not change that. The same decision can lose next time.`,
-        title: 'A broken plan that paid',
-      }
-    : { body: `You broke your plan: ${list}. Look at the check, not at the size of the loss.`, title: 'A broken plan' }
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)}.`
 }
 
 type OrderView = Pick<Order, 'id' | 'status'> &
@@ -337,12 +317,15 @@ export function buildEntry(a: {
   rules: RuleTick[]
   confirmedBreak: boolean
   reasoning: string
+  /** The signal's grade at the tap. */
+  grade?: EvidenceGrade | null
 }): DiaryEntry {
   return {
     asset: (a.signal.market_id.split('-')[0] ?? 'SOL') as AssetId,
     claim: a.claim,
     confirmedBreak: a.confirmedBreak,
     createdTs: a.nowSec,
+    grade: a.grade ?? null,
     id: a.id,
     journey: a.journey,
     key: null,

@@ -86,12 +86,11 @@ function DiaryOpen() {
           </T>
         </Pressable>
         <T tone={color.muted} variant="body">
-          Decide your size, your stop and your daily limit while you are calm. The app then checks each paper trade
-          against them and keeps a diary of whether you followed your plan.
+          Set limits to check and record paper trades.
         </T>
         <Button label="Write my plan" onPress={() => router.push('/diary/plan')} size="large" />
         <T style={{ textAlign: 'center' }} variant="meta">
-          A good trade here means one that followed your plan. It can still lose.
+          Following a plan can still mean a loss.
         </T>
       </Screen>
     )

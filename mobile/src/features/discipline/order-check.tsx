@@ -137,6 +137,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
       buildEntry({
         claim: plainRuleName(signal),
         confirmedBreak: confirmedBreak && !!fresh && fresh.outcome === 'breaks',
+        grade: signal.evidence_grade ?? null,
         id,
         journey,
         nowSec: now,
