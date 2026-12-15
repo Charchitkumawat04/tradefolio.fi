@@ -780,7 +780,7 @@ a { color: inherit; text-decoration: none; }
 .plan-name, .col-title { font-size: 14px; }
 
 /* FAQ: native details/summary, keyboard and screen-reader friendly without script. */
-.faq-section { max-width: 820px; margin: 120px auto 0; padding: 0 var(--gutter); scroll-margin-top: 100px; }
+.faq-section { max-width: 820px; margin: 120px auto 0; padding: 0 var(--gutter); }
 .faq-list { margin-top: 40px; border-top: 1px solid var(--grey-100); }
 .faq-list details { border-bottom: 1px solid var(--grey-100); }
 .faq-list summary {
@@ -828,3 +828,67 @@ a { color: inherit; text-decoration: none; }
   a[href^='http']::after { content: ' (' attr(href) ')'; font-size: 11px; }
   section { break-inside: avoid-page; }
 }
+
+/* ============ T-DT-13: the same design, shorter content ============
+   Only what removing or shortening content needs. No new colour, font, radius or shadow. */
+
+/* Hero: one dated example signal beside the phone, in the first float card's place. */
+.fc-example { margin: 0; width: 310px; }
+.fc-meta { margin-top: 10px; font: 500 13px/18px var(--f-body); color: var(--ink-muted); }
+.fc-meta b { font-weight: 600; color: var(--ink); }
+.fc-grade { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 5px 10px; border-radius: 100px; background: var(--grey-50); font: 500 12px/16px var(--f-body); color: var(--ink); }
+.fc-grade .ic { width: 13px; height: 13px; }
+.fc-notice { margin-top: 10px; font: 400 12px/17px var(--f-body); color: var(--ink-muted); }
+
+/* How it works: three steps instead of four. */
+.method-cards-3 { grid-template-columns: repeat(3, 1fr); max-width: 880px; }
+@media (max-width: 1199.98px) { .method-cards-3 { grid-template-columns: repeat(3, 1fr); max-width: 880px; } }
+@media (max-width: 809.98px) { .method-cards-3 { grid-template-columns: 1fr; max-width: 360px; } }
+
+/* Discover: the screenshot's caption carries the full notice. */
+.media-figure { margin: 0; }
+.media-caption { margin-top: 12px; padding: 0 8px; font: 400 13px/19.5px var(--f-body); color: var(--ink-muted); }
+.feature-card .h2:first-child { margin-top: 0; }
+
+/* Play: the screenshot alone, centred. */
+.play-grid.play-grid-single { grid-template-columns: minmax(0, 480px); justify-content: center; }
+
+/* FAQ: an answer can be a list. */
+.faq-list details ul { padding: 0 4px 24px 22px; max-width: 68ch; font: 400 16px/1.6 var(--f-body); color: var(--ink-muted); }
+.faq-list details ul li + li { margin-top: 6px; }
+.faq-list details p + p { margin-top: -8px; }
+
+/* Footer: the CoinGecko attribution link keeps the old footer-note link style. */
+.footer-text a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+
+/* #pricing now lands on the "Is it free?" question: clear the fixed header, as .faq-section does. */
+
+/* T-DT-13 fix: the hero phone's own caption with the full notice. Discover caption type, on the hero-note's dark
+   backing so it reads on the green. Absolutely placed inside the stage, so nothing else moves. */
+.hero-shot { margin: 0; }
+.hero-shot-caption { position: absolute; z-index: 3; right: max(0px, calc(50% - 420px)); top: 300px; width: 240px; padding: 10px 14px; border-radius: 16px; background: rgba(7, 43, 34, 0.9); font: 400 13px/19.5px var(--f-body); color: #fff; }
+@media (max-width: 809.98px) {
+  .hero-shot-caption { top: auto; bottom: 10px; left: max(6px, calc(50% - 262px)); right: max(6px, calc(50% - 262px)); width: auto; }
+  .fc-example { bottom: 122px; }
+}
+
+/* T-DT-13 round 2. The fixed header covers the top 80 px (1440) or 74 px (390). The root's scroll padding keeps every
+   anchor target and every keyboard-focused control below it, in both Tab directions; main.js nudges any focused
+   control the browser leaves under the header. Replaces the per-element scroll margins. */
+html { scroll-padding-top: 96px; }
+@media (max-width: 809.98px) { html { scroll-padding-top: 90px; } }
+
+/* "Check the file before you install": the verified steps, closed by default, on the dark panel. */
+.verify-how { position: relative; z-index: 2; max-width: 640px; width: 100%; margin: 14px auto 0; padding: 0 var(--gutter); text-align: left; }
+.verify-how summary {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none;
+  font: 600 15px/1.3 var(--f-body); color: #fff;
+}
+.verify-how summary::-webkit-details-marker { display: none; }
+.verify-how summary::after { content: '+'; font: 400 22px/1 var(--f-body); color: #9ef0cf; transition: transform 0.2s var(--ease); }
+.verify-how[open] summary::after { transform: rotate(45deg); }
+.verify-how-body { padding: 4px 0 8px; font: 400 14px/1.6 var(--f-body); color: var(--on-dark); }
+.verify-how-body ol { margin: 10px 0; padding-left: 22px; list-style: decimal; }
+.verify-how-body li::marker { color: #9ef0cf; font-weight: 600; }
+.verify-how-body li + li { margin-top: 6px; }
+.verify-how-body .inline-code { font: 500 12.5px/1.5 var(--f-mono); color: #fff; background: rgba(255, 255, 255, 0.1); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
