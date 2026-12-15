@@ -66,3 +66,25 @@ Notes for A0:
 - The rent ceiling (2,039,280 lamports, a 165-byte token account) is fixed in code. If Solana lowers rent, it still passes; if rent rose, first restarts to a fresh recipient would be refused (`TX_EXTRA_INSTRUCTION`, nonce kept).
 - The fee does not depend on `PAYMENTS_ENABLED`. It needs only `PAYMENT_RECIPIENT`.
 - Deploying needs migration `0012` (after `0009`–`0011`).
+
+## Truth fix: the note line when a fee is charged (A0, 15-minute box)
+
+Contract note (EL3 must match it byte for byte). The fifth line of the commitment message (`message` and `memo` of the challenge, which are equal) is now:
+
+- Journey 2 or later, with the fee on (`restart_fee` not null):
+  `This commits virtual capital. Restart fee: 5.00 USDC to tradefolio.fi. It cannot be changed.`
+  The amount is `restart_fee.amount`, so a different fee changes only `5.00`.
+- Journey 1, and every journey with the fee off (`restart_fee: null`): unchanged,
+  `This commits virtual capital. It moves no funds. It cannot be changed.`
+
+Every other line is unchanged. The app must sign the `memo` string it receives; it must never build the text itself.
+
+Old notes still verify. A commit compares the memo with the message stored on its nonce, so an unused nonce issued with the old line still commits with that line. Committed rows are never re-verified.
+
+- Code: `backend/src/paper/capital.ts`. `commitmentMessage` takes the nonce's fee, and `issueCapitalChallenge` reads the fee config before it builds the message.
+- Tests: `backend/test/capital.test.ts`, describe "T-PD-13: 5 USDC restart fee". Both were red before the code.
+  - "the note names the restart fee when one is charged; journey 1 and fee-off keep the old line". It checks the exact line for journey 1, for journey 2 with the fee (and that it commits with 201), and for fee-off; and that a fee note stays at most 440 bytes.
+  - "a fee nonce issued with the old line before this fix still verifies with that line". It answers 201, and the old text is recorded.
+- Size: at most 420 bytes in the worst case (1,000,000.00 USD maximum, journey 99), 22 bytes more than before. The journey-1 note still has the 400-byte test.
+
+Commands in `backend/`: `npx tsc --noEmit` exits 0. `npx vitest run` exits 0: 19 files, 341 tests passed. The backend has no lint script.
