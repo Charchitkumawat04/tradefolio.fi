@@ -221,7 +221,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { description: "`code` is TX_NOT_FOUND (not seen yet; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { description: "`code` is CAPITAL_NONCE_USED, CAPITAL_NONCE_EXPIRED (the memo landed after the message expired), CAPITAL_ALREADY_COMMITTED, TX_ALREADY_USED, TX_NOT_FINALIZED (retry) or CONFLICT (retry the same body)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "422": { description: "`code` is CAPITAL_NONCE_UNKNOWN, TX_REQUIRED, TX_FAILED, TX_EXTRA_INSTRUCTION, TX_WRONG_SIGNER, MEMO_MISMATCH or TX_TOO_OLD", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "`code` is CAPITAL_NONCE_UNKNOWN, TX_REQUIRED, TX_FAILED, TX_EXTRA_INSTRUCTION, TX_WRONG_SIGNER, MEMO_MISMATCH, TX_TOO_OLD or TX_VERSION_UNSUPPORTED (a transaction version the backend does not read; final for that signature, nothing written, the nonce stays usable for a version 0 or legacy transaction)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "503": { description: "`code` is RPC_UNAVAILABLE (missing or contradictory chain evidence), RPC_DISAGREEMENT (two configured providers disagree) or RPC_NOT_CONFIGURED. Nothing was written and the nonce is not spent; retry the same body later", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/paper/journeys:
@@ -281,7 +281,7 @@ paths:
         "403": { description: "`code` is PAYMENTS_NOT_OPEN", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: "`code` is TX_NOT_FOUND (not seen yet; retry)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { description: "`code` is SIGNATURE_ALREADY_REDEEMED, TX_NOT_FINALIZED (retry) or REFERENCE_ALREADY_PAID (another signature already paid this intent; the second payment is recorded for manual reconciliation and grants nothing)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "422": { description: "`code` is REFERENCE_MISSING, REFERENCE_EXPIRED, TX_FAILED, TX_TOO_OLD, WRONG_PAYER, AMOUNT_TOO_LOW, WRONG_TOKEN (also Token-2022 or wrong decimals), WRONG_RECIPIENT, AMBIGUOUS_PAYMENT or TRANSFER_NOT_TOP_LEVEL", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "`code` is REFERENCE_MISSING, REFERENCE_EXPIRED, TX_FAILED, TX_TOO_OLD, WRONG_PAYER, AMOUNT_TOO_LOW, WRONG_TOKEN (also Token-2022 or wrong decimals), WRONG_RECIPIENT, AMBIGUOUS_PAYMENT, TRANSFER_NOT_TOP_LEVEL or TX_VERSION_UNSUPPORTED (final; nothing granted; the signature is recorded for manual reconciliation)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "`code` is RATE_LIMITED; honour Retry-After", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "503": { description: "`code` is RPC_UNAVAILABLE, RPC_DISAGREEMENT or PAYMENTS_MISCONFIGURED. Nothing was written; retry later", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /v1/signals:
