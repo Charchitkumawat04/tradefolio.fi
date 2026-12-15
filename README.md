@@ -229,7 +229,7 @@ npm install
 cp .dev.vars.example .dev.vars          # then set COINGECKO_API_KEY=<your CoinGecko key>
 npx wrangler d1 migrations apply DB --local
 npm run dev                             # wrangler dev --test-scheduled; prints the local URL
-npm test                                # vitest, mocks only, no live CoinGecko, Solana or OpenAI calls (384 tests)
+npm test                                # vitest, mocks only, no live CoinGecko, Solana or OpenAI calls (394 tests)
 npm run typecheck
 ```
 
