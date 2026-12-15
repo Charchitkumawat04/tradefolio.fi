@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import type { Transaction } from '@solana/kit'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import { createMMKV } from 'react-native-mmkv'
 
@@ -125,7 +125,7 @@ export function useEntitlementAtTap(): () => Promise<Entitlement | 'error' | und
   const q = useSubscription()
   const refetch = q.refetch
   const wallet = session?.address ?? null
-  return async () => {
+  return useCallback(async () => {
     if (!wallet) return undefined
     const r = await refetch().catch(() => null)
     return effectiveEntitlement(
@@ -133,7 +133,7 @@ export function useEntitlementAtTap(): () => Promise<Entitlement | 'error' | und
       remembered(wallet),
       Math.floor(Date.now() / 1000),
     )
-  }
+  }, [wallet, refetch])
 }
 
 /** The instructions of the purchase in progress (T-PD-05 rule (a), intent.ts). */

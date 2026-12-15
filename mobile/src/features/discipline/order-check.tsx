@@ -1,5 +1,5 @@
-import { router } from 'expo-router'
-import { type ReactNode, useState, useSyncExternalStore } from 'react'
+import { router, useFocusEffect } from 'expo-router'
+import { type ReactNode, useCallback, useState, useSyncExternalStore } from 'react'
 import { Alert, Pressable, View } from 'react-native'
 
 import { useSignedIn } from '@/features/auth/sign-in-panel'
@@ -14,10 +14,11 @@ import { Field } from '@/ui/field'
 import { Banner, Button, Icon, type IconName, Note } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import { type CheckOutcome, defaultChip, preTradeCheck, type RowState } from './check'
+import { keepTapState, showPlanOffer, startingChip } from './access-view'
+import { type CheckOutcome, preTradeCheck, type RowState } from './check'
 import { countToday } from './daily-count'
 import { applyOrder, buildEntry } from './diary'
-import { deviceTz, limitsForToday, pct1, planFigures } from './plan'
+import { deviceTz, limitsForToday, pct1 } from './plan'
 import { useJourney, useJourneyAtTap } from './seams'
 import { formKey, guardedSend, type Recheck, type SeenAtTap, type SendAccess, sendLock } from './send-guard'
 import {
@@ -44,10 +45,16 @@ const ROW_ICON: Record<RowState, { icon: IconName; tone: string; words: string }
   pass: { icon: 'circle-check', tone: color.up, words: 'Passes.' },
 }
 
-/** The chip selected first: the largest one not above the plan's position size ((c).2); $500 without a plan. */
-export function initialChip(): number {
-  const v = currentPlan(getDiscipline())
-  return defaultChip(v ? planFigures(v.plan).positionUsd : null)
+/**
+ * The order size chip. First selected: the largest one not above the plan's position size ((c).2), $500 without a
+ * plan. T-PD-08 A7: from the plan only with access, and back to the default when access is lost.
+ */
+export function useOrderSize(): [number, (usd: number) => void] {
+  const access = useDiaryAccess()
+  const open = access === 'open'
+  const [chip, setChip] = useState(() => ({ open, size: startingChip(access, currentPlan(getDiscipline())) }))
+  const size = chip.open === open ? chip.size : startingChip(access, currentPlan(getDiscipline()))
+  return [size, (usd: number) => setChip({ open, size: usd })]
 }
 
 export const COUNT_UNTRUSTED_TITLE = "Could not check today's trades"
@@ -129,10 +136,28 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   const noticeKey = `${wallet}|${signal.id}`
   const [noticeState, setNotice] = useState<{ key: string; title: string; lines: string[] } | null>(null)
   const notice = noticeState?.key === noticeKey ? noticeState : null
+  // T-PD-08 A7: when access is lost (or the account, journey, plan version or signal changes), the ticks, the reason,
+  // the last result line and any notice are dropped, so nothing from the plan stays on screen.
+  const [tapSeen, setTapSeen] = useState({ access, key })
+  if (!keepTapState(tapSeen, { access, key })) {
+    setTapSeen({ access, key })
+    setForm(blankForm(key))
+    setLast(null)
+    setNotice(null)
+  } else if (tapSeen.access !== access) {
+    setTapSeen({ access, key })
+  }
 
   // T-PD-08 A5: access still loading or unreadable pauses the send; only a confirmed "no subscription" is unchecked.
   const access2 = useSendAccess()
   const sendAccess: SendAccess = access2.now
+  // T-PD-08 A7: access is read again from the backend each time the screen comes into focus (and at the tap, A5).
+  const refreshAccess = access2.refresh
+  useFocusEffect(
+    useCallback(() => {
+      refreshAccess()
+    }, [refreshAccess]),
+  )
   const asset = assetOf(signal)
   const outcome: CheckOutcome | null =
     planV && s.limits
@@ -331,7 +356,7 @@ export function usePlanCheck(signal: SignalRecord, sizeUsd: number): PlanCheck {
   ) : null
 
   const offer =
-    !s.plan && !s.planOffered ? (
+    showPlanOffer(access, !!s.plan, s.planOffered) ? (
       <Note
         action={
           <View style={{ alignItems: 'flex-start', gap: space[1] }}>
