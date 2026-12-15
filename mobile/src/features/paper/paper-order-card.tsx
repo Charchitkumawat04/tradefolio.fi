@@ -87,61 +87,59 @@ export function PaperOrderCard({
     : plan.button(placeLabel)
 
   return (
-    <View style={{ gap: 14 }}>
+    <Section>
       {plan.offer}
-      <Section>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-          <Icon name="receipt" size={18} tone={color.ink} />
-          <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
-            Paper trade this signal
-          </T>
-        </View>
-        <T variant="meta">
-          Virtual money only. The order stays pending until the next hourly bar opens, then fills at that open plus
-          modelled slippage, with fees on both sides. Stop and target are this signal&apos;s percentages applied to the
-          latest close at the moment you tap. 1×, long.
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+        <Icon name="receipt" size={18} tone={color.ink} />
+        <T accessibilityRole="header" style={{ flex: 1 }} variant="bodyStrong">
+          Paper trade this signal
         </T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {ORDER_SIZES_USD.map((v) => (
-            <Chip
-              accessibilityLabel={`${microUsd(usdToMicro(v), 0)} virtual`}
-              key={v}
-              label={microUsd(usdToMicro(v), 0)}
-              onPress={() => setSizeUsd(v)}
-              selected={sizeUsd === v}
-            />
-          ))}
-        </View>
-        {plan.block}
-        <PendingOrderNotice />
-        {busy ? (
-          <Notice
-            body="Close or cancel it in Play first. One paper position at a time."
-            icon="info"
-            title="You already have a paper order open"
+      </View>
+      <T variant="meta">
+        Virtual money only. The order stays pending until the next hourly bar opens, then fills at that open plus
+        modelled slippage, with fees on both sides. Stop and target are this signal&apos;s percentages applied to the
+        latest close at the moment you tap. 1×, long.
+      </T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {ORDER_SIZES_USD.map((v) => (
+          <Chip
+            accessibilityLabel={`${microUsd(usdToMicro(v), 0)} virtual`}
+            key={v}
+            label={microUsd(usdToMicro(v), 0)}
+            onPress={() => setSizeUsd(v)}
+            selected={sizeUsd === v}
           />
-        ) : null}
-        {place.isError ? (
-          <Notice
-            body="Something went wrong before the order was sent. Try again."
-            icon="circle-alert"
-            tone="warning"
-            title="Order not placed"
-          />
-        ) : null}
-        <OrderResultNotice result={result} />
-        {plan.after}
-        {blocked ? null : plan.banner}
-        <Button
-          disabled={action.disabled}
-          icon="receipt"
-          label={action.label}
-          loading={place.isPending}
-          onPress={() => plan.onPress(() => place.mutateAsync({ signalId: signal.id, sizeUsd }))}
-          variant={action.variant}
+        ))}
+      </View>
+      {plan.block}
+      <PendingOrderNotice />
+      {busy ? (
+        <Notice
+          body="Close or cancel it in Play first. One paper position at a time."
+          icon="info"
+          title="You already have a paper order open"
         />
-        {blocked ? null : plan.line}
-      </Section>
-    </View>
+      ) : null}
+      {place.isError ? (
+        <Notice
+          body="Something went wrong before the order was sent. Try again."
+          icon="circle-alert"
+          tone="warning"
+          title="Order not placed"
+        />
+      ) : null}
+      <OrderResultNotice result={result} />
+      {plan.after}
+      {blocked ? null : plan.banner}
+      <Button
+        disabled={action.disabled}
+        icon="receipt"
+        label={action.label}
+        loading={place.isPending}
+        onPress={() => plan.onPress(() => place.mutateAsync({ signalId: signal.id, sizeUsd }))}
+        variant={action.variant}
+      />
+      {blocked ? null : plan.line}
+    </Section>
   )
 }
