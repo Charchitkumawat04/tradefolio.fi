@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Modal, Pressable, TextInput, View } from 'react-native'
 
 import { useSignedIn } from '@/features/auth/sign-in-panel'
@@ -7,7 +7,8 @@ import { useDiaryAccess } from '@/features/discipline/use-access'
 import { getLocal, setLocal } from '@/features/local/local-store'
 import { color, font, radius, space } from '@/theme/tokens'
 import { MIN_TOUCH } from '@/ui/shared-sizes'
-import { Button, Notice, Screen } from '@/ui/primitives'
+import { Button, Notice, Screen, type ScrollHandle } from '@/ui/primitives'
+import { useKeyboardHeight } from '@/ui/tab-bar'
 import { T } from '@/ui/text'
 
 import {
@@ -56,6 +57,14 @@ function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string;
   const [asking, setAsking] = useState(false)
   // A reply that arrives after "Clear chat" belongs to the old conversation and is dropped.
   const generation = useRef(0)
+  // T-PD-35: the newest message stays in view above the input row: on each new message, while waiting, and when the
+  // keyboard opens or closes (the list's room changes).
+  const scroll = useRef<ScrollHandle>(null)
+  const keyboardH = useKeyboardHeight()
+  useEffect(() => {
+    const id = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50)
+    return () => clearTimeout(id)
+  }, [chat.length, busy, keyboardH, failure])
 
   async function send(c: ChatMessage[]) {
     const gen = generation.current
@@ -144,7 +153,7 @@ function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string;
   )
 
   return (
-    <Screen footer={footer} gap={space[3]} surface="sunk">
+    <Screen footer={footer} gap={space[3]} scrollRef={scroll} surface="sunk">
       <View style={{ alignItems: 'flex-end' }}>
         <Button disabled={chat.length <= 1 && !failure} label={CLEAR_CHAT} onPress={clear} variant="text" />
       </View>

@@ -39,7 +39,7 @@ import { LUCIDE, type LucideName } from '@/ui/icons.generated'
 import { reportScroll, resetScroll } from '@/ui/scroll-state'
 import { MIN_TOUCH, STATUS_SCRIM } from '@/ui/shared-sizes'
 import { useTourTarget } from '@/ui/tour-target'
-import { TabIcon, useTabBarSpace } from '@/ui/tab-bar'
+import { TabIcon, useKeyboardHeight, useTabBarSpace } from '@/ui/tab-bar'
 import { NARROW_DP, T } from '@/ui/text'
 
 // The primitives of every screen. T-PD-25: one design language. The page is a soft vertical gradient; content stands on
@@ -1025,6 +1025,10 @@ export function Screen({
   const top = underHeader ? 0 : insets.top
   // The floating tab bar (T-PD-11) overlays the bottom of every tab screen; 0 outside the tabs and while typing.
   const bar = useTabBarSpace()
+  // T-PD-35: while the keyboard is open the footer sits directly above it (edge-to-edge Android does not resize the
+  // window), and the content gets the same room so a focused field can scroll above it.
+  const keyboardH = useKeyboardHeight()
+  const lift = keyboardH > 0 ? keyboardH : bar
   const [footerH, setFooterH] = useState(0)
   // A footer handed up by a `PinnedFooter` inside the content; the `footer` prop wins when both are given.
   const [pinned, setPinned] = useState<ReactNode>(null)
@@ -1059,7 +1063,7 @@ export function Screen({
             contentContainerStyle={{
               gap,
               // The footer's height counts only while there is a footer, so removing it gives the normal padding back.
-              paddingBottom: 32 + (footer ? footerH : 0) + bar, // space[8]
+              paddingBottom: 32 + (footer ? footerH : 0) + lift, // space[8]
               paddingHorizontal: space.gutter,
               paddingTop: floating ? floatH : underHeader ? space[2] : insets.top,
             }}
@@ -1095,7 +1099,7 @@ export function Screen({
             // The wrapper itself takes no touches, only the footer's own children do, so a hidden footer lets taps and
             // drags through to the scroll content under it (T-A5-16).
             pointerEvents="box-none"
-            style={{ bottom: bar, left: 0, position: 'absolute', right: 0 }}
+            style={{ bottom: lift, left: 0, position: 'absolute', right: 0 }}
           >
             {footer}
           </View>

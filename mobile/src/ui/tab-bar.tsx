@@ -66,6 +66,23 @@ export function TabIcon({
   )
 }
 
+/**
+ * T-PD-35: the on-screen keyboard's height in dp, 0 while it is closed. With Android edge-to-edge the window does not
+ * resize for the keyboard, so a footer pinned to the bottom must be lifted by this much to stay visible.
+ */
+export function useKeyboardHeight() {
+  const [h, setH] = useState(0)
+  useEffect(() => {
+    const a = Keyboard.addListener('keyboardDidShow', (e) => setH(Math.max(0, e.endCoordinates?.height ?? 0)))
+    const b = Keyboard.addListener('keyboardDidHide', () => setH(0))
+    return () => {
+      a.remove()
+      b.remove()
+    }
+  }, [])
+  return h
+}
+
 export function useKeyboardOpen() {
   const [open, setOpen] = useState(false)
   useEffect(() => {
