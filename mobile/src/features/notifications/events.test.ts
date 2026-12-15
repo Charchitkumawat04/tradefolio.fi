@@ -12,6 +12,7 @@ import {
   mergeNotices,
   type NoticeEvent,
   noticeTime,
+  orderEvents,
   parseNotices,
   unreadCount,
 } from './events'
@@ -211,5 +212,26 @@ describe('the persisted store', () => {
     s.markAllRead()
     expect(s.unread()).toBe(0)
     expect(heard).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('T-PD-30 (QAS findings 3 and 4): a liquidated 125× short', () => {
+  it('names its leverage and the liquidation price it settled at', () => {
+    const [, closed] = orderEvents(
+      order({
+        direction: 'SHORT',
+        entry_ts: NOW - 2 * H,
+        exit_price: 100_648_800,
+        exit_reason: 'LIQUIDATED',
+        exit_ts: NOW - H,
+        id: 'z',
+        leverage: 125,
+        pnl_micro_usd: -100_000_000,
+        side: 'short',
+        status: 'CLOSED',
+      } as never),
+    )
+    expect(closed!.title).toBe('Paper position liquidated')
+    expect(closed!.line).toBe('Short 125× SOL: closed at its liquidation price, $100.65. Paper result −$100.00.')
   })
 })

@@ -8,7 +8,7 @@ import { utcShort } from '@/features/data/format'
 import { microUsd, orderStatusLine, priceMicro, qtyNano, signedMicroUsd } from '@/features/paper/paper-format'
 import { PnlRing } from '@/features/paper/pnl-ring'
 import { TradeCard } from '@/features/paper/trade-card'
-import { dayTotalText, groupByDay, ringSums, summaryCards } from '@/features/paper/trade-summary'
+import { dayTotalText, filledPositionMicro, groupByDay, journeyFigures, summaryCards } from '@/features/paper/trade-summary'
 import { orderOrigin } from '@/features/signals/plain-names'
 import { PendingOrderNotice } from '@/features/paper/order-result'
 import { useClosePosition, useCooldownSeconds, usePortfolio } from '@/features/paper/use-paper'
@@ -145,12 +145,13 @@ function PortfolioView({ portfolio }: { portfolio: Portfolio; waiting: number })
   // The capital is fixed once committed: no reset (T-PD-03 answers 409 CAPITAL_FIXED); the kill switch is in Profile.
   // T-PD-26: the net paper result ring, four figures, then one card per paper trade grouped by UTC day.
   const journey = useJourney()
-  const sums = ringSums(portfolio.orders)
+  // T-PD-30 (QAS finding 5): the journey's figures from the server, never a sum of the newest 100 orders.
+  const sums = journeyFigures(portfolio.journey_stats)
   const nowSec = useNowSec()
   const groups = groupByDay(portfolio.orders, nowSec)
   const cards = summaryCards(sums, {
     equityMicro: portfolio.equity_micro_usd,
-    feesMicro: portfolio.fees_paid_micro_usd,
+    feesMicro: sums?.feesMicro ?? null,
     startMicro: portfolio.starting_cash_micro_usd,
   })
 
@@ -272,10 +273,11 @@ function OrderRow({ order: o, waiting }: { order: Order; waiting: number }) {
         {orderStatusLine(o)}
       </T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
-        <Fact
-          label="Size"
-          value={`${microUsd(o.notional_micro_usd)}${o.qty_nano ? ` · ${qtyNano(o.qty_nano, base)}` : ''}`}
-        />
+        {/* T-PD-30 (QAS finding 3): the margin as sent; the position from the actual filled quantity. */}
+        <Fact label="Margin" value={microUsd(o.notional_micro_usd)} />
+        {filledPositionMicro(o) !== null ? (
+          <Fact label="Position" value={`${microUsd(filledPositionMicro(o)!)} · ${qtyNano(o.qty_nano!, base)}`} />
+        ) : null}
         <Fact label="Stop" value={priceMicro(o.sl_price)} />
         <Fact label="Target" value={priceMicro(o.tp_price)} />
         <Fact label="Time limit" value={`${o.horizon_bars}h`} />

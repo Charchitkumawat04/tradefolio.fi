@@ -2,6 +2,7 @@
 // and line is tested. Money stays in integer micro-USD until it is formatted. Virtual money only: every label that
 // names a result says "paper".
 
+import { LEVERAGE_MAX, LEVERAGE_MIN } from './ticket'
 import type { Order } from '@/features/data/api'
 import { pct } from '@/features/data/format'
 
@@ -22,14 +23,26 @@ export function sideOf(o: Order): Side {
   return 'long'
 }
 
-export function leverageOf(o: Order): number {
+/**
+ * T-PD-30 (QAS finding 3): the shared 1–125 range. 1 only when the order has no leverage (an order from before
+ * T-PD-27); a value outside the range is not shown as 1×, it is not shown at all (null).
+ */
+export function leverageOf(o: Order): number | null {
   const l = (o as Order & { leverage?: unknown }).leverage
-  return typeof l === 'number' && Number.isInteger(l) && l >= 1 && l <= 10 ? l : 1
+  if (l === undefined || l === null) return 1
+  return typeof l === 'number' && Number.isInteger(l) && l >= LEVERAGE_MIN && l <= LEVERAGE_MAX ? l : null
 }
 
-/** "Long 1×", "Short 3×". */
+/** "Long 1×", "Short 125×"; "Short" alone when the leverage is unreadable. */
 export function sideLine(o: Order): string {
-  return `${sideOf(o) === 'short' ? 'Short' : 'Long'} ${leverageOf(o)}×`
+  const l = leverageOf(o)
+  return `${sideOf(o) === 'short' ? 'Short' : 'Long'}${l === null ? '' : ` ${l}×`}`
+}
+
+/** T-PD-30: the filled position from the actual quantity and fill price, micro-USD; null before the fill. */
+export function filledPositionMicro(o: Pick<Order, 'qty_nano' | 'entry_price'>): number | null {
+  if (typeof o.qty_nano !== 'number' || typeof o.entry_price !== 'number' || o.qty_nano <= 0) return null
+  return Math.round((o.qty_nano * o.entry_price) / 1e9)
 }
 
 // ---- the ring and the summary ------------------------------------------------------------------------------------
@@ -76,6 +89,41 @@ export function ringSums(orders: readonly Order[]): RingSums {
   return { closed, largestLossMicro, lossesMicro, lost, netMicro: winsMicro - lossesMicro, winsMicro, won }
 }
 
+/**
+ * T-PD-30 (QAS finding 5): the ring and the figures from the server's `journey_stats`, computed over every order of
+ * the journey. Null when it is absent or unreadable: the screen then shows "—", never a sum of the orders it has
+ * (the newest 100 only). Losses are kept as positive amounts; the largest loss as a negative result.
+ */
+export interface JourneyFigures extends RingSums {
+  feesMicro: number
+}
+
+export function journeyFigures(stats: unknown): JourneyFigures | null {
+  if (typeof stats !== 'object' || stats === null) return null
+  const s = stats as Record<string, unknown>
+  const int = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)
+  const keys = ['realized_pnl_micro_usd', 'wins_micro_usd', 'losses_micro_usd', 'wins', 'losses', 'fees_micro_usd']
+  if (!keys.every((k) => int(s[k]))) return null
+  const ll = s.largest_loss_micro_usd
+  if (!(ll === null || ll === undefined || int(ll))) return null
+  const won = s.wins as number
+  const lost = s.losses as number
+  if (won < 0 || lost < 0) return null
+  const largest = typeof ll === 'number' && ll !== 0 ? -Math.abs(ll) : null
+  return {
+    closed: won + lost,
+    feesMicro: Math.abs(s.fees_micro_usd as number),
+    largestLossMicro: lost > 0 ? largest : null,
+    lossesMicro: Math.abs(s.losses_micro_usd as number),
+    lost,
+    netMicro: s.realized_pnl_micro_usd as number,
+    winsMicro: Math.abs(s.wins_micro_usd as number),
+    won,
+  }
+}
+
+export const NOT_AVAILABLE = '—'
+
 /** The ring's two segments as fractions of the circle. Both 0 when nothing closed with a result (the grey ring). */
 export function ringFractions(s: Pick<RingSums, 'winsMicro' | 'lossesMicro'>): { win: number; loss: number } {
   const total = s.winsMicro + s.lossesMicro
@@ -86,8 +134,16 @@ export function ringFractions(s: Pick<RingSums, 'winsMicro' | 'lossesMicro'>): {
 export const RING_LABEL = 'Net paper result'
 export const RING_EMPTY = 'No closed paper trades yet.'
 
-/** What the ring says, in words too (colour is never the only signal). */
-export function ringText(s: RingSums, journey: number) {
+/** What the ring says, in words too (colour is never the only signal). Null figures: "—". */
+export function ringText(s: RingSums | null, journey: number) {
+  if (s === null)
+    return {
+      a11y: `${RING_LABEL}, journey ${journey}: not available right now.`,
+      empty: null,
+      journey: `Journey ${journey}`,
+      label: RING_LABEL,
+      value: NOT_AVAILABLE,
+    }
   return {
     a11y:
       s.closed === 0
@@ -107,15 +163,23 @@ export function feesText(micro: number): string {
 
 /** The four figures under the ring. Every result carries + or −. */
 export function summaryCards(
-  s: RingSums,
-  p: { equityMicro: number; startMicro: number; feesMicro: number },
+  s: RingSums | null,
+  p: { equityMicro: number; startMicro: number; feesMicro: number | null },
 ): { label: string; value: string; sub: string }[] {
+  const balance = {
+    label: 'Paper balance',
+    sub: `${signedMicroUsd(p.equityMicro - p.startMicro)} since the ${microUsd(p.startMicro, 0)} start`,
+    value: microUsd(p.equityMicro),
+  }
+  if (s === null || p.feesMicro === null)
+    return [
+      balance,
+      { label: 'Closed trades', sub: 'Not available right now', value: NOT_AVAILABLE },
+      { label: 'Largest loss', sub: 'Not available right now', value: NOT_AVAILABLE },
+      { label: 'Fees paid', sub: 'Not available right now', value: NOT_AVAILABLE },
+    ]
   return [
-    {
-      label: 'Paper balance',
-      sub: `${signedMicroUsd(p.equityMicro - p.startMicro)} since the ${microUsd(p.startMicro, 0)} start`,
-      value: microUsd(p.equityMicro),
-    },
+    balance,
     { label: 'Closed trades', sub: `${s.won} won · ${s.lost} lost`, value: String(s.closed) },
     {
       label: 'Largest loss',

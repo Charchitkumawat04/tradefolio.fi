@@ -115,7 +115,7 @@ export function ReadoutRows({ r }: { r: Readout | null }) {
       READOUT.liquidation,
       !r || r.liquidationMicro === undefined ? '—' : r.liquidationMicro === null ? READOUT.none : `≈ ${priceMicro(r.liquidationMicro)}`,
     ],
-    [READOUT.loss, r?.lossAtStopMicro != null ? `${microUsd(r.lossAtStopMicro)} before fees` : '—'],
+    [READOUT.loss, r?.lossAtStopMicro != null ? `${microUsd(r.lossAtStopMicro)}, fees included` : '—'],
     [READOUT.fees, r ? `≈ ${microUsd(r.feesMicro)}, both sides` : '—'],
   ]
   return (

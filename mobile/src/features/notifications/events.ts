@@ -2,9 +2,10 @@
 // phone, plan access, a held restart receipt). No push, no permission, no background work: events appear when the app
 // fetches. Pure (no React, no storage), so derivation and de-duplication are tested.
 
+import { priceMicro , signedMicroUsd } from '@/features/paper/paper-format'
+import { sideLine } from '@/features/paper/trade-summary'
 import type { Order } from '@/features/data/api'
 import { utcDay } from '@/features/data/format'
-import { signedMicroUsd } from '@/features/paper/paper-format'
 
 export type NoticeKind =
   | 'filled'
@@ -40,7 +41,8 @@ export const MAX_NOTICES = 100
 const DAY = 86_400
 const base = (o: Order) => o.market_id.split('-')[0] ?? o.market_id
 const tradeRoute = (o: Order) => `/play/trade/${encodeURIComponent(o.id)}`
-const what = (o: Order) => `${o.direction === 'SHORT' || (o as { side?: unknown }).side === 'short' ? 'Short' : 'Long'} ${base(o)}`
+// T-PD-30 (QAS findings 3 and 4): the side with its leverage, 1–125× ("Short 125× SOL"), as on the trade cards.
+const what = (o: Order) => `${sideLine(o)} ${base(o)}`
 
 /** The paper order events of one order: its fill, then how it closed or that it was cancelled. */
 export function orderEvents(o: Order): NoticeEvent[] {
@@ -64,7 +66,17 @@ export function orderEvents(o: Order): NoticeEvent[] {
       title,
       ts,
     })
-    if (/^liquidat/i.test(r)) out.push(close('liquidated', 'Paper position liquidated', 'closed at its liquidation price.'))
+    // The contract settles LIQUIDATED at exactly the rounded liquidation price, so the price said is the exit price.
+    if (/^liquidat/i.test(r))
+      out.push(
+        close(
+          'liquidated',
+          'Paper position liquidated',
+          typeof o.exit_price === 'number'
+            ? `closed at its liquidation price, ${priceMicro(o.exit_price)}.`
+            : 'closed at its liquidation price.',
+        ),
+      )
     else if (r === 'SL') out.push(close('stop', 'Stop hit', 'closed at its stop.'))
     else if (r === 'TP') out.push(close('target', 'Target hit', 'closed at its target.'))
     else if (r === 'TIMEOUT') out.push(close('time-limit', 'Time limit reached', 'closed at its time limit.'))

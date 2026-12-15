@@ -106,15 +106,14 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
   const pending = usePendingOrder(wallet)
   const waiting = useCooldownSeconds(wallet)
   const place = usePlaceOwnIdea()
-  // The plan check runs at the position size (margin × leverage): its loss at the stop is the position's.
-  const positionUsd = (margin ?? 0) * lev
+  // T-PD-30: the plan check gets the margin, leverage and side, and computes the shared loss at the stop from them.
   const check = usePlanCheck(
     {
       ...ownIdeaSubject({ market_id: marketId, sl_pct: sl ?? undefined, tp_pct: tp ?? undefined }),
       leverage: lev,
       side,
     },
-    positionUsd,
+    margin ?? 0,
   )
 
   // After placing: the Paper portfolio, where the pending order shows.
@@ -167,7 +166,7 @@ function NewTradeForm({ wallet }: { wallet: string | null }) {
     setTouched(true)
     if (!form.ok || close === null) return
     const spec = form.spec
-    check.onPress((o) => place.mutateAsync({ expectCloseMicro: close, key: o.key, spec }))
+    check.onPress((o) => place.mutateAsync({ expectCloseMicro: close, key: o.key, maxLossUsd: o.maxLossUsd, spec }))
   }
 
   const away = side === 'long' ? 'below' : 'above'

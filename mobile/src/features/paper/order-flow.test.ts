@@ -860,3 +860,18 @@ describe('T-PD-28: long or short with leverage', () => {
     expect(JSON.parse(send.mock.calls[0]![0])).toMatchObject({ direction: 'LONG', leverage: 3, side: 'long' })
   })
 })
+
+describe('T-PD-30 (QAS finding 2): the plan limit travels with the order', () => {
+  it('max_loss_micro_usd is the plan limit the check used; absent without a check', async () => {
+    const { deps, send } = setup()
+    await placeOwnIdea(
+      deps,
+      { horizon_bars: 24, leverage: 10, market_id: 'ETH-USD-1H', sizeUsd: 100, sl_pct: 0.01, tp_pct: 0.03 },
+      { expectCloseMicro: 100_000_100, maxLossUsd: 10 },
+    )
+    expect(JSON.parse(send.mock.calls[0]![0]).max_loss_micro_usd).toBe(10_000_000)
+    const b = setup()
+    await placeFromSignal(b.deps, 'sig1', 500, {})
+    expect(JSON.parse(b.send.mock.calls[0]![0])).not.toHaveProperty('max_loss_micro_usd')
+  })
+})

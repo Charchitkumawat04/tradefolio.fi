@@ -103,6 +103,8 @@ export interface CheckedOrder {
   expect: { sl_pct?: number; tp_pct?: number }
   /** T-PD-08 A6: the idempotency key, already saved in the diary entry before the POST. */
   key: string
+  /** T-PD-30: the plan's loss limit the check used, whole dollars; the server holds the order to it. */
+  maxLossUsd?: number
 }
 
 interface FormState {
@@ -172,6 +174,8 @@ export function usePlanCheck(signal: TradeSubject, sizeUsd: number): PlanCheck {
           plan: planV.plan,
           sizeUsd,
           own: signal.own,
+          leverage: signal.leverage,
+          side: signal.side,
           stopPct: stopOf(signal),
           tickedRuleIds: ticked,
           tradesToday: s.tradesToday,
@@ -224,7 +228,9 @@ export function usePlanCheck(signal: TradeSubject, sizeUsd: number): PlanCheck {
       plan: plan.plan,
       sizeUsd,
       own: signal.own,
-      stopPct: stopOf(signal),
+      leverage: signal.leverage,
+          side: signal.side,
+          stopPct: stopOf(signal),
       tickedRuleIds: ticked,
       tradesToday: counted.count,
       tz,
@@ -285,7 +291,13 @@ export function usePlanCheck(signal: TradeSubject, sizeUsd: number): PlanCheck {
     }
     let r: FlowResult
     try {
-      r = await send({ expect: { sl_pct: signal.sl_pct, tp_pct: signal.tp_pct }, key, signalId: signal.id, sizeUsd })
+      r = await send({
+        expect: { sl_pct: signal.sl_pct, tp_pct: signal.tp_pct },
+        key,
+        maxLossUsd: fresh.seen.limits?.loss,
+        signalId: signal.id,
+        sizeUsd,
+      })
     } catch {
       safely(() => removeEntry(id))
       return 'sent'

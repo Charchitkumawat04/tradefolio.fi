@@ -12,7 +12,7 @@ import { color, space } from '@/theme/tokens'
 import { T } from '@/ui/text'
 
 import { signedMicroUsd } from './paper-format'
-import { ringFractions, ringText, type RingSums } from './trade-summary'
+import { NOT_AVAILABLE, ringFractions, ringText, type RingSums } from './trade-summary'
 
 const SIZE = 220
 const STROKE = 22
@@ -23,13 +23,13 @@ const GAP = 6
 /** The ring with nothing on it. */
 export const RING_TRACK = color.lineStrong
 
-export function PnlRing({ sums, journey }: { sums: RingSums; journey: number }) {
-  const f = ringFractions(sums)
+export function PnlRing({ sums, journey }: { sums: RingSums | null; journey: number }) {
+  const f = sums ? ringFractions(sums) : { loss: 0, win: 0 }
   const text = ringText(sums, journey)
   const both = f.win > 0 && f.loss > 0
   const winLen = Math.max(0, f.win * C - (both ? GAP : 0))
   const lossLen = Math.max(0, f.loss * C - (both ? GAP : 0))
-  const tone = sums.netMicro > 0 ? color.up : sums.netMicro < 0 ? color.down : color.ink
+  const tone = !sums ? color.ink : sums.netMicro > 0 ? color.up : sums.netMicro < 0 ? color.down : color.ink
   return (
     <View accessibilityLabel={text.a11y} accessible style={{ alignItems: 'center', paddingVertical: space[2] }}>
       <View style={{ height: SIZE, width: SIZE }}>
@@ -92,8 +92,8 @@ export function PnlRing({ sums, journey }: { sums: RingSums; journey: number }) 
       </View>
       {text.empty ? null : (
         <View style={{ flexDirection: 'row', gap: space[4], marginTop: space[2] }}>
-          <Legend label="Won" swatch={color.up} value={signedMicroUsd(sums.winsMicro)} />
-          <Legend label="Lost" swatch={color.down} value={signedMicroUsd(-sums.lossesMicro)} />
+          <Legend label="Won" swatch={color.up} value={sums ? signedMicroUsd(sums.winsMicro) : NOT_AVAILABLE} />
+          <Legend label="Lost" swatch={color.down} value={sums ? signedMicroUsd(-sums.lossesMicro) : NOT_AVAILABLE} />
         </View>
       )}
     </View>

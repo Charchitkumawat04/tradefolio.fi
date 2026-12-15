@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { lossAtStopMicro } from './risk'
 import {
   liquidationMicro,
   marginAtPct,
@@ -96,18 +97,19 @@ describe('liquidation price', () => {
 })
 
 describe('read-out', () => {
-  it('position = margin × leverage; loss at stop on the position; fees on the position, both sides', () => {
+  it('T-PD-30: position = margin × leverage / (1 + fee × leverage); the shared loss at stop; fees on the position', () => {
     const r = readout({ closeMicro: 100 * M, leverage: 3, marginUsd: 1000, side: 'long', slPct: 0.02 })
     expect(r).toEqual({
-      feesMicro: 6 * M, // 3000 × 0.10% × 2
+      feesMicro: 5_982_054, // 2,991.03 × 0.10% × 2
       liquidationMicro: 66_666_667,
-      lossAtStopMicro: 60 * M, // 3000 × 2%
-      positionMicro: 3000 * M,
+      lossAtStopMicro: lossAtStopMicro({ leverage: 3, marginMicro: 1000 * M, side: 'long', slPct: 0.02 }),
+      positionMicro: 2_991_026_919,
     })
+    expect(r!.lossAtStopMicro! / M).toBeGreaterThan(65) // 2% plus fees, spread and slippage on both fills
   })
   it('no stop: no loss at stop; no close: no liquidation price yet', () => {
     const r = readout({ closeMicro: null, leverage: 2, marginUsd: 500, side: 'short', slPct: null })
-    expect(r).toEqual({ feesMicro: 2 * M, liquidationMicro: undefined, lossAtStopMicro: null, positionMicro: 1000 * M })
+    expect(r).toEqual({ feesMicro: 1_996_008, liquidationMicro: undefined, lossAtStopMicro: null, positionMicro: 998_003_992 })
   })
   it('nothing without a margin', () => {
     expect(readout({ closeMicro: 100 * M, leverage: 2, marginUsd: null, side: 'long', slPct: 0.02 })).toBeNull()

@@ -207,6 +207,8 @@ export interface PlaceOptions {
   key?: string
   /** T-PD-28: 1 to 125 (default 1); `sizeUsd` is then the margin. A signal order is always long. */
   leverage?: number
+  /** T-PD-30: the plan's loss limit per trade, whole dollars, sent so the server can hold the order to it. */
+  maxLossUsd?: number
 }
 
 /** One signal plan, one preset size (whole virtual dollars). */
@@ -268,6 +270,7 @@ async function place(deps: OrderFlowDeps, signalId: string, sizeUsd: number, opt
     leverage,
     market_id: signal.market_id,
     notional_micro_usd: usdToMicro(sizeUsd),
+    ...(opts.maxLossUsd !== undefined ? { max_loss_micro_usd: usdToMicro(opts.maxLossUsd) } : {}),
     setup_id: signal.setup_id ?? null,
     side: 'long',
     sl_price: levels.sl_price,
@@ -298,6 +301,8 @@ export interface OwnIdeaOptions {
   expectCloseMicro?: number
   /** The idempotency key, already saved in the diary entry; a new one when absent. */
   key?: string
+  /** T-PD-30: the plan's loss limit per trade, whole dollars. */
+  maxLossUsd?: number
 }
 
 /**
@@ -337,6 +342,7 @@ export function placeOwnIdea(deps: OrderFlowDeps, spec: OwnIdeaSpec, opts: OwnId
       leverage,
       market_id: spec.market_id,
       notional_micro_usd: usdToMicro(spec.sizeUsd),
+      ...(opts.maxLossUsd !== undefined ? { max_loss_micro_usd: usdToMicro(opts.maxLossUsd) } : {}),
       setup_id: null,
       side,
       sl_price: levels.sl_price,

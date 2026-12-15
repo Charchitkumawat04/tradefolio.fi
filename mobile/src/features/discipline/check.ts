@@ -8,6 +8,7 @@
 // the app places (criterion 11). Size is compared with the plan's position size, because a 1× paper order of that size
 // loses the same dollars at the stop as the leveraged trade the plan describes.
 
+import { lossAtStopMicro as sharedLossAtStop, notionalMicro } from '@/features/paper/risk'
 import type { AssetId } from '@/features/local/local-store'
 import { microUsd } from '@/features/paper/paper-format'
 
@@ -15,7 +16,6 @@ import {
   hourLabel,
   inCoinWindow,
   localDayStart,
-  MICRO,
   pct1,
   planFigures,
   timeLabel,
@@ -61,7 +61,12 @@ export interface CheckInput {
   plan: TradingPlan
   limits: TodayLimits
   asset: AssetId
+  /** The margin, whole dollars: what leaves the paper balance (T-PD-30 shared contract). */
   sizeUsd: number
+  /** T-PD-28/30: 1 to 125; absent means 1. */
+  leverage?: number
+  /** T-PD-28/30: absent means long. */
+  side?: 'long' | 'short'
   /** The paper order's stop as a fraction (0.015 = 1.5%): the signal's, or the user's own. Null: none entered yet. */
   stopPct: number | null
   /** T-PD-16: the user's own idea; its stop is "your stop", not the signal's. */
@@ -75,8 +80,8 @@ export interface CheckInput {
 
 export const ROW_NAME: Record<RowId, string> = {
   hours: 'My hours',
-  // A check at the signal's stop before fees, never "the most I can lose" (T-PD-08 B3).
-  loss: 'Loss limit at the stop, before fees',
+  // T-PD-30 (QAS finding 2): the loss at the stop with fees and the engine's spread and slippage, the server's number.
+  loss: 'Loss limit at the stop, fees included',
   size: 'Size',
   trades: 'Trades today',
 }
@@ -106,18 +111,28 @@ function inSentence(list: string): string {
   return list.startsWith('Rule') ? list : `${list.charAt(0).toLowerCase()}${list.slice(1)}`
 }
 
-/** The paper order's loss at the signal's stop, integer micro-USD (rounded at the micro-dollar, never at the cent). */
-export function lossAtStopMicro(sizeUsd: number, stopPct: number): number {
-  return Math.round(toMicro(sizeUsd) * stopPct)
+/**
+ * The paper order's loss at the stop, integer micro-USD: the shared contract's number (T-PD-30), fees, spread and
+ * slippage included, for this margin, leverage and side. The server checks the same number against the plan.
+ */
+export function lossAtStopMicro(sizeUsd: number, stopPct: number, leverage = 1, side: 'long' | 'short' = 'long'): number {
+  return sharedLossAtStop({ leverage, marginMicro: toMicro(sizeUsd), side, slPct: stopPct })
 }
 
-/** The largest whole-dollar size whose loss at the stop is within the limit, checked in micro-USD. */
-function largestSizeWithin(limitMicro: number, stopPct: number): number {
+/** The largest whole-dollar margin whose loss at the stop is within the limit, checked in micro-USD. */
+function largestSizeWithin(limitMicro: number, stopPct: number, leverage: number, side: 'long' | 'short'): number {
   if (stopPct <= 0) return 0
-  let s = Math.floor(limitMicro / MICRO / stopPct)
-  while (s > 0 && lossAtStopMicro(s, stopPct) > limitMicro) s -= 1
-  while (lossAtStopMicro(s + 1, stopPct) <= limitMicro) s += 1
-  return s
+  const loss = (s: number) => lossAtStopMicro(s, stopPct, leverage, side)
+  let lo = 0
+  let hi = 1
+  while (loss(hi) <= limitMicro && hi < 1e12) hi *= 2
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (loss(mid) <= limitMicro) lo = mid
+    else hi = mid
+  }
+  // At a loss capped by the margin every size "fits"; the cap is not a stop, so say none fits past the limit itself.
+  return lo
 }
 
 export function preTradeCheck(i: CheckInput): CheckOutcome {
@@ -126,10 +141,13 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
   const position = planFigures(p).positionMicro ?? 0
   const limit = toMicro(i.limits.maxLossPerTradeUsd)
   const maxTrades = i.limits.maxTradesPerDay
-  const size = toMicro(i.sizeUsd)
+  const leverage = i.leverage ?? 1
+  const side = i.side ?? 'long'
+  // The position this margin opens (T-PD-30 sizing), compared with the plan's position size.
+  const size = notionalMicro(toMicro(i.sizeUsd), leverage)
   // No stop entered (an own idea): the loss limit cannot be checked, so it never passes at $0.00.
   const stopPct = i.stopPct
-  const loss = stopPct === null ? 0 : lossAtStopMicro(i.sizeUsd, stopPct)
+  const loss = stopPct === null ? 0 : lossAtStopMicro(i.sizeUsd, stopPct, leverage, side)
   const atStop = i.own ? 'at your stop' : "at this signal's stop"
 
   const sizeOk = size <= position
@@ -193,14 +211,14 @@ export function preTradeCheck(i: CheckInput): CheckOutcome {
   } else if (stopPct === null) {
     hardBanner = { body: NO_STOP, title: 'No stop entered' }
   } else if (!lossOk) {
-    const maxSize = largestSizeWithin(limit, stopPct)
+    const maxSize = largestSizeWithin(limit, stopPct, leverage, side)
     // T-PD-08 B10 (UXR cuts 07–13): the row above already says the size and the stop; the banner keeps the comparison
     // and the size that recovers.
     hardBanner = {
       body:
-        `${microUsd(loss)} > ${microUsd(limit)} before fees. ` +
+        `${microUsd(loss)} > ${microUsd(limit)}, fees included. ` +
         (maxSize >= ORDER_CHIPS[0]
-          ? `Sizes up to ${usd(maxSize)} stay within it.`
+          ? `Margins up to ${usd(maxSize)}${leverage > 1 ? ` at ${leverage}×` : ''} stay within it.`
           : 'No size on this card stays within it.'),
       title: 'Past your loss limit',
     }
