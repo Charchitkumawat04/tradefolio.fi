@@ -1,0 +1,149 @@
+// A wallet transaction that may have been sent (T-PD-04: the capital commitment and the payment). Its identity (the
+// signature derived from the wallet's own signature, and the blockhash) is saved on the phone BEFORE it is sent, and
+// kept until the backend has recorded it or refused it for good, so closing the app never loses a payment or a note
+// that is on Solana. One record per kind and wallet. An unreadable record is reported, never silently dropped.
+// No transaction bytes, keys or secrets are stored. Pure; no React imports.
+
+export type TxKind = 'capital' | 'payment'
+
+export interface CapitalDetail {
+  nonce: string
+  journey: number
+  amountMicroUsd: number
+  /** The journey a kill switch ends, or null for a first commitment. */
+  endsJourney: number | null
+}
+
+export interface PaymentDetail {
+  /** As shown to the user before signing ("12.00"), from the backend's instructions. */
+  amountDisplay: string
+  tokenSymbol: string
+  recipient: string
+}
+
+export interface PendingTx {
+  kind: TxKind
+  wallet: string
+  signature: string
+  blockhash: string
+  createdAtMs: number
+  /** 'sent': not yet recorded by the backend. 'refused': the backend refused it for good (kept so it is shown). */
+  stage: 'sent' | 'refused'
+  refusedCode: string | null
+  capital?: CapitalDetail
+  payment?: PaymentDetail
+}
+
+export interface PendingTxStore {
+  load(kind: TxKind, wallet: string): PendingTx | null | 'unreadable'
+  save(p: PendingTx): void
+  clear(kind: TxKind, wallet: string): void
+}
+
+export interface StringKv {
+  getString(key: string): string | undefined
+  set(key: string, value: string): void
+  remove(key: string): void
+}
+
+const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,90}$/
+const CODE = /^[A-Z][A-Z0-9_]{0,63}$/
+
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)
+
+function parseCapital(v: unknown): CapitalDetail | undefined | null {
+  if (v === undefined) return undefined
+  const c = v as Record<string, unknown>
+  if (
+    typeof c === 'object' &&
+    c !== null &&
+    typeof c.nonce === 'string' &&
+    /^[0-9a-zA-Z]{8,64}$/.test(c.nonce) &&
+    isInt(c.journey) &&
+    c.journey >= 1 &&
+    isInt(c.amountMicroUsd) &&
+    c.amountMicroUsd > 0 &&
+    (c.endsJourney === null || (isInt(c.endsJourney) && c.endsJourney >= 1))
+  )
+    return { amountMicroUsd: c.amountMicroUsd, endsJourney: c.endsJourney, journey: c.journey, nonce: c.nonce }
+  return null
+}
+
+function parsePayment(v: unknown): PaymentDetail | undefined | null {
+  if (v === undefined) return undefined
+  const p = v as Record<string, unknown>
+  if (
+    typeof p === 'object' &&
+    p !== null &&
+    typeof p.amountDisplay === 'string' &&
+    /^\d{1,9}(\.\d{1,6})?$/.test(p.amountDisplay) &&
+    typeof p.tokenSymbol === 'string' &&
+    /^[A-Z]{2,10}$/.test(p.tokenSymbol) &&
+    typeof p.recipient === 'string' &&
+    B58.test(p.recipient)
+  )
+    return { amountDisplay: p.amountDisplay, recipient: p.recipient, tokenSymbol: p.tokenSymbol }
+  return null
+}
+
+export function parsePendingTx(raw: string): PendingTx | null {
+  try {
+    const v = JSON.parse(raw) as Record<string, unknown>
+    const capital = parseCapital(v.capital)
+    const payment = parsePayment(v.payment)
+    if (
+      (v.kind === 'capital' || v.kind === 'payment') &&
+      typeof v.wallet === 'string' &&
+      B58.test(v.wallet) &&
+      typeof v.signature === 'string' &&
+      B58.test(v.signature) &&
+      typeof v.blockhash === 'string' &&
+      B58.test(v.blockhash) &&
+      isInt(v.createdAtMs) &&
+      (v.stage === 'sent' || v.stage === 'refused') &&
+      (v.refusedCode === null || (typeof v.refusedCode === 'string' && CODE.test(v.refusedCode))) &&
+      capital !== null &&
+      payment !== null &&
+      (v.kind === 'capital' ? capital !== undefined : payment !== undefined)
+    ) {
+      return {
+        blockhash: v.blockhash,
+        createdAtMs: v.createdAtMs,
+        kind: v.kind,
+        refusedCode: v.refusedCode,
+        signature: v.signature,
+        stage: v.stage,
+        wallet: v.wallet,
+        ...(capital ? { capital } : {}),
+        ...(payment ? { payment } : {}),
+      }
+    }
+  } catch {
+    // fall through
+  }
+  return null
+}
+
+const keyOf = (kind: TxKind, wallet: string) => `wallet-tx-v1:${kind}:${wallet}`
+
+export function createKvPendingTxStore(kv: StringKv): PendingTxStore {
+  return {
+    clear: (kind, wallet) => kv.remove(keyOf(kind, wallet)),
+    load(kind, wallet) {
+      const raw = kv.getString(keyOf(kind, wallet))
+      if (raw === undefined) return null
+      const p = parsePendingTx(raw)
+      return p && p.kind === kind && p.wallet === wallet ? p : 'unreadable'
+    },
+    save: (p) => kv.set(keyOf(p.kind, p.wallet), JSON.stringify(p)),
+  }
+}
+
+export function memoryKv(): StringKv {
+  const map = new Map<string, string>()
+  return {
+    getString: (k) => map.get(k),
+    remove: (k) => void map.delete(k),
+    set: (k, v) => void map.set(k, v),
+  }
+}

@@ -1,0 +1,122 @@
+// What the commitment screen shows in each state (PLAN_DIARY.md (f).3, and (j).3 for the kill switch). Pure, so every
+// state's words are tested. Copy marked NEW is not in the design document and is listed in the T-PD-04 handoff for DL.
+
+import type { FlowStatus, NotSentReason } from './wallet-flow'
+
+export interface CommitView {
+  /** A banner above the button. */
+  banner: { kind: 'warning' | 'error'; title: string; body: string } | null
+  /** The field and the note cannot be changed. */
+  locked: boolean
+  /** The commit button shows (it may still be disabled). */
+  button: boolean
+  /** The button shows its spinner. */
+  busy: boolean
+  /** A line under the button while the wallet is open. */
+  underButton: string | null
+  /** In place of the button: a spinner and this line. */
+  waiting: string | null
+  /** In place of the button: "Written, not recorded yet" with Check again (state 8). */
+  notRecorded: { title: string; body: string } | null
+  /** NEW: the backend refused the note for good. */
+  refused: { title: string; body: string } | null
+  done: boolean
+}
+
+const BASE: CommitView = {
+  banner: null,
+  busy: false,
+  button: true,
+  done: false,
+  locked: false,
+  notRecorded: null,
+  refused: null,
+  underButton: null,
+  waiting: null,
+}
+
+export function commitView(
+  s: { status: FlowStatus; notSent: NotSentReason | null; refusedCode: string | null },
+  ctx: { endsJourney: number | null },
+): CommitView {
+  const n = ctx.endsJourney
+  // The end of every "not committed" body: (f).3 for a first commitment, (j).3 for the kill switch.
+  const tail = n === null ? 'Nothing was written and your paper capital is not set.' : `Nothing was written. Journey ${n} continues.`
+  const notCommitted = (lead: string): CommitView => ({
+    ...BASE,
+    banner: { body: `${lead} ${tail}`, kind: 'warning', title: 'Not committed' },
+  })
+  switch (s.status) {
+    case 'idle':
+      return BASE
+    case 'preparing':
+      return { ...BASE, busy: true, locked: true }
+    case 'awaiting-wallet':
+      return { ...BASE, busy: true, locked: true, underButton: 'Approve the note in your wallet. It sends no money.' }
+    case 'declined':
+      return notCommitted('You cancelled in your wallet.')
+    case 'no-answer':
+      return notCommitted('Your wallet did not answer.')
+    case 'not-sent':
+      if (s.notSent === 'rejected') return notCommitted('Solana refused the note before it was sent.') // NEW
+      if (s.notSent === 'discarded') return notCommitted('Your wallet returned something other than this note, so it was not sent.') // NEW
+      if (s.notSent === 'wallet-changed') return notCommitted('Your wallet changed while it was open, so the note was not sent.') // NEW
+      return notCommitted('The note could not be saved safely on this phone, so it was not sent.') // NEW
+    case 'sending':
+    case 'confirming':
+      return { ...BASE, button: false, locked: true, waiting: 'Written. Waiting for Solana to confirm it.' }
+    case 'unconfirmed':
+      return {
+        ...BASE,
+        button: false,
+        locked: true,
+        notRecorded: {
+          body:
+            n === null
+              ? 'The note is on Solana, but we could not record it yet. Do not commit again.'
+              : `The note is on Solana, but we could not record it yet. Do not commit again. Journey ${n} stays open until it is recorded.`,
+          title: 'Written, not recorded yet',
+        },
+      }
+    case 'refused':
+      return {
+        ...BASE,
+        button: false,
+        locked: true,
+        // NEW: no state in (f).3 covers a permanent refusal by the backend.
+        refused: {
+          body: `tradefolio.fi could not accept this note (${s.refusedCode ?? 'refused'}). ${n === null ? 'Your paper capital is not set.' : `Journey ${n} continues.`} You can start again with a new note.`,
+          title: 'Not recorded',
+        },
+      }
+    case 'expired':
+      // We know it expired unlanded, so no fee was charged: the last sentence of state 9 applies.
+      return {
+        ...BASE,
+        banner: {
+          body:
+            n === null
+              ? 'Solana did not confirm the note in time, so your paper capital is not set. You paid no fee for it.'
+              : `Solana did not confirm the note in time. Nothing was written. Journey ${n} continues. You paid no fee for it.`,
+          kind: 'warning',
+          title: 'Not committed',
+        },
+      }
+    case 'failed-on-chain':
+      // NEW: it landed and failed, so Solana kept its fee.
+      return notCommitted('Solana did not carry out the note. It charged its network fee.')
+    case 'unknown':
+      // NEW: the saved record of a note could not be read.
+      return {
+        ...BASE,
+        button: false,
+        locked: true,
+        refused: {
+          body: 'We could not tell whether your wallet wrote the note. Look at its recent activity before you commit again.',
+          title: 'Check your wallet first',
+        },
+      }
+    case 'done':
+      return { ...BASE, button: false, done: true, locked: true }
+  }
+}

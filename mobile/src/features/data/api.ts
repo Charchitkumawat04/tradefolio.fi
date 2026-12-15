@@ -375,7 +375,7 @@ export function parseRetryAfter(value: string | null | undefined): number | null
 /** Error codes the app recognises are short upper-case identifiers; anything else from the server is not kept. */
 const CODE_SHAPE = /^[A-Z][A-Z0-9_]{0,63}$/
 
-async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   if (API_ORIGIN === null) {
     throw new ApiError(0, 'CONFIG', 'The app has no trusted server address configured.')
   }

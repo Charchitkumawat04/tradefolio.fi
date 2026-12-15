@@ -1,0 +1,286 @@
+import { type Address, getBase64Encoder, getTransactionDecoder, type Transaction } from '@solana/kit'
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import { ApiError } from '@/features/data/api'
+
+import { buildCommitmentTransaction } from './memo-tx'
+import { createKvPendingTxStore, memoryKv, type PendingTx } from './pending-tx'
+import type { SignatureStatus, TxRpc } from './solana-rpc'
+import { RpcRejected } from './solana-rpc'
+import { labelAddress, labelBlockhash, testWallet, type TestWallet } from './test-keys'
+import { createWalletTxFlow, type WalletTxFlowDeps } from './wallet-flow'
+
+const MEMO = 'tradefolio.fi paper capital commitment\nhello'
+const LIFETIME = { blockhash: labelBlockhash('flow'), lastValidBlockHeight: 1000n }
+
+interface FakeChain {
+  sent: string[]
+  statuses: (SignatureStatus | null)[]
+  blockhashValid: boolean[]
+  sendError: unknown
+}
+
+function fakeRpc(chain: FakeChain): TxRpc {
+  return {
+    accountExists: async () => true,
+    isBlockhashValid: async () => chain.blockhashValid.shift() ?? false,
+    lamports: async () => 1_000_000n,
+    latestBlockhash: async () => LIFETIME,
+    sendTransaction: async (wire) => {
+      if (chain.sendError) throw chain.sendError
+      chain.sent.push(wire)
+      const tx = getTransactionDecoder().decode(getBase64Encoder().encode(wire))
+      const sig = Object.values(tx.signatures)[0] as Uint8Array
+      const { getBase58Decoder } = await import('@solana/kit')
+      return getBase58Decoder().decode(sig)
+    },
+    signatureStatus: async () => (chain.statuses.length > 1 ? chain.statuses.shift()! : (chain.statuses[0] ?? null)),
+    tokenAccount: async () => null,
+  }
+}
+
+const FINAL: SignatureStatus = { confirmationStatus: 'finalized', err: null }
+
+let wallet: TestWallet
+let chain: FakeChain
+let store: ReturnType<typeof createKvPendingTxStore>
+let posted: PendingTx[]
+let postResult: () => Promise<string>
+let connected: string | null
+
+function deps(over: Partial<WalletTxFlowDeps<{ amount: number }, string>> = {}): WalletTxFlowDeps<{ amount: number }, string> {
+  return {
+    alreadyDone: async () => null,
+    finalityBudgetMs: 10_000,
+    kind: 'capital',
+    now: (() => {
+      let t = 0
+      return () => (t += 1000)
+    })(),
+    post: async (p) => {
+      posted.push(p)
+      return postResult()
+    },
+    prepare: async () => ({
+      built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+      detail: { capital: { amountMicroUsd: 1, endsJourney: null, journey: 1, nonce: 'n'.repeat(32) } },
+    }),
+    rpc: fakeRpc(chain),
+    sign: (tx) => wallet.sign(tx),
+    sleep: async () => undefined,
+    store,
+    wallet: () => connected,
+    ...over,
+  }
+}
+
+beforeEach(async () => {
+  wallet = await testWallet()
+  connected = wallet.address
+  chain = { blockhashValid: [true], sendError: null, sent: [], statuses: [null, FINAL] }
+  store = createKvPendingTxStore(memoryKv())
+  posted = []
+  postResult = async () => 'recorded'
+})
+
+describe('the wallet transaction flow (shared by the commitment and the payment)', () => {
+  it('signs, checks, saves the signature before sending, waits for finality, posts once and clears the record', async () => {
+    const order: string[] = []
+    const s = createKvPendingTxStore(memoryKv())
+    const spy = { ...s, save: (p: PendingTx) => (order.push(`save:${p.stage}`), s.save(p)) }
+    const flow = createWalletTxFlow(
+      deps({
+        rpc: { ...fakeRpc(chain), sendTransaction: async (w) => (order.push('send'), fakeRpc(chain).sendTransaction(w)) },
+        store: spy,
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(order).toEqual(['save:sent', 'send'])
+    expect(flow.getState().status).toBe('done')
+    expect(flow.getState().result).toBe('recorded')
+    expect(posted).toHaveLength(1)
+    expect(posted[0]!.signature).toBe(flow.getState().signature)
+    expect(s.load('capital', wallet.address)).toBeNull()
+    expect(chain.sent).toHaveLength(1)
+  })
+
+  it('a cancel or rejection in the wallet sends nothing and saves nothing', async () => {
+    const flow = createWalletTxFlow(deps({ sign: async () => Promise.reject({ code: -3, message: 'declined' }) }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('declined')
+    expect(chain.sent).toHaveLength(0)
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+
+  it('a wallet that does not answer leaves nothing sent', async () => {
+    const flow = createWalletTxFlow(deps({ sign: async () => Promise.reject({ code: 'ERROR_WALLET_NOT_FOUND' }) }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('no-answer')
+    expect(chain.sent).toHaveLength(0)
+  })
+
+  it('discards, unsent, a transaction the wallet changed or signed badly', async () => {
+    const other = await testWallet()
+    const variants: ((tx: Transaction) => Promise<Transaction>)[] = [
+      // a different message
+      async (tx) => {
+        const signed = await wallet.sign(tx)
+        const bytes = new Uint8Array(signed.messageBytes)
+        bytes[bytes.length - 1] ^= 1
+        return { ...signed, messageBytes: bytes } as unknown as Transaction
+      },
+      // signed by another key
+      async (tx) => {
+        const sig = await other.signBytes(new Uint8Array(tx.messageBytes))
+        return { ...tx, signatures: { [wallet.address]: sig } } as unknown as Transaction
+      },
+      // an extra signature slot
+      async (tx) => {
+        const signed = await wallet.sign(tx)
+        return { ...signed, signatures: { ...signed.signatures, [other.address]: new Uint8Array(64) } } as Transaction
+      },
+      // no signature
+      async (tx) => tx,
+    ]
+    for (const sign of variants) {
+      const flow = createWalletTxFlow(deps({ sign }))
+      await flow.start({ amount: 1 })
+      expect(flow.getState().status).toBe('not-sent')
+      expect(flow.getState().notSent).toBe('discarded')
+    }
+    expect(chain.sent).toHaveLength(0)
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+
+  it('sends nothing when the connected wallet changed while the wallet app was open', async () => {
+    const flow = createWalletTxFlow(
+      deps({
+        sign: async (tx) => {
+          connected = labelAddress('switched')
+          return wallet.sign(tx)
+        },
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('not-sent')
+    expect(chain.sent).toHaveLength(0)
+  })
+
+  it('a refusal from the RPC before sending clears the record: nothing was sent', async () => {
+    chain.sendError = new RpcRejected('preflight')
+    const flow = createWalletTxFlow(deps())
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('not-sent')
+    expect(flow.getState().notSent).toBe('rejected')
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+
+  it('a network failure while sending keeps the record and waits; an expired blockhash with no status means not landed', async () => {
+    chain.sendError = new Error('network')
+    chain.statuses = [null]
+    chain.blockhashValid = [false]
+    const flow = createWalletTxFlow(deps())
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('expired')
+    expect(posted).toHaveLength(0)
+    expect(store.load('capital', wallet.address)).toBeNull()
+  })
+
+  it('a transaction that failed on chain is reported, not posted', async () => {
+    chain.statuses = [{ confirmationStatus: 'finalized', err: { InstructionError: [0, 'x'] } }]
+    const flow = createWalletTxFlow(deps())
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('failed-on-chain')
+    expect(posted).toHaveLength(0)
+  })
+
+  it('not final within the wait: unconfirmed, record kept; "Check again" only re-reads and posts the same signature', async () => {
+    chain.statuses = [{ confirmationStatus: 'confirmed', err: null }]
+    chain.blockhashValid = [true, true, true, true, true, true, true, true, true, true, true, true]
+    const flow = createWalletTxFlow(deps({ finalityBudgetMs: 3000 }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('unconfirmed')
+    const saved = store.load('capital', wallet.address) as PendingTx
+    expect(saved.signature).toBe(flow.getState().signature)
+    chain.statuses = [FINAL]
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('done')
+    expect(chain.sent).toHaveLength(1) // never re-sent
+    expect(posted.map((p) => p.signature)).toEqual([saved.signature])
+  })
+
+  it('a backend that cannot be reached keeps the record; a permanent refusal is kept as refused', async () => {
+    postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'x'))
+    const flow = createWalletTxFlow(deps({ isPermanent: (e) => e instanceof ApiError && e.code === 'MEMO_MISMATCH' }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('unconfirmed')
+    postResult = () => Promise.reject(new ApiError(422, 'MEMO_MISMATCH', 'x'))
+    await flow.checkAgain()
+    expect(flow.getState().status).toBe('refused')
+    expect(flow.getState().refusedCode).toBe('MEMO_MISMATCH')
+    expect((store.load('capital', wallet.address) as PendingTx).stage).toBe('refused')
+  })
+
+  it('an answer lost after the backend recorded it is recognised, not paid or written twice', async () => {
+    postResult = () => Promise.reject(new ApiError(409, 'CAPITAL_NONCE_USED', 'x'))
+    const flow = createWalletTxFlow(deps({ alreadyDone: async (p) => `already ${p.signature.length > 0}` }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('done')
+    expect(flow.getState().result).toBe('already true')
+  })
+
+  it('after a restart, a saved record is shown and nothing new can start until it is settled', async () => {
+    postResult = () => Promise.reject(new ApiError(503, 'RPC_UNAVAILABLE', 'x'))
+    await createWalletTxFlow(deps()).start({ amount: 1 })
+    const again = createWalletTxFlow(deps())
+    again.resume()
+    expect(again.getState().status).toBe('unconfirmed')
+    await again.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(1)
+    expect(again.getState().status).toBe('unconfirmed')
+  })
+
+  it('an unreadable saved record means "check your wallet first", and only an explicit choice clears it', async () => {
+    const kv = memoryKv()
+    kv.set(`wallet-tx-v1:capital:${wallet.address}`, '{not json')
+    const flow = createWalletTxFlow(deps({ store: createKvPendingTxStore(kv) }))
+    flow.resume()
+    expect(flow.getState().status).toBe('unknown')
+    await flow.start({ amount: 1 })
+    expect(chain.sent).toHaveLength(0)
+    flow.forget()
+    expect(flow.getState().status).toBe('idle')
+  })
+
+  it('a second tap while one is in flight does nothing', async () => {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((r) => (release = r))
+    const flow = createWalletTxFlow(deps({ sign: async (tx) => (await gate, wallet.sign(tx)) }))
+    const first = flow.start({ amount: 1 })
+    const second = flow.start({ amount: 1 })
+    release()
+    await Promise.all([first, second])
+    expect(chain.sent).toHaveLength(1)
+  })
+
+  it('a preparation error leaves the flow idle with the error, and nothing is signed', async () => {
+    let signed = false
+    const flow = createWalletTxFlow(
+      deps({
+        prepare: async () => Promise.reject(new ApiError(0, 'NETWORK', 'x')),
+        sign: async (tx) => ((signed = true), tx),
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('idle')
+    expect(flow.getState().prepareError).toBeInstanceOf(ApiError)
+    expect(signed).toBe(false)
+  })
+
+  it('records are per wallet', async () => {
+    postResult = () => Promise.reject(new ApiError(0, 'NETWORK', 'x'))
+    await createWalletTxFlow(deps()).start({ amount: 1 })
+    expect(store.load('capital', labelAddress('someone') as Address)).toBeNull()
+    expect(store.load('payment', wallet.address)).toBeNull()
+  })
+})

@@ -63,7 +63,7 @@ export function parseUsdText(text: string): number | null {
  */
 export function checkCommitmentMessage(
   memo: unknown,
-  expect: { wallet: string; journey: number; amountMicroUsd: number },
+  expect: { wallet: string; journey: number; amountMicroUsd: number; endsJourney?: number | null },
 ): string {
   if (typeof memo !== 'string' || memo.length === 0) throw new CommitmentRefused('no message')
   if (getUtf8Encoder().encode(memo).length > MAX_COMMITMENT_BYTES) throw new CommitmentRefused('message too long')
@@ -76,7 +76,17 @@ export function checkCommitmentMessage(
   const capital = lines.filter((l) => l.startsWith('Capital: '))
   const m = capital.length === 1 ? /^Capital: (\S+) USD \(virtual\)$/.exec(capital[0] as string) : null
   if (!m || parseUsdText(m[1] as string) !== expect.amountMicroUsd) throw new CommitmentRefused('wrong amount')
+  if (count('Chain ID: ') !== 1 || !lines.includes('Chain ID: mainnet')) throw new CommitmentRefused('wrong chain')
+  // A kill switch names the journey it ends; a first commitment names none.
+  const kill = lines.filter((l) => l.startsWith('Kill switch: '))
+  const ends = expect.endsJourney ?? null
+  if (ends === null ? kill.length !== 0 : kill.length !== 1 || kill[0] !== killSwitchLine(ends, expect.journey))
+    throw new CommitmentRefused('wrong kill switch line')
   return memo
+}
+
+export function killSwitchLine(ends: number, starts: number): string {
+  return `Kill switch: this ends journey ${ends} and starts journey ${starts}.`
 }
 
 export function buildCommitmentTransaction(input: { wallet: string; memo: string; lifetime: Lifetime }): BuiltTransaction {

@@ -12,6 +12,7 @@ export default function ProfileLayout() {
       <Stack.Screen name="licences" options={{ ...header, title: 'Licences' }} />
       <Stack.Screen name="roadmap" options={{ ...header, title: 'Roadmap' }} />
       <Stack.Screen name="activity" options={{ ...header, title: 'Activity' }} />
+      <Stack.Screen name="kill-switch" options={{ ...header, title: 'Kill switch' }} />
       {/* Development only (see features/profile/profile-routes.ts); the route files also redirect in release. */}
       {__DEV__ ? <Stack.Screen name="wallet-actions" options={{ ...header, title: 'Wallet actions' }} /> : null}
       {__DEV__ ? <Stack.Screen name="cluster" options={{ ...header, title: 'Network' }} /> : null}

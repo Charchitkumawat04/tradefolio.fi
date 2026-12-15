@@ -32,7 +32,14 @@ describe('release build: no signing or settings tool is offered', () => {
   })
 
   it('release keeps the read-only and content screens (Futures is off while its flag is off)', () => {
-    expect(release.map((r) => r.name).sort()).toEqual(['activity', 'index', 'licences', 'methodology', 'roadmap'])
+    expect(release.map((r) => r.name).sort()).toEqual([
+      'activity',
+      'index',
+      'kill-switch',
+      'licences',
+      'methodology',
+      'roadmap',
+    ])
   })
 
   it('Futures is not release-visible and not reachable in development either while its flag is off', () => {
