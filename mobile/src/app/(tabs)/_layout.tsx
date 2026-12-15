@@ -6,6 +6,7 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useLocal } from '@/features/local/local-store'
+import { entryRoute } from '@/features/onboarding/gate'
 import { color } from '@/theme/tokens'
 import { BAR_LIFT, GlassTabBar, TabBarSpace, useKeyboardOpen, type TabItem } from '@/ui/tab-bar'
 
@@ -39,7 +40,8 @@ function Bridge({
 // and methodology are nested screens. The bar is the floating glass bar of T-PD-11 (DESIGN.md §7.9): the screens run
 // to the bottom edge and scroll under it, and `TabBarSpace` gives each screen the room it needs below its content.
 export default function TabsLayout() {
-  const { onboarded } = useLocal()
+  const local = useLocal()
+  const entry = entryRoute(local)
   const insets = useSafeAreaInsets()
   const target = useRef<ComponentRef<typeof View>>(null)
   const api = useRef<Api | null>(null)
@@ -49,7 +51,8 @@ export default function TabsLayout() {
   const [state, setState] = useState<BottomTabBarProps['state'] | null>(null)
   const [barH, setBarH] = useState(64)
   const keyboard = useKeyboardOpen()
-  if (!onboarded) return <Redirect href="/onboarding" />
+  // T-PD-19: the mascot onboarding first, once (features/onboarding/gate.ts).
+  if (entry !== '/discover') return <Redirect href={entry} />
 
   return (
     <TabBarSpace.Provider value={keyboard ? 0 : insets.bottom + BAR_LIFT + barH}>

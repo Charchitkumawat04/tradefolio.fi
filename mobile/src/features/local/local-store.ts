@@ -9,6 +9,8 @@ export const ASSETS: AssetId[] = ['SOL', 'BTC', 'ETH']
 
 export interface LocalState {
   onboarded: boolean
+  /** T-PD-19: the mascot onboarding (the eight paradoxes) was finished or skipped on this device. */
+  onboardingV1Done: boolean
   assets: AssetId[]
   remindersOptIn: boolean
   notifyQualifiedOnly: boolean
@@ -16,7 +18,14 @@ export interface LocalState {
 }
 
 const KEY = 'local-state-v1'
-const DEFAULTS: LocalState = { assets: [...ASSETS], notifyQualifiedOnly: true, onboarded: false, remindersOptIn: false, seenChallenges: [] }
+const DEFAULTS: LocalState = {
+  assets: [...ASSETS],
+  notifyQualifiedOnly: true,
+  onboarded: false,
+  onboardingV1Done: false,
+  remindersOptIn: false,
+  seenChallenges: [],
+}
 
 function read(): LocalState {
   try {

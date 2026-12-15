@@ -1,0 +1,101 @@
+/* T-DT-12, green skin. Loaded after simple.css when a mock is opened with ?theme=green (see simple.js).
+   It changes colour, typeface and corner shape only. Every word, size of block, order and flow is simple.css's.
+
+   Source of every value: the green identity on main.
+     colours   web/src/main.css custom properties and mobile/src/theme/tokens.ts (color.*)
+     gradients web/src/main.css --g-hero and tokens.ts gradient.page. These are the only two gradients here.
+     typefaces web/src/main.css --f-display (Instrument Sans) and --f-body (Inter), both SIL OFL 1.1, self-hosted.
+               The app's display face on main, General Sans, is not used: its licence (ITF Free Font License)
+               forbids putting the files in a repository, so it cannot be self-hosted here.
+     shapes    tokens.ts radius: pill 100, card 26, nav 22, cardSmall 16, tile 12. */
+@font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: block; }
+@font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans-latin-600-normal.woff2") format("woff2"); font-weight: 600 700; font-display: block; }
+@font-face { font-family: "Inter"; src: url("fonts/inter-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Inter"; src: url("fonts/inter-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: block; }
+@font-face { font-family: "Inter"; src: url("fonts/inter-latin-600-normal.woff2") format("woff2"); font-weight: 600 700; font-display: block; }
+
+:root {
+  --ink: #0b2a22;
+  --muted: #5f706a;                    /* main's inkMuted. 5.2:1 on white, 4.6 on grey-50, 4.49 on mint-100 */
+  --muted-on-tint: rgba(11, 42, 34, 0.7); /* main's inkSoft, for small text on mint or grey fills. 5.0:1 or more there */
+  --brand: #0e5c48;                    /* 8.0:1 on white */
+  --brand-700: #0d4f3e;
+  --mint: #e2f1ea;
+  --paper: #ffffff;
+  --sunk: #edf0ef;                     /* grey-50 */
+  --line: rgba(11, 42, 34, 0.08);      /* main's hairline */
+  --line-strong: #7f8e88;              /* not on main. 3.4:1 on white: the outline of a choice button, a chevron.
+                                          main's hairlineStrong (0.14 alpha) is 1.3:1 and cannot outline a control */
+  --blue: var(--brand);                /* simple.css names its action colour --blue */
+  --blue-tint: var(--mint);
+  --display: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+body { font-family: var(--body); }
+
+/* display face: titles, what a rule saw, the big figures. Weight 600, tight, as on main. */
+.t-display, .t-title, .t-title2, .sig-claim, .lp h2, .steps h3, .found .big, .found .big-l, .feedback h2, .wm,
+p.num[style*="34px"] {
+  font-family: var(--display);
+  font-weight: 600;
+}
+.t-display { letter-spacing: -0.04em; }
+.t-title { letter-spacing: -0.035em; }
+.t-title2, .lp h2 { letter-spacing: -0.03em; }
+.sig-claim, .steps h3, .found .big-l, .feedback h2 { letter-spacing: -0.02em; }
+
+/* actions: brand green, pill-shaped */
+.btn { border-radius: 100px; background: var(--brand); }
+.btn.quiet { background: var(--sunk); color: var(--ink); }
+.btn.outline { background: var(--paper); color: var(--ink); }
+.chip { border-radius: 100px; }
+.seg { border-radius: 100px; }
+.seg span { border-radius: 100px; }
+.seg span.on { box-shadow: none; }
+.switch { border-radius: 100px; }
+.notice, .t-cap { color: var(--muted); }
+.chip:not(.on) { color: var(--ink); }
+.seg span:not(.on), .example figcaption, .example .muted, .example .notice, .feedback .muted, .feedback .t-cap, .hash b { color: var(--muted-on-tint); }
+
+/* ---------- app: the mint wash under the status bar, as on every tab of v0.1.3 and v0.1.4 ---------- */
+body.app .screen { background: linear-gradient(180deg, #eaf3ee 0%, #f5faf7 45%, #ffffff 100%) 0 44px / 100% 200px no-repeat #ffffff; }
+.status span:last-child { border-color: var(--ink); }
+.feedback { border-radius: 26px; }
+
+/* ---------- landing ---------- */
+/* The first screen sits on main's hero gradient (same five colours). The stops are placed so that every line of
+   white text is on the dark part; the fade to white happens behind the example. */
+body.lp {
+  --hero-a: 300px; --hero-b: 470px; --hero-c: 560px; --hero-d: 760px; --hero-e: 900px;
+  background:
+    linear-gradient(180deg, #0a3a2f 0, #11523f var(--hero-a), #1d6650 var(--hero-b), #3e8a70 var(--hero-c), #cfe5dc var(--hero-d), #ffffff var(--hero-e))
+    top / 100% var(--hero-e) no-repeat #ffffff;
+}
+.lp-top {
+  width: calc(100% - 24px); margin-top: 12px; height: 60px; padding: 0 16px;
+  background: rgba(255, 255, 255, 0.86); border-radius: 22px;
+}
+.wm { letter-spacing: -0.03em; font-size: 19px; gap: 10px; }
+.wm i { width: 30px; height: 30px; padding: 7px; border-radius: 9px; background: var(--brand); color: #fff; }
+.wm i svg { stroke-width: 2.5; }
+.wm .fi { color: var(--brand); }
+.lp-top nav a { color: rgba(11, 42, 34, 0.72); }
+.hero { padding-top: 28px !important; }
+.hero h1 { color: #fff; }
+.hero .lede { color: rgba(255, 255, 255, 0.88); }
+.hero .btn { background: #fff; color: var(--ink); }
+.hero .under { color: rgba(255, 255, 255, 0.84); }
+.example { background: #fff; border-radius: 26px; border: 1px solid var(--line); }
+.steps .n { font-family: var(--display); font-weight: 600; }
+.found .big { letter-spacing: -0.05em; }
+.hash b { font-family: var(--body); }
+.lp section + section { border-top-color: var(--line); }
+.lp section.hero + section { border-top: 0; }
+
+@media (min-width: 900px) {
+  body.lp { --hero-a: 260px; --hero-b: 520px; --hero-c: 590px; --hero-d: 700px; --hero-e: 790px; }
+  .lp-top { width: calc(100% - 80px); max-width: 1180px; margin-top: 16px; height: 66px; padding: 0 12px 0 16px; }
+  .hero { padding-top: 64px !important; }
+  .hero h1 { letter-spacing: -0.045em; }
+  .example { border-radius: 26px; }
+}

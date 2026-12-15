@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=390" />
+<title>Signal evidence · simple (T-DT-12 mock)</title>
+<link rel="stylesheet" href="simple.css" />
+</head>
+<!-- Figures and the chart are from docs/design/evidence/app-before/23-signal-noedge-p1.png and -p2.png (v0.1.3).
+     The chart is a crop of that real screenshot in the old colours; the build recolours it. This signal is over,
+     so there is no main button. An open signal has one, fixed above the tab bar: "Paper trade this plan". -->
+<body class="app">
+  <div class="screen">
+    <div class="status"></div>
+    <div class="bar"><i data-i="back"></i></div>
+    <p class="sig-over"><img class="coin" src="../../../mobile/src/assets/icons/coins/eth.svg" alt="" /><b>ETH</b> 12 Dec 2026, 15:00 UTC</p>
+    <h1 class="t-title2" style="margin-top:8px">Price broke above its 24h high</h1>
+    <p class="grade" style="margin-top:12px"><i data-i="minus"></i>Rule triggered · No edge after costs</p>
+    <p class="muted" style="margin-top:4px;font-size:15px;line-height:22px">Checked on 2,781 past cases, 2020–2025.</p>
+    <p class="notice" style="margin-top:8px">Historical research, not financial advice.</p>
+
+    <div class="seg" style="margin-top:20px"><span class="on">Plan 1</span><span>Plan 2</span></div>
+    <div class="crop" style="height:299px;margin-top:16px">
+      <img src="../evidence/app-before/23-signal-noedge-p1.png" alt="Hourly ETH chart with the plan's target at $1,494, reference entry at $1,472 and stop at $1,457, and a shaded band labelled Not a forecast." style="width:425px;left:-31px;top:-442px" />
+    </div>
+    <p class="t-cap" style="margin-top:8px">Shaded band: how price moved after 2,768 past triggers, Apr 2020 – Jul 2025. Not a forecast.</p>
+
+    <div style="margin-top:16px">
+      <div class="kv"><span>Target +1.5%</span><span>$1,494</span></div>
+      <div class="kv"><span>Entry, 16:00 UTC open</span><span>$1,472</span></div>
+      <div class="kv"><span>Stop −1.0%</span><span>$1,457</span></div>
+      <div class="kv"><span>Time limit</span><span>24 hours</span></div>
+      <div class="kv"><span>What happened</span><span>Stop hit first</span></div>
+    </div>
+    <p class="t-cap" style="margin-top:12px">Levels are relative to the reference entry, the next hourly open. Your own fill will differ, and acting before that open is not what was tested.</p>
+
+    <p class="group-h">More</p>
+    <a class="row"><span class="grow t-head">How this plan did before</span><span class="end">2,781 cases</span><i data-i="chev"></i></a>
+    <a class="row"><span class="grow t-head">Market context</span><i data-i="chev"></i></a>
+    <a class="row"><span class="grow t-head">Live record</span><i data-i="chev"></i></a>
+    <a class="row"><span class="grow t-head">Chart key</span><i data-i="chev"></i></a>
+
+    <p class="notice" style="margin-top:24px">Historical research, not financial advice. Past results don’t guarantee future results. You decide and trade at your own risk in other apps.</p>
+    <p class="t-cap" style="margin-top:12px">Chart by TradingView Lightweight Charts™ on CoinGecko hourly data.</p>
+  </div>
+  <nav class="tabs" data-on="discover"></nav>
+  <script src="simple.js"></script>
+</body>
+</html>
