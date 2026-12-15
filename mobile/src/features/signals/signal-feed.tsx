@@ -8,18 +8,20 @@ import { useSetupFeed, useSignalGroups } from '@/features/data/hooks'
 import { feedSections, feedView } from '@/features/discover/feed-view'
 import { FeedStateCard, SetupsList } from '@/features/discover/setup-feed'
 import type { AssetId } from '@/features/local/local-store'
-import { SignalCard } from '@/features/signals/signal-card'
-import { EMPTY_FEED_TEXT, SIGNAL_NOTICE } from '@/features/signals/signal-types'
-import { color, radius } from '@/theme/tokens'
-import { Button, Card, Icon, type IconName, Notice, Skeleton } from '@/ui/primitives'
+import { SignalRow } from '@/features/signals/signal-card'
+import { EMPTY_FEED_TEXT } from '@/features/signals/signal-types'
+import { color, space } from '@/theme/tokens'
+import { Card, CARD_GAP } from '@/ui/card'
+import { Button, Icon, Notice, Skeleton, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 const PAGE = 12
 
-// Discover's live signal feed (ADR 0003): GET /v1/signals grouped one card per condition, plus the honest state of the
+// Discover's live signal feed (ADR 0003): GET /v1/signals grouped one row per condition, plus the honest state of the
 // tested-rule feed (GET /v1/setups). The order comes from feedSections (tested): warnings (stale data, a failed setups
-// load) above the trigger cards, then the triggers, then the tested-rule summary, list or card. Nothing here is a
-// placeholder.
+// load) first, then the signal rows, then the tested list or state card, then the one-line tested-rule summary and the
+// timing line at the end of the feed (SIMPLIFY.md, note 4). Nothing here is a placeholder. T-PD-23: every block is a
+// full-width card (a signal, a state, a skeleton) or a banner with the cards' radius; the two closing lines stay text.
 export function SignalFeed({ assets }: { assets: AssetId[] }) {
   const signals = useSignalGroups(assets)
   const setups = useSetupFeed()
@@ -31,7 +33,7 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
   const sections = feedSections({ feed, setupsError, setupsLoading: setups.isLoading, signals: signalsState })
 
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: CARD_GAP }}>
       {sections.map((section) => {
         switch (section) {
           case 'stale':
@@ -42,9 +44,10 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
             return (
               <Notice
                 action={
-                  <Button icon="refresh-cw" label="Retry" onPress={() => void setups.refetch()} variant="light" />
+                  <Button icon="refresh-cw" label="Retry" onPress={() => void setups.refetch()} variant="secondary" />
                 }
                 body="The tested-rule summary could not be loaded, so the cards below are shown without it. Their evidence grades are unaffected."
+                card
                 icon="circle-alert"
                 key={section}
                 title="Tested-rule summary unavailable"
@@ -53,22 +56,24 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
             )
           case 'signals_loading':
             return (
-              <View key={section} style={{ gap: 14 }}>
-                <Skeleton height={220} style={{ borderRadius: radius.card }} />
-                <Skeleton height={220} style={{ borderRadius: radius.card }} />
+              <View key={section} style={{ gap: CARD_GAP }}>
+                <RowSkeleton />
+                <RowSkeleton />
+                <RowSkeleton />
               </View>
             )
           case 'signals_error':
             return (
               <Notice
                 action={
-                  <Button icon="refresh-cw" label="Retry" onPress={() => void signals.refetch()} variant="light" />
+                  <Button icon="refresh-cw" label="Retry" onPress={() => void signals.refetch()} variant="secondary" />
                 }
                 body={
                   signals.error instanceof ApiError && signals.error.code === 'NETWORK'
                     ? 'You may be offline, or the tradefolio.fi server is not running. Nothing shown here is cached as current.'
                     : plainApiError(signals.error)
                 }
+                card
                 icon="wifi-off"
                 key={section}
                 title="Signals unavailable"
@@ -77,23 +82,38 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
             )
           case 'triggers':
             return (
-              <View key={section} style={{ gap: 14 }}>
-                {list.map((g) => (
-                  <SignalCard group={g} key={g.key} setups={feed?.setups} />
-                ))}
+              <View key={section} style={{ gap: space[4] }}>
+                <View style={{ gap: CARD_GAP }}>
+                  {list.map((g) => (
+                    <SignalRow group={g} key={g.key} />
+                  ))}
+                </View>
                 {signals.groups.length > shown ? (
-                  <Button label="Show earlier signals" onPress={() => setShown((n) => n + PAGE)} variant="light" />
+                  <Button label="Show earlier signals" onPress={() => setShown((n) => n + PAGE)} variant="secondary" />
                 ) : null}
               </View>
             )
           case 'setups_loading':
-            return <Skeleton height={96} key={section} style={{ borderRadius: radius.card }} />
+            return (
+              <Card key={section}>
+                <Skeleton height={48} />
+              </Card>
+            )
           case 'summary':
           case 'list':
           case 'card':
             return feed ? <SetupsState feed={feed} hasTriggers={signalsState === 'triggers'} key={section} /> : null
           case 'empty':
-            return <StateCard body={EMPTY_FEED_TEXT} icon="moon" key={section} title="No setups right now" />
+            // One "Practise on history" button at most: the state card above already has one.
+            return (
+              <StateCard
+                body={EMPTY_FEED_TEXT}
+                icon="moon"
+                key={section}
+                title="No setups right now"
+                withAction={!sections.includes('card')}
+              />
+            )
           case 'explainer':
             return <Explainer key={section} />
         }
@@ -102,23 +122,23 @@ export function SignalFeed({ assets }: { assets: AssetId[] }) {
   )
 }
 
-// One sentence, a link and the feed's single notice line, so it never fills the first screen (T-A5-12 item 5, T-A5-18
-// item 3). The cards carry no notice of their own.
+// The timing line, at the end of the feed until A0 decides (SIMPLIFY.md, note 4). "How we test" and the full notice
+// are at the foot of Discover.
 function Explainer() {
+  return <T variant="meta">Triggers appear 5–10 min after the hourly close and are scored later from real candles.</T>
+}
+
+/** A placeholder in the shape of a signal card: four lines in `paperSunk` on a white card. */
+function RowSkeleton() {
   return (
-    <View style={{ gap: 6 }}>
-      <T variant="small">Triggers appear 5–10 min after the hourly close and are scored later from real candles.</T>
-      <T
-        accessibilityRole="link"
-        onPress={() => router.push('/profile/methodology')}
-        style={{ alignSelf: 'flex-start', minHeight: 32, paddingVertical: 6, textDecorationLine: 'underline' }}
-        tone={color.brand}
-        variant="small"
-      >
-        How we test
-      </T>
-      <T variant="micro">{SIGNAL_NOTICE}</T>
-    </View>
+    <Card>
+      <View accessibilityLabel="Loading" style={{ gap: space[2] }}>
+        <Skeleton height={16} style={{ width: 140 }} />
+        <Skeleton height={20} style={{ marginTop: space[2], width: '80%' }} />
+        <Skeleton height={18} style={{ width: '65%' }} />
+        <Skeleton height={14} style={{ width: '55%' }} />
+      </View>
+    </Card>
   )
 }
 
@@ -130,14 +150,8 @@ function SetupsState({ feed, hasTriggers }: { feed: SetupFeed; hasTriggers: bool
       return <SetupsList setups={feed.setups} />
     case 'summary':
       return (
-        <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 8 }}>
-          <View style={{ paddingTop: 2 }}>
-            <Icon name="info" size={14} tone={color.inkMuted} />
-          </View>
-          <T style={{ flex: 1 }} variant="small">
-            {view.text}
-          </T>
-        </View>
+        // At the end of the feed until A0 decides (SIMPLIFY.md, note 4).
+        <T variant="meta">{view.text}</T>
       )
     case 'card': {
       // Only what the server returned: the list is not a complete test ledger.
@@ -160,30 +174,24 @@ function SetupsState({ feed, hasTriggers }: { feed: SetupFeed; hasTriggers: bool
   }
 }
 
-function StateCard({ icon, title, body }: { icon: IconName; title: string; body: string }) {
+// The empty feed (DESIGN.md §9, wording unchanged): no icon tile; a full-width card (T-PD-23).
+function StateCard({ icon, title, body, withAction }: { icon: IconName; title: string; body: string; withAction: boolean }) {
   return (
     <Card>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <View
-          style={{
-            alignItems: 'center',
-            backgroundColor: color.mint100,
-            borderRadius: radius.tile,
-            height: 40,
-            justifyContent: 'center',
-            width: 40,
-          }}
-        >
-          <Icon name={icon} size={19} tone={color.brand} />
-        </View>
-        <T style={{ flex: 1 }} variant="cardTitle">
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: space[2] }}>
+        <Icon name={icon} size={20} tone={color.ink} />
+        <T style={{ flex: 1 }} variant="bodyStrong">
           {title}
         </T>
       </View>
-      <T variant="body">{body}</T>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="light" />
-      </View>
+      <T tone={color.muted} variant="body">
+        {body}
+      </T>
+      {withAction ? (
+        <View style={{ alignItems: 'flex-start', marginTop: space[2] }}>
+          <Button icon="play" label="Practise on history" onPress={() => router.push('/play')} variant="secondary" />
+        </View>
+      ) : null}
     </Card>
   )
 }

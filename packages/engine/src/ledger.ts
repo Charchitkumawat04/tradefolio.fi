@@ -14,6 +14,67 @@ export interface OpenPosition extends PositionSize {
   readonly entryPrice: number;
   readonly direction: Direction;
   readonly feeBpsPerSide: number;
+  /** T-PD-27: 1 to 125; absent in positions stored before leverage existed, which are 1x. */
+  readonly leverage?: number;
+}
+
+/** T-PD-27: the most leverage a paper order may use (founder, 2026-12-15: any whole number 1 to 125). */
+export const MAX_LEVERAGE = 125;
+
+export function assertLeverage(leverage: number): void {
+  integer(leverage, 1, 'leverage');
+  if (leverage > MAX_LEVERAGE) throw new RangeError(`leverage must be at most ${MAX_LEVERAGE}`);
+}
+
+/**
+ * T-PD-27, T-PD-30 finding 4: the price at which a position has lost its margin: entry × (1 − 1/L) for a long, entry × (1 + 1/L) for a
+ * short, rounded toward the entry (it liquidates no later than the exact price). Only a 1x long has none (null); a 1x short liquidates
+ * at twice its entry.
+ */
+export function liquidationPrice(direction: Direction, entryPrice: number, leverage: number): number | null {
+  integer(entryPrice, 1, 'entry price');
+  assertLeverage(leverage);
+  if (direction === 'LONG' && leverage === 1) return null;
+  const entry = BigInt(entryPrice);
+  const l = BigInt(leverage);
+  if (direction === 'LONG') return checked(ceilPositive(entry * (l - 1n), l), 'liquidation price');
+  return checked(entry * (l + 1n) / l, 'liquidation price');
+}
+
+/**
+ * T-PD-30 finding 3: the notional a margin buys: (margin − entry fee) × leverage with the entry fee on the notional, so
+ * margin × L / (1 + fee × L), rounded down. The filled position is the same to within one nano-unit of quantity.
+ */
+export function positionNotionalMicroUsd(marginMicroUsd: number, leverage: number, feeBpsPerSide: number): number {
+  integer(marginMicroUsd, 0, 'margin');
+  assertLeverage(leverage);
+  assertFee(feeBpsPerSide);
+  const l = BigInt(leverage);
+  return checked(BigInt(marginMicroUsd) * l * RATE_SCALE / (RATE_SCALE + BigInt(feeBpsPerSide) * l), 'position notional');
+}
+
+/**
+ * T-PD-30 finding 2: what an open position loses if it closes at its stop: the stop filled with the engine's spread and slippage, the
+ * price move on the real quantity, the entry fee and the exit fee, exactly as settlement would book it (so never above the margin).
+ */
+export function lossAtStop(position: OpenPosition, stopPrice: number, frictionBps: number): number {
+  integer(stopPrice, 1, 'stop price');
+  const fill = integerFill(stopPrice, position.direction === 'SHORT', frictionBps);
+  const net = settlePosition(position, fill).netPnl;
+  return net < 0 ? -net : 0;
+}
+
+/**
+ * T-PD-30 finding 2: the loss at the stop before the fill, from a reference price (the latest close): the entry filled with the
+ * engine's spread and slippage, sized from the margin, then `lossAtStop`. The app and the server use this one function.
+ */
+export function estimateLossAtStop(direction: Direction, marginMicroUsd: number, leverage: number, referencePrice: number, stopPrice: number,
+  costs: { readonly feeBpsPerSide: number; readonly halfSpreadBps: number; readonly slippageBpsPerSide: number }): number {
+  const friction = costs.halfSpreadBps + costs.slippageBpsPerSide;
+  const entryPrice = integerFill(referencePrice, direction === 'LONG', friction);
+  const size = sizePosition(marginMicroUsd, entryPrice, costs.feeBpsPerSide, leverage);
+  if (size === null) return 0;
+  return lossAtStop({ ...size, entryPrice, direction, feeBpsPerSide: costs.feeBpsPerSide, leverage }, stopPrice, friction);
 }
 
 export interface Settlement {
@@ -29,6 +90,8 @@ type ReservationTerms = {
   readonly orderId: string;
   readonly direction: Direction;
   readonly feeBpsPerSide: number;
+  /** T-PD-27: absent in reservations stored before leverage existed (1x). */
+  readonly leverage?: number;
 };
 
 type Reservation = ReservationTerms & (
@@ -70,19 +133,25 @@ export function integerFill(reference: number, buy: boolean, frictionBps: number
   return checked(buy ? ceilPositive(numerator, RATE_SCALE) : numerator / RATE_SCALE, 'fill price');
 }
 
-export function sizePosition(budgetMicroUsd: number, entryPrice: number, feeBps: number): PositionSize | null {
+/**
+ * The largest quantity whose collateral (notional / leverage, T-PD-27) plus the entry fee (on the whole notional) fits the budget
+ * (the margin). At 1x the collateral is the notional, as before.
+ */
+export function sizePosition(budgetMicroUsd: number, entryPrice: number, feeBps: number, leverage = 1): PositionSize | null {
   integer(budgetMicroUsd, 1, 'budget');
   integer(entryPrice, 1, 'entry price');
   assertFee(feeBps);
+  assertLeverage(leverage);
   const budget = BigInt(budgetMicroUsd);
   const price = BigInt(entryPrice);
   const fee = BigInt(feeBps);
+  const lev = BigInt(leverage);
   const requirements = (qty: bigint) => {
     const notional = qty * price;
-    return [ceilPositive(notional, SCALE), notional * fee / (SCALE * RATE_SCALE)] as const;
+    return [ceilPositive(notional, SCALE * lev), notional * fee / (SCALE * RATE_SCALE)] as const;
   };
   let lower = 0n;
-  let upper = budget * SCALE / price;
+  let upper = budget * SCALE * lev / price;
   while (lower < upper) {
     const midpoint = (lower + upper + 1n) / 2n;
     const [collateral, entryFee] = requirements(midpoint);
@@ -135,9 +204,11 @@ export function applyLedgerEvents(ledger: Ledger, events: readonly LedgerEvent[]
       if (!event.orderId.trim()) throw new RangeError('order ID is required');
       if (reservation !== null) throw new RangeError('one pending or open order allowed');
       if (event.budgetMicroUsd > state.cashMicroUsd) throw new RangeError('insufficient cash');
+      const leverage = event.leverage ?? 1;
+      assertLeverage(leverage);
       return { ...state, cashMicroUsd: state.cashMicroUsd - event.budgetMicroUsd,
         reservation: { orderId: event.orderId, direction: event.direction, feeBpsPerSide: event.feeBpsPerSide,
-          status: 'PENDING', budgetMicroUsd: event.budgetMicroUsd } };
+          ...(leverage === 1 ? {} : { leverage }), status: 'PENDING', budgetMicroUsd: event.budgetMicroUsd } };
     }
     if (reservation === null || reservation.orderId !== event.orderId) throw new RangeError('event has no matching reservation');
     const cash = BigInt(state.cashMicroUsd);
@@ -151,17 +222,19 @@ export function applyLedgerEvents(ledger: Ledger, events: readonly LedgerEvent[]
     }
     if (reservation.status !== 'PENDING') throw new RangeError('event requires a pending reservation');
     const { budgetMicroUsd, direction, feeBpsPerSide, orderId } = reservation;
+    const leverage = reservation.leverage ?? 1;
     const budget = BigInt(budgetMicroUsd);
     if (event.type === 'RELEASE') {
       return { ...state, cashMicroUsd: checked(cash + budget, 'cash'), reservation: null };
     }
-    const size = sizePosition(budgetMicroUsd, event.entryPrice, feeBpsPerSide);
+    const size = sizePosition(budgetMicroUsd, event.entryPrice, feeBpsPerSide, leverage);
     if (size === null) throw new RangeError('budget cannot fill one nano-SOL');
+    const lev = leverage === 1 ? {} : { leverage };
     return { ...state,
       cashMicroUsd: checked(cash + budget - BigInt(size.collateralMicroUsd) - BigInt(size.entryFeeMicroUsd), 'cash'),
       feesPaidMicroUsd: checked(BigInt(state.feesPaidMicroUsd) + BigInt(size.entryFeeMicroUsd), 'fees paid'),
-      reservation: { orderId, direction, feeBpsPerSide, status: 'OPEN',
-        position: { ...size, entryPrice: event.entryPrice, direction, feeBpsPerSide } } };
+      reservation: { orderId, direction, feeBpsPerSide, ...lev, status: 'OPEN',
+        position: { ...size, entryPrice: event.entryPrice, direction, feeBpsPerSide, ...lev } } };
   }, ledger);
 }
 

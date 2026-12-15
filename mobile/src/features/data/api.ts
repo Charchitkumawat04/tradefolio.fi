@@ -268,16 +268,32 @@ export interface Session {
 }
 
 export type OrderStatus = 'PENDING' | 'OPEN' | 'CLOSED' | 'CANCELLED'
-export type ExitReason = 'TP' | 'SL' | 'TIMEOUT' | 'MANUAL' | 'GAP'
+// T-PD-27: LIQUIDATED, a leveraged paper position closed at its liquidation price.
+export type ExitReason = 'TP' | 'SL' | 'TIMEOUT' | 'MANUAL' | 'GAP' | 'LIQUIDATED'
 export type CancelReason =
-  'ENTRY_BAR_MISSING' | 'ENTRY_BAR_INVALID' | 'USER_CANCELLED' | 'BARRIERS_AT_FILL' | 'SIZE_TOO_SMALL'
+  | 'ENTRY_BAR_MISSING'
+  | 'ENTRY_BAR_INVALID'
+  | 'USER_CANCELLED'
+  | 'BARRIERS_AT_FILL'
+  | 'SIZE_TOO_SMALL'
+  /** T-PD-30: the loss at the stop from the real fill was over the plan's limit sent with the order. */
+  | 'PLAN_LOSS_EXCEEDED'
 
 export interface OrderRequest {
   market_id: string
   setup_id?: string | null
   direction: 'LONG' | 'SHORT'
+  /** The margin taken from paper capital (T-PD-27 §A.2); the position is this × leverage. */
   notional_micro_usd: number
-  leverage?: 1
+  /** T-PD-27 with the founder's change: a whole number 1 to 125 (default 1 on the server). */
+  leverage?: number
+  /** T-PD-27: sent with `direction`, always the same way round. */
+  side?: 'long' | 'short'
+  /**
+   * T-PD-30 (QAS finding 2): the plan's loss limit per trade, micro-USD, when the plan check ran. The server cancels the
+   * order before it opens (`PLAN_LOSS_EXCEEDED`) if the loss at the stop from the real fill is over it.
+   */
+  max_loss_micro_usd?: number
   sl_price: number
   tp_price: number
   horizon_bars: number
@@ -304,6 +320,11 @@ export interface Order {
   fees_micro_usd: number
   pnl_micro_usd?: number | null
   close_requested?: boolean
+  /** T-PD-27 §A.8; absent from servers before it (then: long or short by `direction`, 1×). */
+  side?: 'long' | 'short'
+  leverage?: number
+  notional_usd?: number
+  liquidation_price?: number | null
 }
 
 export interface Portfolio {
@@ -315,6 +336,18 @@ export interface Portfolio {
   fees_paid_micro_usd: number
   orders: Order[]
   as_of_ts: number
+  /** T-PD-30 (QAS finding 5): the current journey's figures over every order, in the same snapshot. */
+  journey_stats?: JourneyStats | null
+}
+
+export interface JourneyStats {
+  realized_pnl_micro_usd: number
+  wins_micro_usd: number
+  losses_micro_usd: number
+  wins: number
+  losses: number
+  largest_loss_micro_usd: number | null
+  fees_micro_usd: number
 }
 
 // ---- errors ------------------------------------------------------------------------------------------------------
@@ -326,6 +359,11 @@ export class ApiError extends Error {
     message: string,
     /** Seconds to wait, from the Retry-After header of a 429 or 503. */
     public readonly retryAfterSeconds: number | null = null,
+    /**
+     * T-PD-22: the other fields of the error body (never its `message`), for answers that carry data, such as
+     * 409 RESTART_FEE_UNMATCHED with the held receipt and `current_journey`. Read only through checked parsers.
+     */
+    public readonly details: Readonly<Record<string, unknown>> | null = null,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -361,6 +399,8 @@ interface RequestOptions {
   rawBody?: boolean
   headers?: Record<string, string>
   timeoutMs?: number
+  /** Given the HTTP Date header of a successful answer (null when absent): the server's time (T-PD-10 F9). */
+  onDate?: (header: string | null) => void
 }
 
 export function parseRetryAfter(value: string | null | undefined): number | null {
@@ -375,7 +415,7 @@ export function parseRetryAfter(value: string | null | undefined): number | null
 /** Error codes the app recognises are short upper-case identifiers; anything else from the server is not kept. */
 const CODE_SHAPE = /^[A-Z][A-Z0-9_]{0,63}$/
 
-async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   if (API_ORIGIN === null) {
     throw new ApiError(0, 'CONFIG', 'The app has no trusted server address configured.')
   }
@@ -419,9 +459,14 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   if (!res.ok) {
     // The server's own `message` is never kept: UI text comes from features/data/error-text.ts only (review A09).
     let code = `HTTP_${res.status}`
+    let details: Record<string, unknown> | null = null
     try {
       const body = (await res.json()) as { code?: unknown }
       if (typeof body.code === 'string' && CODE_SHAPE.test(body.code)) code = body.code
+      if (typeof body === 'object' && body !== null && !Array.isArray(body)) {
+        const { message: _message, ...rest } = body as Record<string, unknown>
+        details = rest
+      }
     } catch {
       // keep the default
     }
@@ -431,8 +476,10 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
       code,
       `The server answered ${res.status} (${code}).`,
       parseRetryAfter(res.headers?.get?.('retry-after')),
+      details,
     )
   }
+  opts.onDate?.(res.headers?.get?.('date') ?? null)
   if (res.status === 204) return undefined as T
   try {
     return (await res.json()) as T
@@ -482,9 +529,16 @@ export function isContractOrder(x: unknown): x is Order {
     optional(o.exit_ts, isInt) &&
     optional(o.exit_price, isInt) &&
     optional(o.pnl_micro_usd, isInt) &&
-    optional(o.exit_reason, (v) => ['TP', 'SL', 'TIMEOUT', 'MANUAL', 'GAP'].includes(v as string)) &&
+    optional(o.exit_reason, (v) => ['TP', 'SL', 'TIMEOUT', 'MANUAL', 'GAP', 'LIQUIDATED'].includes(v as string)) &&
     optional(o.cancel_reason, (v) =>
-      ['ENTRY_BAR_MISSING', 'ENTRY_BAR_INVALID', 'USER_CANCELLED', 'BARRIERS_AT_FILL', 'SIZE_TOO_SMALL'].includes(
+      [
+        'ENTRY_BAR_MISSING',
+        'ENTRY_BAR_INVALID',
+        'USER_CANCELLED',
+        'BARRIERS_AT_FILL',
+        'SIZE_TOO_SMALL',
+        'PLAN_LOSS_EXCEEDED',
+      ].includes(
         v as string,
       ),
     ) &&

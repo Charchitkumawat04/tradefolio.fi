@@ -1,8 +1,7 @@
 import { View } from 'react-native'
 
-import { BackButton } from '@/features/discover/market-screen'
 import { color } from '@/theme/tokens'
-import { Attribution, Card, Icon, type IconName, Screen } from '@/ui/primitives'
+import { Attribution, Icon, Screen, Section, type IconName } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
 const POINTS: { icon: IconName; title: string; body: string }[] = [
@@ -32,7 +31,7 @@ const POINTS: { icon: IconName; title: string; body: string }[] = [
     title: 'Live signals',
   },
   {
-    body: "Paper trading by default. Optional spot swap from your own wallet is coming soon. Prices are aggregated indices, not venue prices you could trade at. Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps.",
+    body: "Paper trading by default. Signing in moves no funds. Existing paper portfolios keep their starting capital. For a new portfolio or a kill-switch restart, you approve a real Solana transaction. It records your wallet address, journey number and virtual capital publicly and costs a network fee in SOL. For your first portfolio it sends no money to anyone. A restart after the kill switch costs 5 USDC. Capital is fixed for that journey. The plan and diary are an optional payment for 30 days. Optional spot swap from your own wallet is coming soon. Prices are aggregated indices, not venue prices you could trade at. Historical research, not financial advice. Past results don't guarantee future results. You decide and trade at your own risk in other apps.",
     icon: 'shield',
     title: 'Limits',
   },
@@ -43,24 +42,20 @@ export function MethodologyScreen() {
     <Screen
       header={
         <View style={{ gap: 14 }}>
-          <BackButton />
-          <T accessibilityRole="header" variant="display">
-            How we test
-          </T>
-          <T variant="lead">Plain rules, real history, costs included, and an honest answer when there is no edge.</T>
+          <T variant="body">Plain rules, real history, costs included, and an honest answer when there is no edge.</T>
         </View>
       }
     >
       {POINTS.map((p) => (
-        <Card key={p.title}>
+        <Section key={p.title}>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-            <Icon name={p.icon} size={18} tone={color.brand} />
-            <T variant="cardTitle">{p.title}</T>
+            <Icon name={p.icon} size={18} tone={color.ink} />
+            <T variant="bodyStrong">{p.title}</T>
           </View>
           <T variant="body">{p.body}</T>
-        </Card>
+        </Section>
       ))}
-      <T variant="small">
+      <T variant="meta">
         The full protocol is fixed in the project&apos;s research record before any result is published.
       </T>
       <Attribution />

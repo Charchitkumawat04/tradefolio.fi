@@ -67,7 +67,8 @@ describe('integer paper ledger and order reducer', () => {
   it('rejects unaffordable orders, unsupported leverage and inverted absolute barriers', () => {
     const ledger = createLedger(100 * USD);
     expect(() => placeOrder(ledger, request(), decision, fee)).toThrow(/insufficient cash/);
-    expect(() => placeOrder(ledger, request('LONG', { leverage: 2 }), decision, fee)).toThrow(/1x/);
+    // T-PD-27: leverage 1 to 10 is supported; anything else is refused
+    for (const leverage of [0, 126, 1.5]) expect(() => placeOrder(ledger, request('LONG', { leverage }), decision, fee)).toThrow(/leverage/);
     expect(() => placeOrder(ledger, request('LONG', { notionalMicroUsd: 1, slPrice: 105 * USD }), decision, fee)).toThrow(/bracket/);
   });
 
@@ -145,9 +146,10 @@ describe('integer paper ledger and order reducer', () => {
     const opened = step(placed.order, bar(2, 100 * USD, 101 * USD, 95 * USD, 96 * USD), fee);
     ledger = applyLedgerEvents(ledger, opened.events);
     const closed = step(opened.order, bar(5, 250 * USD, 280 * USD, 245 * USD, 260 * USD), fee);
-    // Gross −150, fees 1+2.5. Close collateral 100−150−2.5 = −52.5; floor to zero with a 52.5 adjustment.
-    expect(closed.order).toMatchObject({ status: 'CLOSED', exit: { reason: 'GAP' },
-      settlement: { grossPnl: -150 * USD, fees: 3_500_000, collateralAdjustmentMicroUsd: 52_500_000, netPnl: -101 * USD } });
+    // T-PD-30: a 1x short liquidates at twice its entry (200), not at the 250 open. Gross −100, fees 1+2. Close collateral
+    // 100−100−2 = −2; floor to zero with a 2 adjustment. The loss is still the whole 101 budget, never more.
+    expect(closed.order).toMatchObject({ status: 'CLOSED', exitPrice: 200 * USD, exit: { reason: 'LIQUIDATED', reference: 200 * USD },
+      settlement: { grossPnl: -100 * USD, fees: 3 * USD, collateralAdjustmentMicroUsd: 2 * USD, netPnl: -101 * USD } });
     expect(applyLedgerEvents(ledger, closed.events)).toMatchObject({ cashMicroUsd: 0, realizedPnlMicroUsd: -101 * USD });
   });
 

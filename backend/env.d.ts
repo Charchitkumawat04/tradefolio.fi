@@ -23,6 +23,9 @@ declare namespace Cloudflare {
     PAYMENT_TOKEN_SYMBOL?: string;
     PAYMENT_MAX_AGE_S?: string;
     SUBSCRIPTION_ALLOWLIST?: string;
+    // T-PD-27 B: the diary coach. OPENAI_API_KEY is a secret (never in a committed file); COACH_MODEL a var. Either missing: 503.
+    OPENAI_API_KEY?: string;
+    COACH_MODEL?: string;
     TEST_MIGRATIONS: import("cloudflare:test").D1Migration[];
   }
 }

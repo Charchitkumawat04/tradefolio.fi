@@ -31,7 +31,7 @@ export function WalletFeatureBalance({ account }: { account: Account }) {
   const isStale = value !== undefined && balance.isError
 
   return (
-    <Card className="w-full gap-3 p-4">
+    <Card className="w-full gap-3 rounded-[28px] p-4">
       <Card.Body className="gap-3">
         <View className="gap-1">
           <View className="flex-row items-center gap-2">

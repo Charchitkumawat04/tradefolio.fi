@@ -9,14 +9,36 @@ export const ASSETS: AssetId[] = ['SOL', 'BTC', 'ETH']
 
 export interface LocalState {
   onboarded: boolean
+  /** T-PD-19: the mascot onboarding (the eight paradoxes) was finished or skipped on this device. */
+  onboardingV1Done: boolean
   assets: AssetId[]
   remindersOptIn: boolean
   notifyQualifiedOnly: boolean
-  seenChallenges: string[]
+  /** T-PD-24: Learn lessons opened on this device (lesson numbers). */
+  learnRead: number[]
+  /** T-PD-24: lesson 7's checklist, the ticked items (indexes). */
+  learnChecklist: number[]
+  /**
+   * T-PD-30 (finding 7): coach consent, one id per signed-in wallet and disclosure version (`coach/coach.ts`
+   * consentId). The device-wide flag of T-PD-28 is no longer read.
+   */
+  coachConsents: string[]
+  /** T-PD-31: the first-run tour was finished or skipped on this device (the packet's flag `tour.v1.done`). */
+  tourV1Done: boolean
 }
 
 const KEY = 'local-state-v1'
-const DEFAULTS: LocalState = { assets: [...ASSETS], notifyQualifiedOnly: true, onboarded: false, remindersOptIn: false, seenChallenges: [] }
+const DEFAULTS: LocalState = {
+  assets: [...ASSETS],
+  coachConsents: [],
+  learnChecklist: [],
+  learnRead: [],
+  notifyQualifiedOnly: true,
+  onboarded: false,
+  onboardingV1Done: false,
+  remindersOptIn: false,
+  tourV1Done: false,
+}
 
 function read(): LocalState {
   try {

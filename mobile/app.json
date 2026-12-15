@@ -2,7 +2,7 @@
   "expo": {
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0D4F3E",
+        "backgroundColor": "#0E5C48",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -19,7 +19,8 @@
     "ios": {
       "icon": "./assets/expo.icon"
     },
-    "name": "tradefolio.fi",
+    "name": "Trade Folio",
+    "version": "0.2.0",
     "orientation": "portrait",
     "plugins": [
       [

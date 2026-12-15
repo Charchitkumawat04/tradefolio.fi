@@ -3,6 +3,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import migration from "../migrations/0007_capital.sql?raw";
 import { createApp } from "../src/app.ts";
+import { keepReceipt } from "../src/paper/capital.ts";
 import { runHousekeeping, runPaperCleanup } from "../src/lib/limits.ts";
 import { base64Decode, sha256Hex } from "../src/lib/encoding.ts";
 import { assertContract, b64, grandfather, H, HOUR, newWallet, resetDb } from "./helpers.ts";
@@ -901,7 +902,10 @@ describe("kill switch: numbered journeys", () => {
       expect((await memoCommit(r, u, 2_500 * USD)).res.status).toBe(201);
     }
     /** challenge a restart, put a fee transaction on the fake chain (mutated by `edit`), commit it */
+    /** the operator's reconciliation path (T-PD-21): mark the wallet's recorded receipts resolved, which releases a hold */
+    const reconcile = (u: Session) => env.DB.prepare("UPDATE payment_reconciliation SET resolved_ts = ?2 WHERE address = ?1 AND resolved_ts IS NULL").bind(u.address, T.now).run();
     async function restart(r: ReturnType<typeof appWith>, u: Session, edit: (t: Tx) => void = () => {}, opts: { created?: boolean; before?: unknown[]; after?: unknown[]; amount?: bigint } = {}) {
+      await reconcile(u); // T-PD-21: an earlier case's paid refusal is a hold; support reconciles it before the next case
       const ch = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 5_000 * USD, restart: true }, u.auth);
       expect(ch.status).toBe(200);
       const sig = txSig();
@@ -1206,15 +1210,15 @@ describe("kill switch: numbered journeys", () => {
         const won = land(u, second.memo, T.now);
         T.now += 15;
         expect((await report(r, u, second.nonce, won)).status).toBe(201);
-        const res = await report(r, u, first.nonce, early);
-        expect([res.status, res.json.code, res.json.signature]).toEqual([409, "RESTART_FEE_UNMATCHED", early]);
-        expect((await recon(early))?.reason).toBe("RESTART_FEE_UNMATCHED");
         // a receipt that paid nothing to the recipient keeps the old answer and records nothing
         const free = txSig();
         entries.set(free, { status: "finalized", tx: memoTx({ sig: free, signer: u.address, memo: first.memo, blockTime: first.expires_ts - 5 }) as any });
         const plain = await report(r, u, first.nonce, free);
         expect([plain.status, plain.json.code]).toEqual([409, "CAPITAL_ALREADY_COMMITTED"]);
         expect(await recon(free)).toBeNull();
+        const res = await report(r, u, first.nonce, early);
+        expect([res.status, res.json.code, res.json.signature]).toEqual([409, "RESTART_FEE_UNMATCHED", early]);
+        expect((await recon(early))?.reason).toBe("RESTART_FEE_UNMATCHED");
       });
 
       it("(3) one outstanding paid challenge per wallet and journey: a new challenge returns the unexpired one", async () => {
@@ -1261,6 +1265,216 @@ describe("kill switch: numbered journeys", () => {
           expect(await recon(sig), why).toEqual({ address: u.address, reference: `restart:${ch.nonce}`, amount: "5000000", reason: "RESTART_FEE_INVALID" });
         }
         expect((await restart(r, u, fee(105_000))).res.status).toBe(201); // the app's cap itself: 5,000 base + 100,000 priority
+      });
+
+      describe("T-PD-21: a hold after an unmatched payment, and identical concurrent retries", () => {
+        /** a paid receipt that is refused (extra lamports move: TX_EXTRA_INSTRUCTION) and so opens a hold */
+        const refusedPaid = (t: Tx) => { (t.meta as any).postBalances[0] -= 1; (t.meta as any).postBalances[3] += 1; };
+        async function held(r: App, u: Session) {
+          await journeyOne(r, u);
+          const ch = (await challenge(r, u)).json;
+          const sig = land(u, ch.memo, T.now + 1, refusedPaid);
+          T.now += 15;
+          const res = await report(r, u, ch.nonce, sig);
+          expect([res.status, res.json.code, res.json.unmatched_fee]).toEqual([422, "TX_EXTRA_INSTRUCTION", paid(sig)]);
+          return { ch, sig };
+        }
+        const expectHold = (res: { status: number; json: any }, sig: string) => {
+          expect([res.status, res.json.code, res.json.signature, res.json.unmatched_fee]).toEqual([409, "RESTART_FEE_UNMATCHED", sig, paid(sig)]);
+          expect(res.json.nonce).toBeUndefined(); // no payable quote
+          expect(res.json.restart_fee).toBeUndefined();
+        };
+
+        /** an app whose database records a restart hold for `u` right before the statement matching `when` runs (an interleaved refusal) */
+        function appWithHoldBefore(when: RegExp, address: () => string, sig: string) {
+          let armed = true;
+          const db = new Proxy(env.DB, { get(target, prop) {
+            if (prop !== "prepare") return (target as any)[prop].bind ? (target as any)[prop].bind(target) : (target as any)[prop];
+            return (sql: string) => {
+              const stmt = target.prepare(sql);
+              if (!armed || !when.test(sql)) return stmt;
+              return new Proxy(stmt, { get(st, p2) {
+                if (p2 !== "bind") return (st as any)[p2].bind ? (st as any)[p2].bind(st) : (st as any)[p2];
+                return (...args: unknown[]) => {
+                  const bound = st.bind(...args);
+                  const fire = async () => {
+                    if (!armed) return;
+                    armed = false;
+                    await target.prepare("INSERT INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts) VALUES (?1, ?2, 'restart:x', '5000000', ?3, 'TX_EXTRA_INSTRUCTION', ?3)")
+                      .bind(sig, address(), T.now).run();
+                  };
+                  return new Proxy(bound, { get(b, p3) {
+                    const f = (b as any)[p3];
+                    if (p3 === "run" || p3 === "first" || p3 === "all") return async (...x: unknown[]) => { await fire(); return f.apply(b, x); };
+                    return typeof f === "function" ? f.bind(b) : f;
+                  } });
+                };
+              } });
+            };
+          } });
+          return appWith({ ...FEE, DB: db as any });
+        }
+
+        it("T-PD-30 finding 1: a refusal recorded between the hold read and the quote insert yields the held receipt, not a payable note", async () => {
+          let who = "";
+          const r = appWithHoldBefore(/INSERT INTO capital_nonces[\s\S]*WHERE NOT EXISTS/, () => who, "HoldSig1111111111111111111111111111111111111111111111");
+          const u = await session(r);
+          who = u.address;
+          await journeyOne(r, u);
+          const res = await challenge(r, u);
+          expect([res.status, res.json.code, res.json.signature]).toEqual([409, "RESTART_FEE_UNMATCHED", "HoldSig1111111111111111111111111111111111111111111111"]);
+          expect(res.json.nonce).toBeUndefined();
+          expect(res.json.restart_fee).toBeUndefined();
+          expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE address = ?1 AND journey = 2", u.address)).toBe(0);
+        });
+
+        it("T-PD-30 finding 1: an outstanding quote is not re-returned once a hold opens, even if the hold lands between the reads", async () => {
+          let who = "";
+          const sig = "HoldSig2222222222222222222222222222222222222222222222";
+          const r = appWithHoldBefore(/FROM capital_nonces WHERE address = \?2 AND journey = \?3 AND used_ts IS NULL/, () => who, sig);
+          const plain = appWith(FEE);
+          const u = await session(plain);
+          await journeyOne(plain, u);
+          const first = await challenge(plain, u); // an outstanding payable quote
+          expect([first.status, typeof first.json.nonce]).toEqual([200, "string"]);
+          who = u.address;
+          const again = await challenge(r, await session(r, u)); // the hold lands after the insert, before the read
+          expect([again.status, again.json.code, again.json.signature]).toEqual([409, "RESTART_FEE_UNMATCHED", sig]);
+          expect(again.json.nonce).toBeUndefined();
+        });
+
+        it("P1.1 an open hold blocks a new challenge, also after the nonce expires; journey 1 is unaffected", async () => {
+          const r = appWith(FEE);
+          const u = await session(r);
+          const { ch, sig } = await held(r, u);
+          expectHold(await challenge(r, u), sig);
+          expectHold(await challenge(r, u, 7_000 * USD), sig);
+          T.now = ch.expires_ts + 10;
+          expectHold(await challenge(r, await session(r, u)), sig);
+          T.now = ch.expires_ts + 8 * 86_400; // past the nonce's 7-day retention: the hold does not depend on the nonce
+          await runHousekeeping(env.DB, T.now);
+          expect(await count("SELECT COUNT(*) AS n FROM capital_nonces WHERE nonce = ?1", ch.nonce)).toBe(0);
+          expectHold(await challenge(r, await session(r, u)), sig);
+          // journey 1 of another wallet: free, as before
+          const w = await session(r);
+          const first = await r.post("/v1/paper/capital/challenge", { amount_micro_usd: 2_500 * USD }, w.auth);
+          expect([first.status, first.json.restart_fee]).toEqual([200, null]);
+          await journeyOne(r, w);
+        });
+
+        it("P1.1 an open hold blocks a second distinct receipt: no journey is granted, and that receipt is kept too", async () => {
+          const r = appWith(FEE);
+          const u = await session(r);
+          const { ch, sig } = await held(r, u);
+          const second = land(u, ch.memo, T.now, () => {}); // a valid 5 USDC receipt for the same note
+          T.now += 15;
+          expectHold(await report(r, u, ch.nonce, second), sig);
+          expect(await commitments(u)).toBe(0);
+          expect(await recon(second)).toEqual({ address: u.address, reference: `restart:${ch.nonce}`, amount: "5000000", reason: "RESTART_FEE_HELD" });
+          expectHold(await report(r, u, ch.nonce, sig), sig); // the held receipt itself never grants either
+          expect(await commitments(u)).toBe(0);
+        });
+
+        it("P1.1 reconciliation releases the hold", async () => {
+          const r = appWith(FEE);
+          const u = await session(r);
+          await held(r, u);
+          await reconcile(u);
+          const ch = await challenge(r, u);
+          expect([ch.status, ch.json.restart_fee?.amount]).toEqual([200, "5.00"]);
+          const sig = land(u, ch.json.memo, T.now);
+          T.now += 15;
+          expect((await report(r, u, ch.json.nonce, sig)).status).toBe(201);
+          expect(await commitments(u)).toBe(1);
+        });
+
+        it("P1.1 a hold that opens while another receipt is being verified stops that grant", async () => {
+          const r = appWith(FEE);
+          const u = await session(r);
+          await journeyOne(r, u);
+          const ch = (await challenge(r, u)).json;
+          const bad = land(u, ch.memo, T.now + 1, refusedPaid);
+          const good = land(u, ch.memo, T.now + 2);
+          T.now += 15;
+          const [x, y] = await Promise.all([report(r, u, ch.nonce, bad), report(r, u, ch.nonce, good)]);
+          expect(x.json.code).toBe("TX_EXTRA_INSTRUCTION");
+          // either the good receipt won before the hold (one grant, and the refused one is held), or the hold came first (no grant)
+          const grants = await commitments(u);
+          expect(grants === 1 ? y.status : y.json.code).toBe(grants === 1 ? 201 : "RESTART_FEE_UNMATCHED");
+          expect(await count("SELECT COUNT(*) AS n FROM capital_commitments WHERE address = ?1 AND journey > 2", u.address)).toBe(0);
+        });
+
+        it("P1.1 a hold recorded while a receipt is being verified stops its grant (checked in the write itself)", async () => {
+          const r = appWith(FEE);
+          const u = await session(r);
+          await journeyOne(r, u);
+          const ch = (await challenge(r, u)).json;
+          const good = land(u, ch.memo, T.now);
+          const other = txSig();
+          // the hold appears after the commit's own hold check, while the chain is read
+          const entry = entries.get(good)!;
+          let armed = true;
+          entries.set(good, { status: entry.status, get tx() {
+            if (armed) {
+              armed = false;
+              void env.DB.prepare("INSERT INTO payment_reconciliation (signature, address, reference, amount, paid_ts, reason, recorded_ts) VALUES (?1,?2,?3,'5000000',?4,'TX_EXTRA_INSTRUCTION',?4)")
+                .bind(other, u.address, `restart:${ch.nonce}`, T.now).run();
+            }
+            return entry.tx;
+          } } as any);
+          T.now += 15;
+          const res = await report(r, u, ch.nonce, good);
+          expectHold(res, other);
+          expect(await commitments(u)).toBe(0);
+          expect((await recon(good))?.reason).toBe("RESTART_FEE_HELD");
+        });
+
+        it("P1.2 a signature that granted a journey never gets a reconciliation row", async () => {
+          const r = appWith(FEE);
+          const u = await session(r);
+          await journeyOne(r, u);
+          const ch = (await challenge(r, u)).json;
+          const sig = land(u, ch.memo, T.now);
+          T.now += 15;
+          expect((await report(r, u, ch.nonce, sig)).status).toBe(201);
+          await keepReceipt(env.DB, u.address, ch.nonce, sig, { blockTime: T.now } as any, 5_000_000n, "RESTART_FEE_UNMATCHED", T.now);
+          expect(await recon(sig)).toBeNull();
+        });
+
+        it("P1.2 two concurrent commits of the same signature both succeed: one grant, no reconciliation row", async () => {
+          for (let round = 0; round < 3; round++) {
+            const r = appWith(FEE);
+            const u = await session(r);
+            await journeyOne(r, u);
+            const ch = (await challenge(r, u)).json;
+            const sig = land(u, ch.memo, T.now);
+            T.now += 15;
+            const both = await Promise.all([report(r, u, ch.nonce, sig), report(r, u, ch.nonce, sig)]);
+            expect(both.map((b) => [b.status, b.json.journey, b.json.tx_signature])).toEqual([[201, 2, sig], [201, 2, sig]]);
+            expect(await commitments(u)).toBe(1);
+            expect(await count("SELECT COUNT(*) AS n FROM payment_reconciliation WHERE address = ?1", u.address)).toBe(0);
+            expect((await challenge(r, u)).status).toBe(200); // no hold
+          }
+        });
+
+        it("P1.2 a different signature that lost the race is told the current journey, and only it is recorded", async () => {
+          const r = appWith(FEE);
+          const u = await session(r);
+          await journeyOne(r, u);
+          const ch = (await challenge(r, u)).json;
+          const a = land(u, ch.memo, T.now + 1);
+          const b = land(u, ch.memo, T.now + 2);
+          T.now += 15;
+          const res = await Promise.all([report(r, u, ch.nonce, a), report(r, u, ch.nonce, b)]);
+          const won = res.findIndex((x) => x.status === 201);
+          expect(won).toBeGreaterThanOrEqual(0);
+          const [winSig, loseSig] = won === 0 ? [a, b] : [b, a];
+          const lost = res[1 - won]!;
+          expect([lost.status, lost.json.code, lost.json.signature, lost.json.current_journey]).toEqual([409, "RESTART_FEE_UNMATCHED", loseSig, 2]);
+          expect(await recon(winSig)).toBeNull();
+          expect((await recon(loseSig))?.reason).toBe("RESTART_FEE_UNMATCHED");
+          expect(await commitments(u)).toBe(1);
+        });
       });
     });
   });

@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { authenticate, issueChallenge, validAddress, verifySignIn } from "./lib/auth.ts";
 import { type Bar, HORIZON_BARS } from "./lib/challenge.ts";
@@ -9,6 +9,7 @@ import { type Clock, closeOrder, createOrder, getPortfolio, lookupOrderByKey, re
 import { capitalPolicy, capitalView, commitCapital, issueCapitalChallenge, journeyHistory } from "./paper/capital.ts";
 import { rpcFrom } from "./lib/solana.ts";
 import { entitlement, paymentInstructions, paymentIntent, paymentsOpen, verifyPayment } from "./pay/subscription.ts";
+import { coachReply } from "./coach/coach.ts";
 import { evidenceFor, experimentLookup, MARKER_DEFAULT_LIMIT, parseMarkerPaging, parseSetupId, setupFeed } from "./research/setups.ts";
 import { freshness, getMarket, type MarketConfig, MARKETS, sourceFor } from "./lib/markets.ts";
 
@@ -18,6 +19,8 @@ export interface AppDeps {
   sleep?: (ms: number) => Promise<void>;
   /** Test seam: SQL expression for database time in the paper write guard. Production leaves it unset and uses `unixepoch()`. */
   dbNow?: string;
+  /** Test seam: the coach's provider timeout in ms. Production leaves it unset (25 s). */
+  coachTimeoutMs?: number;
 }
 
 type Env = { Bindings: Cloudflare.Env; Variables: { now: number } };
@@ -93,18 +96,17 @@ export function createApp(deps: AppDeps = {}) {
     c.res.headers.append("vary", "Origin"); // every response varies by Origin, matching or not
     c.res.headers.set("x-content-type-options", "nosniff");
     if (c.req.path.startsWith("/v1/auth/")) c.res.headers.set("cache-control", "no-store");
-    if (c.req.path.startsWith("/v1/paper/") || c.req.path === "/v1/subscription" || c.req.path.startsWith("/v1/subscription/")) {
+    if (c.req.path.startsWith("/v1/paper/") || c.req.path === "/v1/subscription" || c.req.path.startsWith("/v1/subscription/") || c.req.path.startsWith("/v1/diary/")) {
       c.res.headers.set("cache-control", "private, no-store"); // N03: wallet-linked state, also on errors
     }
   });
 
-  app.use(
-    "/v1/*",
-    bodyLimit({
-      maxSize: 16 * 1024,
-      onError: (c) => c.json({ code: "PAYLOAD_TOO_LARGE", message: "Request body is too large." }, 413),
-    }),
-  );
+  const tooLarge = (c: Context) => c.json({ code: "PAYLOAD_TOO_LARGE", message: "Request body is too large." }, 413);
+  const defaultLimit = bodyLimit({ maxSize: 16 * 1024, onError: tooLarge });
+  // T-PD-27 B / T-PD-32: the coach's largest valid body is 20 messages of up to 4,000 characters (signed assistant replies) with their
+  // signatures (about 80,000 characters; up to 3 bytes each in UTF-8, more when JSON-escaped). Its own route checks every field.
+  const coachLimit = bodyLimit({ maxSize: 512 * 1024, onError: tooLarge });
+  app.use("/v1/*", (c, next) => (c.req.path === "/v1/diary/coach" ? coachLimit(c, next) : defaultLimit(c, next)));
 
   app.onError((e, c) => {
     if (e instanceof ApiError) return c.json({ ...e.details, code: e.code, message: e.message }, e.status as 400, e.headers);
@@ -349,6 +351,14 @@ export function createApp(deps: AppDeps = {}) {
     const body = await readObject(c);
     await capitalThrottle(c.env.DB, address, now);
     return c.json(await commitCapital(c.env.DB, c.env, rpcFrom(c.env.SOLANA_RPC_URL, netFetch, c.env.SOLANA_RPC_URL_2), address, body, clock), 201);
+  });
+
+  // ---- diary coach (T-PD-27 B): plan access, consent, 30 replies per wallet per UTC day; never logs the key or the text ----------
+  app.post("/v1/diary/coach", async (c) => {
+    const now = c.get("now");
+    const { address } = await authenticate(c.env, c.req.header("authorization"), now);
+    const body = await readObject(c);
+    return c.json(await coachReply(c.env.DB, c.env, netFetch, address, body, now, deps.coachTimeoutMs));
   });
 
   // ---- subscription (T-PD-03): 30 days per verified payment; the backend never signs or moves funds ---------------------------

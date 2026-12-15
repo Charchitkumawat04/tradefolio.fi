@@ -84,7 +84,7 @@ describe('Discover feed summary (T-A5-12 item 3, narrowed by T-A5-14 UX01)', () 
   })
 })
 
-describe('Discover render order (T-A5-14 UX02): warnings above triggers, the summary below', () => {
+describe('Discover render order (T-A5-14 UX02; T-DT-07 moves the summary): warnings first, then the triggers, then the summary', () => {
   const base = { setupsError: false, setupsLoading: false, signals: 'triggers' as const }
 
   it('puts the stale warning above the trigger cards', () => {
@@ -99,7 +99,9 @@ describe('Discover render order (T-A5-14 UX02): warnings above triggers, the sum
     ])
   })
 
-  it('keeps the compact summary below the triggers', () => {
+  // T-DT-07 (SIMPLIFY.md note 4, SIMPLE_CHANGES.md §2.1): Discover opens on the signals; the summary moves to the end of
+  // the feed, before the timing line, until A0 decides. It replaces T-DT-05 A-14's "first thing read".
+  it('puts the compact summary after the signal rows, before the timing line', () => {
     expect(feedSections({ ...base, feed: feed('NO_RELIABLE_SETUP', 24) })).toEqual(['triggers', 'summary', 'explainer'])
   })
 
@@ -141,7 +143,8 @@ describe('Discover render order (T-A5-14 UX02): warnings above triggers, the sum
 
 describe('freshness pill (T-A5-12 item 7)', () => {
   it('reads as a sentence, not a code', () => {
-    expect(freshnessText(false, '01:00 UTC')).toEqual({ detail: '01:00 UTC', title: 'Last hourly close' })
-    expect(freshnessText(true, '01:00 UTC')).toEqual({ detail: '01:00 UTC', title: 'Stale · last hourly close' })
+    // T-DT-07 (SIMPLE_CHANGES.md §1.6): one plain line at the right of the bar, not a two-line pill.
+    expect(freshnessText(false, '01:00 UTC')).toBe('Hourly close 01:00 UTC')
+    expect(freshnessText(true, '01:00 UTC')).toBe('Stale · hourly close 01:00 UTC')
   })
 })

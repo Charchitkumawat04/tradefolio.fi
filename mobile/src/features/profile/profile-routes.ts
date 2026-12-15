@@ -6,7 +6,16 @@
 import { PROFILE_FEATURES } from '@/features/profile/roadmap'
 
 export type ProfileRouteName =
-  'index' | 'methodology' | 'futures' | 'licences' | 'roadmap' | 'activity' | 'wallet-actions' | 'cluster'
+  | 'index'
+  | 'methodology'
+  | 'futures'
+  | 'licences'
+  | 'roadmap'
+  | 'activity'
+  | 'wallet-actions'
+  | 'cluster'
+  | 'kill-switch'
+  | 'plan-access'
 
 export interface ProfileRoute {
   name: ProfileRouteName
@@ -34,6 +43,11 @@ export const PROFILE_ROUTES: readonly ProfileRoute[] = [
   { kind: 'content', name: 'roadmap', releaseVisible: true, signs: false },
   // Read-only: lists recent signatures for the connected address and links to the explorer. Nothing is signed or sent.
   { kind: 'wallet-read', name: 'activity', releaseVisible: true, signs: false },
+  // T-PD-04: explains the kill switch and asks for a confirmation. It signs nothing; the fixed-shape commitment it leads
+  // to is a Play screen (play/journey-commit), outside this menu.
+  { kind: 'content', name: 'kill-switch', releaseVisible: true, signs: false },
+  // T-PD-04: the subscriber's "Plan and diary" (end date, last payment). Reads only; the payment is play/pay.
+  { kind: 'content', name: 'plan-access', releaseVisible: true, signs: false },
   // Template tools: sign a message, sign in with a free-form payload, sign / send a test transaction.
   { kind: 'wallet-tool', name: 'wallet-actions', releaseVisible: false, signs: true },
   // Not read-only: switches cluster and lets the user type any RPC URL, which the wallet and the swap checks then use.

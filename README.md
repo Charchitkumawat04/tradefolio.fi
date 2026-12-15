@@ -3,7 +3,9 @@
 Live crypto rule triggers, shown with their tested evidence, plus paper trading, for Android and the Solana Seeker.
 Built for the CoinGecko API × Superteam hackathon, track "Seeker Mobile Apps with CoinGecko Data" (`docs/HACKATHON.md`).
 
-> **Status: hackathon build, not financial advice.** Paper trading only. The in-app swap is **off** and shows "Coming soon".
+> **Status: hackathon build, v0.2.0, not financial advice.** Paper trading only: no trade is ever placed. The only real transfers are the
+> ones you approve in your own wallet: 12 USDC for the plan, check and diary, and a 5 USDC fee for each restart after the first journey.
+> The in-app swap is **off** and shows "Coming soon".
 
 **Website:** https://tradefolio.fi · **Android APK:** see [Install](#install) · **Demo plan:** `docs/submission/DEMO_PLAN.md`
 
@@ -35,7 +37,8 @@ practise the plan as a **paper trade** with virtual money, or play history "chal
 What it is not:
 
 - **Not financial advice**, and not a recommendation to buy or sell anything.
-- **No real trading.** tradefolio.fi never custodies funds, never places a trade and uses your wallet only to sign in (ADR 0003).
+- **No real trading.** tradefolio.fi never custodies funds and never places a trade. Your wallet signs in, commits paper capital in a
+  memo transaction and pays in USDC; nothing else (see [How the wallet is used](#how-the-wallet-is-used)).
 - **The in-app swap is switched off** for this build ("Coming soon"). The founder decided to ship paper-only after the swap security
   reviews did not pass (`docs/ADR/0004-in-app-swap.md` as amended, `docs/security/SWAP_REVIEW.md`, `STATUS.md`).
 
@@ -76,6 +79,35 @@ All CoinGecko traffic goes through the backend (`backend/src/lib/ingest.ts`, `ba
   (`docs/evidence/device/`, screenshots 18 to 21).
 - **Swap:** off, "Coming soon".
 
+### New in v0.2.0
+
+- **Plan, pre-trade check and diary:** 12 USDC per 30 days, paid in USDC from your own wallet. There is no automatic renewal: each payment
+  covers 30 days (`docs/product/DISCIPLINE_BRIEF.md`).
+- **Paper capital, committed once per numbered journey** in an on-chain Memo transaction. The backend verifies it on chain, and committed
+  capital cannot be changed afterwards.
+- **Kill switch, the only restart.** It ends the current journey (its summary stays readable) and starts the next with new committed
+  capital. `POST /v1/paper/reset` is refused for a committed wallet. From journey 2 on, each restart costs a **5 USDC fee**, paid in the same
+  transaction as its memo; the note you sign says "Restart fee: 5.00 USDC to tradefolio.fi.".
+- **New paper trade without a signal.** Signals are rare, so you can practise a trade of your own. It is labelled "Own idea", has no signal
+  and no grade, and is not a tested signal.
+- **Floating tab bar.**
+
+### How the wallet is used
+
+- **Sign-in message** (Sign In With Solana): proves you own the wallet. It is no transaction and moves no funds.
+- **Memo commitment:** a transaction whose memo is the note the server issued (wallet, journey, virtual capital, nonce, expiry). For the
+  first journey it moves nothing but the network fee. For a restart it also carries the 5 USDC transfer.
+- **USDC transfer:** a classic Token `transferChecked` of exactly 12 USDC (subscription) or 5 USDC (restart) to the payee's USDC account,
+  with a memo. The backend credits a payment only after reading it finalized on Solana mainnet.
+- **The app signs only what the screen shows.** It builds each transaction from the terms on screen. Before sending, it decodes what the
+  wallet returns, and it refuses a changed amount, recipient, memo or price, or any extra instruction.
+- **Wallet-added instructions.** Wallets such as Phantom add ComputeBudget and Lighthouse instructions before signing. The app and the
+  backend accept these two programs by structure and refuse any other program. Lighthouse is recognised by its program id; its
+  assertions are not decoded (open P2, section 5).
+- **Payee pinned in the build** by the SHA-256 digest of its address (`EXPO_PUBLIC_PAYEE_SHA256`, checked by
+  `npm run check:release-env`). A build without the digest refuses every payment and every restart fee.
+- **Swap is off.**
+
 ### How Solana Mobile is used
 
 - **Built from the official Solana Mobile template** (`solana-mobile@0.6.0`, expo-kit-wallet scaffold; Expo / React Native, native
@@ -84,7 +116,7 @@ All CoinGecko traffic goes through the backend (`backend/src/lib/ingest.ts`, `ba
   carrying a `sign_in_payload`. The app checks that the signed bytes are exactly the server's canonical message for the connected
   address before sending them; the Worker verifies the Ed25519 signature, consumes the single-use nonce and issues a session
   (`mobile/src/features/auth/sign-in.ts`, `backend/src/lib/auth.ts`).
-- Signing proves wallet ownership only: no transaction, no funds. The session keys the server-side paper portfolio to the wallet address.
+- Signing in proves wallet ownership only: no transaction, no funds. Payments and the capital commitment are separate transactions (above). The session keys the server-side paper portfolio to the wallet address.
 - The session token is kept in Android secure storage and revoked server-side on sign-out.
 - Release APK is signed with the project's own release key (for Solana dApp Store readiness).
 
@@ -93,15 +125,20 @@ All CoinGecko traffic goes through the backend (`backend/src/lib/ingest.ts`, `ba
 ```
 mobile/    Expo / React Native app (Android)  ──HTTPS──►  backend/   Cloudflare Worker (Hono) + D1 (SQLite)  ──►  CoinGecko API
 packages/engine   shared TypeScript rule and paper-ledger engine (used by the backend and tests)
-contracts/openapi.yaml   the API contract, v0.5.3
+contracts/openapi.yaml   the API contract, v0.6.0
 research/, docs/research/   locked evaluation (config, freeze, run, evidence)
 web/       static landing page (Vite)
 ```
 
-- API: `https://tradefolio-api.tradefolio-backend.workers.dev` (Workers free plan, D1 in APAC, migrations 0001 to 0006; `STATUS.md`).
+- API: `https://tradefolio-api.tradefolio-backend.workers.dev` (Workers free plan, D1 in APAC, migrations 0001 to 0012; `STATUS.md`).
 - Routes: `/health`, `/v1/markets`, `/v1/markets/{id}/candles`, `/v1/markets/{id}/quote`, `/v1/signals`, `/v1/setups`, `/v1/setups/{id}/evidence`,
   `/v1/auth/challenge`, `/v1/auth/verify`, `/v1/paper/portfolio`, `/v1/paper/orders`, `/v1/paper/orders/by-key/{key}`,
   `/v1/paper/positions/{id}/close`, `/v1/paper/reset`, `/v1/challenges/next`, `/v1/challenges/{id}/reveal` (`backend/src/app.ts`).
+- New in contract 0.6.0:
+  - Capital: `/v1/paper/capital`, `/v1/paper/capital/challenge`, `/v1/paper/capital/commit`.
+  - Journeys: `/v1/paper/journeys`.
+  - Subscription: `/v1/subscription`, `/v1/subscription/payment-instructions`, `/v1/subscription/payment-intents/{reference}`,
+    `/v1/subscription/verify`.
 - Design decisions are recorded in `docs/ADR/`. Money is integer micro-USD throughout; stop and target levels use exact basis-point
   half-up arithmetic.
 
@@ -116,6 +153,36 @@ Independent reviews by Codex are in `docs/security/`:
   the app keeps the order on watch and offers an explicit "Stop tracking" with an honest warning.
 - **Swap** (`SWAP_REVIEW.md`): **FAIL for release**, which is why swap is off.
 
+### Reviews in `docs/reviews/`
+
+QAS (security and truth) and UXR (usability) reviews, verdicts as written.
+
+v0.2.0, plan, payments and wallet actions:
+
+- **QAS T-PD-01** (plan, check, diary): FAIL on wallet isolation and hard limits. The fixes were made in T-PD-08 (`docs/handoffs/T-PD-08-A.md`, `-B.md`). There is no separate QAS recheck file.
+- **UXR T-PD-01:** 78/100, HOLD (2 P1).
+  - The fixes were made in T-PD-08.
+  - The re-review **UXR T-PD-08-app** scored 86/100, still HOLD. Its two P1: a paid restart could say it sends no money at approval, and a refused restart could invite another payment.
+- **QAS T-PD-03** (backend payments and commitment): FAIL, seven P1.
+  - Fixed in T-PD-05.
+  - The interim recheck **T-PD-05-interim** was FAIL, and the Codex recheck first failed at `69b00d9`.
+  - After further fixes, **QAS T-PD-05-recheck: PASS** at `1df9413` for the scoped backend fixes. It says it is not a deployment or wallet-app pass.
+- **QAS T-PD-04-interim** (app wallet actions): FAIL, two P1, fixed in T-PD-10.
+- **QAS T-PD-04:** FAIL, three P1, fixed in T-PD-14.
+- **QAS T-PD-14-recheck:** FAIL, three P1 on paid restart: the approval copy, receipt evidence that could be erased, and a paid restart that could be lost. These are addressed in T-PD-17.
+- **QAS T-PD-06** (sentences made untrue by payments): FAIL with corrections. Applied in T-PD-07.
+- **UXR T-PD-07-web:** 94/100, pass with minor polish.
+- **QAS T-PD-17-recheck:** FAIL, no P0, two P1 on paid restart: a second payable quote after a refused payment, and overlapping identical retries marked unmatched. Both are addressed in T-PD-21 (backend) and T-PD-22 (app). Those two fixes have not been rechecked by Codex. The report's P2 items remain open.
+
+Website and earlier app (v0.1.x):
+
+- **QAS, landing page:**
+  - T-DT-04, T-DT-06 and T-DT-11 failed on risk notices and outcome wording, each fixed in the next round. **T-DT-11-recheck: PASS.**
+  - T-DT-13 failed on a screenshot without its notice. **T-DT-13-recheck and T-DT-13-r2: PASS.**
+- **QAS, app and workflow:** T-DT-05 (pinned mobile regression): PASS. T-WF-01: PASS.
+- **UXR, landing page:** T-DT-04 80/100 (returned), then T-DT-06 91/100, then T-DT-11 97/100. T-DT-13 87/100 (returned), then T-DT-13-r2 96/100. T-WF-01: PASS.
+- **UXR, app:** T-DT-01 spot-check (5 confirmed, 4 overstated, 1 not reproduced). T-DT-05 screenshot review and its phone follow-up.
+
 Secrets: the CoinGecko key is a Worker secret only; sessions are bearer tokens revoked server-side on sign-out; wallet addresses appear
 in docs only truncated (for example `7RjmVx...6Ko3ae`).
 
@@ -129,7 +196,7 @@ npm install
 cp .dev.vars.example .dev.vars          # then set COINGECKO_API_KEY=<your CoinGecko key>
 npx wrangler d1 migrations apply DB --local
 npm run dev                             # wrangler dev --test-scheduled; prints the local URL
-npm test                                # vitest, mocks only, no live CoinGecko calls
+npm test                                # vitest, mocks only, no live CoinGecko or Solana calls (356 tests)
 npm run typecheck
 ```
 
@@ -142,7 +209,7 @@ cd mobile
 npm install
 export EXPO_PUBLIC_API_URL=https://<your-worker-origin>       # bare https origin
 export EXPO_PUBLIC_API_ORIGIN_PIN=https://<your-worker-origin> # optional pin; must equal the API origin
-npm test                                                       # vitest
+npm test                                                       # vitest (1,386 tests)
 npm run check:release-env                                      # release gate for the variables above
 npm run android                                                # development build (needs a device or emulator)
 ```
@@ -169,6 +236,12 @@ From `STATUS.md` ("Not verified / open") and the reviews:
 - Declining the one-sheet sign-in is not yet re-run on production (earlier builds: decline safe, nothing signed).
 - HSTS and ingress limits are not separately verified (workers.dev default TLS). The by-key lookup has no Worker-side rate limit.
 - APK release signing and size, and the public repository, are not finalised. The wallet test coverage is one phone (Samsung Galaxy S23 FE) and one wallet (Phantom).
+- **Signals are rare.** None of the 24 rule and coin pairs (0 of 24) is evidence-qualified, and a card appears only when a tested condition recurs.
+- **Paper fills appear only after the hour closes.** Paper trades are long only, at 1x.
+- **The daily limit, the plan and the diary are stored on the phone,** per phone, not on the server. They do not follow the wallet to
+  another device.
+- **The backend reads Solana through a single RPC provider.** A second one can be configured to cross-check.
+- **Version 1 transactions are not supported.** The backend answers `TX_VERSION_UNSUPPORTED`.
 - The signals and quotes depend on CoinGecko availability; when the newest bar is older than two hours the app shows a data-stale state instead of a current signal.
 - The README itself is a draft for the submission.
 

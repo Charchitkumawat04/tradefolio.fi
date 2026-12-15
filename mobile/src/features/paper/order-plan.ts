@@ -7,6 +7,10 @@ const BP = 10_000
 
 export type PaperCheck = { ok: true } | { ok: false; why: string }
 
+/** The two reasons that mean the signal is over (unavailable-panel.ts offers the current signals for these). */
+export const WHY_OVER = 'This signal is over. Paper trades start from a current one.'
+export const WHY_PAST_LIMIT = 'This signal is past its time limit.'
+
 /**
  * Whether a paper order from this signal's plan makes sense at `nowSec`. Called again at the moment of the tap with a
  * fresh clock and a freshly fetched signal (review A06): the signal must be explicitly unresolved (PUBLISHED or OPEN)
@@ -16,14 +20,14 @@ export function canPaperTrade(s: SignalRecord, nowSec: number): PaperCheck {
   if (s.direction !== 'LONG') return { ok: false, why: 'Only long plans are tested.' }
   if (!s.sl_pct || !s.tp_pct) return { ok: false, why: 'This signal has no plan levels.' }
   if (s.status !== 'PUBLISHED' && s.status !== 'OPEN') {
-    return { ok: false, why: 'This signal is over. Paper trades start from a current one.' }
+    return { ok: false, why: WHY_OVER }
   }
   const trig = s.trigger_close_ts ?? s.data_cutoff_ts
   if (!Number.isFinite(trig) || !Number.isFinite(s.horizon_bars) || s.horizon_bars <= 0) {
     return { ok: false, why: 'This signal has no usable time window.' }
   }
   if (nowSec < trig) return { ok: false, why: 'This signal is not active yet.' }
-  if (nowSec >= trig + s.horizon_bars * HOUR) return { ok: false, why: 'This signal is past its time limit.' }
+  if (nowSec >= trig + s.horizon_bars * HOUR) return { ok: false, why: WHY_PAST_LIMIT }
   return { ok: true }
 }
 

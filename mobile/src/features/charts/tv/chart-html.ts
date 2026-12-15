@@ -7,24 +7,25 @@ import { GEIST_MONO_B64, LWC_SOURCE } from './chart-assets.generated'
 // Payload contract (RN → chart): see ChartPayload in tv-chart.tsx. Messages (chart → RN): ready, crosshair.
 
 export const CHART_THEME = {
-  bg: color.white,
-  text: color.inkMuted,
+  bg: color.paper,
+  text: color.muted,
   grid: 'rgba(11,42,34,0.06)',
-  up: color.up,
-  down: color.down,
+  // Candles: chart colours, never text (SIMPLE_CHANGES.md §1.1). The stop line and its label stay `down`.
+  up: color.chartUp,
+  down: color.chartDown,
   crosshair: 'rgba(11,42,34,0.35)',
   label: color.brand,
   live: color.brand,
-  liveStale: color.amberInk,
+  liveStale: color.warn,
   target: color.brand,
-  stop: color.coralInk,
+  stop: color.down,
   entry: color.ink,
   box: 'rgba(14,92,72,0.07)',
   boxEdge: 'rgba(14,92,72,0.28)',
   band: 'rgba(255,184,107,0.20)',
   bandEdge: 'rgba(138,75,0,0.55)',
   tp: color.brand,
-  sl: color.coralInk,
+  sl: color.down,
   timeout: '#8A9893',
 }
 
@@ -102,7 +103,11 @@ const GLUE = `
     markersApi.setMarkers((p.markers || []).map(function (m) {
       return { time: m.time, position: 'belowBar', shape: 'circle', size: 0.8,
         color: m.kind === 'TP' ? T.tp : m.kind === 'SL' ? T.sl : T.timeout };
-    }));
+    }).concat((p.learn ? p.learn.labels : []).map(function (l) {
+      // T-PD-24: Learn labels (HH, Sweep, BOS, ...) as text markers.
+      return { time: l.time, position: l.above ? 'aboveBar' : 'belowBar', shape: l.above ? 'arrowDown' : 'arrowUp',
+        size: 0.6, color: l.color, text: l.text };
+    })).sort(function (a, b) { return a.time - b.time; }));
     if (p.visibleBars) {
       var n = data.length + (p.futureBars || 0);
       chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - p.visibleBars - (p.futureBars || 0)), to: n + 2 });
@@ -146,6 +151,27 @@ const GLUE = `
         ctx.font = '10px GeistMono, monospace'; ctx.fillStyle = T.liveStale; ctx.textAlign = 'right';
         ctx.fillText('NOT A FORECAST', Math.min(lx, pw - 4), Math.min(h - ts.height() - 4, ly + 14)); ctx.textAlign = 'left';
       }
+    }
+    // T-PD-24 Learn: zones shaded between two times, lines between two times, each with a small title.
+    var learn = state.learn;
+    if (learn) {
+      ctx.font = '10px GeistMono, monospace'; ctx.textAlign = 'left';
+      learn.zones.forEach(function (z) {
+        var zx1 = ts.timeToCoordinate(z.from), zx2 = ts.timeToCoordinate(z.to);
+        var zy1 = candles.priceToCoordinate(z.top), zy2 = candles.priceToCoordinate(z.bottom);
+        if (zx1 === null || zx2 === null || zy1 === null || zy2 === null) return;
+        var zh = Math.max(1, zy2 - zy1);
+        ctx.fillStyle = z.fill; ctx.fillRect(zx1, zy1, zx2 - zx1, zh);
+        ctx.strokeStyle = z.edge; ctx.lineWidth = 1; ctx.strokeRect(zx1, zy1, zx2 - zx1, zh);
+        ctx.fillStyle = z.edge; ctx.fillText(z.title, zx1 + 3, zy1 - 3);
+      });
+      learn.lines.forEach(function (l) {
+        var lx1 = ts.timeToCoordinate(l.from), lx2 = ts.timeToCoordinate(l.to), ly = candles.priceToCoordinate(l.price);
+        if (lx1 === null || lx2 === null || ly === null) return;
+        ctx.strokeStyle = l.color; ctx.lineWidth = 1.5; ctx.setLineDash(l.dashed ? [4, 3] : []);
+        ctx.beginPath(); ctx.moveTo(lx1, ly); ctx.lineTo(lx2, ly); ctx.stroke(); ctx.setLineDash([]);
+        if (l.title) { ctx.fillStyle = l.color; ctx.textAlign = 'right'; ctx.fillText(l.title, lx2, ly - 4); ctx.textAlign = 'left'; }
+      });
     }
     var tags = (state.plan ? state.plan.lines : []).map(function (l) {
       var y = candles.priceToCoordinate(l.price);

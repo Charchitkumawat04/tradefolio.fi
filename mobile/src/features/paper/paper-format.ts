@@ -56,6 +56,7 @@ export const ORDER_STATUS_TEXT: Record<OrderStatus, string> = {
 
 export const EXIT_TEXT: Record<ExitReason, string> = {
   GAP: 'Closed after a gap in the data',
+  LIQUIDATED: 'Liquidated',
   MANUAL: 'Closed by you',
   SL: 'Stop hit first',
   TIMEOUT: 'Time limit reached',
@@ -66,6 +67,7 @@ export const CANCEL_TEXT: Record<CancelReason, string> = {
   BARRIERS_AT_FILL: 'Cancelled: the stop or target was already crossed at the fill price',
   ENTRY_BAR_INVALID: 'Cancelled: the entry hour had no usable data',
   ENTRY_BAR_MISSING: 'Cancelled: the entry hour had no data',
+  PLAN_LOSS_EXCEEDED: 'Cancelled before it opened: at the real fill, the loss at the stop was over your plan limit',
   SIZE_TOO_SMALL: 'Cancelled: the order was too small to fill',
   USER_CANCELLED: 'Cancelled by you',
 }
@@ -104,3 +106,8 @@ export function sortOrders(orders: Order[]): Order[] {
 export function hasActiveOrder(orders: Order[]): boolean {
   return orders.some((o) => o.status === 'OPEN' || o.status === 'PENDING')
 }
+
+/** T-PD-18: when a pending order's fill shows (the paper order card and the Diary entry). */
+export const PENDING_FILL_LINE = 'You will see the fill after that hour closes.'
+/** The card's body after a pending order is placed. */
+export const PENDING_PLACED_BODY = `It is pending until the next hourly open. ${PENDING_FILL_LINE} You can cancel it in Play before then.`
