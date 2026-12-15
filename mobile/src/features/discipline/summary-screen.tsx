@@ -9,7 +9,7 @@ import { Card } from '@/ui/card'
 import { Chip, Screen, SectionHead } from '@/ui/primitives'
 import { T } from '@/ui/text'
 
-import { BLOCK, blockKey, breakSummaries, forJourney } from './diary'
+import { BLOCK, blockKey, breakSummaries, forJourney, positionsLine } from './diary'
 import { Grid, shortDate } from './diary-screen'
 import { KeyValue } from './entry-screen'
 import { DiaryLocked } from './paywall'
@@ -88,6 +88,8 @@ function SummaryOpen({ journey: asked, from }: { journey?: number; from?: number
           </T>
         </View>
         <Grid cells={b.cells} />
+        {/* T-PD-28: the positions taken in these 20 trades. */}
+        <T tone={color.ink2} variant="note">{`Positions: ${positionsLine(b.positions)}`}</T>
       </Card>
 
       <View style={{ gap: space[3] }}>

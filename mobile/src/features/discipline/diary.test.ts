@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import type { CheckRow } from './check'
 import {
+  positionsLine,
+  tradeTitle,
   applyOrder,
   blockKey,
   buildEntry,
@@ -403,5 +405,30 @@ describe('buildEntry: what the diary stores at the tap', () => {
       wallet: 'w',
     })
     expect(processLabel(e)).toBe('no_plan')
+  })
+})
+
+describe('T-PD-28: positions in the 20-trade summary', () => {
+  it('counts "Long 3×" / "Short 2×" in the block, most first, then long before short', () => {
+    const list = [
+      ...Array.from({ length: 12 }, (_, i) => closed(entry(), 1, i)),
+      ...Array.from({ length: 5 }, (_, i) => closed(entry({ leverage: 3, side: 'short' }), 1, 20 + i)),
+      ...Array.from({ length: 3 }, (_, i) => closed(entry({ leverage: 2, side: 'long' }), 1, 40 + i)),
+    ]
+    const [s] = breakSummaries(list)
+    expect(s!.positions).toEqual([
+      { label: 'Long 1×', times: 12 },
+      { label: 'Short 3×', times: 5 },
+      { label: 'Long 2×', times: 3 },
+    ])
+    expect(positionsLine(s!.positions)).toBe('Long 1× 12 · Short 3× 5 · Long 2× 3')
+  })
+})
+
+describe('T-PD-28: the diary list row says the position', () => {
+  it('"SOL · Long 3× · when"; an older entry is Long 1×', () => {
+    expect(tradeTitle({ asset: 'SOL', leverage: 3, side: 'long' }, '4 Dec, 14:00')).toBe('SOL · Long 3× · 4 Dec, 14:00')
+    expect(tradeTitle({ asset: 'BTC', leverage: 2, side: 'short' }, 'x')).toBe('BTC · Short 2× · x')
+    expect(tradeTitle({ asset: 'ETH' }, 'x')).toBe('ETH · Long 1× · x')
   })
 })

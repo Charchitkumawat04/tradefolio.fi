@@ -183,6 +183,29 @@ export interface BreakSummary {
   breaks: { label: string; times: number }[]
   /** Sum of the results after costs, micro-USD. */
   resultMicro: number
+  /** T-PD-28: the positions in the block ("Long 3×"), most first; ties long before short, then lower leverage. */
+  positions: { label: string; times: number }[]
+}
+
+/** "Long 1× 12 · Short 3× 5". */
+export const positionsLine = (p: { label: string; times: number }[]): string =>
+  p.map((x) => `${x.label} ${x.times}`).join(' · ')
+
+/** T-PD-28: a diary list row's title, "SOL · Long 3× · 4 Dec, 14:00". */
+export const tradeTitle = (e: Pick<DiaryEntry, 'asset' | 'side' | 'leverage'>, when: string): string =>
+  `${e.asset} · ${entryPosition(e)} · ${when}`
+
+function positionTally(block: DiaryEntry[]): { label: string; times: number }[] {
+  const t = new Map<string, { label: string; times: number; short: number; lev: number }>()
+  for (const e of block) {
+    const label = entryPosition(e)
+    const x = t.get(label) ?? { label, lev: e.leverage ?? 1, short: e.side === 'short' ? 1 : 0, times: 0 }
+    x.times += 1
+    t.set(label, x)
+  }
+  return [...t.values()]
+    .sort((a, b) => b.times - a.times || a.short - b.short || a.lev - b.lev)
+    .map(({ label, times }) => ({ label, times }))
 }
 
 const ruleLabel = (r: RuleTick) => `Rule ${r.n}: ${/[.!?]$/.test(r.text) ? r.text : `${r.text}.`}`
@@ -222,6 +245,7 @@ export function breakSummaries(entries: DiaryEntry[]): BreakSummary[] {
       followed: block.filter((e) => processLabel(e) === 'followed').length,
       from: start + 1,
       lastTs: Math.max(...placedTimes),
+      positions: positionTally(block),
       resultMicro: block.reduce((s, e) => s + (e.result?.pnlMicro ?? 0), 0),
       to: start + BLOCK,
     })

@@ -40,6 +40,7 @@ import {
   unopenedBlocks,
   earlierJourneys,
   type EarlierJourney,
+  tradeTitle,
 } from './diary'
 import { DiaryLocked } from './paywall'
 import { DIARY_NEXT_STEP, timeLabel } from './plan'
@@ -270,7 +271,8 @@ function DiaryOpen() {
 
 export function TradeRow({ e, tz }: { e: DiaryEntry; tz: number }) {
   const p = processLabel(e)
-  const when = `${e.asset} · ${shortDate(e.createdTs, tz)}, ${timeLabel(e.createdTs, tz)}`
+  // T-PD-28: the position ("Long 3×") between the asset and the time.
+  const when = tradeTitle(e, `${shortDate(e.createdTs, tz)}, ${timeLabel(e.createdTs, tz)}`)
   const result = resultText(e)
   const shownResult =
     result.startsWith('+') || result.startsWith('−') || result.startsWith('$') ? `Result: ${result}` : result
