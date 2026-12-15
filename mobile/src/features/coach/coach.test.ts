@@ -34,7 +34,7 @@ describe('copy, exactly', () => {
       'Your plan, diary entries and paper trades are sent to OpenAI to write the reply. Nothing else is sent. Continue?',
     )
     expect([CONSENT_YES, CONSENT_NO]).toEqual(['Continue', 'Not now'])
-    expect(NOT_CONFIGURED).toBe('The coach is not switched on yet.')
+    expect(NOT_CONFIGURED).toBe('The AI Coach is not switched on yet.')
     expect(LIMIT_TEXT).toBe('Daily limit reached. Try again tomorrow (UTC).')
     expect(NO_REPLY).toBe('No reply. Try again.')
     expect(UNDER_INPUT).toBe('Feedback on your own records. Not financial advice.')

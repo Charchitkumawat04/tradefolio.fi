@@ -13,6 +13,8 @@ import { clearSeenBlocks } from '@/features/discipline/summary-seen'
 import { PAYWALL } from '@/features/discipline/use-access'
 import { ASSETS, clearLocal, setLocal, useLocal } from '@/features/local/local-store'
 import { PARADOX_ROW } from '@/features/onboarding/copy'
+import { TOUR_ROW } from '@/features/tour/tour'
+import { startTour } from '@/features/tour/tour-store'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { color, space } from '@/theme/tokens'
@@ -222,6 +224,9 @@ export function ProfileScreen() {
         {/* T-PD-19: replay the mascot onboarding. */}
         <Row icon="circle-play" label={PARADOX_ROW} onPress={() => router.push('/welcome?replay=1')} />
         <Divider />
+        {/* T-PD-31: replay the first-run tour. Its first callout brings Discover to the front. */}
+        <Row icon="compass" label={TOUR_ROW} onPress={startTour} />
+        <Divider />
         <Row
           detail="How setups are tested, and what we don't claim"
           icon="book-open"
@@ -257,7 +262,8 @@ export function ProfileScreen() {
       <PaperJourneySection />
 
       <T variant="meta" style={{ textAlign: 'center' }}>
-        {aboutLine(Constants.expoConfig?.name, Constants.expoConfig?.version)}
+        {/* T-PD-31: the launcher name is "Trade Folio" (app.json); in the app the product is still tradefolio.fi. */}
+        {aboutLine('tradefolio.fi', Constants.expoConfig?.version)}
       </T>
     </Screen>
   )

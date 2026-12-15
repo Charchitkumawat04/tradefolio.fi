@@ -20,6 +20,8 @@ export interface LocalState {
   learnChecklist: number[]
   /** T-PD-28 B: the coach's consent sheet was answered "Continue" on this device. */
   coachConsent: boolean
+  /** T-PD-31: the first-run tour was finished or skipped on this device (the packet's flag `tour.v1.done`). */
+  tourV1Done: boolean
 }
 
 const KEY = 'local-state-v1'
@@ -32,6 +34,7 @@ const DEFAULTS: LocalState = {
   onboarded: false,
   onboardingV1Done: false,
   remindersOptIn: false,
+  tourV1Done: false,
 }
 
 function read(): LocalState {

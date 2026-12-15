@@ -1,10 +1,12 @@
 import { useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
+import { View } from 'react-native'
 
 import { LearnList } from '@/features/learn/learn-list'
 import { LEARN_TITLE } from '@/features/learn/lessons'
 import { PaperPortfolio } from '@/features/paper/paper-screen'
 import { AppBar, Screen, Segmented } from '@/ui/primitives'
+import { useTourTarget } from '@/ui/tour-target'
 
 // T-PD-24: Learn replaces the historical challenge.
 type Sub = 'learn' | 'portfolio'
@@ -21,17 +23,21 @@ export function PlayScreen() {
     // T-PD-25 §4: the introduction's "Start with Learn" opens the Learn view, also when Play was already open.
     if (params.view === 'learn') setSub('learn')
   }
+  const tourSwitch = useTourTarget('play-switch')
   return (
     <Screen floating={<AppBar title="Play" />}>
-      <Segmented
-        accessibilityLabel="Play views"
-        onChange={setSub}
-        options={[
-          { key: 'learn', label: LEARN_TITLE },
-          { key: 'portfolio', label: 'Paper portfolio' },
-        ]}
-        value={sub}
-      />
+      {/* T-PD-31: the tour's third callout points at this switch. */}
+      <View collapsable={false} ref={tourSwitch}>
+        <Segmented
+          accessibilityLabel="Play views"
+          onChange={setSub}
+          options={[
+            { key: 'learn', label: LEARN_TITLE },
+            { key: 'portfolio', label: 'Paper portfolio' },
+          ]}
+          value={sub}
+        />
+      </View>
       {sub === 'learn' ? <LearnList /> : <PaperPortfolio />}
     </Screen>
   )

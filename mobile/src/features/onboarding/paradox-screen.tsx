@@ -21,7 +21,9 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { setLocal } from '@/features/local/local-store'
+import { getLocal, setLocal } from '@/features/local/local-store'
+import { startsTour, TOUR_END_ROUTE } from '@/features/tour/tour'
+import { startTour } from '@/features/tour/tour-store'
 import { color, glass, radius, shadow, space } from '@/theme/tokens'
 import { InCard } from '@/ui/card'
 import { GlassSurface } from '@/ui/glass'
@@ -84,7 +86,11 @@ export function ParadoxScreen({ replay = false }: { replay?: boolean }) {
   /** Skip keeps its earlier behaviour: Discover on a first run, back to Profile on a replay. */
   function finish(how: Finish = 'skip') {
     setLocal(FINISHED)
-    const to = finishRoute(how)
+    // T-PD-31: after either button of the last screen, on a first run, the app tour follows. It starts on Discover
+    // and ends there, so the tabs open on Discover; "Start with Learn" opens Learn whenever the tour does not run.
+    const tour = startsTour({ how, replay, tourDone: getLocal().tourV1Done })
+    if (tour) startTour()
+    const to = tour ? TOUR_END_ROUTE : finishRoute(how)
     if (replay && router.canGoBack()) {
       // Opened from Profile: close the introduction first, then go where the button says (Skip only closes it).
       router.back()
