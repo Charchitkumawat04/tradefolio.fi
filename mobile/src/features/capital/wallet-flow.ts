@@ -363,7 +363,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
       if (deps.rpc.simulate) {
         const sim = await deps.rpc.simulate(getBase64EncodedWireTransaction(built.transaction)).catch(() => null)
         if (sim && sim.err !== null) {
-          set({ notSent: 'simulation', simulationError: sim.err, status: 'not-sent' })
+          set({ notSent: 'simulation', reviewed: null, simulationError: sim.err, status: 'not-sent' })
           return
         }
       }
@@ -374,7 +374,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         signed = await deps.sign(built.transaction)
       } catch (error) {
         const e = mapWalletError(error)
-        set({ status: e.code === 'DECLINED' ? 'declined' : 'no-answer' })
+        set({ reviewed: null, status: e.code === 'DECLINED' ? 'declined' : 'no-answer' })
         return
       }
 
@@ -392,16 +392,16 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         sig.length === 64 &&
         (await verifySig(wallet, returned, sig))
       if (!ok) {
-        set({ notSent: 'discarded', status: 'not-sent', walletChange })
+        set({ notSent: 'discarded', reviewed: null, status: 'not-sent', walletChange })
         return
       }
       if (deps.wallet() !== wallet) {
-        set({ notSent: 'wallet-changed', status: 'not-sent' })
+        set({ notSent: 'wallet-changed', reviewed: null, status: 'not-sent' })
         return
       }
       // T-PD-10 F3: a slow approval may leave too little time for it to land before the intent or note expires.
       if (prepared.expiresTs !== undefined && prepared.expiresTs - deps.now() / 1000 < TX_MARGIN_SEC) {
-        set({ notSent: 'expiring', status: 'not-sent' })
+        set({ notSent: 'expiring', reviewed: null, status: 'not-sent' })
         return
       }
 
@@ -419,7 +419,7 @@ export function createWalletTxFlow<P, R>(deps: WalletTxFlowDeps<P, R>) {
         deps.store.save(pending)
         if (sid !== null) deps.store.markSubmitted?.(deps.kind, wallet, sid)
       } catch {
-        set({ notSent: 'storage', status: 'not-sent' })
+        set({ notSent: 'storage', reviewed: null, status: 'not-sent' })
         return
       }
       set({ pending, signature: pending.signature, status: 'sending' })

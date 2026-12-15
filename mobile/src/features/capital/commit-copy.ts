@@ -47,7 +47,8 @@ export function restartCopy(ctx: { journey: number; to: string }) {
   return {
     button: `Pay 5 USDC and start journey ${ctx.journey}`,
     feeLine: { k: 'Restart fee', v: `5 USDC, to tradefolio.fi · ${ctx.to}` },
-    moneySent: '5 USDC, the restart fee, to tradefolio.fi. Nothing else.',
+    // T-PD-18: no "Nothing else": the SOL network fee and any deposit are listed beside it.
+    moneySent: '5 USDC, the restart fee, to tradefolio.fi.',
     under: 'One payment per restart. Your first journey was free.',
   }
 }
@@ -83,6 +84,27 @@ export function feeTerms(a: {
   }
   if (a.noteReady) return a.noteFee ? { kind: 'paid', recipient: a.noteFee.recipient } : { kind: 'free' }
   return { kind: 'unknown' }
+}
+
+/**
+ * T-PD-18: which saved terms count. A pending record always does (a receipt, cold resume). The reviewed terms only for
+ * the approval in flight; once it ended unsent, the editable form shows its one current quote instead.
+ */
+export function savedTerms(f: {
+  status: FlowStatus
+  pending: CapitalDetail | null | undefined
+  reviewed: CapitalDetail | null | undefined
+}): CapitalDetail | null {
+  if (f.pending) return f.pending
+  return f.status === 'preparing' || f.status === 'awaiting-wallet' ? (f.reviewed ?? null) : null
+}
+
+/** T-PD-18: the commit button, from the same terms as the lines above it. Never "Commit $0.00". */
+export function commitLabel(t: FeeTerms, ctx: { amount: string | null; endsJourney: number | null; journey: number }): string {
+  if (ctx.amount === null) return 'Enter paper capital'
+  if (t.kind === 'paid') return restartCopy({ journey: ctx.journey, to: '' }).button
+  if (t.kind === 'unknown') return ctx.endsJourney === null ? 'Checking the note…' : 'Checking restart fee…'
+  return ctx.endsJourney === null ? `Commit ${ctx.amount}` : `End journey ${ctx.endsJourney} and commit ${ctx.amount}`
 }
 
 /** The "Money sent" line of "What you will approve". */

@@ -14,7 +14,15 @@ import { T } from '@/ui/text'
 
 import { checkAmount, formatUsd, rangeHelper } from './amount'
 import type { CapitalState } from './capital-api'
-import { commitView, feeTerms, moneySentText, restartCopy, restartFeeRefusedText } from './commit-copy'
+import {
+  commitLabel as commitLabel_,
+  commitView,
+  feeTerms,
+  moneySentText,
+  restartCopy,
+  restartFeeRefusedText,
+  savedTerms,
+} from './commit-copy'
 import { RESTART_FEE_BASE_UNITS, RestartFeeRefused } from './restart-fee'
 import { AmountField, KeyValue, shortAddress, TransactionRow, WordForWord } from './ui'
 import { FEE_LAMPORTS, useCapitalFlow, useCommitNote, useLamports, useOnMainnet, useRestartBalances } from './use-capital'
@@ -54,7 +62,8 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
     endsJourney: shownEnds,
     noteFee: endsJourney !== null ? note.data?.restartFee : null,
     noteReady,
-    saved: pending ?? flow.reviewed?.capital ?? null,
+    // T-PD-18: the receipt, or the terms of the approval in flight; otherwise the one current quote below.
+    saved: savedTerms({ pending, reviewed: flow.reviewed?.capital, status: flow.status }),
   })
   const view = commitView(flow, { endsJourney: shownEnds, fee: terms.kind })
   const restart = terms.kind === 'paid' ? restartCopy({ journey: pending?.journey ?? journey, to: shortAddress(terms.recipient) }) : null
@@ -70,13 +79,11 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
       : null
   const feeBlocked = fee !== null && (blockers === null || blockers.unreadable || blockers.usdc !== null || blockers.sol !== null)
   const deposit = fee && balances.data ? depositLine(balances.data.depositLamports) : null
-  const canCommit = view.button && !view.busy && noteReady && onMainnet && !(fee ? feeBlocked : tooLittleSol)
+  const canCommit =
+    view.button && !view.busy && noteReady && terms.kind !== 'unknown' && onMainnet && !(fee ? feeBlocked : tooLittleSol)
 
-  const commitLabel = restart
-    ? restart.button
-    : endsJourney === null
-      ? `Commit ${shownAmount ?? '$0.00'}`
-      : `End journey ${endsJourney} and commit ${shownAmount ?? '$0.00'}`
+  // T-PD-18: from the same terms as the lines above; "Checking restart fee…" while they change, never "$0.00".
+  const commitLabel = commitLabel_(terms, { amount: shownAmount, endsJourney: shownEnds, journey: pending?.journey ?? journey })
 
   if (view.done && flow.result) return null // the portfolio opens with its panel (capital-gate.tsx)
 

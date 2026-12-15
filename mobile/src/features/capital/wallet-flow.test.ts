@@ -838,3 +838,31 @@ describe('T-PD-17 (c): after a possibly paid refusal the receipt stays, and a su
     expect(flow.getState().status).toBe('idle')
   })
 })
+
+describe('T-PD-18: the reviewed terms are dropped when an approval ends unsent', () => {
+  const paid = async () => ({
+    built: buildCommitmentTransaction({ lifetime: LIFETIME, memo: MEMO, wallet: wallet.address }),
+    detail: { capital: { amountMicroUsd: 1, endsJourney: 1, journey: 2, nonce: 'r'.repeat(32), restartFee: { recipient: wallet.address, units: '5000000' } } },
+  })
+  it('declined in the wallet: reviewed is null', async () => {
+    const flow = createWalletTxFlow(deps({ prepare: paid, sign: async () => Promise.reject({ code: 'ERROR_ASSOCIATION_CANCELLED' }) }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('declined')
+    expect(flow.getState().reviewed).toBeNull()
+  })
+  it('no answer (timeout): reviewed is null', async () => {
+    const flow = createWalletTxFlow(deps({ prepare: paid, sign: async () => Promise.reject(new Error('timeout')) }))
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('no-answer')
+    expect(flow.getState().reviewed).toBeNull()
+  })
+  it('not sent (the wallet changed it): reviewed is null', async () => {
+    connected = wallet.address
+    const flow = createWalletTxFlow(
+      deps({ prepare: paid, sign: async (tx) => ((connected = labelAddress('other')), wallet.sign(tx)) }),
+    )
+    await flow.start({ amount: 1 })
+    expect(flow.getState().status).toBe('not-sent')
+    expect(flow.getState().reviewed).toBeNull()
+  })
+})

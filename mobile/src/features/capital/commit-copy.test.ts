@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { commitView, feeTerms, killSwitchConsent, moneySentText, restartCopy, restartFeeRefusedText } from './commit-copy'
+import {
+  commitLabel,
+  commitView,
+  feeTerms,
+  killSwitchConsent,
+  moneySentText,
+  restartCopy,
+  restartFeeRefusedText,
+  savedTerms,
+} from './commit-copy'
 
 const first = { endsJourney: null }
 const kill = { endsJourney: 2 }
@@ -104,7 +113,7 @@ describe('T-PD-13: the restart fee, in words', () => {
   it('journey 2+: its own fee line, the one-per-restart line, and the button names the payment', () => {
     const c = restartCopy({ journey: 3, to: 'AbCd…WxYz' })
     expect(c.feeLine).toEqual({ k: 'Restart fee', v: '5 USDC, to tradefolio.fi · AbCd…WxYz' })
-    expect(c.moneySent).toBe('5 USDC, the restart fee, to tradefolio.fi. Nothing else.')
+    expect(c.moneySent).toBe('5 USDC, the restart fee, to tradefolio.fi.')
     expect(c.under).toBe('One payment per restart. Your first journey was free.')
     expect(c.button).toBe('Pay 5 USDC and start journey 3')
   })
@@ -168,7 +177,7 @@ describe('T-PD-17 (a): a paid restart never says it sends no money', () => {
   })
   it('"Money sent": paid names the fee; unknown says it is being checked; only free says none', () => {
     expect(moneySentText(PAID, { amountEntered: true, endsJourney: 1, journey: 2 })).toBe(
-      '5 USDC, the restart fee, to tradefolio.fi. Nothing else.',
+      '5 USDC, the restart fee, to tradefolio.fi.',
     )
     expect(moneySentText({ kind: 'unknown' }, { amountEntered: true, endsJourney: 1, journey: 2 })).toBe('Checking restart fee…')
     expect(moneySentText({ kind: 'unknown' }, { amountEntered: false, endsJourney: 1, journey: 2 })).toBe(
@@ -200,5 +209,61 @@ describe('T-PD-17 (c): a possibly paid restart that was refused', () => {
   })
   it('an unreadable record offers Check again, never Start again', () => {
     expect(commitView({ notSent: null, refusedCode: null, status: 'unknown' }, { endsJourney: 1 }).refusedAction).toBe('check-again')
+  })
+})
+
+describe('T-PD-18: one current quote on the editable form; reviewed terms only for the approval in flight', () => {
+  const PAYEE_A = 'Fee1111111111111111111111111111111111111111'
+  const PAYEE_B = 'Fee2222222222222222222222222222222222222222'
+  const cap = (restartFee: unknown) =>
+    ({ amountMicroUsd: 1, endsJourney: 1, journey: 2, nonce: 'n0000000', restartFee }) as never
+  const terms = (a: { status: string; pending?: unknown; reviewed?: unknown; noteReady: boolean; noteFee: unknown }) =>
+    feeTerms({
+      endsJourney: 1,
+      noteFee: a.noteFee as never,
+      noteReady: a.noteReady,
+      saved: savedTerms({ pending: a.pending as never, reviewed: a.reviewed as never, status: a.status as never }),
+    })
+
+  it('free reviewed, then declined, then a paid quote: the form shows the paid quote', () => {
+    expect(terms({ noteFee: { recipient: PAYEE_A }, noteReady: true, reviewed: cap(null), status: 'declined' })).toEqual({
+      kind: 'paid',
+      recipient: PAYEE_A,
+    })
+  })
+  it('paid reviewed, then timed out, then a free quote: the form shows free', () => {
+    expect(terms({ noteFee: null, noteReady: true, reviewed: cap({ recipient: PAYEE_A, units: '5000000' }), status: 'no-answer' })).toEqual({
+      kind: 'free',
+    })
+  })
+  it('a changed recipient after a cancel: the new quote’s recipient', () => {
+    expect(
+      terms({ noteFee: { recipient: PAYEE_B }, noteReady: true, reviewed: cap({ recipient: PAYEE_A, units: '5000000' }), status: 'not-sent' }),
+    ).toEqual({ kind: 'paid', recipient: PAYEE_B })
+  })
+  it('while the wallet is open, the reviewed terms are the ones shown', () => {
+    expect(
+      terms({ noteFee: null, noteReady: false, reviewed: cap({ recipient: PAYEE_A, units: '5000000' }), status: 'awaiting-wallet' }),
+    ).toEqual({ kind: 'paid', recipient: PAYEE_A })
+  })
+  it('cold resume: the saved record decides, whatever the form holds', () => {
+    expect(
+      terms({ noteFee: null, noteReady: true, pending: cap({ recipient: PAYEE_A, units: '5000000' }), status: 'unconfirmed' }),
+    ).toEqual({ kind: 'paid', recipient: PAYEE_A })
+  })
+  it('the button: never "Commit $0.00"; checking while the terms change', () => {
+    expect(commitLabel({ kind: 'unknown' }, { amount: null, endsJourney: 1, journey: 2 })).toBe('Enter paper capital')
+    expect(commitLabel({ kind: 'unknown' }, { amount: '$5,000.00', endsJourney: 1, journey: 2 })).toBe('Checking restart fee…')
+    expect(commitLabel({ kind: 'unknown' }, { amount: '$5,000.00', endsJourney: null, journey: 1 })).toBe('Checking the note…')
+    expect(commitLabel({ kind: 'paid', recipient: PAYEE_A }, { amount: '$5,000.00', endsJourney: 1, journey: 2 })).toBe(
+      'Pay 5 USDC and start journey 2',
+    )
+    expect(commitLabel({ kind: 'free' }, { amount: '$5,000.00', endsJourney: 1, journey: 2 })).toBe('End journey 1 and commit $5,000.00')
+    expect(commitLabel({ kind: 'free' }, { amount: '$5,000.00', endsJourney: null, journey: 1 })).toBe('Commit $5,000.00')
+  })
+  it('the paid money line no longer says "Nothing else" beside the SOL and deposit charges', () => {
+    expect(moneySentText({ kind: 'paid', recipient: PAYEE_A }, { amountEntered: true, endsJourney: 1, journey: 2 })).not.toMatch(
+      /Nothing else/,
+    )
   })
 })
