@@ -17,6 +17,8 @@ export interface CapitalDetail {
    * verified free one. Absent: a record from before T-PD-17 (the fee is not known on this phone).
    */
   restartFee?: { units: string; recipient: string } | null
+  /** T-PD-37: the signing reservation's id for a paid restart; the commit carries it. Absent for older records. */
+  attemptId?: string
 }
 
 export interface PaymentDetail {
@@ -83,7 +85,14 @@ function parseCapital(v: unknown): CapitalDetail | undefined | null {
     c.amountMicroUsd > 0 &&
     (c.endsJourney === null || (isInt(c.endsJourney) && c.endsJourney >= 1))
   ) {
-    const out: CapitalDetail = { amountMicroUsd: c.amountMicroUsd, endsJourney: c.endsJourney, journey: c.journey, nonce: c.nonce }
+    if ('attemptId' in c && !(typeof c.attemptId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(c.attemptId))) return null
+    const out: CapitalDetail = {
+      amountMicroUsd: c.amountMicroUsd,
+      endsJourney: c.endsJourney,
+      journey: c.journey,
+      nonce: c.nonce,
+      ...(typeof c.attemptId === 'string' ? { attemptId: c.attemptId } : {}),
+    }
     if (!('restartFee' in c)) return out
     if (c.restartFee === null) return { ...out, restartFee: null }
     const f = c.restartFee as Record<string, unknown>

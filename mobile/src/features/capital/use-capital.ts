@@ -28,6 +28,7 @@ import { payBackendVerdict } from '@/features/subscription/subscription-api'
 import { deriveAssociatedTokenAddress, TOKEN_ACCOUNT_RENT_LAMPORTS } from '@/features/swap/verify'
 
 import { COMMIT_UNIT_LIMIT, feeLamports, RESTART_UNIT_LIMIT } from './compute-budget'
+import { attemptFor } from './restart-attempt'
 import { recheckRestart } from './restart-recheck'
 import { checkRestartFee, type RestartFee } from './restart-fee'
 import { buildCommitmentTransaction } from './memo-tx'
@@ -51,6 +52,8 @@ export const pendingTxStore = createKvPendingTxStore({
 export const txRpc = createTxRpc()
 
 const env = { cooldown, store: sessionStore }
+
+const randomBytes = (n: number) => crypto.getRandomValues(new Uint8Array(n))
 
 /** The signed-in wallet's address, or null (no session for the connected wallet). */
 export function sessionWallet(): string | null {
@@ -156,9 +159,14 @@ export function useCommitNote(target: CommitTarget | null, enabled: boolean) {
   })
 }
 
-async function fetchNote(wallet: string, target: CommitTarget): Promise<Challenge> {
+async function fetchNote(wallet: string, target: CommitTarget, attemptId?: string): Promise<Challenge> {
   const raw = await call(
-    (t, g) => capitalApi.challenge(t, { amountMicroUsd: target.amountMicroUsd, restart: target.endsJourney !== null }, g),
+    (t, g) =>
+      capitalApi.challenge(
+        t,
+        { amountMicroUsd: target.amountMicroUsd, attemptId, restart: target.endsJourney !== null },
+        g,
+      ),
     wallet,
   )
   const note = checkChallenge(raw, { ...target, wallet }, Math.floor(Date.now() / 1000))
@@ -229,7 +237,11 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
   kind: 'capital',
   now: () => Date.now(),
   post: (p) =>
-    call((t, g) => capitalApi.commit(t, { nonce: p.capital!.nonce, txSignature: p.signature }, g), p.wallet),
+    call(
+      (t, g) =>
+        capitalApi.commit(t, { attemptId: p.capital!.attemptId, nonce: p.capital!.nonce, txSignature: p.signature }, g),
+      p.wallet,
+    ),
   prepare: async ({ note, target }, wallet) => {
     // T-PD-10 F5/F8: only the note on screen is ever signed. Too close to expiry: stop; the screen shows the new one.
     assertShownIsUsable(note.expiresTs, Date.now())
@@ -237,7 +249,10 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
     const lifetime = await txRpc.latestBlockhash()
     // T-PD-30 (finding 1): a restart's note is asked for again right before the wallet opens. A hold shows the held
     // receipt; any other difference shows the new note for review; the cached note is never signed on its own word.
-    await recheckRestart(note, () => fetchNote(wallet, target))
+    // T-PD-37: a paid restart reserves the note for one signing attempt, its id kept per reviewed note, so a decline
+    // or a cold restart retries with the same id. Another attempt holding it: 409 RESTART_SIGNING_IN_PROGRESS.
+    const attemptId = note.restartFee ? attemptFor(storage, wallet, note.nonce, randomBytes) : undefined
+    await recheckRestart(note, () => fetchNote(wallet, target, attemptId))
     assertShownIsUsable(note.expiresTs, Date.now())
     return {
       // T-PD-13: journey 2+ pays its 5 USDC restart fee in this same transaction (the note's checked fee only).
@@ -252,6 +267,7 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
           restartFee: fresh.restartFee
             ? { recipient: fresh.restartFee.recipient, units: fresh.restartFee.amount.toString() }
             : null,
+          ...(attemptId ? { attemptId } : {}),
         },
       },
       expiresTs: fresh.expiresTs,
