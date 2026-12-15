@@ -31,6 +31,7 @@ import {
   type TabItem,
 } from '@/ui/tabs'
 import { T } from '@/ui/text'
+import { useTourTarget } from '@/ui/tour-target'
 
 export type { TabItem } from '@/ui/tabs'
 
@@ -103,6 +104,8 @@ function Tab({
   onLongPress: () => void
 }) {
   const reduced = useReducedMotion()
+  // T-PD-31: the first-run tour points at the real tab.
+  const tourRef = useTourTarget(`tab-${item.name}`)
   // `on` is "this tab is the active one" (the green pill and the white icon); `open` is "and its name shows".
   const on = useSharedValue(selected ? 1 : 0)
   const open = useSharedValue(selected && !compact ? 1 : 0)
@@ -126,6 +129,7 @@ function Tab({
       android_ripple={{ borderless: true, color: color.brandTint, radius: 30 }}
       onLongPress={onLongPress}
       onPress={onPress}
+      ref={tourRef}
       style={s.tab}
       testID={`tab-${item.name}`}
     >

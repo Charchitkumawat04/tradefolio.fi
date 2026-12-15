@@ -18,20 +18,26 @@ export interface LocalState {
   learnRead: number[]
   /** T-PD-24: lesson 7's checklist, the ticked items (indexes). */
   learnChecklist: number[]
-  /** T-PD-28 B: the coach's consent sheet was answered "Continue" on this device. */
-  coachConsent: boolean
+  /**
+   * T-PD-30 (finding 7): coach consent, one id per signed-in wallet and disclosure version (`coach/coach.ts`
+   * consentId). The device-wide flag of T-PD-28 is no longer read.
+   */
+  coachConsents: string[]
+  /** T-PD-31: the first-run tour was finished or skipped on this device (the packet's flag `tour.v1.done`). */
+  tourV1Done: boolean
 }
 
 const KEY = 'local-state-v1'
 const DEFAULTS: LocalState = {
   assets: [...ASSETS],
-  coachConsent: false,
+  coachConsents: [],
   learnChecklist: [],
   learnRead: [],
   notifyQualifiedOnly: true,
   onboarded: false,
   onboardingV1Done: false,
   remindersOptIn: false,
+  tourV1Done: false,
 }
 
 function read(): LocalState {

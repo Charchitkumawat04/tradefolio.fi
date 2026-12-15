@@ -67,6 +67,7 @@ export const CANCEL_TEXT: Record<CancelReason, string> = {
   BARRIERS_AT_FILL: 'Cancelled: the stop or target was already crossed at the fill price',
   ENTRY_BAR_INVALID: 'Cancelled: the entry hour had no usable data',
   ENTRY_BAR_MISSING: 'Cancelled: the entry hour had no data',
+  PLAN_LOSS_EXCEEDED: 'Cancelled before it opened: at the real fill, the loss at the stop was over your plan limit',
   SIZE_TOO_SMALL: 'Cancelled: the order was too small to fill',
   USER_CANCELLED: 'Cancelled by you',
 }

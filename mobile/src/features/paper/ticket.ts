@@ -5,6 +5,7 @@
 // 1× and may not be at or past liquidation. Everything here is an estimate from the last hourly close; the order fills
 // at the next hourly open.
 
+import { lossAtStopMicro as lossAtStop, notionalMicro } from './risk'
 import { MARKET_IDS } from '@/features/data/api'
 
 import { HOURS_MAX, HOURS_MIN, type OwnAsset, parseHours, parsePct } from './own-idea'
@@ -102,9 +103,9 @@ export interface Readout {
   positionMicro: number
   /** null: none (1× long); undefined: the last close has not loaded yet. */
   liquidationMicro: number | null | undefined
-  /** On the position, before fees; null without a stop. */
+  /** T-PD-30: the shared loss at the stop, fees, spread and slippage included; null without a stop. */
   lossAtStopMicro: number | null
-  /** Both sides, on the position, at the fee rate. */
+  /** Both sides, on the position, at the fee rate (the exit side estimated at the entry). */
   feesMicro: number
 }
 
@@ -116,12 +117,14 @@ export function readout(a: {
   slPct: number | null
 }): Readout | null {
   if (a.marginUsd === null) return null
-  const position = a.marginUsd * MICRO * a.leverage
+  // T-PD-30 sizing: the entry fee comes out of the margin, so the position is margin × leverage / (1 + fee × leverage).
+  const margin = a.marginUsd * MICRO
+  const position = notionalMicro(margin, a.leverage)
   const slBp = a.slPct === null ? null : pctToBp(a.slPct)
   return {
     feesMicro: Math.round((position * FEE_BP_PER_SIDE * 2) / BP),
     liquidationMicro: a.closeMicro === null ? undefined : liquidationMicro(a.closeMicro, a.side, a.leverage),
-    lossAtStopMicro: slBp === null ? null : Math.round((position * slBp) / BP),
+    lossAtStopMicro: slBp === null ? null : lossAtStop({ leverage: a.leverage, marginMicro: margin, side: a.side, slPct: a.slPct! }),
     positionMicro: position,
   }
 }

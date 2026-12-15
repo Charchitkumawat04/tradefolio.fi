@@ -28,6 +28,7 @@ import { payBackendVerdict } from '@/features/subscription/subscription-api'
 import { deriveAssociatedTokenAddress, TOKEN_ACCOUNT_RENT_LAMPORTS } from '@/features/swap/verify'
 
 import { COMMIT_UNIT_LIMIT, feeLamports, RESTART_UNIT_LIMIT } from './compute-budget'
+import { recheckRestart } from './restart-recheck'
 import { checkRestartFee, type RestartFee } from './restart-fee'
 import { buildCommitmentTransaction } from './memo-tx'
 import { createKvPendingTxStore } from './pending-tx'
@@ -229,11 +230,15 @@ export const capitalFlow = createWalletTxFlow<{ note: Challenge; target: CommitT
   now: () => Date.now(),
   post: (p) =>
     call((t, g) => capitalApi.commit(t, { nonce: p.capital!.nonce, txSignature: p.signature }, g), p.wallet),
-  prepare: async ({ note }, wallet) => {
+  prepare: async ({ note, target }, wallet) => {
     // T-PD-10 F5/F8: only the note on screen is ever signed. Too close to expiry: stop; the screen shows the new one.
     assertShownIsUsable(note.expiresTs, Date.now())
     const fresh = note
     const lifetime = await txRpc.latestBlockhash()
+    // T-PD-30 (finding 1): a restart's note is asked for again right before the wallet opens. A hold shows the held
+    // receipt; any other difference shows the new note for review; the cached note is never signed on its own word.
+    await recheckRestart(note, () => fetchNote(wallet, target))
+    assertShownIsUsable(note.expiresTs, Date.now())
     return {
       // T-PD-13: journey 2+ pays its 5 USDC restart fee in this same transaction (the note's checked fee only).
       built: buildCommitmentTransaction({ fee: fresh.restartFee ?? null, lifetime, memo: fresh.memo, wallet }),

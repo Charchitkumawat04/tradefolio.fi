@@ -74,7 +74,9 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
     fee: terms.kind,
   })
   // T-PD-22: the challenge answered 409 RESTART_FEE_UNMATCHED: a fee from this wallet is held. No quote, no pay button.
-  const held = note.isError && endsJourney !== null ? heldRestart(note.error) : null
+  // T-PD-30 (finding 1): or the fresh note asked for right before the wallet opened answered the hold.
+  const held =
+    endsJourney === null ? null : ((note.isError ? heldRestart(note.error) : null) ?? heldRestart(flow.prepareError))
   const heldView = held ? heldRestartView({ ...held, ended: endsJourney }) : null
   const restart = terms.kind === 'paid' ? restartCopy({ journey: pending?.journey ?? journey, to: shortAddress(terms.recipient) }) : null
   const balances = useRestartBalances(capital.address, fee)
@@ -152,7 +154,7 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
           <T variant="bodyStrong">{heldView?.title}</T>
           <T variant="body">{heldView?.body}</T>
           {held.signature ? <TransactionRow signature={held.signature} /> : null}
-          <Button label="Check again" onPress={() => void note.refetch()} />
+          <Button label="Check again" onPress={() => void note.refetch().then(() => flow.forget())} />
         </Card>
       ) : note.isError && target && note.error instanceof RestartFeeRefused && endsJourney !== null ? (
         // T-PD-13: the server asked for another fee; nothing is built and the wallet is not opened.
@@ -179,7 +181,7 @@ export function CommitForm({ capital, endsJourney }: { capital: CapitalState; en
           kind="warning"
           title="Read the note again"
         />
-      ) : flow.prepareError ? (
+      ) : flow.prepareError && !held ? (
         <Banner body={`${plainApiError(flow.prepareError)} ${endsJourney === null ? 'Nothing was written and your paper capital is not set.' : `Nothing was written. Journey ${endsJourney} continues.`}`} kind="warning" title="Not committed" />
       ) : null}
       {view.banner ? <Banner body={view.banner.body} kind={view.banner.kind} title={view.banner.title} /> : null}

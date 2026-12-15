@@ -10,7 +10,13 @@ import {
   coachFailure,
   COACH_INTRO,
   CONSENT_NO,
+  CHAT_RESET,
   CONSENT_TEXT,
+  CONSENT_VERSION,
+  consentId,
+  dropConsent,
+  giveConsent,
+  hasConsent,
   CONSENT_YES,
   initialChat,
   LIMIT_TEXT,
@@ -27,14 +33,15 @@ import { postCoach } from './coach-api'
 
 describe('copy, exactly', () => {
   it('the first message, the consent sheet, the states and the line under the input', () => {
+    // T-PD-30 (finding 7): the exact wording; it names what is sent and claims no plan or diary context.
     expect(COACH_INTRO).toBe(
-      'I read your plan, diary and paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?',
+      'I read your paper trades. Before any feedback I ask a few exact questions. Which trade do you want to look at?',
     )
     expect(CONSENT_TEXT).toBe(
-      'Your plan, diary entries and paper trades are sent to OpenAI to write the reply. Nothing else is sent. Continue?',
+      'Your messages in this chat and your last 30 paper trades are sent to OpenAI to write the reply. Continue?',
     )
     expect([CONSENT_YES, CONSENT_NO]).toEqual(['Continue', 'Not now'])
-    expect(NOT_CONFIGURED).toBe('The coach is not switched on yet.')
+    expect(NOT_CONFIGURED).toBe('The AI Coach is not switched on yet.')
     expect(LIMIT_TEXT).toBe('Daily limit reached. Try again tomorrow (UTC).')
     expect(NO_REPLY).toBe('No reply. Try again.')
     expect(UNDER_INPUT).toBe('Feedback on your own records. Not financial advice.')
@@ -104,7 +111,7 @@ describe('the API call', () => {
   it('POSTs /v1/diary/coach with the body and a timeout past the server 25 s', async () => {
     const send = vi.fn(async () => ({ reply: 'Which entry time?' }))
     const r = await postCoach('tok', requestBody(addUser(initialChat(), 'hi')), send)
-    expect(r).toBe('Which entry time?')
+    expect(r).toEqual({ reply: 'Which entry time?', replySig: undefined })
     expect(send).toHaveBeenCalledWith('/v1/diary/coach', {
       auth: true,
       body: { consent: true, messages: [{ content: 'hi', role: 'user' }] },
@@ -117,5 +124,63 @@ describe('the API call', () => {
     await expect(postCoach('tok', requestBody(addUser(initialChat(), 'hi')), vi.fn(async () => ({ nope: 1 })))).rejects.toMatchObject({
       code: 'BAD_RESPONSE',
     })
+  })
+})
+
+describe('T-PD-30 (finding 7): consent per signed-in wallet and disclosure version', () => {
+  it("wallet A's consent does not cover wallet B", () => {
+    const given = giveConsent([], 'WalletA')
+    expect(hasConsent(given, 'WalletA')).toBe(true)
+    expect(hasConsent(given, 'WalletB')).toBe(false)
+  })
+  it('a consent to an older wording (or the old device-wide flag) does not count', () => {
+    expect(hasConsent(['WalletA:v1'], 'WalletA')).toBe(false)
+    expect(consentId('WalletA')).toBe(`WalletA:v${CONSENT_VERSION}`)
+    expect(CONSENT_VERSION).toBeGreaterThanOrEqual(2)
+  })
+  it('a consent refusal from the server drops only that wallet', () => {
+    const given = giveConsent(giveConsent([], 'WalletA'), 'WalletB')
+    const after = dropConsent(given, 'WalletA')
+    expect(hasConsent(after, 'WalletA')).toBe(false)
+    expect(hasConsent(after, 'WalletB')).toBe(true)
+  })
+  it('giving it twice keeps one id', () => {
+    expect(giveConsent(giveConsent([], 'W'), 'W')).toEqual([consentId('W')])
+  })
+  it('the disclosure claims no plan or diary context', () => {
+    expect(CONSENT_TEXT).not.toMatch(/plan|diary|Nothing else/i)
+    expect(COACH_INTRO).not.toMatch(/plan|diary/i)
+  })
+})
+
+describe('T-PD-32: signed assistant turns and a refused history', () => {
+  it('keeps the reply_sig the server returns with each reply', async () => {
+    const send = vi.fn(async () => ({ reply: 'Which entry time?', reply_sig: 'sig-1' }))
+    expect(await postCoach('tok', requestBody(addUser(initialChat(), 'hi')), send)).toEqual({
+      reply: 'Which entry time?',
+      replySig: 'sig-1',
+    })
+  })
+
+  it('sends each assistant turn back with its reply_sig, exactly as written; never the fixed first message', () => {
+    const long = 'r'.repeat(2500)
+    const chat = addUser(addReply(addUser(initialChat(), 'first'), long, 'sig-1'), 'second')
+    expect(requestBody(chat).messages).toEqual([
+      { content: 'first', role: 'user' },
+      { content: long, reply_sig: 'sig-1', role: 'assistant' },
+      { content: 'second', role: 'user' },
+    ])
+    expect(requestBody(chat).messages.some((m) => m.content === COACH_INTRO)).toBe(false)
+  })
+
+  it('a reply without a signature is kept without one (the server then refuses the history)', () => {
+    const chat = addUser(addReply(addUser(initialChat(), 'a'), 'b'), 'c')
+    expect(requestBody(chat).messages[1]).toEqual({ content: 'b', role: 'assistant' })
+  })
+
+  it('400 COACH_BAD_HISTORY: reset, with exactly "Chat reset. Start again."', () => {
+    expect(CHAT_RESET).toBe('Chat reset. Start again.')
+    expect(coachFailure(new ApiError(400, 'COACH_BAD_HISTORY', 'x'))).toEqual({ kind: 'reset', retry: false, text: CHAT_RESET })
+    expect(coachFailure(new ApiError(400, 'OTHER', 'x')).kind).toBe('other')
   })
 })

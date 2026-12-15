@@ -8,6 +8,9 @@ import {
   dayTotalText,
   groupByDay,
   howLine,
+  filledPositionMicro,
+  journeyFigures,
+  NOT_AVAILABLE,
   leverageOf,
   ringFractions,
   ringSums,
@@ -97,8 +100,13 @@ describe('trade cards', () => {
     expect(sideLine(order())).toBe('Long 1×')
     expect(sideLine(order({ direction: 'SHORT' }))).toBe('Short 1×')
     expect(sideLine(order({ leverage: 3, side: 'short' }))).toBe('Short 3×')
-    expect(leverageOf(order({ leverage: 50 }))).toBe(1)
-    expect(leverageOf(order({ leverage: 2.5 }))).toBe(1)
+    // T-PD-30 (QAS finding 3): every valid leverage up to 125× shows as itself; 1× only when missing.
+    expect(leverageOf(order({ leverage: 50 }))).toBe(50)
+    expect(sideLine(order({ leverage: 125, side: 'short' }))).toBe('Short 125×')
+    expect(leverageOf(order({ leverage: 2.5 }))).toBeNull()
+    expect(sideLine(order({ leverage: 126, side: 'short' }))).toBe('Short')
+    expect(filledPositionMicro({ entry_price: 100_000_000, qty_nano: 111_111_111_111 })).toBe(11_111_111_111)
+    expect(filledPositionMicro({ entry_price: null, qty_nano: null })).toBeNull()
   })
 
   it('a closed winner: prices, UTC range, signed result and %, how it closed, where the exit sat', () => {
@@ -187,5 +195,33 @@ describe('grouping by UTC day', () => {
 
   it('labels other days with weekday, date and month in UTC', () => {
     expect(dayLabel(Date.UTC(2026, 10, 3) / 1000, T0)).toBe('Tue, 3 Nov')
+  })
+})
+
+describe('T-PD-30 (QAS finding 5): the journey figures come from journey_stats', () => {
+  const M = 1_000_000
+  const stats = {
+    fees_micro_usd: 3 * M,
+    largest_loss_micro_usd: -200 * M,
+    losses: 1,
+    losses_micro_usd: 200 * M,
+    realized_pnl_micro_usd: -100 * M,
+    wins: 100,
+    wins_micro_usd: 100 * M,
+  }
+  it('a $200 loss then 100 $1 wins reads −$100, whatever orders the page holds', () => {
+    const f = journeyFigures(stats)!
+    expect(ringText(f, 1).value).toBe('−$100.00')
+    expect(f).toMatchObject({ closed: 101, largestLossMicro: -200 * M, lost: 1, won: 100 })
+    const cards = summaryCards(f, { equityMicro: 900 * M, feesMicro: f.feesMicro, startMicro: 1000 * M })
+    expect(cards.map((c) => c.value)).toEqual(['$900.00', '101', '−$200.00', '−$3.00'])
+  })
+  it('absent or unreadable: "—", never a partial sum', () => {
+    expect(journeyFigures(undefined)).toBeNull()
+    expect(journeyFigures({ ...stats, wins: 'x' })).toBeNull()
+    expect(ringText(null, 2).value).toBe(NOT_AVAILABLE)
+    const cards = summaryCards(null, { equityMicro: 900 * M, feesMicro: null, startMicro: 1000 * M })
+    expect(cards.slice(1).map((c) => c.value)).toEqual(['—', '—', '—'])
+    expect(cards[0]!.value).toBe('$900.00')
   })
 })

@@ -271,7 +271,13 @@ export type OrderStatus = 'PENDING' | 'OPEN' | 'CLOSED' | 'CANCELLED'
 // T-PD-27: LIQUIDATED, a leveraged paper position closed at its liquidation price.
 export type ExitReason = 'TP' | 'SL' | 'TIMEOUT' | 'MANUAL' | 'GAP' | 'LIQUIDATED'
 export type CancelReason =
-  'ENTRY_BAR_MISSING' | 'ENTRY_BAR_INVALID' | 'USER_CANCELLED' | 'BARRIERS_AT_FILL' | 'SIZE_TOO_SMALL'
+  | 'ENTRY_BAR_MISSING'
+  | 'ENTRY_BAR_INVALID'
+  | 'USER_CANCELLED'
+  | 'BARRIERS_AT_FILL'
+  | 'SIZE_TOO_SMALL'
+  /** T-PD-30: the loss at the stop from the real fill was over the plan's limit sent with the order. */
+  | 'PLAN_LOSS_EXCEEDED'
 
 export interface OrderRequest {
   market_id: string
@@ -283,6 +289,11 @@ export interface OrderRequest {
   leverage?: number
   /** T-PD-27: sent with `direction`, always the same way round. */
   side?: 'long' | 'short'
+  /**
+   * T-PD-30 (QAS finding 2): the plan's loss limit per trade, micro-USD, when the plan check ran. The server cancels the
+   * order before it opens (`PLAN_LOSS_EXCEEDED`) if the loss at the stop from the real fill is over it.
+   */
+  max_loss_micro_usd?: number
   sl_price: number
   tp_price: number
   horizon_bars: number
@@ -325,6 +336,18 @@ export interface Portfolio {
   fees_paid_micro_usd: number
   orders: Order[]
   as_of_ts: number
+  /** T-PD-30 (QAS finding 5): the current journey's figures over every order, in the same snapshot. */
+  journey_stats?: JourneyStats | null
+}
+
+export interface JourneyStats {
+  realized_pnl_micro_usd: number
+  wins_micro_usd: number
+  losses_micro_usd: number
+  wins: number
+  losses: number
+  largest_loss_micro_usd: number | null
+  fees_micro_usd: number
 }
 
 // ---- errors ------------------------------------------------------------------------------------------------------
@@ -508,7 +531,14 @@ export function isContractOrder(x: unknown): x is Order {
     optional(o.pnl_micro_usd, isInt) &&
     optional(o.exit_reason, (v) => ['TP', 'SL', 'TIMEOUT', 'MANUAL', 'GAP', 'LIQUIDATED'].includes(v as string)) &&
     optional(o.cancel_reason, (v) =>
-      ['ENTRY_BAR_MISSING', 'ENTRY_BAR_INVALID', 'USER_CANCELLED', 'BARRIERS_AT_FILL', 'SIZE_TOO_SMALL'].includes(
+      [
+        'ENTRY_BAR_MISSING',
+        'ENTRY_BAR_INVALID',
+        'USER_CANCELLED',
+        'BARRIERS_AT_FILL',
+        'SIZE_TOO_SMALL',
+        'PLAN_LOSS_EXCEEDED',
+      ].includes(
         v as string,
       ),
     ) &&

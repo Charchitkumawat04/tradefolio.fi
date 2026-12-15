@@ -52,7 +52,7 @@ export function PaperOrderCard({
   const beyond = !!signal.sl_pct && stopBeyondLiquidation(signal.sl_pct, lev)
   const levError = leverage === null ? LEVERAGE_RANGE : beyond ? STOP_BEYOND : null
   // The pre-trade check against the user's plan, and the diary entry (T-PD-01, PLAN_DIARY.md (c)), at the position size.
-  const plan = usePlanCheck({ ...signalSubject(signal), leverage: lev, side: 'long' }, sizeUsd * lev)
+  const plan = usePlanCheck({ ...signalSubject(signal), leverage: lev, side: 'long' }, sizeUsd)
   const needsCapital = useNeedsCapital()
   const check = canPaperTrade(signal, nowSec)
 
@@ -196,8 +196,8 @@ export function PaperOrderCard({
         icon="receipt"
         label={action.label}
         loading={place.isPending}
-        // The check ran at the position size; the order sends the margin (the chip) and the leverage.
-        onPress={() => plan.onPress((order) => place.mutateAsync({ ...order, leverage: lev, sizeUsd: order.sizeUsd / lev }))}
+        // The check ran on the margin (the chip) at this leverage; the order sends both (T-PD-30).
+        onPress={() => plan.onPress((order) => place.mutateAsync({ ...order, leverage: lev }))}
         variant={action.variant}
       />
       {blocked ? null : plan.line}

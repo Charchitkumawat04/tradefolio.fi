@@ -26,9 +26,10 @@ describe('preTradeCheck: the four rows (c).3', () => {
   it('every check passing: follows my plan', () => {
     const o = preTradeCheck(base)
     expect(o.rows.map((r) => [r.name, r.state, r.text])).toEqual([
-      ['Size', 'pass', '$500.00, within your $500.00 position size.'],
-      // T-PD-08 B3: a check at the signal's stop before fees, never "the most I will lose".
-      ['Loss limit at the stop, before fees', 'pass', "$7.50 at this signal's stop, within your $10.00 limit."],
+      // T-PD-30: $500 margin opens $499.50 (the entry fee comes out of the margin).
+      ['Size', 'pass', '$499.50, within your $500.00 position size.'],
+      // T-PD-30 (QAS finding 2): the loss at the stop with fees, spread and slippage, the server's number.
+      ['Loss limit at the stop, fees included', 'pass', "$9.96 at this signal's stop, within your $10.00 limit."],
       ['Trades today', 'pass', 'This is trade 2 of 3.'],
       ['My hours', 'pass', 'SOL, 13:00 to 16:00. It is 14:05.'],
     ])
@@ -40,7 +41,7 @@ describe('preTradeCheck: the four rows (c).3', () => {
   it('size is compared with the plan’s position size (margin × leverage)', () => {
     expect(rows(preTradeCheck({ ...base, sizeUsd: 1000, stopPct: 0.005 })).size).toMatchObject({
       state: 'mismatch',
-      text: '$1,000.00, above your $500.00 position size.',
+      text: '$999.00, above your $500.00 position size.',
     })
   })
 
@@ -92,18 +93,18 @@ describe('the three outcomes (c).5', () => {
     const o = preTradeCheck({ ...base, sizeUsd: 1000 })
     expect(rows(o).loss).toMatchObject({
       state: 'hard',
-      text: "$15.00 at this signal's stop, above your $10.00 limit.",
+      text: "$19.91 at this signal's stop, above your $10.00 limit.",
     })
     expect(o.outcome).toBe('hard')
     expect(o.hardBanner).toEqual({
-      body: '$15.00 > $10.00 before fees. Sizes up to $666.00 stay within it.',
+      body: '$19.91 > $10.00, fees included. Margins up to $502.00 stay within it.',
       title: 'Past your loss limit',
     })
   })
 
   it('when no chip size stays within the limit, it says so', () => {
     const o = preTradeCheck({ ...base, limits: { ...LIMITS, maxLossPerTradeUsd: 1 }, sizeUsd: 100 })
-    expect(o.hardBanner?.body).toBe('$1.50 > $1.00 before fees. No size on this card stays within it.')
+    expect(o.hardBanner?.body).toBe('$1.99 > $1.00, fees included. No size on this card stays within it.')
   })
 
   it('trades today at the limit is hard: done for today, and it wins over the loss banner', () => {
@@ -200,9 +201,9 @@ describe('own idea: the loss row and the market row', () => {
   it("an own idea's loss is at your stop, not this signal's", () => {
     expect(rows(preTradeCheck({ ...base, own: true })).loss).toMatchObject({
       state: 'pass',
-      text: '$7.50 at your stop, within your $10.00 limit.',
+      text: '$9.96 at your stop, within your $10.00 limit.',
     })
-    expect(rows(preTradeCheck(base)).loss.text).toBe("$7.50 at this signal's stop, within your $10.00 limit.")
+    expect(rows(preTradeCheck(base)).loss.text).toBe("$9.96 at this signal's stop, within your $10.00 limit.")
   })
 
   it('no stop entered: the loss limit is not checked, never passed at $0.00, and nothing can be placed', () => {
@@ -218,5 +219,17 @@ describe('own idea: the loss row and the market row', () => {
       text: 'ETH is not in your plan.',
     })
     expect(rows(preTradeCheck(base)).hours.name).toBe('My hours')
+  })
+})
+
+describe('T-PD-30 (QAS finding 2): leverage and side in the loss limit', () => {
+  it("QAS's case: $100 margin, 10×, 1% stop, $10 limit is refused, long and short", () => {
+    const limits = { ...LIMITS, maxLossPerTradeUsd: 10 }
+    const long = preTradeCheck({ ...base, leverage: 10, limits, side: 'long', sizeUsd: 100, stopPct: 0.01 })
+    expect(rows(long).loss).toMatchObject({ state: 'hard', text: "$14.80 at this signal's stop, above your $10.00 limit." })
+    expect(long.outcome).toBe('hard')
+    const short = preTradeCheck({ ...base, leverage: 10, limits, side: 'short', sizeUsd: 100, stopPct: 0.01 })
+    expect(rows(short).loss.state).toBe('hard')
+    expect(short.line).toBeNull()
   })
 })

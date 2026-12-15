@@ -924,3 +924,34 @@ describe('T-PD-22: the journey in force named by a refusal is saved with it, and
     expect(chain.sent).toHaveLength(1)
   })
 })
+
+describe('T-PD-30 (finding 1): a restart held when re-asked right before the wallet opens is never signed', () => {
+  it('prepare re-asks, the server answers the hold: no signing, no send, the hold is the prepare error', async () => {
+    const { recheckRestart } = await import('./restart-recheck')
+    const hold = new ApiError(409, 'RESTART_FEE_UNMATCHED', 'x', null, { current_journey: 1 })
+    let signings = 0
+    const note = {
+      amountMicroUsd: 1,
+      endsJourney: 1,
+      expiresTs: 9_999_999_999,
+      journey: 2,
+      memo: MEMO,
+      nonce: 'r'.repeat(32),
+      restartFee: null,
+    }
+    const flow = createWalletTxFlow(
+      deps({
+        prepare: async () => {
+          await recheckRestart(note, async () => Promise.reject(hold))
+          throw new Error('unreachable')
+        },
+        sign: (tx) => (signings++, wallet.sign(tx)),
+      }),
+    )
+    await flow.start({ amount: 1 })
+    expect(signings).toBe(0)
+    expect(chain.sent).toHaveLength(0)
+    expect(flow.getState().prepareError).toBe(hold)
+    expect(flow.getState().status).toBe('idle')
+  })
+})
