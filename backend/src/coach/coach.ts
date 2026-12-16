@@ -212,7 +212,13 @@ export const DIAGRAM_MAX_CANDLES = 120;
 export function takeChartTag(answer: string): { text: string; label: string | null } {
   let label: string | null = null;
   for (const m of answer.matchAll(CHART_TAG)) label = m[1]!.toUpperCase();
-  return { text: answer.replace(CHART_TAG, "").replace(/[ \t]+\n/g, "\n").trim(), label };
+  const text = answer.replace(CHART_TAG, "").replace(/[ \t]+\n/g, "\n").trim();
+  if (label === null) {
+    // the model often leaves the tag out: a reply that names exactly one trade label is about that trade
+    const named = new Set([...text.matchAll(/\bT(\d{1,2})\b/g)].map((m) => `T${Number(m[1])}`));
+    if (named.size === 1) label = [...named][0]!;
+  }
+  return { text, label };
 }
 
 /**

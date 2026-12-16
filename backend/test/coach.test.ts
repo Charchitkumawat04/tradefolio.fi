@@ -128,7 +128,12 @@ describe("T-PD-27 B: diary coach", () => {
     expect(res.json.diagram.candles).toHaveLength(5);
     expect(res.json.diagram.candles[0]).toEqual({ open_ts: H - 5 * 3600, close_ts: H - 4 * 3600, o: 2000000000, h: 2010000000, l: 1990000000, c: 1999999995 });
 
-    // no diagram for an unknown label, without a tag, or when the reply was replaced by the fallback
+    // without a tag, a reply that names exactly one trade label gets that trade's chart; two labels or none get no chart
+    upstream = async () => ok("Your T1 filled at 2000.");
+    expect((await ask(r, u)).json.diagram).toMatchObject({ label: "T1" });
+    upstream = async () => ok("T1 and T2 both filled late.");
+    expect((await ask(r, u)).json).not.toHaveProperty("diagram");
+    // no diagram for an unknown label, without any label, or when the reply was replaced by the fallback
     upstream = async () => ok("Which trade?\n[chart:T9]");
     expect((await ask(r, u)).json).not.toHaveProperty("diagram");
     upstream = async () => ok("Which trade?");
