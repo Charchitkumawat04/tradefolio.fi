@@ -204,7 +204,7 @@ describe("T-PD-27 B: diary coach", () => {
     expect(COACH_SYSTEM_PROMPT).toMatch(/^You are an independent trading performance coach and cognitive bias auditor inside tradefolio\.fi\./);
     // T-PD-41: the exact second, candle and timeframe come from the records and are quoted back; the questions are about what only the user knows
     expect(COACH_SYSTEM_PROMPT).toContain("Never ask for anything the records already show: the time the order was placed (to the second), the fill candle, the timeframe");
-    expect(COACH_SYSTEM_PROMPT).toContain("ask at most two questions about what only the user knows");
+    expect(COACH_SYSTEM_PROMPT).toContain("ask at most two questions, never more, about what only the user knows");
     expect(COACH_SYSTEM_PROMPT).toContain("Give the full review only after they answer.");
     expect(COACH_SYSTEM_PROMPT).toContain("Never invent statistics, probabilities, prices or market data");
     expect(COACH_SYSTEM_PROMPT).toContain("Grade decision quality separately from outcome on A to D.");
