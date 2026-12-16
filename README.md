@@ -32,7 +32,7 @@ Details: [`docs/research/EVALUATION.md`](docs/research/EVALUATION.md).
 | **Paper trading** | Long or short, 1× to 125× leverage, stop, target and time limit. Virtual money only. |
 | **Plan and Trading diary** | Write your limits once; every paper order is checked against them. 12 USDC for 30 days, no auto-renewal. |
 | **Journeys and kill switch** | Paper capital is committed on Solana per journey. Restarting costs 5 USDC from journey 2 on. |
-| **AI Coach** | Reviews past paper decisions from your own records, judging the decision, not the result. Never tells you what to trade. |
+| **AI Coach** | Reviews past paper decisions from your own records, judging the decision, not the result, and draws the trade on its chart. Never tells you what to trade. |
 | **Folio** | A first-run guide through eight things about trading that feel backwards. |
 
 ## Install
@@ -109,6 +109,5 @@ failed. The open items, stated plainly:
 - Paid restart: a narrow window remains in which two restart quotes for the same journey can exist; a held payment is released by hand.
 - AI Coach depends on OpenAI. Its advice filter is a pattern check plus a second model check, not a proof.
 - Tested on one phone (Samsung Galaxy S23 FE) with one wallet (Phantom).
-- The AI Coach trade charts and the how-to card are on `main`; they reach the APK in the next release after v0.2.0.
 
 Raw CoinGecko responses from the research probes are not published, out of respect for CoinGecko's data terms.
