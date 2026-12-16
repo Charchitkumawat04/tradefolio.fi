@@ -958,3 +958,47 @@ html { scroll-padding-top: 96px; }
   .proof-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .fc-folio, .proof-link, .proof-link .ic { transition: none; } }
+
+/* ---------- T-PD-40: proof headline, and the hero's depth, light and composition ---------- */
+.proof-title { max-width: 13em; }
+.proof-lead-2 { margin-top: 14px; color: #fff; }
+.proof-lead-2 + .proof-link { margin-top: 14px; }
+
+/* Light: a soft halo behind the phone and a contact shadow where it meets the page. */
+.hero-stage::before { content: ''; position: absolute; z-index: -1; left: 50%; top: -70px; width: 780px; height: 780px; translate: -50% 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(222, 255, 241, 0.5) 0%, rgba(190, 245, 222, 0.16) 56%, rgba(190, 245, 222, 0) 100%); pointer-events: none; }
+.hero-stage::after { content: ''; position: absolute; z-index: -1; left: 50%; top: 622px; width: 430px; height: 56px; translate: -50% 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(8, 48, 38, 0.42), rgba(8, 48, 38, 0)); pointer-events: none; }
+.hero .phone-hero { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 22px 30px -20px rgba(6, 40, 30, 0.45), 0 56px 84px -40px rgba(6, 40, 30, 0.6); }
+.hero .phone-hero .phone-screen::after { content: ''; position: absolute; inset: 0; background: linear-gradient(118deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 26%); pointer-events: none; }
+.hero-title { text-shadow: 0 2px 34px rgba(4, 30, 24, 0.35); }
+.hero .lead { text-wrap: balance; }
+.hero .btn-light { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 18px 36px -16px rgba(3, 30, 22, 0.62); }
+.hero .float-card { box-shadow: 0 1px 1px rgba(6, 40, 30, 0.06), 0 26px 48px -22px rgba(6, 40, 30, 0.46), inset 0 0 0 1px rgba(255, 255, 255, 0.7); }
+/* Folio lifts on hover with `translate`, so it never fights the entrance's `transform`. */
+.hero .float-card.fc-folio { transition: opacity 0.8s var(--ease) var(--d, 0s), transform 0.8s var(--ease) var(--d, 0s), translate 0.25s var(--ease); }
+.hero .float-card.fc-folio:hover { translate: 0 -3px; }
+
+@media (min-width: 810px) {
+  .hero-title { font-size: clamp(46px, 5.2vw + 18px, 96px); letter-spacing: -0.04em; }
+  .hero-stage { margin-top: 76px; }
+  /* The two cards lean away from the phone, like the "How it works" cards below. */
+  .hero .fc-1 { rotate: -3deg; }
+  .hero .fc-2 { rotate: 3deg; }
+  /* Folio steps out of his card. */
+  .fc-folio img { width: 96px; height: 96px; margin: -34px 0 -4px -8px; border-radius: 27px; rotate: -6deg; box-shadow: 0 18px 28px -14px rgba(6, 40, 30, 0.6); }
+}
+@media (min-width: 1200px) {
+  /* Both sides sit the same distance from the phone; the notice lines up under Folio's card. */
+  .hero .fc-1 { left: auto; right: calc(50% + 200px); top: 84px; }
+  .hero .float-card.fc-folio { left: calc(50% + 200px); right: auto; top: 64px; width: 276px; }
+  .hero .hero-shot-caption { left: calc(50% + 214px); right: auto; top: 318px; }
+}
+@media (max-width: 809.98px) {
+  /* More of the Discover screen shows: the example card overlaps only the phone's foot, the notice sits under it. */
+  .hero-stage { height: 816px; margin-top: 52px; }
+  .hero .fc-example { bottom: 106px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fc-folio img { animation: folio-bob 5.5s ease-in-out infinite; }
+  @keyframes folio-bob { 50% { translate: 0 -6px; } }
+}
+@media (prefers-reduced-motion: reduce) { .hero .float-card.fc-folio { transition: none; } }
