@@ -22,11 +22,11 @@ describe('Profile about line (A-02)', () => {
     expect(aboutLine(undefined, '')).toBe('tradefolio.fi · version unknown · paper trading by default')
   })
 
-  it('the app version is 0.2.0 in app.json (what the build embeds) and in package.json', () => {
+  it('the app version is 0.2.1 in app.json (what the build embeds) and in package.json', () => {
     const app = JSON.parse(read('app.json')) as { expo: { version?: string } }
     const pkg = JSON.parse(read('package.json')) as { version: string }
-    expect(app.expo.version).toBe('0.2.0')
-    expect(pkg.version).toBe('0.2.0')
+    expect(app.expo.version).toBe('0.2.1')
+    expect(pkg.version).toBe('0.2.1')
   })
 
   it('the Profile screen reads the embedded app version, not package.json, and not the API host', () => {
