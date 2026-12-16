@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { type GestureResponderEvent, View } from 'react-native'
-import Svg, { Defs, G, Line, Path, Pattern, Rect } from 'react-native-svg'
+import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect } from 'react-native-svg'
 
 import type { Candle } from '@/features/data/api'
 import { usd, utcShort } from '@/features/data/format'
@@ -11,6 +11,24 @@ const AXIS_W = 58
 const AXIS_H = 20
 
 type XLabel = (c: Candle, index: number) => string
+
+/** T-PD-42: a horizontal price line with a small label at the right edge ("Entry $44,954"). */
+export interface ChartLevelLine {
+  price: number
+  label: string
+  tone: 'neutral' | 'up' | 'down' | 'muted'
+  dashed?: boolean
+}
+/** T-PD-42: a dot on one candle at a price, with a short label ("Entry", "Exit"). */
+export interface ChartMarkerDot {
+  index: number
+  price: number
+  label: string
+}
+
+const TONE = { down: color.down, muted: color.muted, neutral: color.ink, up: color.up } as const
+const NO_LEVELS: ChartLevelLine[] = []
+const NO_MARKERS: ChartMarkerDot[] = []
 
 export interface CandleChartProps {
   candles: Candle[]
@@ -25,6 +43,10 @@ export interface CandleChartProps {
   xLabel?: XLabel
   accessibilityLabel: string
   scrub?: boolean
+  /** T-PD-42: optional price lines (entry, stop, target...). Callers without them are unchanged. */
+  levels?: ChartLevelLine[]
+  /** T-PD-42: optional dots on candles (entry, exit). */
+  markers?: ChartMarkerDot[]
 }
 
 export function CandleChart({
@@ -37,6 +59,8 @@ export function CandleChart({
   xLabel = (c) => utcShort(c.close_ts),
   accessibilityLabel,
   scrub = true,
+  levels = NO_LEVELS,
+  markers = NO_MARKERS,
 }: CandleChartProps) {
   const [width, setWidth] = useState(0)
   const [active, setActive] = useState<number | null>(null)
@@ -59,6 +83,10 @@ export function CandleChart({
       hi = Math.max(hi, live.price)
       lo = Math.min(lo, live.price)
     }
+    for (const l of levels) {
+      hi = Math.max(hi, l.price)
+      lo = Math.min(lo, l.price)
+    }
     const pad = (hi - lo) * 0.08 || hi * 0.01
     hi += pad
     lo -= pad
@@ -67,7 +95,7 @@ export function CandleChart({
     const x = (i: number) => i * slot + slot / 2
     const ticks = [0, 1, 2, 3].map((k) => lo + ((hi - lo) * (k + 0.5)) / 4)
     return { hi, lo, slot, ticks, x, y }
-  }, [all, live, plotH, plotW, slots])
+  }, [all, live, levels, plotH, plotW, slots])
 
   function onTouch(e: GestureResponderEvent) {
     if (!geo || !scrub) return
@@ -153,11 +181,81 @@ export function CandleChart({
                   y2={geo.y(live.price)}
                 />
               ) : null}
+              {levels.map((l) => (
+                <Line
+                  key={`lv${l.label}`}
+                  stroke={TONE[l.tone]}
+                  strokeDasharray={l.dashed ? '5 4' : undefined}
+                  strokeWidth={1.3}
+                  x1={0}
+                  x2={plotW}
+                  y1={geo.y(l.price)}
+                  y2={geo.y(l.price)}
+                />
+              ))}
+              {markers.map((m) =>
+                m.index >= 0 && m.index < all.length ? (
+                  <Circle
+                    cx={geo.x(m.index)}
+                    cy={geo.y(m.price)}
+                    fill={color.ink}
+                    key={`mk${m.label}${m.index}`}
+                    r={4.5}
+                    stroke={color.paper}
+                    strokeWidth={1.5}
+                  />
+                ) : null,
+              )}
               {active !== null ? (
                 <Line stroke={color.ink} strokeOpacity={0.4} strokeWidth={1} x1={geo.x(active)} x2={geo.x(active)} y1={0} y2={plotH} />
               ) : null}
             </Svg>
           </View>
+          {/* T-PD-42: the level labels at the right edge of the plot, and the marker labels under their dots. */}
+          {levels.map((l) => (
+            <View
+              key={`lt${l.label}`}
+              pointerEvents="none"
+              style={{
+                alignItems: 'flex-end',
+                left: 0,
+                position: 'absolute',
+                top: Math.min(plotH - 16, Math.max(0, geo.y(l.price) - 16)),
+                width: plotW - 4,
+              }}
+            >
+              <T
+                maxFontSizeMultiplier={1.2}
+                numberOfLines={1}
+                style={{ backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 4, fontSize: 10, paddingHorizontal: 3 }}
+                tone={TONE[l.tone]}
+                variant="mono"
+              >
+                {l.label}
+              </T>
+            </View>
+          ))}
+          {markers.map((m) =>
+            m.index >= 0 && m.index < all.length ? (
+              <T
+                key={`ml${m.label}${m.index}`}
+                maxFontSizeMultiplier={1.2}
+                numberOfLines={1}
+                style={{
+                  fontSize: 10,
+                  left: Math.min(plotW - 44, Math.max(0, geo.x(m.index) - 22)),
+                  position: 'absolute',
+                  textAlign: 'center',
+                  top: Math.min(plotH - 14, geo.y(m.price) + 6),
+                  width: 44,
+                }}
+                tone={color.ink}
+                variant="mono"
+              >
+                {m.label}
+              </T>
+            ) : null,
+          )}
           {/* right axis: RN text so fonts and system font scale apply */}
           {geo.ticks.map((t) => (
             <T

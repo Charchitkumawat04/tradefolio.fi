@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Modal, Pressable, TextInput, View } from 'react-native'
 
 import { useSignedIn } from '@/features/auth/sign-in-panel'
+import { CandleChart } from '@/features/charts/candle-chart'
 import { DiaryLocked } from '@/features/discipline/paywall'
 import { useDiaryAccess } from '@/features/discipline/use-access'
 import { getLocal, setLocal } from '@/features/local/local-store'
 import { color, font, radius, space } from '@/theme/tokens'
+import { Card, GlassSurface } from '@/ui/kit'
 import { MIN_TOUCH } from '@/ui/shared-sizes'
 import { Button, Notice, Screen, type ScrollHandle } from '@/ui/primitives'
 import { useKeyboardHeight } from '@/ui/tab-bar'
@@ -17,6 +19,18 @@ import {
   canSend,
   type ChatMessage,
   CLEAR_CHAT,
+  type CoachDiagram,
+  DIAGRAM_CAPTION,
+  diagramHeader,
+  diagramLevels,
+  diagramMarkers,
+  HOW_TO_BODY,
+  HOW_TO_CHIPS_LABEL,
+  HOW_TO_TITLE,
+  HOW_TO_USE,
+  showHowTo,
+  STARTER_PROMPTS,
+  starterDraft,
   type CoachFailure,
   coachFailure,
   CONSENT_NO,
@@ -55,6 +69,8 @@ function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string;
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<CoachFailure | null>(null)
   const [asking, setAsking] = useState(false)
+  // T-PD-42: the how-to card as a sheet, from the header's "How to use".
+  const [guide, setGuide] = useState(false)
   // A reply that arrives after "Clear chat" belongs to the old conversation and is dropped.
   const generation = useRef(0)
   // T-PD-35: the newest message stays in view above the input row: on each new message, while waiting, and when the
@@ -72,7 +88,7 @@ function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string;
     setFailure(null)
     try {
       const r = await postCoach(token, requestBody(c))
-      if (gen === generation.current) setChat(addReply(c, r.reply, r.replySig))
+      if (gen === generation.current) setChat(addReply(c, r.reply, r.replySig, r.diagram))
     } catch (e) {
       if (gen !== generation.current) return
       const f = coachFailure(e)
@@ -154,11 +170,17 @@ function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string;
 
   return (
     <Screen footer={footer} gap={space[3]} scrollRef={scroll} surface="sunk">
-      <View style={{ alignItems: 'flex-end' }}>
+      <View style={{ flexDirection: 'row', gap: space[2], justifyContent: 'flex-end' }}>
+        <Button label={HOW_TO_USE} onPress={() => setGuide(true)} variant="text" />
         <Button disabled={chat.length <= 1 && !failure} label={CLEAR_CHAT} onPress={clear} variant="text" />
       </View>
+      {/* T-PD-42: above the coach's opening line while the chat has no message from the user. */}
+      {showHowTo(chat) ? <HowToCard onPick={(i) => setDraft(starterDraft(i))} /> : null}
       {chat.map((m, i) => (
-        <Bubble key={i} m={m} />
+        <View key={i} style={{ gap: space[2] }}>
+          <Bubble m={m} />
+          {m.role === 'assistant' && m.diagram ? <DiagramCard d={m.diagram} /> : null}
+        </View>
       ))}
       {busy ? <T variant="meta">Writing a reply…</T> : null}
       {failure ? (
@@ -169,6 +191,14 @@ function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string;
           tone={failure.kind === 'no_reply' || failure.kind === 'other' ? 'warning' : 'neutral'}
         />
       ) : null}
+      <GuideSheet
+        onClose={() => setGuide(false)}
+        onPick={(i) => {
+          setDraft(starterDraft(i))
+          setGuide(false)
+        }}
+        visible={guide}
+      />
       <ConsentSheet
         onNo={() => setAsking(false)}
         onYes={() => {
@@ -226,5 +256,92 @@ function ConsentSheet({ visible, onYes, onNo }: { visible: boolean; onYes: () =>
         <Button label={CONSENT_NO} onPress={onNo} variant="secondary" />
       </View>
     </Modal>
+  )
+}
+
+/** T-PD-42: how to use the coach, with three starter prompts. A prompt fills the message field; it never sends. */
+function HowToCard({ onPick }: { onPick: (i: number) => void }) {
+  return (
+    <GlassSurface style={{ borderRadius: radius.lg, gap: space[3], padding: space[5] }}>
+      <T accessibilityRole="header" variant="bodyStrong">
+        {HOW_TO_TITLE}
+      </T>
+      {HOW_TO_BODY.map((p) => (
+        <T key={p} tone={color.ink2} variant="note">
+          {p}
+        </T>
+      ))}
+      <T style={{ marginTop: space[1] }} tone={color.muted} variant="meta">
+        {HOW_TO_CHIPS_LABEL}
+      </T>
+      <View style={{ gap: space[2] }}>
+        {STARTER_PROMPTS.map((p, i) => (
+          <Pressable
+            accessibilityHint="Puts this in the message field"
+            accessibilityLabel={p}
+            accessibilityRole="button"
+            key={p}
+            onPress={() => onPick(i)}
+            style={({ pressed }) => ({
+              backgroundColor: pressed ? color.brandTint : color.paper,
+              borderColor: color.lineStrong,
+              borderRadius: radius.md,
+              borderWidth: 1,
+              justifyContent: 'center',
+              minHeight: MIN_TOUCH,
+              paddingHorizontal: space[3],
+              paddingVertical: 10,
+            })}
+          >
+            <T variant="note">{p}</T>
+          </Pressable>
+        ))}
+      </View>
+    </GlassSurface>
+  )
+}
+
+function GuideSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (i: number) => void }) {
+  return (
+    <Modal animationType="slide" onRequestClose={onClose} transparent visible={visible}>
+      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ backgroundColor: 'rgba(11,42,34,0.35)', flex: 1 }} />
+      <View
+        accessibilityViewIsModal
+        style={{
+          backgroundColor: color.paperSunk,
+          borderTopLeftRadius: radius.lg,
+          borderTopRightRadius: radius.lg,
+          gap: space[3],
+          padding: space[4],
+          paddingBottom: space[8],
+        }}
+      >
+        <HowToCard onPick={onPick} />
+        <Button label="Close" onPress={onClose} variant="secondary" />
+      </View>
+    </Modal>
+  )
+}
+
+/** T-PD-42: the trade the reply is about, on its hourly candles, with its levels and entry and exit candles. */
+function DiagramCard({ d }: { d: CoachDiagram }) {
+  const header = diagramHeader(d)
+  const levels = diagramLevels(d)
+  return (
+    <Card gap={space[2]} style={{ alignSelf: 'stretch' }}>
+      <T variant="noteStrong">{header}</T>
+      <CandleChart
+        accessibilityLabel={`${header}. ${levels.map((l) => l.label).join(', ')}.`}
+        candles={d.candles}
+        height={200}
+        levels={levels}
+        markers={diagramMarkers(d)}
+        mode="candles"
+        scrub
+      />
+      <T tone={color.muted} variant="meta">
+        {DIAGRAM_CAPTION}
+      </T>
+    </Card>
   )
 }
