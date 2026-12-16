@@ -170,9 +170,26 @@ function CoachChat({ token, wallet, onLocked }: { token: string; wallet: string;
 
   return (
     <Screen footer={footer} gap={space[3]} scrollRef={scroll} surface="sunk">
-      <View style={{ flexDirection: 'row', gap: space[2], justifyContent: 'flex-end' }}>
-        <Button label={HOW_TO_USE} onPress={() => setGuide(true)} variant="text" />
-        <Button disabled={chat.length <= 1 && !failure} label={CLEAR_CHAT} onPress={clear} variant="text" />
+      {/* T-PD-42 fix: the row has its own room under the header, and each label is centred in its button, so the
+          tops of the letters are not clipped on the phone. */}
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          gap: space[2],
+          justifyContent: 'flex-end',
+          minHeight: MIN_TOUCH + space[2],
+          paddingTop: space[2],
+        }}
+      >
+        <Button label={HOW_TO_USE} onPress={() => setGuide(true)} style={{ alignItems: 'center' }} variant="text" />
+        <Button
+          disabled={chat.length <= 1 && !failure}
+          label={CLEAR_CHAT}
+          onPress={clear}
+          style={{ alignItems: 'center' }}
+          variant="text"
+        />
       </View>
       {/* T-PD-42: above the coach's opening line while the chat has no message from the user. */}
       {showHowTo(chat) ? <HowToCard onPick={(i) => setDraft(starterDraft(i))} /> : null}
