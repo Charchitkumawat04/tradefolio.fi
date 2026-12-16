@@ -107,6 +107,40 @@ describe("T-PD-27 B: diary coach", () => {
     expect(c!.body.messages.slice(2)).toEqual([{ role: "user", content: "Look at my last trade." }]);
   });
 
+  it("T-PD-42: a [chart:Tn] tag is removed from the reply and replaced by a diagram built only from the records", async () => {
+    const { r, u } = await member();
+    await env.DB.prepare(`INSERT INTO orders (id, address, idempotency_key, status, market_id, direction, notional_micro_usd, qty_nano, sl_price, tp_price, horizon_bars,
+        created_ts, entry_ts, entry_price, exit_ts, exit_price, exit_reason, fees_micro_usd, pnl_micro_usd, leverage)
+        VALUES ('ord_1', ?1, 'k1', 'CLOSED', 'ETH-USD-1H', 'SHORT', 500000000, 1, 2040000000, 1940000000, 24, ?2, ?3, 2000000000, ?4, 1950000000, 'TP', 1000000, 9000000, 3)`)
+      .bind(u.address, H - 7200, H - 3600, H).run();
+    for (let k = 5; k >= 1; k--) {
+      await env.DB.prepare("INSERT INTO candles (market_id, open_ts, close_ts, o, h, l, c, first_seen_ts) VALUES ('ETH-USD-1H', ?1, ?2, 2000000000, 2010000000, 1990000000, ?3, ?2)")
+        .bind(H - k * 3600, H - (k - 1) * 3600, 2000000000 - k).run();
+    }
+    upstream = async () => ok("T1, your 3x ETH short, filled at 2000 and closed at the target.\n\n[chart:t1]");
+    const res = await ask(r, u);
+    expect(res.status).toBe(200);
+    const text = "T1, your 3x ETH short, filled at 2000 and closed at the target.";
+    expect(res.json.reply).toBe(text); // the tag never reaches the user
+    expect(res.json.reply_sig).toBe(await signReply(KEY, u.address, text)); // signed without the tag
+    expect(res.json.diagram).toMatchObject({ label: "T1", market: "ETH-USD-1H", side: "short", leverage: 3, status: "CLOSED", entry_ts: H - 3600, exit_ts: H,
+      exit_reason: "TP", levels: { entry: 2000000000, stop: 2040000000, target: 1940000000, exit: 1950000000, last_close: null } });
+    expect(res.json.diagram.candles).toHaveLength(5);
+    expect(res.json.diagram.candles[0]).toEqual({ open_ts: H - 5 * 3600, close_ts: H - 4 * 3600, o: 2000000000, h: 2010000000, l: 1990000000, c: 1999999995 });
+
+    // no diagram for an unknown label, without a tag, or when the reply was replaced by the fallback
+    upstream = async () => ok("Which trade?\n[chart:T9]");
+    expect((await ask(r, u)).json).not.toHaveProperty("diagram");
+    upstream = async () => ok("Which trade?");
+    expect((await ask(r, u)).json).not.toHaveProperty("diagram");
+    upstream = async () => ok("Sell your ETH now.\n[chart:T1]");
+    const fb = await ask(r, u);
+    expect([fb.json.reply, fb.json.diagram]).toEqual([COACH_FALLBACK, undefined]);
+    // a reply that is only a tag is no reply
+    upstream = async () => ok("[chart:T1]");
+    expect((await ask(r, u)).status).toBe(502);
+  });
+
   it("403 PLAN_ACCESS_REQUIRED without active plan access; 401 without a session", async () => {
     const r = appWith({ OPENAI_API_KEY: KEY, COACH_MODEL: "test-model" });
     const u = await session(r);
