@@ -1002,3 +1002,23 @@ html { scroll-padding-top: 96px; }
   @keyframes folio-bob { 50% { translate: 0 -6px; } }
 }
 @media (prefers-reduced-motion: reduce) { .hero .float-card.fc-folio { transition: none; } }
+
+/* ---------- T-PD-43: fewer words, larger screens, one coach section ---------- */
+/* One phone, larger, for a section that shows a single screen (diary, AI Coach). */
+.solo { --pw: min(300px, 64vw); display: flex; justify-content: center; align-self: start; padding-top: clamp(48px, 9vw, 72px); }
+.solo .phone-media { width: var(--pw); height: calc(var(--pw) * 2.167); margin-top: 0; padding: 8px; border-radius: calc(var(--pw) * 0.18); transform: none; }
+.solo .phone-media .phone-screen { border-radius: calc(var(--pw) * 0.18 - 8px); }
+/* Larger screenshots on wide screens: the media column grows, the text column tightens. */
+@media (min-width: 1200px) {
+  .split { grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr); gap: 32px; }
+  .split-flip { grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr); }
+  .media-panel { height: 680px; }
+  .duo { --pw: 252px; }
+  .feature-card { padding: 56px 52px; }
+  .feature-card .h2 { font-size: clamp(36px, 1.8vw + 18px, 48px); }
+  .feature-card .lead { font-size: 18px; max-width: 36ch; }
+}
+.feature-card .lead { text-wrap: pretty; }
+.split-section { padding-top: clamp(96px, 10vw, 150px); }
+/* The one risk line, beside the download. */
+.cta-notice { position: relative; margin-top: 18px; font: 500 14px/1.4 var(--f-body); color: var(--on-dark); }
